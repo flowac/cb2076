@@ -1,0 +1,148 @@
+# TweakXL Mortal Ally Clones, Vanilla/EP1 Edgerunners Crew Proxies & Bleed-Out Status Effect
+# Pattern-matched to Cyberpunk 2077 2.51 base/EP1 character & status_effect tweaks.
+# Leaves all vanilla Character.* records completely untouched.
+
+# =============================================================================
+# 1. Mortal Non-Essential Ally Clones (Strip Invulnerable / Immortal / 25x HP)
+# =============================================================================
+
+Character.Edgerunners2076_Panam:
+  $base: Character.Panam
+  displayName: LocKey#Edgerunners2076_NPC_Panam_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Panam_Name
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  tags:
+    - !remove Invulnerable
+  statModifierGroups:
+    - !remove NPCStatPreset.VeryHighHealth
+
+Character.Edgerunners2076_Mitch:
+  $base: Character.Mitch
+  displayName: LocKey#Edgerunners2076_NPC_Mitch_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Mitch_Name
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  tags:
+    - !remove Immortal
+
+Character.Edgerunners2076_Rogue:
+  $base: Character.Rogue
+  displayName: LocKey#Edgerunners2076_NPC_Rogue_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Rogue_Name
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  tags:
+    - !remove Invulnerable
+
+Character.Edgerunners2076_Weyland:
+  $base: Character.Weyland
+  displayName: LocKey#Edgerunners2076_NPC_Weyland_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Weyland_Name
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  tags:
+    - !remove Invulnerable
+
+# =============================================================================
+# 2. Edgerunners Crew Proxies (Fixed-Appearance 2.51 / EP1 Character Templates)
+# =============================================================================
+
+Character.Edgerunners2076_David:
+  $base: Character.mq025_cesar
+  displayName: LocKey#Edgerunners2076_NPC_David_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_David_Name
+  appearanceName: david_martinez
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  abilities:
+    - !append-once Ability.HasSandevistanTier1
+
+Character.Edgerunners2076_Lucy:
+  $base: Character.songbird
+  displayName: LocKey#Edgerunners2076_NPC_Lucy_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Lucy_Name
+  alternativeDisplayName: LocKey#Edgerunners2076_NPC_Lucy_Name
+  appearanceName: lucy_edgerunner
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  tags:
+    - !remove Invulnerable
+
+Character.Edgerunners2076_Maine:
+  $base: Character.Placide
+  displayName: LocKey#Edgerunners2076_NPC_Maine_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Maine_Name
+  appearanceName: maine_edgerunner
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_Kiwi:
+  $base: Character.q112_arasaka_netrunner
+  displayName: LocKey#Edgerunners2076_NPC_Kiwi_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Kiwi_Name
+  appearanceName: kiwi_edgerunner
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_Rebecca:
+  $base: Character.tyger_claws_biker3_shotgun2_tactician_wa
+  displayName: LocKey#Edgerunners2076_NPC_Rebecca_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Rebecca_Name
+  appearanceName: rebecca_edgerunner
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  primaryEquipment:
+    $type: gamedataNPCEquipmentGroup_Record
+    equipmentItems:
+      - $type: gamedataNPCEquipmentItem_Record
+        item: Items.Preset_Carnage_Edgerunners
+        equipSlot: AttachmentSlots.WeaponRight
+        onBodySlot: AttachmentSlots.ItemSlotGenericRanged
+        equipCondition:
+          - WeaponConditions.BaseRangedPrimaryWeaponEquipCondition
+        unequipCondition:
+          - WeaponConditions.BaseRangedPrimaryWeaponUnequipCondition
+  secondaryEquipment:
+    $type: gamedataNPCEquipmentGroup_Record
+    equipmentItems: []
+
+# =============================================================================
+# 3. Non-Prevention MaxTac Wave 2 Clones (Avoids 0-Star Police De-Aggro)
+# =============================================================================
+
+Character.Edgerunners2076_MaxTac_Melee:
+  $base: Character.maxtac_melee_ma_elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_MaxTac_Sniper:
+  $base: Character.maxtac_sniper_wa_elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_MaxTac_Gunner:
+  $base: Character.maxtac_gunner_mb_elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_MaxTac_Rifle:
+  $base: Character.maxtac_rifle_ma_elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+# =============================================================================
+# 4. Ally Bleed-Out Rescue Status Effect (6-8s Window Managed by REDscript)
+# =============================================================================
+
+BaseStatusEffect.Edgerunners2076_AllyBleedout:
+  $base: BaseStatusEffect.DefeatedWithRecover

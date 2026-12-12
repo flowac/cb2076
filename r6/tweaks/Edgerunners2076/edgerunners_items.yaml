@@ -1,0 +1,28 @@
+# TweakXL Quest Item Definitions for Cyberpunk 2077: Edgerunners 2076 (Phase 1)
+# Pattern-matched to Cyberpunk 2077 2.51 base quest_items.tweak (Items.QuestItem).
+# LocKey# secondary keys resolve via archive/pc/mod/edgerunners2076.xl once
+# source/archive/edgerunners2076/localization/en-us/onscreens.json is packed into .archive.
+
+Items.Edgerunners2076_CyberskeletonLimiterOverride:
+  $base: Items.QuestItem
+  entityName: base_junk_item
+  itemCategory: ItemCategory.General
+  displayName: LocKey#Edgerunners2076_Item_LimiterOverride_Name
+  localizedDescription: LocKey#Edgerunners2076_Item_LimiterOverride_Desc
+  quality: Quality.Legendary
+  iconPath: q003_e3_Spiderbot_Splinter
+  buyPrice: []
+  tags:
+    - Quest
+
+Items.Edgerunners2076_ApexCounterICEDaemon:
+  $base: Items.QuestItem
+  entityName: base_junk_item
+  itemCategory: ItemCategory.General
+  displayName: LocKey#Edgerunners2076_Item_ApexCounterICE_Name
+  localizedDescription: LocKey#Edgerunners2076_Item_ApexCounterICE_Desc
+  quality: Quality.Epic
+  iconPath: q003_chip_cracked
+  buyPrice: []
+  tags:
+    - Quest

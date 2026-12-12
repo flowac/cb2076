@@ -1,0 +1,58 @@
+# Project Kickoff: Cyberpunk 2077 — 2076 Edgerunners Parallel Timeline Mod
+
+## Role & Goal
+You are acting as a senior *Cyberpunk 2077* gameplay and quest systems engineer. We are building a free, open-source 2076 *Edgerunners* parallel-timeline quest mod for *Cyberpunk 2077* (for Nexus Mods and GitHub). 
+
+Our architectural rule is **logic-first modularity**: keep ~90% of state tracking, timers, damage/mortality overrides, Relic seizures, and ending lockouts inside clean, decoupled **REDscript (`.reds`)** systems, exposing deterministic `QuestFact` flags and helper methods that **WolvenKit** `.questphase` and `.scene` graphs can read and trigger cleanly.
+
+## Target Tech Stack & Repository Layout
+Initialize and follow this standard PC modding directory structure:
+- `r6/scripts/Edgerunners2076/` — Core REDscript (`.reds`) gameplay, state machine, AI, and UI systems.
+- `r6/tweaks/Edgerunners2076/` — TweakXL (`.yaml`) patches for custom quest items, NPC stat/flag overrides, and status effects.
+- `archive/pc/mod/` — ArchiveXL (`.xl`) asset/localization manifests, JSON subtitle/SMS/shard tables, and documentation for WolvenKit `.archive` scene/quest hooks.
+- `docs/` — State matrices, `QuestFact` registry, and WolvenKit `.questphase` node-wiring checklists.
+
+*(Constraints: Use only community-safe assets and spliced vanilla voice lines—no commercial AI voice cloning. Do not hallucinate non-existent REDscript engine APIs; use standard `ScriptableSystem`, `QuestsSystem`, `DamageSystem`, `StatPoolsSystem`, and `InventoryScriptableSystem` patterns, and clearly mark `// WOLVENKIT_HOOK:` boundaries where `.questphase` nodes set or read facts.)*
+
+---
+
+## Complete Narrative & Mechanical Specification
+
+### 1. Act 1 Split & The Badlands Honeypot
+- **Act 1 Split:** Binary path choice between hunting Adam Smasher solo first or riding with Maine's crew from Day 1.
+- **The Trap & 20 INT Bypass:** Kiwi's 2-layer spiked BD—or a `20 Intelligence` netrunner breach—exposes an Arasaka/MaxTac honeypot in the Badlands.
+- **Badlands Double-Gauntlet:** Back-to-back combat encounter against an Arasaka hit squad followed immediately by a MaxTac drop.
+
+### 2. The 2-Minute Unmarked Extraction Gamble (Badlands -> Corpo Plaza)
+- **Trigger:** Wiping MaxTac starts a live **120-second (`02:00`)** extraction timer (`TimeLimit` race against an exit vehicle `TriggerArea`).
+- **Unmarked Loot Container:** Spawn a persistent world `LootContainer` (anchored at fixed Badlands coordinates, not on a volatile ragdoll corpse) containing the **Cyberskeleton Limiter Override & Apex Counter-ICE**. Omit any `JournalQuestMapPin` so no yellow quest marker appears; allow standard Kiroshi scanner highlighting within ~15–20m.
+- **Three Extraction Outcomes:**
+  1. **Loot + Exit before `0:00`:** Sets `edgerunners_override_picked_up = 1`. Unlocks David stabilization and Counter-ICE during the Smasher fight.
+  2. **Exit before `0:00` *without* looting:** Sets `edgerunners_override_picked_up = 0` and disables the Badlands container. Story advances to Corpo Plaza; attempting to stabilize David mid-fight activates a dormant journal pin displaying a **`5.0 km`** waypoint back to the Badlands, locking V into the brutal no-override fight where David inevitably dies.
+  3. **Timer expires (`0:00`) inside Badlands:** Sets `edgerunners_quest_failed = 1`, locks the container, plays Lucy's flatline holo call, and fails the rescue storyline.
+
+### 3. Split Aldecaldo Deployment & Mortal Allies
+- **Two-Step Call-In:** V can call Panam and Mitch for **(A) the Badlands ambush only**, or **(B) both the Badlands ambush and Corpo Plaza**.
+- **Mortal Non-Essential Rules:** Strip `Immortal`/`Invulnerable` flags from Panam, Mitch, Rogue, and Crispin Weyland.
+  - Lock Panam to elevated sniper cover (`Overwatch`), Mitch to defensive vehicle cover, and Rogue to cautious mid-range pillar cover so bad AI pathing doesn't cause cheap deaths.
+  - Give Panam and Mitch a **6–8 second downed/bleed-out rescue window** on zero HP before permanent death.
+  - Include a `Config` toggle in REDscript (`enableAllyFriendlyFire: Bool`) so player grenades and stray Smart Gun rounds can damage non-essential allies when enabled (for hardcore/showcase runs).
+- **Ending Lockouts:** If *either* Panam (`edgerunners_panam_dead = 1`) or Mitch (`edgerunners_mitch_dead = 1`) dies, hide `Call Panam` on Misty's rooftop (`q115`), permanently locking out *The Star* (no surviving Basilisk co-pilot).
+
+### 4. Corpo Plaza Triage, AV Crash & Casualty Cascade
+- **Arrival Ambush:** Smasher shoots down Rogue's AV on approach; **Crispin Weyland** dies in the crash. Trigger a 10-second triage choice:
+  - **Save David First (Intercept Smasher):** V draws Smasher off David. Rogue crawls clear on her own and joins wounded. If V skips an immediate Mikoshi push afterward, set `edgerunners_rogue_incapacitated = 1` (locks out *The Sun* in `q115` because Weyland is dead and Rogue is recovering, while keeping Johnny's solo run open).
+  - **Save Rogue First (Breach AV Hatch):** V pries open the jammed hatch while David's HP clamps at **10%**. Returning to David requires the Badlands Stabilizer + fast aggro pull to save him.
+- **Rogue's Death -> Relic Seizure:** Rogue has normal human merc health tuning with **95% explosive resistance** (preventing cheap off-screen kills from Smasher's missile/AoE barrages). If Rogue dies (`edgerunners_rogue_dead = 1`), immediately trigger a **Johnny rage Relic seizure** (dropping V to one knee and locking weapons while Smasher executes David) and lock out `(Don't Fear) The Reaper` on Misty's rooftop.
+
+### 5. Misty's Rooftop (`q115`) & The Embers Exit-Elevator Trap
+- **Rooftop & Credits Filtering:** Dynamically hide `Call Rogue` and `Call Panam` in `q115` based on the flags above, and suppress end-credits voicemails from dead allies (e.g., skip Panam's voicemail when `edgerunners_panam_dead == 1`).
+- **The Devil Double-Cross:** If V attempted to fight Smasher at Corpo Plaza, failed/retreated, and still chooses Hanako's deal on Misty's rooftop (keeping vanilla's `PointOfNoReturn` save intact), trigger an Arasaka lockdown and neural-kill execution in the **Embers exit elevator** after leaving the roof—routing directly into the suicide ending (`Path of Least Resistance`).
+
+---
+
+## Execution Plan — Start With Phase 1 Only
+Do not generate everything at once. Execute **Phase 1** now, then stop for my review:
+1. Create the repository folder scaffold and `docs/ARCHITECTURE.md` containing the complete `QuestFact` registry and `q115` rooftop lockout matrix.
+2. Implement `r6/scripts/Edgerunners2076/EdgerunnersConfig.reds` (tunable timers, HP pools, friendly-fire toggle) and `EdgerunnersStateSystem.reds` (`ScriptableSystem` managing all `QuestFact` state transitions, Badlands timer/container locking, `5.0 km` ghost-ping activation, and rooftop availability queries).
+3. Create `r6/tweaks/Edgerunners2076/edgerunners_items.yaml` defining the **Cyberskeleton Limiter Override** and **Apex Counter-ICE Daemon** quest items, plus `archive/pc/mod/edgerunners2076.xl` and initial localization JSON stubs for SMS fallout and shard lore.

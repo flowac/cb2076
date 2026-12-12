@@ -1,0 +1,238 @@
+module Edgerunners2076
+
+// Pure static default configuration for the Edgerunners 2076 parallel-timeline mod.
+// No mutable static state is stored here; runtime toggles (such as ally friendly fire)
+// are persisted exclusively via QuestsSystem facts managed by EdgerunnersStateSystem.
+public abstract class EdgerunnersConfig {
+
+  // ---------------------------------------------------------------------------
+  // Timers & Countdown Windows
+  // ---------------------------------------------------------------------------
+
+  // Badlands extraction race duration after clearing the MaxTac drop (02:00).
+  public static func BadlandsExtractionSeconds() -> Int32 {
+    return 120;
+  }
+
+  // Heartbeat interval (in seconds) for REDscript-owned countdown clocks.
+  public static func CountdownTickSeconds() -> Float {
+    return 1.0;
+  }
+
+  // Intentionally true so Sandevistan time dilation aids the 2-minute Badlands gamble.
+  public static func ExtractionAffectedByTimeDilation() -> Bool {
+    return true;
+  }
+
+  // Panam and Mitch downed/bleed-out rescue window bounds (seconds).
+  public static func AllyBleedoutMinSeconds() -> Float {
+    return 6.0;
+  }
+
+  public static func AllyBleedoutMaxSeconds() -> Float {
+    return 8.0;
+  }
+
+  public static func AllyBleedoutDefaultSeconds() -> Float {
+    return 7.0;
+  }
+
+  // Corpo Plaza AV crash triage decision window (Save David First vs Save Rogue First).
+  public static func CorpoPlazaTriageSeconds() -> Int32 {
+    return 10;
+  }
+
+  // Johnny rage Relic seizure weapon-lock duration when Rogue dies at Corpo Plaza.
+  public static func RelicSeizureLockoutSeconds() -> Float {
+    return 8.0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Spatial & Quest-Anchor Constants
+  // ---------------------------------------------------------------------------
+
+  // Kiroshi scanner highlight radius (meters) for the unmarked Badlands loot container.
+  public static func BadlandsContainerScanRadius() -> Float {
+    return 18.0;
+  }
+
+  // Display distance (km) for the dormant Badlands ghost-ping waypoint when V exits
+  // without looting the Cyberskeleton Limiter Override and tries to stabilize David.
+  public static func BadlandsGhostPingDistanceKm() -> Float {
+    return 5.0;
+  }
+
+  // Sunset Motel (NorthBadlands) courtyard spawn facing ENE toward open lot & highway.
+  public static func BadlandsSpawnPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1628.26;
+    pos.Y = -775.43;
+    pos.Z = 49.98;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func BadlandsSpawnYaw() -> Float {
+    return -53.0;
+  }
+
+  // WOLVENKIT_HOOK: Sunset Motel open courtyard asphalt drop bag anchor (14.9m ENE of spawn).
+  public static func BadlandsContainerPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1640.0;
+    pos.Y = -766.0;
+    pos.Z = 50.0;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified closer Westbound (Night City side) Badlands highway exit (~72m WSW from Sunset Motel).
+  public static func BadlandsExitRoadPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1557.94;
+    pos.Y = -761.49;
+    pos.Z = 49.95;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified scouted Corpo Plaza Memorial Park center coordinate.
+  public static func CorpoPlazaCenterPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1564.0;
+    pos.Y = 280.4;
+    pos.Z = 9.8;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified scouted Misty's Rooftop (q115) coordinate.
+  public static func MistyRooftopPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1545.8;
+    pos.Y = 1204.1;
+    pos.Z = 57.1;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // User-verified Misty's Rooftop elevator shaft/door anchor.
+  public static func MistyElevatorDoorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1551.1;
+    pos.Y = 1205.4;
+    pos.Z = 52.9;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func MistyElevatorTriggerRadiusMeters() -> Float {
+    return 2.0;
+  }
+
+  // Minimum vertical descent (one floor below 52.9m -> Z <= 49.4m) inside the shaft before firing trap.
+  public static func MistyElevatorMinDropMeters() -> Float {
+    return 3.5;
+  }
+
+  // Misty's Rooftop terrace anchor (~5m from arrival) for the in-world Crew Epilogue summary pin.
+  public static func MistyRooftopEpiloguePosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1541.5;
+    pos.Y = 1201.5;
+    pos.Z = 57.1;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified scouted Embers coordinate.
+  public static func EmbersElevatorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1784.7;
+    pos.Y = -534.3;
+    pos.Z = 10.2;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Fallback Badlands anchor (Sunset Motel courtyard) for the ghost-ping world mappin.
+  public static func BadlandsGhostPingFallbackPosition() -> Vector4 {
+    return EdgerunnersConfig.BadlandsContainerPosition();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mortal Ally Health Pools & Combat Clamps (Phase 2 Stat/Damage Integration)
+  // ---------------------------------------------------------------------------
+
+  public static func PanamMaxHealth() -> Float {
+    return 1200.0;
+  }
+
+  public static func MitchMaxHealth() -> Float {
+    return 1100.0;
+  }
+
+  // Normal human merc health tuning (clearly mortal under Smasher focus without single-burst 1-taps).
+  public static func RogueMaxHealth() -> Float {
+    return 1800.0;
+  }
+
+  // Crispin Weyland baseline HP prior to scripted AV crash death.
+  public static func WeylandMaxHealth() -> Float {
+    return 500.0;
+  }
+
+  // Edgerunners crew proxy Max HP pools (David uses Cyberskeleton powerhouse stats).
+  public static func DavidMaxHealth() -> Float {
+    return 5500.0;
+  }
+
+  public static func DavidCyberskeletonArmor() -> Float {
+    return 400.0;
+  }
+
+  public static func DavidExplosionResistance() -> Float {
+    return 0.50;
+  }
+
+  public static func LucyMaxHealth() -> Float {
+    return 500.0;
+  }
+
+  public static func MaineMaxHealth() -> Float {
+    return 750.0;
+  }
+
+  public static func KiwiMaxHealth() -> Float {
+    return 500.0;
+  }
+
+  public static func RebeccaMaxHealth() -> Float {
+    return 550.0;
+  }
+
+  // Human-merc armor for mortal cast NPCs (strips Elite subdermal tanking while preventing 1-taps).
+  public static func MortalCastArmor() -> Float {
+    return 60.0;
+  }
+
+  // David's minimum HP ratio clamp (10%) during the "Save Rogue First" hatch-breach window.
+  public static func DavidRescueHealthClampRatio() -> Float {
+    return 0.10;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Default Runtime Toggles
+  // ---------------------------------------------------------------------------
+
+  // Default state for player gunfire / melee / grenade friendly fire against mortal allies.
+  // Seeded once into QuestsSystem fact edgerunners_cfg_friendly_fire on session init.
+  public static func DefaultAllyFriendlyFire() -> Bool {
+    return true;
+  }
+
+  // Controls ScriptLog diagnostic output for state transitions and WolvenKit hook traces.
+  public static func EnableDebugLogging() -> Bool {
+    return true;
+  }
+}
