@@ -1,0 +1,1259 @@
+module Edgerunners2076
+
+// =============================================================================
+// Enums (serialized to/from QuestsSystem Int32 facts via EnumInt / IntEnum)
+// =============================================================================
+
+public enum EdgerunnersAct1Path {
+  Unset = 0,
+  SmasherSoloFirst = 1,
+  MaineCrewDayOne = 2
+}
+
+public enum EdgerunnersExtractionOutcome {
+  Pending = 0,
+  LootedAndExtracted = 1,
+  ExtractedWithoutLoot = 2,
+  TimedOut = 3
+}
+
+public enum EdgerunnersAldecaldoDeployment {
+  None = 0,
+  BadlandsOnly = 1,
+  BadlandsAndCorpoPlaza = 2
+}
+
+public enum EdgerunnersTriageChoice {
+  Unset = 0,
+  SaveDavidFirst = 1,
+  SaveRogueFirst = 2
+}
+
+public enum EdgerunnersAllyId {
+  Panam = 0,
+  Mitch = 1,
+  Rogue = 2,
+  Weyland = 3
+}
+
+// =============================================================================
+// Canonical QuestFact Name Registry
+// Single source of truth for all QuestsSystem fact names (no module-level const CName).
+// Every derived q115 / credits / trap fact defaults to 0 = vanilla behavior.
+// =============================================================================
+
+public final class EdgerunnersFacts {
+
+  // --- Act 1 & Badlands Honeypot (State) ---
+  public static func Act1Path() -> CName { return n"edgerunners_act1_path"; }
+  public static func HoneypotExposed() -> CName { return n"edgerunners_honeypot_exposed"; }
+  public static func HoneypotBypass20Int() -> CName { return n"edgerunners_honeypot_bypass_20int"; }
+  public static func KiwiBreachFailed() -> CName { return n"edgerunners_kiwi_breach_failed"; }
+  public static func BadlandsGauntletCleared() -> CName { return n"edgerunners_badlands_gauntlet_cleared"; }
+
+  // --- Badlands 2-Minute Extraction (Triggers: written by WolvenKit / CET) ---
+  public static func TriggerStartExtraction() -> CName { return n"edgerunners_trigger_start_extraction"; }
+  public static func TriggerOverrideLooted() -> CName { return n"edgerunners_trigger_override_looted"; }
+  public static func TriggerExitReached() -> CName { return n"edgerunners_trigger_exit_reached"; }
+
+  // --- Badlands 2-Minute Extraction (State: written by REDscript) ---
+  public static func BadlandsExtractionActive() -> CName { return n"edgerunners_badlands_extraction_active"; }
+  public static func ExtractionSecondsLeft() -> CName { return n"edgerunners_extraction_seconds_left"; }
+  public static func BadlandsContainerLocked() -> CName { return n"edgerunners_badlands_container_locked"; }
+  public static func OverridePickedUp() -> CName { return n"edgerunners_override_picked_up"; }
+  public static func GhostPingActive() -> CName { return n"edgerunners_ghost_ping_active"; }
+  public static func ExtractionOutcome() -> CName { return n"edgerunners_extraction_outcome"; }
+  public static func QuestFailed() -> CName { return n"edgerunners_quest_failed"; }
+
+  // --- Aldecaldo Deployment, Mortal Allies & Runtime Config (State) ---
+  public static func AldecaldoDeploy() -> CName { return n"edgerunners_aldec_deploy"; }
+  public static func RogueDeploy() -> CName { return n"edgerunners_rogue_deploy"; }
+  public static func RogueDeployInit() -> CName { return n"edgerunners_rogue_deploy_init"; }
+  public static func PanamDowned() -> CName { return n"edgerunners_panam_downed"; }
+  public static func MitchDowned() -> CName { return n"edgerunners_mitch_downed"; }
+  public static func PanamBleedoutSec() -> CName { return n"edgerunners_panam_bleedout_sec"; }
+  public static func MitchBleedoutSec() -> CName { return n"edgerunners_mitch_bleedout_sec"; }
+  public static func PanamDead() -> CName { return n"edgerunners_panam_dead"; }
+  public static func MitchDead() -> CName { return n"edgerunners_mitch_dead"; }
+  public static func WeylandDead() -> CName { return n"edgerunners_weyland_dead"; }
+  public static func CfgFriendlyFire() -> CName { return n"edgerunners_cfg_friendly_fire"; }
+  public static func CfgFriendlyFireInit() -> CName { return n"edgerunners_cfg_friendly_fire_init"; }
+
+  // --- Corpo Plaza Triage & Cascade (Triggers: written by WolvenKit / CET) ---
+  public static func TriggerStartTriage() -> CName { return n"edgerunners_trigger_start_triage"; }
+  public static func TriggerTriageSaveDavid() -> CName { return n"edgerunners_trigger_triage_save_david"; }
+  public static func TriggerTriageSaveRogue() -> CName { return n"edgerunners_trigger_triage_save_rogue"; }
+  public static func TriggerSmasherEngaged() -> CName { return n"edgerunners_trigger_smasher_engaged"; }
+
+  // --- Corpo Plaza Triage & Cascade (State: written by REDscript) ---
+  public static func TriageActive() -> CName { return n"edgerunners_triage_active"; }
+  public static func TriageSecondsLeft() -> CName { return n"edgerunners_triage_seconds_left"; }
+  public static func TriageChoice() -> CName { return n"edgerunners_triage_choice"; }
+  public static func ImmediateMikoshiPush() -> CName { return n"edgerunners_immediate_mikoshi_push"; }
+  public static func RogueIncapacitated() -> CName { return n"edgerunners_rogue_incapacitated"; }
+  public static func RogueDead() -> CName { return n"edgerunners_rogue_dead"; }
+  public static func RelicSeizureActive() -> CName { return n"edgerunners_relic_seizure_active"; }
+  public static func DavidStabilized() -> CName { return n"edgerunners_david_stabilized"; }
+  public static func DavidDead() -> CName { return n"edgerunners_david_dead"; }
+  public static func SmasherAttempted() -> CName { return n"edgerunners_smasher_attempted"; }
+  public static func SmasherRetreated() -> CName { return n"edgerunners_smasher_retreated"; }
+  public static func SmasherDefeated() -> CName { return n"edgerunners_smasher_defeated"; }
+  public static func CorpoPlazaResolved() -> CName { return n"edgerunners_corpo_plaza_resolved"; }
+
+  // --- Misty's Rooftop (q115), Credits & Embers Trap (Derived: 0 = vanilla) ---
+  public static func Q115HideCallPanam() -> CName { return n"edgerunners_q115_hide_call_panam"; }
+  public static func Q115HideCallRogue() -> CName { return n"edgerunners_q115_hide_call_rogue"; }
+  public static func Q115LockoutReaper() -> CName { return n"edgerunners_q115_lockout_reaper"; }
+  public static func DevilTrapArmed() -> CName { return n"edgerunners_devil_trap_armed"; }
+  public static func DevilTrapTriggered() -> CName { return n"edgerunners_devil_trap_triggered"; }
+  public static func RooftopArasakaChosen() -> CName { return n"edgerunners_rooftop_arasaka_chosen"; }
+  public static func RooftopEpilogueShown() -> CName { return n"edgerunners_rooftop_epilogue_shown"; }
+  public static func SavedTrackedQuestHash() -> CName { return n"edgerunners_saved_tracked_quest_hash"; }
+  public static func NocturneDisabled() -> CName { return n"edgerunners_nocturne_disabled"; }
+  public static func NocturneQuestHash() -> CName { return n"edgerunners_nocturne_hash"; }
+  public static func CreditsSkipPanam() -> CName { return n"edgerunners_credits_skip_panam"; }
+  public static func CreditsSkipMitch() -> CName { return n"edgerunners_credits_skip_mitch"; }
+  public static func CreditsSkipRogue() -> CName { return n"edgerunners_credits_skip_rogue"; }
+}
+
+// =============================================================================
+// DelayCallback Subclasses (Weak reference back to system -> zero ref cycle)
+// =============================================================================
+
+public class EdgerunnersExtractionTickCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersStateSystem>;
+
+  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersExtractionTickCallback> {
+    let cb: ref<EdgerunnersExtractionTickCallback> = new EdgerunnersExtractionTickCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnBadlandsExtractionTick();
+    }
+  }
+}
+
+public class EdgerunnersTriageTickCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersStateSystem>;
+
+  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersTriageTickCallback> {
+    let cb: ref<EdgerunnersTriageTickCallback> = new EdgerunnersTriageTickCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnCorpoPlazaTriageTick();
+    }
+  }
+}
+
+// =============================================================================
+// Core State Machine System (Zero persistent fields; QuestsSystem is sole truth)
+// =============================================================================
+
+public class EdgerunnersStateSystem extends ScriptableSystem {
+
+  // Transient runtime handles only (never persistent).
+  private let m_sessionInitialized: Bool;
+  private let m_isSyncing: Bool;
+  private let m_playerAttachedCallbackID: Uint32;
+
+  private let m_extractionDelayID: DelayID;
+  private let m_triageDelayID: DelayID;
+
+  // QuestsSystem listener handles for Trigger facts only.
+  private let m_listenStartExtraction: Uint32;
+  private let m_listenOverrideLooted: Uint32;
+  private let m_listenExitReached: Uint32;
+  private let m_listenStartTriage: Uint32;
+  private let m_listenTriageSaveDavid: Uint32;
+  private let m_listenTriageSaveRogue: Uint32;
+  private let m_listenSmasherEngaged: Uint32;
+
+  // Canonical module-qualified lookup name (must match CET dev harness).
+  public static func GetSystemName() -> CName {
+    return n"Edgerunners2076.EdgerunnersStateSystem";
+  }
+
+  public static func GetInstance(gi: GameInstance) -> ref<EdgerunnersStateSystem> {
+    if !GameInstance.IsValid(gi) {
+      return null;
+    }
+    return GameInstance.GetScriptableSystemsContainer(gi).Get(EdgerunnersStateSystem.GetSystemName()) as EdgerunnersStateSystem;
+  }
+
+  // ---------------------------------------------------------------------------
+  // ScriptableSystem Lifecycle (matches 2.51 final.redscripts public overrides)
+  // ---------------------------------------------------------------------------
+
+  public func OnAttach() -> Void {
+    this.m_sessionInitialized = false;
+    this.m_isSyncing = false;
+    this.m_extractionDelayID = GetInvalidDelayID();
+    this.m_triageDelayID = GetInvalidDelayID();
+
+    let gi: GameInstance = this.GetGameInstance();
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    if IsDefined(ps) {
+      this.m_playerAttachedCallbackID = ps.RegisterPlayerPuppetAttachedCallback(this, n"OnPlayerPuppetAttached");
+    }
+
+    this.RegisterTriggerListeners();
+    this.DebugLog("OnAttach complete; waiting for PlayerPuppet attachment.");
+  }
+
+  public func OnDetach() -> Void {
+    this.CancelExtractionTimer();
+    this.CancelTriageTimer();
+    this.UnregisterTriggerListeners();
+
+    let gi: GameInstance = this.GetGameInstance();
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    if IsDefined(ps) && this.m_playerAttachedCallbackID != 0u {
+      ps.UnregisterPlayerPuppetAttachedCallback(this.m_playerAttachedCallbackID);
+    }
+    this.m_playerAttachedCallbackID = 0u;
+    this.m_sessionInitialized = false;
+  }
+
+  public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
+    // Cancel any transient timers from a prior session and re-run initialization once
+    // QuestsSystem state is restored for the loaded save.
+    this.CancelExtractionTimer();
+    this.CancelTriageTimer();
+    this.m_sessionInitialized = false;
+
+    let gi: GameInstance = this.GetGameInstance();
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    if IsDefined(ps) && IsDefined(ps.GetLocalPlayerMainGameObject()) {
+      this.InitializeSessionState();
+    }
+  }
+
+  public static func IsModSavingLocked(gi: GameInstance) -> Bool {
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    return IsDefined(stateSys) && stateSys.IsSavingLocked();
+  }
+
+  public func IsSavingLocked() -> Bool {
+    return this.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1
+      || this.GetFact(EdgerunnersFacts.TriageActive()) == 1
+      || this.GetFact(EdgerunnersFacts.PanamDowned()) == 1
+      || this.GetFact(EdgerunnersFacts.MitchDowned()) == 1;
+  }
+
+  // Verified 2.51 PlayerSystem callback signature.
+  public func OnPlayerPuppetAttached(playerPuppet: ref<GameObject>) -> Void {
+    if !this.m_sessionInitialized {
+      this.InitializeSessionState();
+    }
+  }
+
+  private func InitializeSessionState() -> Void {
+    if this.m_sessionInitialized {
+      return;
+    }
+    this.m_sessionInitialized = true;
+
+    // Seed runtime friendly-fire toggle once from EdgerunnersConfig default (v2 -> true).
+    if this.GetFact(EdgerunnersFacts.CfgFriendlyFireInit()) < 2 {
+      this.SetFact(EdgerunnersFacts.CfgFriendlyFire(), this.BoolToInt(EdgerunnersConfig.DefaultAllyFriendlyFire()));
+      this.SetFact(EdgerunnersFacts.CfgFriendlyFireInit(), 2);
+    }
+
+    // Seed optional Rogue Corpo Plaza deployment once to 1 (joins by default).
+    if this.GetFact(EdgerunnersFacts.RogueDeployInit()) < 1 {
+      this.SetFact(EdgerunnersFacts.RogueDeploy(), 1);
+      this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
+    }
+
+    // Recompute all derived q115 / credits / Embers trap facts from current state.
+    this.SyncRooftopAndCreditsFacts();
+
+    // Defensive re-arm: if a save somehow occurred during an active countdown, resume from facts.
+    if this.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1
+      && this.GetFact(EdgerunnersFacts.ExtractionOutcome()) == EnumInt(EdgerunnersExtractionOutcome.Pending) {
+      let remaining: Int32 = this.GetFact(EdgerunnersFacts.ExtractionSecondsLeft());
+      if remaining <= 0 {
+        this.HandleBadlandsExtractionTimeout();
+      } else {
+        this.ScheduleNextExtractionTick();
+        this.DebugLog(s"Re-armed Badlands extraction countdown with \(remaining)s remaining.");
+      }
+    }
+
+    if this.GetFact(EdgerunnersFacts.TriageActive()) == 1
+      && this.GetFact(EdgerunnersFacts.TriageChoice()) == EnumInt(EdgerunnersTriageChoice.Unset) {
+      let triageRemaining: Int32 = this.GetFact(EdgerunnersFacts.TriageSecondsLeft());
+      if triageRemaining <= 0 {
+        this.HandleCorpoPlazaTriageTimeout();
+      } else {
+        this.ScheduleNextTriageTick();
+        this.DebugLog(s"Re-armed Corpo Plaza triage countdown with \(triageRemaining)s remaining.");
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Trigger Fact Listener Registration (WolvenKit -> REDscript Boundary)
+  // Listeners bind ONLY to Trigger facts—never to derived or self-written facts.
+  // ---------------------------------------------------------------------------
+
+  private func RegisterTriggerListeners() -> Void {
+    let qs: ref<QuestsSystem> = this.GetQuestsSystem();
+    if !IsDefined(qs) {
+      return;
+    }
+    // WOLVENKIT_HOOK: .questphase nodes write 1 to these Trigger facts to drive REDscript.
+    this.m_listenStartExtraction = qs.RegisterListener(EdgerunnersFacts.TriggerStartExtraction(), this, n"OnTriggerStartExtraction");
+    this.m_listenOverrideLooted = qs.RegisterListener(EdgerunnersFacts.TriggerOverrideLooted(), this, n"OnTriggerOverrideLooted");
+    this.m_listenExitReached = qs.RegisterListener(EdgerunnersFacts.TriggerExitReached(), this, n"OnTriggerExitReached");
+    this.m_listenStartTriage = qs.RegisterListener(EdgerunnersFacts.TriggerStartTriage(), this, n"OnTriggerStartTriage");
+    this.m_listenTriageSaveDavid = qs.RegisterListener(EdgerunnersFacts.TriggerTriageSaveDavid(), this, n"OnTriggerTriageSaveDavid");
+    this.m_listenTriageSaveRogue = qs.RegisterListener(EdgerunnersFacts.TriggerTriageSaveRogue(), this, n"OnTriggerTriageSaveRogue");
+    this.m_listenSmasherEngaged = qs.RegisterListener(EdgerunnersFacts.TriggerSmasherEngaged(), this, n"OnTriggerSmasherEngaged");
+  }
+
+  private func UnregisterTriggerListeners() -> Void {
+    let qs: ref<QuestsSystem> = this.GetQuestsSystem();
+    if !IsDefined(qs) {
+      return;
+    }
+    if this.m_listenStartExtraction != 0u { qs.UnregisterListener(EdgerunnersFacts.TriggerStartExtraction(), this.m_listenStartExtraction); }
+    if this.m_listenOverrideLooted != 0u { qs.UnregisterListener(EdgerunnersFacts.TriggerOverrideLooted(), this.m_listenOverrideLooted); }
+    if this.m_listenExitReached != 0u { qs.UnregisterListener(EdgerunnersFacts.TriggerExitReached(), this.m_listenExitReached); }
+    if this.m_listenStartTriage != 0u { qs.UnregisterListener(EdgerunnersFacts.TriggerStartTriage(), this.m_listenStartTriage); }
+    if this.m_listenTriageSaveDavid != 0u { qs.UnregisterListener(EdgerunnersFacts.TriggerTriageSaveDavid(), this.m_listenTriageSaveDavid); }
+    if this.m_listenTriageSaveRogue != 0u { qs.UnregisterListener(EdgerunnersFacts.TriggerTriageSaveRogue(), this.m_listenTriageSaveRogue); }
+    if this.m_listenSmasherEngaged != 0u { qs.UnregisterListener(EdgerunnersFacts.TriggerSmasherEngaged(), this.m_listenSmasherEngaged); }
+
+    this.m_listenStartExtraction = 0u;
+    this.m_listenOverrideLooted = 0u;
+    this.m_listenExitReached = 0u;
+    this.m_listenStartTriage = 0u;
+    this.m_listenTriageSaveDavid = 0u;
+    this.m_listenTriageSaveRogue = 0u;
+    this.m_listenSmasherEngaged = 0u;
+  }
+
+  // Trigger Callbacks (all accept Int32 per QuestsSystem.RegisterListener contract)
+  public func OnTriggerStartExtraction(value: Int32) -> Void {
+    if value > 0 {
+      this.StartBadlandsExtraction();
+    }
+  }
+
+  public func OnTriggerOverrideLooted(value: Int32) -> Void {
+    if value > 0 {
+      this.NotifyOverrideLooted();
+    }
+  }
+
+  public func OnTriggerExitReached(value: Int32) -> Void {
+    if value > 0 {
+      this.CompleteBadlandsExtraction();
+    }
+  }
+
+  public func OnTriggerStartTriage(value: Int32) -> Void {
+    if value > 0 {
+      this.StartCorpoPlazaTriage();
+    }
+  }
+
+  public func OnTriggerTriageSaveDavid(value: Int32) -> Void {
+    if value > 0 {
+      this.ResolveTriageSaveDavid(this.GetFact(EdgerunnersFacts.ImmediateMikoshiPush()) == 1);
+    }
+  }
+
+  public func OnTriggerTriageSaveRogue(value: Int32) -> Void {
+    if value > 0 {
+      this.ResolveTriageSaveRogue();
+    }
+  }
+
+  public func OnTriggerSmasherEngaged(value: Int32) -> Void {
+    if value > 0 {
+      this.RecordSmasherAttempted();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1. Act 1 Split, Badlands Honeypot & Aldecaldo Deployment
+  // ---------------------------------------------------------------------------
+
+  public func SetAct1Path(path: EdgerunnersAct1Path) -> Void {
+    this.SetFact(EdgerunnersFacts.Act1Path(), EnumInt(path));
+    this.DebugLog(s"Act 1 path set to \(EnumInt(path)).");
+  }
+
+  public func GetAct1Path() -> EdgerunnersAct1Path {
+    let raw: Int32 = this.GetFact(EdgerunnersFacts.Act1Path());
+    if raw >= 0 && raw <= 2 {
+      return IntEnum<EdgerunnersAct1Path>(raw);
+    }
+    return EdgerunnersAct1Path.Unset;
+  }
+
+  public func RecordHoneypotExposed(via20IntBypass: Bool) -> Void {
+    this.SetFact(EdgerunnersFacts.HoneypotExposed(), 1);
+    this.SetFact(EdgerunnersFacts.KiwiBreachFailed(), 0);
+    if via20IntBypass {
+      this.SetFact(EdgerunnersFacts.HoneypotBypass20Int(), 1);
+    }
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.RefreshWorldProgressionWatches();
+    }
+    this.DebugLog(s"Badlands honeypot exposed (20 INT bypass: \(via20IntBypass)).");
+  }
+
+  public func RecordKiwiBreachFailed() -> Void {
+    this.SetFact(EdgerunnersFacts.HoneypotExposed(), 0);
+    this.SetFact(EdgerunnersFacts.HoneypotBypass20Int(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiBreachFailed(), 1);
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.RefreshWorldProgressionWatches();
+    }
+    this.DebugLog("Kiwi BD 20 INT breach failed -> skipping Badlands, routing directly to Corpo Plaza.");
+  }
+
+  public func RecordBadlandsGauntletCleared() -> Void {
+    this.SetFact(EdgerunnersFacts.BadlandsGauntletCleared(), 1);
+    this.DebugLog("Badlands Arasaka + MaxTac double-gauntlet cleared.");
+  }
+
+  public func SetAldecaldoDeployment(deploy: EdgerunnersAldecaldoDeployment) -> Void {
+    this.SetFact(EdgerunnersFacts.AldecaldoDeploy(), EnumInt(deploy));
+    this.DebugLog(s"Aldecaldo deployment set to \(EnumInt(deploy)).");
+  }
+
+  public func GetAldecaldoDeployment() -> EdgerunnersAldecaldoDeployment {
+    let raw: Int32 = this.GetFact(EdgerunnersFacts.AldecaldoDeploy());
+    if raw >= 0 && raw <= 2 {
+      return IntEnum<EdgerunnersAldecaldoDeployment>(raw);
+    }
+    return EdgerunnersAldecaldoDeployment.None;
+  }
+
+  public func IsAllyFriendlyFireEnabled() -> Bool {
+    return this.GetFact(EdgerunnersFacts.CfgFriendlyFire()) == 1;
+  }
+
+  public func SetAllyFriendlyFireEnabled(enabled: Bool) -> Void {
+    this.SetFact(EdgerunnersFacts.CfgFriendlyFire(), this.BoolToInt(enabled));
+    this.SetFact(EdgerunnersFacts.CfgFriendlyFireInit(), 2);
+    this.DebugLog(s"Ally friendly fire set to \(enabled).");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Badlands 2-Minute Unmarked Extraction Gamble (Idempotent First-Outcome-Wins)
+  // ---------------------------------------------------------------------------
+
+  // WOLVENKIT_HOOK: Triggered via edgerunners_trigger_start_extraction when MaxTac is wiped.
+  // Do NOT run a parallel .questphase TimeLimit node; REDscript owns this 120s clock.
+  public func StartBadlandsExtraction() -> Void {
+    if this.GetFact(EdgerunnersFacts.ExtractionOutcome()) != EnumInt(EdgerunnersExtractionOutcome.Pending) {
+      return;
+    }
+    if this.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 {
+      return;
+    }
+
+    let duration: Int32 = EdgerunnersConfig.BadlandsExtractionSeconds();
+    this.SetFact(EdgerunnersFacts.BadlandsGauntletCleared(), 1);
+    this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 1);
+    this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), duration);
+    this.SetFact(EdgerunnersFacts.BadlandsContainerLocked(), 0);
+    this.SetFact(EdgerunnersFacts.GhostPingActive(), 0);
+
+    this.ScheduleNextExtractionTick();
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(feedback) {
+      feedback.ShowExtractionStartBanner(duration);
+    }
+    this.DebugLog(s"Badlands extraction started (\(duration)s). Container unlocked; no map pin.");
+  }
+
+  // WOLVENKIT_HOOK: Triggered via edgerunners_trigger_override_looted when V loots the
+  // persistent Badlands LootContainer holding Cyberskeleton Limiter Override & Apex Counter-ICE.
+  public func NotifyOverrideLooted() -> Void {
+    if this.GetFact(EdgerunnersFacts.ExtractionOutcome()) != EnumInt(EdgerunnersExtractionOutcome.Pending) {
+      return;
+    }
+    if this.GetFact(EdgerunnersFacts.BadlandsContainerLocked()) == 1 {
+      return;
+    }
+
+    this.SetFact(EdgerunnersFacts.OverridePickedUp(), 1);
+    this.GrantOverrideQuestItemsIfLoaded();
+    this.DebugLog("Cyberskeleton Limiter Override & Apex Counter-ICE looted.");
+  }
+
+  private func GrantOverrideQuestItemsIfLoaded() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(ps) || !IsDefined(ts) {
+      return;
+    }
+    let player: ref<GameObject> = ps.GetLocalPlayerMainGameObject();
+    if !IsDefined(player) {
+      return;
+    }
+
+    let overrideTdbid: TweakDBID = t"Items.Edgerunners2076_CyberskeletonLimiterOverride";
+    if IsDefined(TweakDBInterface.GetItemRecord(overrideTdbid)) {
+      let overrideID: ItemID = ItemID.FromTDBID(overrideTdbid);
+      if ts.GetItemQuantity(player, overrideID) == 0 {
+        ts.GiveItem(player, overrideID, 1);
+      }
+    }
+
+    let daemonTdbid: TweakDBID = t"Items.Edgerunners2076_ApexCounterICEDaemon";
+    if IsDefined(TweakDBInterface.GetItemRecord(daemonTdbid)) {
+      let daemonID: ItemID = ItemID.FromTDBID(daemonTdbid);
+      if ts.GetItemQuantity(player, daemonID) == 0 {
+        ts.GiveItem(player, daemonID, 1);
+      }
+    }
+  }
+
+  private func RemoveOverrideQuestItemsIfPresent() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(ps) || !IsDefined(ts) {
+      return;
+    }
+    let player: ref<GameObject> = ps.GetLocalPlayerMainGameObject();
+    if !IsDefined(player) {
+      return;
+    }
+
+    let overrideTdbid: TweakDBID = t"Items.Edgerunners2076_CyberskeletonLimiterOverride";
+    if IsDefined(TweakDBInterface.GetItemRecord(overrideTdbid)) {
+      let overrideID: ItemID = ItemID.FromTDBID(overrideTdbid);
+      let qty1: Int32 = ts.GetItemQuantity(player, overrideID);
+      if qty1 > 0 {
+        ts.RemoveItem(player, overrideID, qty1);
+      }
+    }
+
+    let daemonTdbid: TweakDBID = t"Items.Edgerunners2076_ApexCounterICEDaemon";
+    if IsDefined(TweakDBInterface.GetItemRecord(daemonTdbid)) {
+      let daemonID: ItemID = ItemID.FromTDBID(daemonTdbid);
+      let qty2: Int32 = ts.GetItemQuantity(player, daemonID);
+      if qty2 > 0 {
+        ts.RemoveItem(player, daemonID, qty2);
+      }
+    }
+  }
+
+  // WOLVENKIT_HOOK: Triggered via edgerunners_trigger_exit_reached when V reaches the
+  // Badlands exit vehicle TriggerArea before 0:00.
+  public func CompleteBadlandsExtraction() -> Void {
+    if this.GetFact(EdgerunnersFacts.ExtractionOutcome()) != EnumInt(EdgerunnersExtractionOutcome.Pending) {
+      return;
+    }
+
+    this.CancelExtractionTimer();
+    this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
+    this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.BadlandsContainerLocked(), 1);
+
+    let outcome: EdgerunnersExtractionOutcome;
+    if this.GetFact(EdgerunnersFacts.OverridePickedUp()) == 1 {
+      outcome = EdgerunnersExtractionOutcome.LootedAndExtracted;
+      this.SetFact(EdgerunnersFacts.ExtractionOutcome(), EnumInt(outcome));
+      this.DebugLog("Extraction Outcome 1: Looted & extracted before 0:00.");
+    } else {
+      outcome = EdgerunnersExtractionOutcome.ExtractedWithoutLoot;
+      this.SetFact(EdgerunnersFacts.OverridePickedUp(), 0);
+      this.SetFact(EdgerunnersFacts.ExtractionOutcome(), EnumInt(outcome));
+      this.DebugLog("Extraction Outcome 2: Extracted without override; container permanently disabled.");
+    }
+
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(feedback) {
+      feedback.ShowExtractionOutcomeBanner(outcome);
+    }
+    this.SyncRooftopAndCreditsFacts();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.OnBadlandsExtractionFinished(false);
+    }
+  }
+
+  public func OnBadlandsExtractionTick() -> Void {
+    this.m_extractionDelayID = GetInvalidDelayID();
+
+    if this.GetFact(EdgerunnersFacts.ExtractionOutcome()) != EnumInt(EdgerunnersExtractionOutcome.Pending) {
+      return;
+    }
+    if this.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 0 {
+      return;
+    }
+
+    let nextSeconds: Int32 = this.GetFact(EdgerunnersFacts.ExtractionSecondsLeft()) - 1;
+    if nextSeconds <= 0 {
+      this.HandleBadlandsExtractionTimeout();
+      return;
+    }
+
+    this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), nextSeconds);
+    if nextSeconds == 60 || nextSeconds == 30 || nextSeconds == 15 || nextSeconds == 10 || nextSeconds <= 5 {
+      let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(feedback) {
+        feedback.ShowExtractionCountdownBanner(nextSeconds);
+      }
+    }
+    this.ScheduleNextExtractionTick();
+  }
+
+  private func HandleBadlandsExtractionTimeout() -> Void {
+    if this.GetFact(EdgerunnersFacts.ExtractionOutcome()) != EnumInt(EdgerunnersExtractionOutcome.Pending) {
+      return;
+    }
+
+    this.CancelExtractionTimer();
+    this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
+    this.SetFact(EdgerunnersFacts.BadlandsContainerLocked(), 1);
+    this.SetFact(EdgerunnersFacts.ExtractionOutcome(), EnumInt(EdgerunnersExtractionOutcome.TimedOut));
+    this.SetFact(EdgerunnersFacts.QuestFailed(), 1);
+
+    // WOLVENKIT_HOOK: .questphase observes edgerunners_extraction_outcome == 3 /
+    // edgerunners_quest_failed == 1 to play Lucy's flatline SMS/holo fallout and fail the rescue branch.
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(feedback) {
+      feedback.ShowExtractionOutcomeBanner(EdgerunnersExtractionOutcome.TimedOut);
+    }
+    this.SyncRooftopAndCreditsFacts();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.OnBadlandsExtractionFinished(true);
+    }
+    this.DebugLog("Extraction Outcome 3: Timer expired (0:00). Quest failed; container locked.");
+  }
+
+  public func GetExtractionTimeRemaining() -> Int32 {
+    return this.GetFact(EdgerunnersFacts.ExtractionSecondsLeft());
+  }
+
+  public func GetExtractionOutcome() -> EdgerunnersExtractionOutcome {
+    let raw: Int32 = this.GetFact(EdgerunnersFacts.ExtractionOutcome());
+    if raw >= 0 && raw <= 3 {
+      return IntEnum<EdgerunnersExtractionOutcome>(raw);
+    }
+    return EdgerunnersExtractionOutcome.Pending;
+  }
+
+  // Called during the Corpo Plaza Smasher fight when V attempts to stabilize David.
+  // Returns true if David is stabilized (override looted & rescue not failed).
+  // Returns false and activates the 5.0 km Badlands ghost ping ONLY if V extracted without looting.
+  public func RequestDavidStabilization() -> Bool {
+    let questFailed: Int32 = this.GetFact(EdgerunnersFacts.QuestFailed());
+    let hasOverride: Int32 = this.GetFact(EdgerunnersFacts.OverridePickedUp());
+    let outcome: Int32 = this.GetFact(EdgerunnersFacts.ExtractionOutcome());
+
+    if hasOverride == 1 && questFailed == 0 {
+      this.SetFact(EdgerunnersFacts.DavidStabilized(), 1);
+      this.SetFact(EdgerunnersFacts.GhostPingActive(), 0);
+      this.SyncRooftopAndCreditsFacts();
+      this.DebugLog("David stabilized using Cyberskeleton Limiter Override & Apex Counter-ICE.");
+      return true;
+    }
+
+    if outcome == EnumInt(EdgerunnersExtractionOutcome.ExtractedWithoutLoot) && questFailed == 0 {
+      // WOLVENKIT_HOOK: .questphase observes edgerunners_ghost_ping_active == 1 to activate
+      // the dormant journal map pin pointing 5.0 km back to the disabled Badlands container.
+      this.SetFact(EdgerunnersFacts.GhostPingActive(), 1);
+      let gi: GameInstance = this.GetGameInstance();
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(encSys) {
+        encSys.ActivateGhostPingMappin();
+      }
+      let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+      if IsDefined(feedback) {
+        feedback.ShowGhostPingAlert();
+      }
+      this.DebugLog(s"No override in inventory after Badlands exit: armed \(EdgerunnersConfig.BadlandsGhostPingDistanceKm()) km ghost ping.");
+      return false;
+    }
+
+    // Extraction never completed or rescue failed on timeout -> do not arm ghost ping.
+    this.DebugLog("David stabilization denied (rescue failed or extraction incomplete; ghost ping not armed).");
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Mortal Allies & Casualty Tracking
+  // ---------------------------------------------------------------------------
+
+  public func SetAllyDowned(ally: EdgerunnersAllyId, downed: Bool) -> Void {
+    let val: Int32 = this.BoolToInt(downed);
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      this.SetFact(EdgerunnersFacts.PanamDowned(), val);
+    } else if Equals(ally, EdgerunnersAllyId.Mitch) {
+      this.SetFact(EdgerunnersFacts.MitchDowned(), val);
+    }
+  }
+
+  public func RecordAllyRescued(ally: EdgerunnersAllyId) -> Void {
+    this.SetAllyDowned(ally, false);
+    this.DebugLog(s"Ally \(EnumInt(ally)) rescued within bleed-out window.");
+  }
+
+  public func RecordAllyDeath(ally: EdgerunnersAllyId) -> Void {
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      this.SetFact(EdgerunnersFacts.PanamDowned(), 0);
+      this.SetFact(EdgerunnersFacts.PanamDead(), 1);
+      if IsDefined(castSys) { castSys.KillCastRole(EdgerunnersCastRole.Panam); }
+      this.SyncRooftopAndCreditsFacts();
+      this.DebugLog("Panam died -> The Star locked out in q115; credits voicemail suppressed.");
+    } else if Equals(ally, EdgerunnersAllyId.Mitch) {
+      this.SetFact(EdgerunnersFacts.MitchDowned(), 0);
+      this.SetFact(EdgerunnersFacts.MitchDead(), 1);
+      if IsDefined(castSys) { castSys.KillCastRole(EdgerunnersCastRole.Mitch); }
+      this.SyncRooftopAndCreditsFacts();
+      this.DebugLog("Mitch died -> The Star locked out in q115; credits voicemail suppressed.");
+    } else if Equals(ally, EdgerunnersAllyId.Rogue) {
+      this.RecordRogueDeath();
+    } else if Equals(ally, EdgerunnersAllyId.Weyland) {
+      this.RecordWeylandCrashDeath();
+    }
+  }
+
+  public func RecordPanamDeath() -> Void {
+    this.RecordAllyDeath(EdgerunnersAllyId.Panam);
+  }
+
+  public func RecordMitchDeath() -> Void {
+    this.RecordAllyDeath(EdgerunnersAllyId.Mitch);
+  }
+
+  public func RecordWeylandCrashDeath() -> Void {
+    this.SetFact(EdgerunnersFacts.WeylandDead(), 1);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) { castSys.KillCastRole(EdgerunnersCastRole.Weyland); }
+    this.SyncRooftopAndCreditsFacts();
+    this.DebugLog("Crispin Weyland killed in Rogue's AV crash.");
+  }
+
+  // Rogue's death immediately triggers Johnny's rage Relic seizure and locks out The Sun + Reaper.
+  public func RecordRogueDeath() -> Void {
+    this.SetFact(EdgerunnersFacts.RogueDead(), 1);
+    this.SetFact(EdgerunnersFacts.RelicSeizureActive(), 1);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) { castSys.KillCastRole(EdgerunnersCastRole.Rogue); }
+    // WOLVENKIT_HOOK: .scene / Phase 2 gameplay hook observes edgerunners_relic_seizure_active == 1
+    // to drop V to one knee and lock weapons while Smasher executes David.
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(feedback) {
+      feedback.TriggerRelicSeizure(EdgerunnersConfig.RelicSeizureLockoutSeconds());
+    }
+    this.SyncRooftopAndCreditsFacts();
+    this.DebugLog("Rogue died -> Relic seizure triggered; The Sun and (Don't Fear) The Reaper locked out.");
+  }
+
+  public func ClearRelicSeizure() -> Void {
+    this.SetFact(EdgerunnersFacts.RelicSeizureActive(), 0);
+  }
+
+  public func RecordDavidDeath() -> Void {
+    this.SetFact(EdgerunnersFacts.DavidDead(), 1);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) { castSys.KillCastRole(EdgerunnersCastRole.David); }
+    this.SyncRooftopAndCreditsFacts();
+    this.DebugLog("David Martinez died at Corpo Plaza.");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Corpo Plaza AV Crash, 10s Triage & Smasher Engagement
+  // ---------------------------------------------------------------------------
+
+  // WOLVENKIT_HOOK: Triggered via edgerunners_trigger_start_triage on Rogue's AV crash.
+  public func StartCorpoPlazaTriage() -> Void {
+    if this.GetFact(EdgerunnersFacts.TriageChoice()) != EnumInt(EdgerunnersTriageChoice.Unset) {
+      return;
+    }
+    if this.GetFact(EdgerunnersFacts.TriageActive()) == 1 {
+      return;
+    }
+
+    this.RecordWeylandCrashDeath();
+    let duration: Int32 = EdgerunnersConfig.CorpoPlazaTriageSeconds();
+    this.SetFact(EdgerunnersFacts.TriageActive(), 1);
+    this.SetFact(EdgerunnersFacts.TriageSecondsLeft(), duration);
+
+    this.ScheduleNextTriageTick();
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(feedback) {
+      feedback.ShowTriageStartBanner(duration);
+    }
+    this.DebugLog(s"Corpo Plaza triage started (\(duration)s). Weyland KIA.");
+  }
+
+  public func OnCorpoPlazaTriageTick() -> Void {
+    this.m_triageDelayID = GetInvalidDelayID();
+
+    if this.GetFact(EdgerunnersFacts.TriageChoice()) != EnumInt(EdgerunnersTriageChoice.Unset) {
+      return;
+    }
+    if this.GetFact(EdgerunnersFacts.TriageActive()) == 0 {
+      return;
+    }
+
+    let nextSeconds: Int32 = this.GetFact(EdgerunnersFacts.TriageSecondsLeft()) - 1;
+    if nextSeconds <= 0 {
+      this.HandleCorpoPlazaTriageTimeout();
+      return;
+    }
+
+    this.SetFact(EdgerunnersFacts.TriageSecondsLeft(), nextSeconds);
+    this.ScheduleNextTriageTick();
+  }
+
+  private func HandleCorpoPlazaTriageTimeout() -> Void {
+    if this.GetFact(EdgerunnersFacts.TriageChoice()) != EnumInt(EdgerunnersTriageChoice.Unset) {
+      return;
+    }
+    // Hesitating until 0:00 defaults to intercepting Smasher late (Rogue crawls clear wounded).
+    this.ResolveTriageSaveDavid(false);
+    this.DebugLog("Corpo Plaza triage timer expired; defaulted to SaveDavidFirst (Rogue wounded).");
+  }
+
+  public func ResolveTriageSaveDavid(immediateMikoshiPush: Bool) -> Void {
+    if this.GetFact(EdgerunnersFacts.TriageChoice()) != EnumInt(EdgerunnersTriageChoice.Unset) {
+      return;
+    }
+
+    this.CancelTriageTimer();
+    this.SetFact(EdgerunnersFacts.TriageActive(), 0);
+    this.SetFact(EdgerunnersFacts.TriageSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.TriageChoice(), EnumInt(EdgerunnersTriageChoice.SaveDavidFirst));
+    this.SetImmediateMikoshiPush(immediateMikoshiPush);
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(feedback) {
+      feedback.ShowTriageResolvedBanner(EdgerunnersTriageChoice.SaveDavidFirst);
+    }
+    this.DebugLog(s"Triage resolved: Save David First (immediate Mikoshi push: \(immediateMikoshiPush)).");
+  }
+
+  // Can also be updated post-fight if V skips the immediate Mikoshi push afterward.
+  public func SetImmediateMikoshiPush(pushed: Bool) -> Void {
+    this.SetFact(EdgerunnersFacts.ImmediateMikoshiPush(), this.BoolToInt(pushed));
+    if this.GetFact(EdgerunnersFacts.TriageChoice()) == EnumInt(EdgerunnersTriageChoice.SaveDavidFirst) {
+      if pushed {
+        this.SetFact(EdgerunnersFacts.RogueIncapacitated(), 0);
+      } else {
+        this.SetFact(EdgerunnersFacts.RogueIncapacitated(), 1);
+      }
+      this.SyncRooftopAndCreditsFacts();
+    }
+  }
+
+  public func ResolveTriageSaveRogue() -> Void {
+    if this.GetFact(EdgerunnersFacts.TriageChoice()) != EnumInt(EdgerunnersTriageChoice.Unset) {
+      return;
+    }
+
+    this.CancelTriageTimer();
+    this.SetFact(EdgerunnersFacts.TriageActive(), 0);
+    this.SetFact(EdgerunnersFacts.TriageSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.TriageChoice(), EnumInt(EdgerunnersTriageChoice.SaveRogueFirst));
+
+    // If the Aldecaldos were brought to Corpo Plaza, their heroic charge buys time
+    // while David clamps at 10% HP, wiping out Panam and Mitch against Smasher's barrage.
+    if Equals(this.GetAldecaldoDeployment(), EdgerunnersAldecaldoDeployment.BadlandsAndCorpoPlaza) {
+      this.SetFact(EdgerunnersFacts.PanamDowned(), 0);
+      this.SetFact(EdgerunnersFacts.MitchDowned(), 0);
+      this.SetFact(EdgerunnersFacts.PanamDead(), 1);
+      this.SetFact(EdgerunnersFacts.MitchDead(), 1);
+      // WOLVENKIT_HOOK: .scene plays Aldecaldo heroic charge sacrifice & clamps David HP at 10%.
+      this.DebugLog("Triage Save Rogue First + Corpo Plaza Aldecaldos -> Aldecaldo charge wipeout.");
+    }
+
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(feedback) {
+      feedback.ShowTriageResolvedBanner(EdgerunnersTriageChoice.SaveRogueFirst);
+    }
+    this.SyncRooftopAndCreditsFacts();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.RefreshWorldProgressionWatches();
+    }
+  }
+
+  public func GetTriageTimeRemaining() -> Int32 {
+    return this.GetFact(EdgerunnersFacts.TriageSecondsLeft());
+  }
+
+  public func GetTriageChoice() -> EdgerunnersTriageChoice {
+    let raw: Int32 = this.GetFact(EdgerunnersFacts.TriageChoice());
+    if raw >= 0 && raw <= 2 {
+      return IntEnum<EdgerunnersTriageChoice>(raw);
+    }
+    return EdgerunnersTriageChoice.Unset;
+  }
+
+  // WOLVENKIT_HOOK: Called when V enters / damages / defeats Adam Smasher at Corpo Plaza.
+  public func RecordSmasherAttempted() -> Void {
+    if this.GetFact(EdgerunnersFacts.SmasherAttempted()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.SmasherAttempted(), 1);
+    this.SyncRooftopAndCreditsFacts();
+    this.DebugLog("Corpo Plaza Smasher engagement recorded -> Embers Devil trap armed.");
+  }
+
+  // WOLVENKIT_HOOK: Called if V retreats/escapes from Smasher at Corpo Plaza.
+  public func RecordSmasherRetreated() -> Void {
+    this.SetFact(EdgerunnersFacts.SmasherAttempted(), 1);
+    this.SetFact(EdgerunnersFacts.SmasherRetreated(), 1);
+    this.SetFact(EdgerunnersFacts.CorpoPlazaResolved(), 1);
+    this.SyncRooftopAndCreditsFacts();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.RefreshWorldProgressionWatches();
+    }
+    this.DebugLog("Corpo Plaza Smasher retreat recorded -> Embers Devil trap armed.");
+  }
+
+  public func RecordSmasherDefeated() -> Void {
+    this.SetFact(EdgerunnersFacts.SmasherAttempted(), 1);
+    this.SetFact(EdgerunnersFacts.SmasherDefeated(), 1);
+    this.SetFact(EdgerunnersFacts.CorpoPlazaResolved(), 1);
+    this.SyncRooftopAndCreditsFacts();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.RefreshWorldProgressionWatches();
+    }
+    this.DebugLog("Corpo Plaza Adam Smasher defeated -> Embers Devil trap armed & rooftop waypoint unlocked.");
+  }
+
+  public func RecordCorpoPlazaResolved() -> Void {
+    this.SetFact(EdgerunnersFacts.CorpoPlazaResolved(), 1);
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.RefreshWorldProgressionWatches();
+    }
+  }
+
+  public func RecordRooftopEpilogueShown() -> Void {
+    this.SetFact(EdgerunnersFacts.RooftopEpilogueShown(), 1);
+  }
+
+  public const func IsSmasherDefeated() -> Bool {
+    return this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1;
+  }
+
+  public func SetRooftopArasakaChosen(chosen: Bool) -> Void {
+    this.SetFact(EdgerunnersFacts.RooftopArasakaChosen(), this.BoolToInt(chosen));
+    if chosen && this.ShouldArmDevilElevatorTrap() {
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(encSys) {
+        encSys.EnsureEmbersTrapWatch();
+      }
+    }
+    this.DebugLog(s"Rooftop Arasaka (The Devil) choice set to \(chosen).");
+  }
+
+  public const func IsRooftopArasakaChosen() -> Bool {
+    return this.GetFact(EdgerunnersFacts.RooftopArasakaChosen()) == 1;
+  }
+
+  public func SetRogueDeployment(join: Bool) -> Void {
+    this.SetFact(EdgerunnersFacts.RogueDeploy(), this.BoolToInt(join));
+    this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
+    this.DebugLog(s"Rogue Corpo Plaza deployment set to \(join).");
+  }
+
+  public const func IsRogueDeployingToCorpoPlaza() -> Bool {
+    return this.GetFact(EdgerunnersFacts.RogueDeploy()) == 1;
+  }
+
+  public func ResetDevilTrapTriggered() -> Void {
+    this.SetFact(EdgerunnersFacts.DevilTrapTriggered(), 0);
+  }
+
+  // Stops active stage countdown clocks & clears active-timer facts without erasing
+  // completed story outcome facts (ExtractionOutcome, SmasherAttempted, ally deaths, etc.).
+  public func CancelActiveStageCountdowns() -> Void {
+    this.CancelExtractionTimer();
+    this.CancelTriageTimer();
+    this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
+    this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.TriageActive(), 0);
+    this.SetFact(EdgerunnersFacts.TriageSecondsLeft(), 0);
+  }
+
+  // Resets only Badlands extraction facts when replaying the Badlands gauntlet on the same save.
+  public func ResetBadlandsExtractionForReplay() -> Void {
+    if this.GetFact(EdgerunnersFacts.ExtractionOutcome()) == EnumInt(EdgerunnersExtractionOutcome.Pending) {
+      return;
+    }
+    this.CancelExtractionTimer();
+    this.SetFact(EdgerunnersFacts.TriggerStartExtraction(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerOverrideLooted(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerExitReached(), 0);
+    this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
+    this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.BadlandsContainerLocked(), 0);
+    this.SetFact(EdgerunnersFacts.OverridePickedUp(), 0);
+    this.SetFact(EdgerunnersFacts.GhostPingActive(), 0);
+    this.SetFact(EdgerunnersFacts.ExtractionOutcome(), EnumInt(EdgerunnersExtractionOutcome.Pending));
+    this.SetFact(EdgerunnersFacts.QuestFailed(), 0);
+    this.DebugLog("Reset Badlands extraction facts for clean replay.");
+  }
+
+  // One-click clean playtest reset: cancels timers, zeroes all 46 story/encounter/death/triage/
+  // rooftop facts, restores RogueDeploy=1 default, recomputes derived facts, and preserves FF config.
+  public func ResetAllStoryFacts() -> Void {
+    this.CancelActiveStageCountdowns();
+    this.RemoveOverrideQuestItemsIfPresent();
+
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.RestoreNocturneOp55N1();
+      encSys.ReleaseActiveMissionLock();
+    }
+
+    // Act 1 & Badlands
+    this.SetFact(EdgerunnersFacts.Act1Path(), 0);
+    this.SetFact(EdgerunnersFacts.HoneypotExposed(), 0);
+    this.SetFact(EdgerunnersFacts.HoneypotBypass20Int(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiBreachFailed(), 0);
+    this.SetFact(EdgerunnersFacts.BadlandsGauntletCleared(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerStartExtraction(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerOverrideLooted(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerExitReached(), 0);
+    this.SetFact(EdgerunnersFacts.BadlandsContainerLocked(), 0);
+    this.SetFact(EdgerunnersFacts.OverridePickedUp(), 0);
+    this.SetFact(EdgerunnersFacts.GhostPingActive(), 0);
+    this.SetFact(EdgerunnersFacts.ExtractionOutcome(), 0);
+    this.SetFact(EdgerunnersFacts.QuestFailed(), 0);
+
+    // Allies & Casualties
+    this.SetFact(EdgerunnersFacts.AldecaldoDeploy(), 0);
+    this.SetFact(EdgerunnersFacts.PanamDowned(), 0);
+    this.SetFact(EdgerunnersFacts.MitchDowned(), 0);
+    this.SetFact(EdgerunnersFacts.PanamBleedoutSec(), 0);
+    this.SetFact(EdgerunnersFacts.MitchBleedoutSec(), 0);
+    this.SetFact(EdgerunnersFacts.PanamDead(), 0);
+    this.SetFact(EdgerunnersFacts.MitchDead(), 0);
+    this.SetFact(EdgerunnersFacts.WeylandDead(), 0);
+    this.SetFact(EdgerunnersFacts.RogueIncapacitated(), 0);
+    this.SetFact(EdgerunnersFacts.RogueDead(), 0);
+    this.SetFact(EdgerunnersFacts.RelicSeizureActive(), 0);
+    this.SetFact(EdgerunnersFacts.DavidStabilized(), 0);
+    this.SetFact(EdgerunnersFacts.DavidDead(), 0);
+
+    // Corpo Plaza Triage & Smasher
+    this.SetFact(EdgerunnersFacts.TriggerStartTriage(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerTriageSaveDavid(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerTriageSaveRogue(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerSmasherEngaged(), 0);
+    this.SetFact(EdgerunnersFacts.TriageChoice(), 0);
+    this.SetFact(EdgerunnersFacts.ImmediateMikoshiPush(), 0);
+    this.SetFact(EdgerunnersFacts.SmasherAttempted(), 0);
+    this.SetFact(EdgerunnersFacts.SmasherRetreated(), 0);
+    this.SetFact(EdgerunnersFacts.SmasherDefeated(), 0);
+    this.SetFact(EdgerunnersFacts.CorpoPlazaResolved(), 0);
+
+    // Rooftop / Trap & Default Rogue Deploy
+    this.SetFact(EdgerunnersFacts.DevilTrapTriggered(), 0);
+    this.SetFact(EdgerunnersFacts.RooftopArasakaChosen(), 0);
+    this.SetFact(EdgerunnersFacts.RooftopEpilogueShown(), 0);
+    this.SetFact(EdgerunnersFacts.SavedTrackedQuestHash(), 0);
+    this.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
+    this.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
+    this.SetFact(EdgerunnersFacts.RogueDeploy(), 1);
+    this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
+
+    this.SyncRooftopAndCreditsFacts();
+    this.DebugLog("Reset all Edgerunners 2076 story facts (preserved Friendly Fire config).");
+  }
+
+  // WOLVENKIT_HOOK: Called by Misty's Rooftop exit-elevator trigger when V chooses Hanako's deal
+  // while edgerunners_devil_trap_armed == 1 (5s cyberware malfunction glitch -> flatline).
+  public func TriggerDevilElevatorTrap() -> Bool {
+    if !this.ShouldArmDevilElevatorTrap() {
+      return false;
+    }
+    this.SetFact(EdgerunnersFacts.DevilTrapTriggered(), 1);
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(feedback) {
+      feedback.ExecuteDevilElevatorTrapSequence(false);
+    }
+    this.DebugLog("Embers exit-elevator Arasaka neural-kill trap triggered.");
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Misty's Rooftop (q115), Credits Suppression & Embers Trap (Single Source)
+  // ---------------------------------------------------------------------------
+
+  // Computes every derived q115 / credits / trap fact from primary state facts.
+  // All derived facts default to 0 = vanilla behavior.
+  public func SyncRooftopAndCreditsFacts() -> Void {
+    if this.m_isSyncing {
+      return;
+    }
+    this.m_isSyncing = true;
+
+    let panamDead: Int32 = this.GetFact(EdgerunnersFacts.PanamDead());
+    let mitchDead: Int32 = this.GetFact(EdgerunnersFacts.MitchDead());
+    let rogueDead: Int32 = this.GetFact(EdgerunnersFacts.RogueDead());
+    let rogueIncap: Int32 = this.GetFact(EdgerunnersFacts.RogueIncapacitated());
+    let smasherAttempted: Int32 = this.GetFact(EdgerunnersFacts.SmasherAttempted());
+
+    // The Star: hidden iff Panam OR Mitch died (no surviving Basilisk co-pilot).
+    let hideCallPanam: Bool = panamDead == 1 || mitchDead == 1;
+    // The Sun: hidden iff Rogue died OR Rogue is incapacitated recovering (Weyland is KIA).
+    let hideCallRogue: Bool = rogueDead == 1 || rogueIncap == 1;
+    // (Don't Fear) The Reaper: locked out ONLY if Rogue died (stays open if Rogue is incapacitated).
+    let lockoutReaper: Bool = rogueDead == 1;
+    // The Devil double-cross: armed iff V engaged Smasher at Corpo Plaza (win, lose, or retreat).
+    // Badlands timeout does NOT arm this because smasherAttempted stays 0.
+    let armDevilTrap: Bool = smasherAttempted == 1;
+
+    this.SetFact(EdgerunnersFacts.Q115HideCallPanam(), this.BoolToInt(hideCallPanam));
+    this.SetFact(EdgerunnersFacts.Q115HideCallRogue(), this.BoolToInt(hideCallRogue));
+    this.SetFact(EdgerunnersFacts.Q115LockoutReaper(), this.BoolToInt(lockoutReaper));
+    this.SetFact(EdgerunnersFacts.DevilTrapArmed(), this.BoolToInt(armDevilTrap));
+
+    // End-credits voicemail suppression per dead ally.
+    this.SetFact(EdgerunnersFacts.CreditsSkipPanam(), panamDead == 1 ? 1 : 0);
+    this.SetFact(EdgerunnersFacts.CreditsSkipMitch(), mitchDead == 1 ? 1 : 0);
+    this.SetFact(EdgerunnersFacts.CreditsSkipRogue(), rogueDead == 1 ? 1 : 0);
+
+    if armDevilTrap && this.GetFact(EdgerunnersFacts.DevilTrapTriggered()) == 0 {
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(encSys) {
+        encSys.EnsureEmbersTrapWatch();
+      }
+    }
+
+    this.m_isSyncing = false;
+  }
+
+  // Clean one-line query helpers reading derived facts (zero duplicated boolean logic).
+  public const func CanCallPanamOnRooftop() -> Bool {
+    return this.GetFact(EdgerunnersFacts.Q115HideCallPanam()) == 0;
+  }
+
+  public const func CanCallRogueOnRooftop() -> Bool {
+    return this.GetFact(EdgerunnersFacts.Q115HideCallRogue()) == 0;
+  }
+
+  public const func CanTriggerDontFearTheReaper() -> Bool {
+    return this.GetFact(EdgerunnersFacts.Q115LockoutReaper()) == 0;
+  }
+
+  public const func ShouldArmDevilElevatorTrap() -> Bool {
+    return this.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1;
+  }
+
+  public const func ShouldSuppressCreditsVoicemail(ally: EdgerunnersAllyId) -> Bool {
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      return this.GetFact(EdgerunnersFacts.CreditsSkipPanam()) == 1;
+    }
+    if Equals(ally, EdgerunnersAllyId.Mitch) {
+      return this.GetFact(EdgerunnersFacts.CreditsSkipMitch()) == 1;
+    }
+    if Equals(ally, EdgerunnersAllyId.Rogue) {
+      return this.GetFact(EdgerunnersFacts.CreditsSkipRogue()) == 1;
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internal Timer & QuestsSystem Helpers
+  // ---------------------------------------------------------------------------
+
+  private func ScheduleNextExtractionTick() -> Void {
+    this.CancelExtractionTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_extractionDelayID = ds.DelayCallback(
+      EdgerunnersExtractionTickCallback.Create(this),
+      EdgerunnersConfig.CountdownTickSeconds(),
+      EdgerunnersConfig.ExtractionAffectedByTimeDilation()
+    );
+  }
+
+  private func CancelExtractionTimer() -> Void {
+    if this.m_extractionDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_extractionDelayID);
+      }
+      this.m_extractionDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private func ScheduleNextTriageTick() -> Void {
+    this.CancelTriageTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_triageDelayID = ds.DelayCallback(
+      EdgerunnersTriageTickCallback.Create(this),
+      EdgerunnersConfig.CountdownTickSeconds(),
+      false
+    );
+  }
+
+  private func CancelTriageTimer() -> Void {
+    if this.m_triageDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_triageDelayID);
+      }
+      this.m_triageDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private const func GetQuestsSystem() -> ref<QuestsSystem> {
+    return GameInstance.GetQuestsSystem(this.GetGameInstance());
+  }
+
+  private const func GetFact(factName: CName) -> Int32 {
+    let qs: ref<QuestsSystem> = this.GetQuestsSystem();
+    if !IsDefined(qs) {
+      return 0;
+    }
+    return qs.GetFact(factName);
+  }
+
+  private func SetFact(factName: CName, value: Int32) -> Void {
+    let qs: ref<QuestsSystem> = this.GetQuestsSystem();
+    if !IsDefined(qs) {
+      return;
+    }
+    qs.SetFact(factName, value);
+  }
+
+  private const func BoolToInt(value: Bool) -> Int32 {
+    return value ? 1 : 0;
+  }
+
+  private const func DebugLog(msg: String) -> Void {
+    if EdgerunnersConfig.EnableDebugLogging() {
+      ScriptLog(s"[Edgerunners2076] \(msg)");
+    }
+  }
+}

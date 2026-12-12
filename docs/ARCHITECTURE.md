@@ -1,0 +1,188 @@
+# Edgerunners 2076 — Phase 1 Architecture, QuestFact Registry & q115 Matrix
+
+## 1. Logic-First Architecture & Core Invariants
+
+1. **Single Source of Truth (`QuestsSystem`)**:
+   - `EdgerunnersStateSystem` stores **zero `persistent` fields** and **zero persisted `DelayID`s**.
+   - All quest progression, countdown state, ally mortality, runtime config (`edgerunners_cfg_friendly_fire`), and ending lockouts are stored exclusively as `Int32` `QuestsSystem` facts.
+2. **Zero-Default Vanilla Compatibility**:
+   - Every derived `q115`, credits-suppression, and Embers trap fact defaults to `0 = vanilla behavior` (`1` = hide/lockout/skip/arm). Unplayed or pre-mod saves behave identically to stock Cyberpunk 2077.
+3. **Timer Ownership & Save Locking Contract**:
+   - **REDscript owns both countdown clocks** (120s Badlands extraction and 10s Corpo Plaza AV triage) via `DelaySystem` 1-second `DelayCallback` ticks writing `edgerunners_extraction_seconds_left` / `edgerunners_triage_seconds_left`.
+   - Future WolvenKit `.questphase` graphs MUST **only write Trigger facts** and **read Derived/State facts**—never run a parallel `TimeLimit` node that could race REDscript.
+   - `EdgerunnersStateSystem.IsSavingLocked()` returns `true` while either countdown is active. On session restore (`OnPlayerPuppetAttached` / `OnRestored`), active countdowns defensively re-arm from their saved `*_seconds_left` fact.
+   - `isAffectedByTimeDilation = true` is intentionally enabled on the Badlands extraction clock so Sandevistan time dilation aids the 2-minute gamble.
+4. **Vanilla 2.51 Zero-Dependency Compilation**:
+   - Phase 1 `.reds` compiles cleanly against stock Cyberpunk 2077 2.51 `final.redscripts` using only `ScriptableSystem`, `QuestsSystem`, `DelaySystem`, and `PlayerSystem` (no Codeware or RED4ext runtime APIs).
+   - Canonical module-qualified system lookup: `n"Edgerunners2076.EdgerunnersStateSystem"`.
+
+---
+
+## 2. Complete `QuestFact` Registry
+
+Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questphase` / CET harness; listened to by REDscript), **State** (written by REDscript transitions), and **Derived** (computed solely by `SyncRooftopAndCreditsFacts()`, read by `.questphase`).
+
+### 2.1 Act 1 Split & Badlands Honeypot
+
+| Fact Name | Category | Values | Writer | Purpose |
+| --- | --- | --- | --- | --- |
+| `edgerunners_act1_path` | State | `0` unset, `1` solo Smasher first, `2` Maine's crew Day 1 | REDscript | Act 1 binary timeline split |
+| `edgerunners_honeypot_exposed` | State | `0` / `1` | REDscript | Kiwi spiked BD or 20 INT breach revealed Badlands trap |
+| `edgerunners_honeypot_bypass_20int` | State | `0` / `1` | REDscript | Player used 20 Intelligence netrunner bypass |
+| `edgerunners_kiwi_breach_failed` | State | `0` / `1` | REDscript | `1` when player failed the 20 INT Kiwi BD check (skips Badlands and routes directly to Corpo Plaza without override) |
+| `edgerunners_badlands_gauntlet_cleared` | State | `0` / `1` | REDscript | Arasaka hit squad + MaxTac drop cleared |
+
+### 2.2 Badlands 2-Minute Unmarked Extraction Gamble
+
+| Fact Name | Category | Values | Writer | Purpose |
+| --- | --- | --- | --- | --- |
+| `edgerunners_trigger_start_extraction` | **Trigger** | `0` -> `1` | WolvenKit / CET | Starts 120s extraction clock & unlocks container |
+| `edgerunners_trigger_override_looted` | **Trigger** | `0` -> `1` | WolvenKit / CET | Fired when V loots the unmarked Badlands `LootContainer` |
+| `edgerunners_trigger_exit_reached` | **Trigger** | `0` -> `1` | WolvenKit / CET | Fired when V enters exit vehicle `TriggerArea` |
+| `edgerunners_badlands_extraction_active` | State | `0` / `1` | REDscript | `1` while 120s extraction clock is ticking (locks saving) |
+| `edgerunners_extraction_seconds_left` | State | `0..120` | REDscript | Remaining extraction seconds (updated once per 1s tick) |
+| `edgerunners_badlands_container_locked` | State | `0` / `1` | REDscript | `1` once extracted or timed out (permanently disables container) |
+| `edgerunners_override_picked_up` | State | `0` / `1` | REDscript | `1` iff Limiter Override & Apex Counter-ICE were looted before exit |
+| `edgerunners_ghost_ping_active` | State | `0` / `1` | REDscript | `1` iff V exited without loot (`outcome == 2`) and tries to stabilize David (`5.0 km` dormant pin) |
+| `edgerunners_extraction_outcome` | State | `0` pending, `1` looted+extracted, `2` extracted without loot, `3` timed out | REDscript | Idempotent first-outcome-wins latch preventing exit/timeout race |
+| `edgerunners_quest_failed` | State | `0` / `1` | REDscript | `1` on `0:00` timeout in Badlands (triggers Lucy flatline fallout) |
+
+### 2.3 Split Aldecaldo Deployment, Mortal Allies & Runtime Config
+
+| Fact Name | Category | Values | Writer | Purpose |
+| --- | --- | --- | --- | --- |
+| `edgerunners_aldec_deploy` | State | `0` none, `1` Badlands only, `2` Badlands + Corpo Plaza | REDscript | Two-step Aldecaldo call-in commitment |
+| `edgerunners_rogue_deploy` | State | `0` skip, `1` join Corpo Plaza (default `1`) | REDscript | Optional toggle for whether Rogue & Weyland join the Corpo Plaza assault |
+| `edgerunners_rogue_deploy_init` | State | `0` / `1` | REDscript | One-time init sentinel (`1`) seeding `edgerunners_rogue_deploy = 1` on session init |
+| `edgerunners_panam_downed` | State | `0` / `1` | REDscript | Panam currently in 6–8s downed bleed-out rescue window (locks saving) |
+| `edgerunners_mitch_downed` | State | `0` / `1` | REDscript | Mitch currently in 6–8s downed bleed-out rescue window (locks saving) |
+| `edgerunners_panam_bleedout_sec` | State | `0..8` | REDscript | Remaining seconds in Panam's bleed-out rescue window |
+| `edgerunners_mitch_bleedout_sec` | State | `0..8` | REDscript | Remaining seconds in Mitch's bleed-out rescue window |
+| `edgerunners_panam_dead` | State | `0` / `1` | REDscript | Panam permanently dead |
+| `edgerunners_mitch_dead` | State | `0` / `1` | REDscript | Mitch permanently dead |
+| `edgerunners_weyland_dead` | State | `0` / `1` | REDscript | Crispin Weyland killed in Rogue's AV crash |
+| `edgerunners_cfg_friendly_fire` | State | `0` / `1` | REDscript | Runtime toggle for player gunfire/melee/grenade ally friendly fire (defaults to `1` = ON) |
+| `edgerunners_cfg_friendly_fire_init` | State | `0` / `2` | REDscript | One-time init sentinel (`2`) so `EdgerunnersConfig.DefaultAllyFriendlyFire()` (`true`) seeds cleanly |
+
+### 2.4 Corpo Plaza AV Crash, 10s Triage & Smasher Cascade
+
+| Fact Name | Category | Values | Writer | Purpose |
+| --- | --- | --- | --- | --- |
+| `edgerunners_trigger_start_triage` | **Trigger** | `0` -> `1` | WolvenKit / CET | Starts 10s AV-crash triage clock & records Weyland KIA |
+| `edgerunners_trigger_triage_save_david` | **Trigger** | `0` -> `1` | WolvenKit / CET | Resolves triage as Save David First (intercept Smasher) |
+| `edgerunners_trigger_triage_save_rogue` | **Trigger** | `0` -> `1` | WolvenKit / CET | Resolves triage as Save Rogue First (breach AV hatch) |
+| `edgerunners_trigger_smasher_engaged` | **Trigger** | `0` -> `1` | WolvenKit / CET | Marks that V actually engaged Smasher at Corpo Plaza |
+| `edgerunners_triage_active` | State | `0` / `1` | REDscript | `1` while 10s triage clock is active (locks saving) |
+| `edgerunners_triage_seconds_left` | State | `0..10` | REDscript | Remaining triage seconds (if `0`, defaults to Save David First, Rogue wounded) |
+| `edgerunners_triage_choice` | State | `0` unset, `1` save David, `2` save Rogue | REDscript | Idempotent triage choice latch |
+| `edgerunners_immediate_mikoshi_push` | State | `0` / `1` | REDscript | `1` if V pushed Mikoshi immediately after saving David |
+| `edgerunners_rogue_incapacitated` | State | `0` / `1` | REDscript | `1` if Save David First + skipped immediate Mikoshi push |
+| `edgerunners_rogue_dead` | State | `0` / `1` | REDscript | `1` if Rogue died at Corpo Plaza |
+| `edgerunners_relic_seizure_active` | State | `0` / `1` | REDscript | `1` immediately on Rogue's death (drops V to knee, locks weapons) |
+| `edgerunners_david_stabilized` | State | `0` / `1` | REDscript | `1` if `RequestDavidStabilization()` succeeded with override |
+| `edgerunners_david_dead` | State | `0` / `1` | REDscript | `1` if David died at Corpo Plaza |
+| `edgerunners_smasher_attempted` | State | `0` / `1` | REDscript | `1` iff V engaged Adam Smasher at Corpo Plaza |
+| `edgerunners_smasher_retreated` | State | `0` / `1` | REDscript | `1` if V retreated/escaped from Smasher at Corpo Plaza |
+| `edgerunners_smasher_defeated` | State | `0` / `1` | REDscript | `1` once Adam Smasher is defeated at Corpo Plaza |
+| `edgerunners_corpo_plaza_resolved` | State | `0` / `1` | REDscript | `1` once Corpo Plaza ends via Smasher defeat or retreat (unlocks Misty's Rooftop waypoint) |
+
+### 2.5 Misty's Rooftop (`q115`), Credits & Embers Trap (Derived — `0 = Vanilla`)
+
+| Fact Name | Category | Values | Writer | Formula |
+| --- | --- | --- | --- | --- |
+| `edgerunners_q115_hide_call_panam` | **Derived** | `0` show, `1` hide | `SyncRooftopAndCreditsFacts()` | `panam_dead == 1 \|\| mitch_dead == 1` |
+| `edgerunners_q115_hide_call_rogue` | **Derived** | `0` show, `1` hide | `SyncRooftopAndCreditsFacts()` | `rogue_dead == 1 \|\| rogue_incapacitated == 1` |
+| `edgerunners_q115_lockout_reaper` | **Derived** | `0` open, `1` locked | `SyncRooftopAndCreditsFacts()` | `rogue_dead == 1` |
+| `edgerunners_devil_trap_armed` | **Derived** | `0` vanilla, `1` armed | `SyncRooftopAndCreditsFacts()` | `smasher_attempted == 1` |
+| `edgerunners_devil_trap_triggered` | State | `0` / `1` | `TriggerDevilElevatorTrap()` | `1` once Misty's Rooftop elevator triggers Arasaka 5s cyberware glitch -> flatline |
+| `edgerunners_rooftop_arasaka_chosen` | State | `0` / `1` | `SetRooftopArasakaChosen()` | `1` once V sides with Hanako/Arasaka on Misty's Rooftop (`q115`) |
+| `edgerunners_rooftop_epilogue_shown` | State | `0` / `1` | `RecordRooftopEpilogueShown()` | `1` once V activates the Misty's Rooftop terrace Crew Epilogue summary pin |
+| `edgerunners_saved_tracked_quest_hash` | State | `Int32` hash | `ApplyActiveMissionLock()` | Saved vanilla tracked journal entry hash restored when active-mission lock releases |
+| `edgerunners_nocturne_disabled` | State | `0` / `1` | `DisableNocturneOp55N1()` | `1` once `Nocturne Op55N1` (`q115`) is suppressed after chain completion (reversible via `Reset Story`) |
+| `edgerunners_nocturne_hash` | State | `Int32` hash | `DisableNocturneOp55N1()` | Saved `q115` journal entry hash for clean restoration on `Reset Story` |
+| `edgerunners_credits_skip_panam` | **Derived** | `0` play, `1` skip | `SyncRooftopAndCreditsFacts()` | `panam_dead == 1` |
+| `edgerunners_credits_skip_mitch` | **Derived** | `0` play, `1` skip | `SyncRooftopAndCreditsFacts()` | `mitch_dead == 1` |
+| `edgerunners_credits_skip_rogue` | **Derived** | `0` play, `1` skip | `SyncRooftopAndCreditsFacts()` | `rogue_dead == 1` |
+
+---
+
+## 3. Misty's Rooftop (`q115`) Lockout & Credits Suppression Matrix
+
+| Ending / Option | Condition to Lock Out / Suppress | Derived Fact (`1` = Lock/Skip) | Notes |
+| --- | --- | --- | --- |
+| **Call Panam** (*The Star*) | `edgerunners_panam_dead == 1` OR `edgerunners_mitch_dead == 1` | `edgerunners_q115_hide_call_panam` | No surviving Basilisk co-pilot |
+| **Call Rogue** (*The Sun*) | `edgerunners_rogue_dead == 1` OR `edgerunners_rogue_incapacitated == 1` | `edgerunners_q115_hide_call_rogue` | Weyland is KIA in AV crash; Rogue dead or recovering |
+| **(Don't Fear) The Reaper** | `edgerunners_rogue_dead == 1` ONLY | `edgerunners_q115_lockout_reaper` | Remains **open** if Rogue is only `incapacitated` |
+| **Trust Arasaka** (*The Devil*) | Selectable on rooftop (`PointOfNoReturn` intact); trap arms iff `smasher_attempted == 1` (win, lose, or retreat against Smasher) | `edgerunners_devil_trap_armed` | Badlands `0:00` timeout does **not** arm trap (`smasher_attempted == 0`). Any Corpo Plaza Smasher engagement turns Hanako's deal into an Embers exit-elevator trap routing to `Path of Least Resistance`. |
+| **End-Credits Voicemails** | Dead ally (`panam_dead`, `mitch_dead`, `rogue_dead`) | `edgerunners_credits_skip_*` | Suppresses posthumous voicemails cleanly |
+
+> **Phase 2 Compatibility Note (`q115`)**: Patching vanilla `q115` `.questphase` condition nodes in Phase 2 may conflict with other mods that modify Misty's Rooftop `.questphase` graphs. Keep all condition checks bound strictly to the single-fact `edgerunners_q115_*` / `edgerunners_credits_skip_*` flags so patches remain minimal and mergeable.
+
+---
+
+## 4. WolvenKit `// WOLVENKIT_HOOK:` Wiring Checklist & CR2W Pack Workflow
+
+### Hook Boundaries Marked in REDscript
+1. `EdgerunnersConfig.BadlandsContainerPosition()` — Replace placeholder Badlands `Vector4` once Phase 2 `.streamingsector` places the persistent unmarked `LootContainer` (no `JournalQuestMapPin`, Kiroshi scan radius ~18m).
+2. `RegisterTriggerListeners()` — `.questphase` nodes write `1` to `edgerunners_trigger_*` facts (never mirror REDscript timers).
+3. `StartBadlandsExtraction()` / `NotifyOverrideLooted()` / `CompleteBadlandsExtraction()` — Bound to MaxTac wipe, persistent container loot, and exit vehicle `TriggerArea`.
+4. `HandleBadlandsExtractionTimeout()` — `.questphase` reads `edgerunners_extraction_outcome == 3` / `edgerunners_quest_failed == 1` to fire Lucy's flatline SMS (`Edgerunners2076_SMS_Lucy_BadlandsTimeout`) and fail the rescue branch.
+5. `RequestDavidStabilization()` — `.questphase` reads `edgerunners_ghost_ping_active == 1` to activate the dormant `5.0 km` Badlands journal waypoint when V extracted without looting.
+6. `RecordRogueDeath()` — `.scene` / Phase 2 gameplay hook reads `edgerunners_relic_seizure_active == 1` to drop V to one knee and lock weapons while Smasher executes David.
+7. `ResolveTriageSaveRogue()` — `.scene` triggers the Aldecaldo heroic charge sacrifice & clamps David's HP at `10%` when `edgerunners_aldec_deploy == 2`.
+8. `TriggerDevilElevatorTrap()` — Embers exit-elevator `.questphase` checks `edgerunners_devil_trap_armed == 1`, calls `TriggerDevilElevatorTrap()`, plays `Edgerunners2076_SMS_Embers_ArasakaTrapAlert`, and routes into `Path of Least Resistance`.
+
+### CR2W Packing Workflow (`source/archive/` -> `archive/pc/mod/`)
+1. Edit `source/archive/edgerunners2076/localization/en-us/onscreens.json` (WolvenKit CR2W `JsonResource`, `primaryKey: 0`).
+2. Import to cooked `.json` resource and pack into `archive/pc/mod/edgerunners2076.archive` using `WolvenKit.CLI.exe` (with `DOTNET_ROOT=%LOCALAPPDATA%\Microsoft\dotnet` when `.NET 10` x64 is installed) or WolvenKit GUI.
+3. Keep `archive/pc/mod/edgerunners2076.xl` alongside the packed `.archive`; never place loose `.json` files directly inside `archive/pc/mod/`.
+
+---
+
+## 5. Phase 2 Module Boundaries (Mortality, Relic/Embers Effects & HUD)
+
+### 5.1 `EdgerunnersMortalitySystem` (`Edgerunners2076.EdgerunnersMortalitySystem`)
+- **Scoped Strictly to Clones**: All `@wrapMethod` hooks (`NPCPuppet.OnGameAttached`, `NPCPuppet.OnPotentialDeath`, `NPCPuppet.OnDeath`, `DamageSystem.ModifyHitFlagsForPlayer`, `DamageSystem.PreProcess`) check `EdgerunnersRecords.ResolveMortalAllyId` or `IsEdgerunnersDavid` (`Character.Edgerunners2076_*`). Vanilla quest NPCs are never altered.
+- **Friendly-Fire Hook Order**: `PlayerPuppet.IsTargetFriendlyNPC` unlocks aiming/firing without flipping `AttitudeAgent`; `IgnoreFriendlyTargets.Process` unblocks `GameEffectSystem` bullet/projectile filtering; `DamageSystem.ModifyHitFlagsForPlayer` re-adds `hitFlag.FriendlyFire` after `wrappedMethod` iff target is a friendly-fire cast puppet and `edgerunners_cfg_friendly_fire == 1`; `ScriptedPuppetPS.IsQuickHacksExposed`, `ScriptedPuppet.IsQuickHackAble`, `HUDManager.CanShowHintMessage`, `NPCPuppet.OnNonStealthQuickHackVictimEvent`, and `DamageSystem.ProcessStatusEffects` unlock full quickhacking (including Overheat/Contagion/System Collapse without triggering a friendly trace alert); `NPCPuppet.OnPostInitialize`, `OnGameAttached`, and `ApplyMortalCastStats` strip all `GodModeSystem` sources, `Invulnerable`/`InvulnerableAfterDefeated` effects, Elite subdermal armor, and quickhack immunities, enforcing `EdgerunnersConfig` Max HP (`500–750`) and modest armor (`25.0`).
+- **6–8s Panam/Mitch Bleed-Out Rescue Window**: `NPCPuppet.OnPotentialDeath` intercepts lethal hits on Panam/Mitch, applies `BaseStatusEffect.Edgerunners2076_AllyBleedout` (falling back to `BaseStatusEffect.DefeatedWithRecover`), clamps HP to `1%`, starts a 1s `DelayCallback` countdown (`edgerunners_panam_bleedout_sec` / `edgerunners_mitch_bleedout_sec`), and kills permanently via `npc.Kill(null, false, false)` + `RecordAllyDeath` if the timer reaches `0`.
+- **David 10% HP Clamp**: `DamageSystem.PreProcess` sets `hitEvent.attackData.SetMinimumHealthPercent(10.0)` while `TriageChoice == SaveRogueFirst && DavidStabilized == 0 && DavidDead == 0 && RelicSeizureActive == 0`.
+
+### 5.2 `EdgerunnersFeedbackSystem` (`Edgerunners2076.EdgerunnersFeedbackSystem`)
+- **Johnny's Rage Relic Seizure**: Applies `BaseStatusEffect.JohnnySicknessHeavy`, `GameplayRestriction.NoWeapons`, `GameplayRestriction.NoCombat`, `GameplayRestriction.ForceCrouch`, `GameplayRestriction.NoMovement` via `StatusEffectSystem` with timed auto-clear (`DelayCallback`) and load-time cleanup (`SanitizePlayerRestrictionsOnLoad`) so V can never be soft-locked across reloads.
+- **Embers Exit-Elevator Neural-Kill**: Applies `JohnnySicknessHeavy`, `NoWeapons`, `NoMovement`, `BaseStatusEffect.CyberwareInstallationAnimationBlackout`. `previewOnly = true` auto-clears after 4.0s for safe CET testing.
+- **HUD Localization Fallback Contract**: `ResolveLocalizedOrFallback(locKey, fallbackText)` resolves ArchiveXL keys via `GetLocalizedTextByKey(locKey)` (pre-localized for `UI_Notifications.WarningMessage`, which displays raw text) and falls back to clean English strings whenever `edgerunners2076.archive` is not yet packed.
+
+### 5.3 `EdgerunnersCastSystem` (`Edgerunners2076.EdgerunnersCastSystem`)
+- **Native 2.51 Cast Spawner (`PreventionSpawnSystem`)**: Spawns story NPCs in a ground-raycasted semicircle facing V via `RequestUnitSpawn` and isolates our `requestID`/`entityID` tickets inside `@wrapMethod(PreventionSpawnSystem)` (`SpawnRequestFinished` / `DespawnCallback`) so vanilla `PreventionSystem` police logic is untouched.
+- **Automatic Vanilla/EP1 Fallback**: Checks `TweakDBInterface.GetCharacterRecord(Character.Edgerunners2076_*)` and falls back to fixed-appearance 2.51/EP1 records (`Character.Panam` + `PanamRestoreDefaultHealth`, `Mitch`, `Rogue`, `Weyland`, `q113_boss_smasher`, plus `mq025_cesar` [David], `songbird` [Lucy], `Placide` [Maine], `q112_arasaka_netrunner` [Kiwi]) before RED4ext/TweakXL loads; `EdgerunnersMortalitySystem` checks tracked spawned `EntityID`s so mortal ally rules, friendly fire, 7s bleed-out, Relic seizure, and David's 10% clamp work live on spawned NPCs without touching vanilla NPCs elsewhere.
+- **Dual-Layer Floating Nametags**:
+  1. Simultaneous overhead world tags via `MappinSystem.RegisterMappinWithObject` carrying `EdgerunnersCastMappinData`, styled via `@wrapMethod(WorldMappinsContainerController) CreateMappinUIProfile` (`WorldMappinUIProfile.Interaction`) + `@wrapMethod(QuestMappinController)` (`OnIntro` / `OnUpdate`).
+  2. Crosshair nameplate + 35m range + Kiroshi scanner name via `@wrapMethod(NameplateVisualsLogicController) SetVisualData`, `@wrapMethod(NpcNameplateGameController) HelperCheckDistance`, and `@wrapMethod(NPCPuppet) CompileScannerChunks`.
+- **Ground-Safe Badlands Teleport**: `TeleportToBadlands()` teleports to a resolvable Badlands `FastTravelSystem` dataterm (`TeleportToNode`), falling back to `TeleportToGroundSafe` (temporary `Invulnerable` fall-guard + delayed `SpatialQueriesSystem.SyncRaycastByCollisionGroup(..., n"Static", ...)` terrain snap).
+
+---
+
+## 6. Phase 3 Playable Encounter Director (`Edgerunners2076.EdgerunnersEncounterSystem`)
+
+- **Act 1 & Real `20 INT` Breach**: `AttemptKiwiBDBreach()` reads V's real `gamedataStatType.Intelligence` + `IntelligenceSkillcheckBonus` via `StatsSystem` (`Min(base + bonus, 20) >= 20`) and calls `stateSys.RecordHoneypotExposed(via20Int)`.
+- **Badlands Double-Gauntlet + Extraction (Sunset Motel Courtyard & 4-Lane Highway)**:
+  - Anchored at **Sunset Motel** (`1628.26, -775.43, 49.98`, `yaw = -53.0` facing ENE across open courtyard), with static drop bag anchor at `(1640.0, -766.0, 50.0)` and closer **Westbound (Night City side)** Highway Extraction Exit at `(1557.94, -761.49, 49.95)` (`~72m` WSW along the highway, `9.0m` trigger radius). Uses two-pass `SyncRaycastByCollisionPreset(..., n"World Static", ...)` ground probing (`+2.5..-6.0` headroom pass first, `+35..-60` outdoor fallback, `+0.35m` clearance).
+  - Friendly cast uses `n"follower"` (`Attitudes.Group_Follower`) and enemies use `n"enemyHostile"` (`Attitudes.Group_EnemyHostile`); `CrossEngageEnemiesAndAllies()` pairs live enemies <-> friendly cast + V with mutual `AIA_Hostile`, bidirectional `TargetTrackingExtension.InjectThreat(..., 1.0)`, and `NPCStatesComponent.AlertPuppet(...)`. `@wrapMethod(ScriptedPuppet) IsPrevention()` returns `false` for tracked wave enemies so MaxTac Wave 2 never de-aggros at 0 wanted stars.
+  - `@wrapMethod(AIActionTarget) UpdateThreatsValue` invokes both `RebalanceSmasherThreats(puppet)` and `RebalanceWaveEnemyThreats(puppet)` (strictly guarded on `IsTrackedWaveEnemyEntity`), deterministically splitting Badlands Wave 1/2 enemies ~50/50 via `EntityID.GetHash` so half actively pressure Mitch & Panam (`4.0` focus / `2.5` secondary vs `1.5` V baseline, jumping V to `5.5` if V damaged the enemy within `3.0s` via `GetLastDamageTimeFrom` or stands within `5.0m`). Mitch `(1631.0, -772.0, 50.0)` and Panam `(1633.0, -779.0, 50.0)` spawn on the open Sunset Motel apron with unobstructed LOS.
+  - Wave 1 spawns 4 verified `arasaka.tweak` units in the open NE courtyard; Wave 2 spawns 4 non-prevention MaxTac units (`Edgerunners2076_MaxTac_*` with vanilla fallback). Panam/Mitch/Rogue/David encounter spawns are gated on their respective `*_dead == 0` facts.
+  - On Wave 2 wipe, spawns a physical Arasaka drop bag (`LootManager.SpawnItemDropOfManyItems`, `n"arasakaDropBag"`) holding `CyberskeletonLimiterOverride` + `ApexCounterICEDaemon` (falling back to `Items.q000_abernathy_data_shard` when TweakXL isn't loaded), starts the 120s extraction clock, registers a **Yellow** `"EXTRACTION EXIT"` pin on the highway and a **Cyan** `"OPTIONAL: LIMITER OVERRIDE"` pin (`MinorActivityVariant`) on the drop bag, and supports both inventory pickup and `<= 2.5m` auto-collect fallback.
+- **Custom 4-Character Edgerunners Outfits (`archive/pc/mod/Edgerunners2076.archive`)**:
+  - Unified `.archive` packing custom appearances for **David** (`david_martinez` on `mq025_cesar.ent`), **Lucy** (`lucy_edgerunner` on `ep1\quest\primary_characters\songbird.ent`), **Kiwi** (`kiwi_edgerunner` on `q112_arasaka_netrunner.ent`), and **Maine** (`maine_edgerunner` on `placide.ent`) without overwriting any vanilla NPC appearance. Activated on spawn via `PrefetchAppearanceChange` + `ScheduleAppearanceChange` in `EdgerunnersCastSystem.TryHandleSpawnFinished` and mirrored in `edgerunners_npcs.yaml`.
+- **Phase 4B In-World Quest Flow, Triage Rescue, Limiter Override Payoff & Zero-CET Progression**:
+  - **10s Corpo Plaza AV Triage Proximity Rescue**: Pulsing world pins (`EdgerunnersWorldPinData.m_isPulsing`, `offset.Z = 2.05`) attach to live David (`"SAVE DAVID [<2.8M]"`, Yellow) and live Rogue (`"BREACH ROGUE AV [<2.8M]"`, Cyan) during `TriageActive == 1`; stepping within `<= 2.8m` resolves triage immediately while keeping CET buttons as shortcuts.
+  - **Limiter Override Combat Payoff**: When `edgerunners_override_picked_up == 1` in Corpo Plaza, tracked `gameStatModifierData` handles buff V (`BonusDamageAgainstBosses +25`, `CritChance +15`, `CritDamage +35`, `QuickhacksCooldownReduction +25`, `Armor +150`) and David (`NPCDamage 1.35x`, `Armor +300`, HP restore `>= 85%`), removed strictly by handle via `StatsSystem.RemoveModifier` on encounter end. Stepping within `<= 2.8m` of David post-triage (or auto on `SaveDavidFirst` with override) triggers `RequestDavidStabilization()` / `5.0 km` Ghost Ping once.
+  - **Zero-CET Act-to-Act Waypoints & Rooftop Epilogue**: `RefreshWorldProgressionWatches()` guides V via `"BADLANDS HONEYPOT"` (`<= 45m` auto-start) -> `"INTERCEPT ADAM SMASHER"` (`<= 55m` auto-start) -> `"MISTY'S ROOFTOP: FINAL CHOICE"` (auto-launch on arrival), exposing both `"ARASAKA DEAL — TAKE ELEVATOR"` (descending shaft auto-selects Arasaka & fires Devil flatline if armed) and `"FINAL CHOICE: CREW EPILOGUE"` at `(-1541.5, 1201.5, 57.1)` (`<= 2.2m` displays survivors + unlocked `q115` paths).
+- **Real `5.0 km` Ghost-Ping World Mappin**: `EdgerunnersWorldPinData` routes through `WorldMappinsContainerController.CreateMappinUIProfile` (`MappinUISpawnProfile.Always` + `WorldMappinUIProfile.Quest`) so the Badlands ghost-ping pin renders at infinite range with edge clamping when V tries to stabilize David without the override.
+- **Corpo Plaza Triage, Optional Rogue, Smasher HP Scaling & Misty's Rooftop Elevator Trap**:
+  - `StartCorpoPlazaEncounter()` spawns live David (`5500` HP, `400` Armor, `50%` explosion resistance), Hostile Smasher (V-first aggro `5.5`/`8.0`, David `4.5`/`3.0`, Aldecaldos `3.5`/`2.0`, Rogue `1.2`–`1.5`), optional Rogue (`1800` HP) + Weyland (when `edgerunners_rogue_deploy == 1 && edgerunners_rogue_dead == 0`, triggering AV crash Weyland KIA + 10s triage; skipped when `edgerunners_rogue_deploy == 0`), and optional Panam (`1200` HP) & Mitch (`1100` HP) gated strictly on `edgerunners_aldec_deploy == 2 && edgerunners_panam_dead == 0 && edgerunners_mitch_dead == 0`.
+  - **Smasher Starting HP Scaling**: `ComputeSmasherStartingHealthPercent()` sets Smasher's starting Health pool to **`40%`** (Rogue + Aldecaldos), **`60%`** (Rogue OR Aldecaldos), or **`80%`** (neither) via `StatPoolsSystem.RequestSettingStatPoolValue` on spawn plus a `0.15s` `DelayCallback` settle check (`EdgerunnersSmasherHealthSettleCallback`).
+  - `StartMistyRooftopStage()` + `ChooseArasakaOnRooftop()` (resetting `DevilTrapTriggered = 0` when `DevilTrapArmed == 1`, plus verified vanilla `q115` Arasaka facts `q115_02_hanako_help`, `q115_ripper_roof_called_hanako`, `q115_02b_hanako_initial`, or `q201` Journal tracking) arm the Misty's Rooftop (`-1545.8, 1204.1, 57.1`) elevator watch and register a yellow `"ROOFTOP ELEVATOR"` pin at `MistyElevatorDoorPosition()` `(-1551.1, 1205.4, 52.9)`. Triggers `TriggerDevilElevatorTrap()` (**5.0s cyberware malfunction glitch** -> strips all GodMode/DebugCheats sources + `DisableOverride` + `IsInvulnerable` `Multiplier 0.0` + `ForcePreventResurrect = 1` + `block_death_menu = 0` + `Health = 0.0` (`ignoreCustomLimit`) + `ForceKill` + `SetIsDead(true)` + `PlayerPuppet.Kill()` + `0.25s` retry fallback -> **FLATLINED**) strictly when V has been on the rooftop (`m_wasOnMistyRooftop`), selected Arasaka, is within `2.0m` 2D radius of the elevator shaft `(-1551.1, 1205.4)` (`MistyElevatorTriggerRadiusMeters()`), AND has descended at least one floor (`vPos.Z <= 49.4`, i.e. `doorPos.Z - 3.5m` via `MistyElevatorMinDropMeters()`). Note: REDscript `QuestsSystem.SetFact` alone cannot jump vanilla `q115` quest graph edges past Embers/Vik to stream `#q115_pr_ripperdoc_roof` / `#q115_ripperdoc_roof_elevator` — full quest-phase integration is Phase 5 WolvenKit `.questphase` work.
+- **Streaming-Safe Auto-Teleport & Pending-Launch Wiring**:
+  - `StartBadlandsDoubleGauntlet()`, `StartCorpoPlazaEncounter()`, and `StartEmbersTrapEncounter()` run non-destructive `ResetTransientEncounterState()` (cancelling stale pending launches/waves/cast while preserving `QuestsSystem` story facts and the `5.0 km` Ghost Ping mappin).
+  - Location detection uses `IsPlayerInBadlands()` (`District.IsBadlands()` + up to 2 `ParentDistrict()` hops for `Badlands` / `NorthBadlands` / `SouthBadlands`), `IsPlayerNearCorpoPlaza()` (`<= 65m`), and `IsPlayerNearEmbers()` (`<= 45m`).
+  - When V is outside the target zone, the encounter calls `TeleportToBadlands()` / `TeleportToCorpoPlaza()` / `TeleportToEmbers()` and polls via `EdgerunnersLaunchPollRequest` (`0.25s`, max `20` attempts) until `!castSys.IsGroundSnapActive()` and static terrain raycasts hit + `2` settle ticks (`0.5s`), ensuring NPCs spawn on streamed ground and the 10s Corpo Plaza triage clock never ticks during cross-map loading.

@@ -1,0 +1,255 @@
+{
+  "Header": {
+    "WkitJsonVersion": "0.0.8",
+    "DataType": "CR2W"
+  },
+  "Data": {
+    "RootChunk": {
+      "$type": "JsonResource",
+      "cookingPlatform": "PLATFORM_PC",
+      "root": {
+        "$type": "localizationPersistenceOnScreenEntries",
+        "entries": [
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Cyberskeleton Limiter Override",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_LimiterOverride_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Arasaka prototype neural-load governor recovered from the Badlands honeypot cache. Throttles runaway anti-grav and synaptic feedback on the Cyberskeleton long enough to stabilize its pilot under fire.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_LimiterOverride_Desc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Apex Counter-ICE Daemon",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_ApexCounterICE_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Military-grade black-ICE disruptor stripped from the Badlands MaxTac drop. Briefly blinds Adam Smasher's Sandevistan targeting telemetry and breaks his lock on the Cyberskeleton.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_ApexCounterICE_Desc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "[ENCRYPTED SMS — LUCY] You're too late, V. The flatline ping just hit my deck from Arasaka Tower. Stay out of Corpo Plaza—there's nothing left to pull out of the fire.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_SMS_Lucy_BadlandsTimeout"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "[SMS — ALDECALDOS] Badlands ambush is behind us, V. Panam's got Overwatch zeroed and Mitch is patching the Basilisk relay—tell us if we're riding all the way to Corpo Plaza or holding the perimeter here.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_SMS_Aldecaldos_DeployConfirm"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "[SMS — SAUL] We buried our own in the dust tonight, V. Don't call camp when it's time to storm the Tower—there's nobody left to co-pilot the Basilisk with you.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_SMS_Aldecaldos_CasualtyFallout"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "[SMS — ROGUE] Weyland didn't make it out of the AV, and I'm barely holding together in Vik's chair. If you didn't push Mikoshi while the iron was hot, count me out of any rooftop run—you're on your own with Johnny.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_SMS_Rogue_IncapacitatedFallout"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "[ARASAKA SECURITY OVERRIDE — EMBERS ELEVATOR] Biometric match confirmed: Corpo Plaza hostile combatant. Floor controls locked. Initiating remote neural-kill protocol.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_SMS_Embers_ArasakaTrapAlert"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "SHARD: HONEYPOT BREACH DOSSIER (KIWI BD / 20 INT DECRYPT)\\n\\nTwo-layer spiked braindance routed through Arasaka Counterintel. The Badlands convoy is bait designed to draw Maine's crew into a back-to-back Arasaka hit squad and MaxTac drop. Secondary manifest lists an unmarked prototype container anchored off-road: Cyberskeleton Limiter Override + Apex Counter-ICE.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Shard_HoneypotDossier"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "SHARD: CYBERSKELETON LIMITER DIAGNOSTIC\\n\\nWARNING: Without the Badlands Limiter Override slotted prior to Corpo Plaza engagement, remote stabilization fails and defaults to last-known cache telemetry (5.0 km SE, Badlands). Pilot survival probability without override: 0.0%.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Shard_LimiterDiagnostic"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Panam Palmer",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Panam_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Mitch Anderson",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Mitch_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Rogue Amendiares",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Rogue_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Crispin Weyland",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Weyland_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "David Martinez",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_David_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Lucy Kushinada",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Lucy_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Maine",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Maine_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Kiwi",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Kiwi_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Rebecca",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Rebecca_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "RELIC MALFUNCTION — JOHNNY RAGE SEIZURE: WEAPONS LOCKED",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_RelicSeizure"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "ARASAKA LOCKDOWN — EMBERS ELEVATOR NEURAL-KILL PROTOCOL ACTIVE",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_EmbersTrap"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "BADLANDS EXTRACTION: REACH EXIT VEHICLE BEFORE 0:00 (UNMARKED CACHE NEARBY)",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_ExtractionStart"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "BADLANDS EXTRACTION TIME REMAINING",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_ExtractionCountdown"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "EXTRACTED WITH CYBERSKELETON LIMITER OVERRIDE & APEX COUNTER-ICE",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_ExtractionLooted"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "EXTRACTED WITHOUT OVERRIDE — BADLANDS CACHE SEALED",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_ExtractionNoLoot"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "TIME EXPIRED (0:00) — LUCY FLATLINE SIGNAL RECEIVED, RESCUE FAILED",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_ExtractionTimeout"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "STABILIZATION FAILED: OVERRIDE MISSING — LAST KNOWN CACHE 5.0 KM (BADLANDS)",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_GhostPingAlert"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "AV DOWN — WEYLAND KIA! TRIAGE: SAVE DAVID OR BREACH ROGUE'S HATCH",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_TriageStart"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "INTERCEPTING SMASHER — ROGUE CRAWLING CLEAR OF WRECKAGE",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_TriageSaveDavid"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "BREACHING ROGUE'S AV HATCH — DAVID HOLDING AT 10% INTEGRITY",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_TriageSaveRogue"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "ALLY DOWN — BLEED-OUT WINDOW",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_AllyBleedout"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "ALLY STABILIZED",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_AllyRescued"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "ALLY KIA",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_AllyKia"
+          }
+        ]
+      }
+    }
+  }
+}

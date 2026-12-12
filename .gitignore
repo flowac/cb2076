@@ -1,0 +1,10 @@
+# Third-party authoring tools (re-downloadable, ~520 MB)
+tools/WolvenKit/
+tools/WolvenKit.Console/
+
+# Downloaded archives, logs, and temp files
+*.zip
+*.log
+*.tmp
+*.bak
+edgerunners2076_v_preset_dump.txt

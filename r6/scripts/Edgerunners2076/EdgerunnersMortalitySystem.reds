@@ -1,0 +1,1279 @@
+module Edgerunners2076
+
+// =============================================================================
+// Canonical TweakDB Record Registry for Edgerunners 2076 Mortal Clones & Proxies
+// =============================================================================
+
+public abstract class EdgerunnersRecords {
+
+  // Mortal ally clones (stripped of Invulnerable / Immortal / VeryHighHealth)
+  public static func Panam() -> TweakDBID { return t"Character.Edgerunners2076_Panam"; }
+  public static func Mitch() -> TweakDBID { return t"Character.Edgerunners2076_Mitch"; }
+  public static func Rogue() -> TweakDBID { return t"Character.Edgerunners2076_Rogue"; }
+  public static func Weyland() -> TweakDBID { return t"Character.Edgerunners2076_Weyland"; }
+
+  // Vanilla/EP1 proxy Edgerunners crew records
+  public static func David() -> TweakDBID { return t"Character.Edgerunners2076_David"; }
+  public static func Lucy() -> TweakDBID { return t"Character.Edgerunners2076_Lucy"; }
+  public static func Maine() -> TweakDBID { return t"Character.Edgerunners2076_Maine"; }
+  public static func Kiwi() -> TweakDBID { return t"Character.Edgerunners2076_Kiwi"; }
+  public static func Rebecca() -> TweakDBID { return t"Character.Edgerunners2076_Rebecca"; }
+
+  // Bleed-out status effect (with vanilla DefeatedWithRecover fallback)
+  public static func AllyBleedoutEffect() -> TweakDBID { return t"BaseStatusEffect.Edgerunners2076_AllyBleedout"; }
+  public static func AllyBleedoutFallback() -> TweakDBID { return t"BaseStatusEffect.DefeatedWithRecover"; }
+
+  public static func ResolveMortalAllyId(recordID: TweakDBID, out ally: EdgerunnersAllyId) -> Bool {
+    if recordID == EdgerunnersRecords.Panam() {
+      ally = EdgerunnersAllyId.Panam;
+      return true;
+    }
+    if recordID == EdgerunnersRecords.Mitch() {
+      ally = EdgerunnersAllyId.Mitch;
+      return true;
+    }
+    if recordID == EdgerunnersRecords.Rogue() {
+      ally = EdgerunnersAllyId.Rogue;
+      return true;
+    }
+    if recordID == EdgerunnersRecords.Weyland() {
+      ally = EdgerunnersAllyId.Weyland;
+      return true;
+    }
+    return false;
+  }
+
+  public static func IsAnyEdgerunnersRecord(recordID: TweakDBID) -> Bool {
+    return recordID == EdgerunnersRecords.Panam()
+      || recordID == EdgerunnersRecords.Mitch()
+      || recordID == EdgerunnersRecords.Rogue()
+      || recordID == EdgerunnersRecords.Weyland()
+      || recordID == EdgerunnersRecords.David()
+      || recordID == EdgerunnersRecords.Lucy()
+      || recordID == EdgerunnersRecords.Maine()
+      || recordID == EdgerunnersRecords.Kiwi()
+      || recordID == EdgerunnersRecords.Rebecca();
+  }
+
+  public static func IsSmasherRecord(recordID: TweakDBID) -> Bool {
+    return recordID == t"Character.q113_boss_smasher"
+      || recordID == t"Character.q116_boss_smasher"
+      || recordID == t"Character.Smasher"
+      || recordID == t"Character.main_boss_adam_smasher";
+  }
+
+  public static func IsEdgerunnersDavid(recordID: TweakDBID) -> Bool {
+    return recordID == EdgerunnersRecords.David();
+  }
+}
+
+// =============================================================================
+// Bleed-Out Countdown DelayCallback (Weak Ref -> Zero Cycle)
+// =============================================================================
+
+public class EdgerunnersAllyBleedoutTickCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersMortalitySystem>;
+  private let m_ally: EdgerunnersAllyId;
+
+  public static func Create(system: ref<EdgerunnersMortalitySystem>, ally: EdgerunnersAllyId) -> ref<EdgerunnersAllyBleedoutTickCallback> {
+    let cb: ref<EdgerunnersAllyBleedoutTickCallback> = new EdgerunnersAllyBleedoutTickCallback();
+    cb.m_system = system;
+    cb.m_ally = ally;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnAllyBleedoutTick(this.m_ally);
+    }
+  }
+}
+
+// =============================================================================
+// Mortal Ally Combat, 6-8s Bleed-Out Rescue Window & David 10% Clamp System
+// Zero persistent fields; QuestsSystem facts remain sole persisted truth.
+// =============================================================================
+
+public class EdgerunnersMortalitySystem extends ScriptableSystem {
+
+  // Transient handles only (never persistent).
+  private let m_panamPuppet: wref<NPCPuppet>;
+  private let m_mitchPuppet: wref<NPCPuppet>;
+  private let m_panamBleedoutDelayID: DelayID;
+  private let m_mitchBleedoutDelayID: DelayID;
+  private let m_lastPlayerHitSmasherTime: Float;
+
+  public static func GetSystemName() -> CName {
+    return n"Edgerunners2076.EdgerunnersMortalitySystem";
+  }
+
+  public static func GetInstance(gi: GameInstance) -> ref<EdgerunnersMortalitySystem> {
+    if !GameInstance.IsValid(gi) {
+      return null;
+    }
+    return GameInstance.GetScriptableSystemsContainer(gi).Get(EdgerunnersMortalitySystem.GetSystemName()) as EdgerunnersMortalitySystem;
+  }
+
+  public func OnAttach() -> Void {
+    this.m_panamBleedoutDelayID = GetInvalidDelayID();
+    this.m_mitchBleedoutDelayID = GetInvalidDelayID();
+    this.m_lastPlayerHitSmasherTime = -999.0;
+  }
+
+  public func OnDetach() -> Void {
+    this.CancelBleedoutTimer(EdgerunnersAllyId.Panam);
+    this.CancelBleedoutTimer(EdgerunnersAllyId.Mitch);
+    this.m_panamPuppet = null;
+    this.m_mitchPuppet = null;
+    this.m_lastPlayerHitSmasherTime = -999.0;
+  }
+
+  public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
+    this.CancelBleedoutTimer(EdgerunnersAllyId.Panam);
+    this.CancelBleedoutTimer(EdgerunnersAllyId.Mitch);
+    this.m_panamPuppet = null;
+    this.m_mitchPuppet = null;
+    this.m_lastPlayerHitSmasherTime = -999.0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1. David 10% HP Clamp Query (Save-Rogue-First Aldecaldo Heroic Charge)
+  // ---------------------------------------------------------------------------
+
+  // Active while V chose Save Rogue First and David is not yet stabilized or dead,
+  // and clears automatically if Rogue dies (Relic seizure -> Smasher executes David).
+  public const func IsDavidClampActive() -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if !IsDefined(qs) {
+      return false;
+    }
+    return qs.GetFact(EdgerunnersFacts.TriageChoice()) == EnumInt(EdgerunnersTriageChoice.SaveRogueFirst)
+      && qs.GetFact(EdgerunnersFacts.DavidStabilized()) == 0
+      && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0
+      && qs.GetFact(EdgerunnersFacts.RelicSeizureActive()) == 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Panam & Mitch 6-8s Downed / Bleed-Out Rescue Window
+  // ---------------------------------------------------------------------------
+
+  public func BeginAllyBleedout(ally: EdgerunnersAllyId, npc: ref<NPCPuppet>) -> Bool {
+    if !Equals(ally, EdgerunnersAllyId.Panam) && !Equals(ally, EdgerunnersAllyId.Mitch) {
+      return false;
+    }
+
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if !IsDefined(qs) || !IsDefined(stateSys) {
+      return false;
+    }
+
+    // Already dead or already bleeding out -> do not restart window.
+    if this.IsAllyDead(qs, ally) || this.IsAllyDowned(qs, ally) {
+      return false;
+    }
+
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      this.m_panamPuppet = npc;
+    } else {
+      this.m_mitchPuppet = npc;
+    }
+
+    if IsDefined(npc) {
+      this.ApplyBleedoutEffectToPuppet(npc);
+      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+      if IsDefined(sps) {
+        sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, 1.0, null, true);
+      }
+    }
+
+    let durationSec: Int32 = RoundF(EdgerunnersConfig.AllyBleedoutDefaultSeconds());
+    stateSys.SetAllyDowned(ally, true);
+    this.SetBleedoutSecondsFact(qs, ally, durationSec);
+    this.ScheduleNextBleedoutTick(ally);
+
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(feedback) {
+      feedback.ShowAllyBleedoutBanner(this.GetAllyDisplayName(ally), durationSec);
+    }
+
+    this.DebugLog(s"\(this.GetAllyDisplayName(ally)) downed; \(durationSec)s bleed-out rescue window started.");
+    return true;
+  }
+
+  public func RescueDownedAlly(ally: EdgerunnersAllyId) -> Bool {
+    if !Equals(ally, EdgerunnersAllyId.Panam) && !Equals(ally, EdgerunnersAllyId.Mitch) {
+      return false;
+    }
+
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if !IsDefined(qs) || !IsDefined(stateSys) {
+      return false;
+    }
+    if !this.IsAllyDowned(qs, ally) || this.IsAllyDead(qs, ally) {
+      return false;
+    }
+
+    this.CancelBleedoutTimer(ally);
+    this.SetBleedoutSecondsFact(qs, ally, 0);
+
+    let npc: ref<NPCPuppet> = this.GetTrackedPuppet(ally);
+    if IsDefined(npc) {
+      this.RemoveBleedoutEffectFromPuppet(npc);
+      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+      if IsDefined(sps) {
+        sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, 40.0, null, true);
+      }
+    }
+
+    stateSys.RecordAllyRescued(ally);
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(feedback) {
+      feedback.ShowAllyRescuedBanner(this.GetAllyDisplayName(ally));
+    }
+
+    this.DebugLog(s"\(this.GetAllyDisplayName(ally)) rescued before bleed-out expiry.");
+    return true;
+  }
+
+  public func OnAllyBleedoutTick(ally: EdgerunnersAllyId) -> Void {
+    this.ClearBleedoutDelayHandle(ally);
+
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return;
+    }
+    if !this.IsAllyDowned(qs, ally) || this.IsAllyDead(qs, ally) {
+      return;
+    }
+
+    let nextSec: Int32 = this.GetBleedoutSecondsFact(qs, ally) - 1;
+    if nextSec <= 0 {
+      this.FinalizeAllyBleedoutDeath(ally);
+      return;
+    }
+
+    this.SetBleedoutSecondsFact(qs, ally, nextSec);
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(feedback) {
+      feedback.ShowAllyBleedoutBanner(this.GetAllyDisplayName(ally), nextSec);
+    }
+    this.ScheduleNextBleedoutTick(ally);
+  }
+
+  private func FinalizeAllyBleedoutDeath(ally: EdgerunnersAllyId) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if !IsDefined(qs) || !IsDefined(stateSys) {
+      return;
+    }
+
+    this.CancelBleedoutTimer(ally);
+    this.SetBleedoutSecondsFact(qs, ally, 0);
+
+    let npc: ref<NPCPuppet> = this.GetTrackedPuppet(ally);
+    if !IsDefined(npc) {
+      let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+      if IsDefined(castSys) {
+        npc = castSys.GetLivePuppetForRole(Equals(ally, EdgerunnersAllyId.Panam) ? EdgerunnersCastRole.Panam : EdgerunnersCastRole.Mitch);
+      }
+    }
+    if IsDefined(npc) {
+      this.RemoveBleedoutEffectFromPuppet(npc);
+      let castSys2: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+      if IsDefined(castSys2) {
+        castSys2.KillCastPuppet(npc);
+      } else {
+        this.StripGodMode(npc);
+        npc.SetIsDefeatMechanicActive(false);
+        if !npc.IsDead() {
+          npc.Kill(null, false, false);
+        }
+        StatusEffectHelper.ApplyStatusEffect(npc, t"BaseStatusEffect.ForceKill");
+      }
+    }
+
+    stateSys.RecordAllyDeath(ally);
+    let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(feedback) {
+      feedback.ShowAllyKiaBanner(this.GetAllyDisplayName(ally), true);
+    }
+
+    this.DebugLog(s"\(this.GetAllyDisplayName(ally)) bled out (0s) -> permanent KIA.");
+  }
+
+  // Cancels active Panam/Mitch bleed-out rescue timers and clears downed state without marking dead.
+  public func CancelAllBleedoutTimers() -> Void {
+    this.CancelBleedoutTimer(EdgerunnersAllyId.Panam);
+    this.CancelBleedoutTimer(EdgerunnersAllyId.Mitch);
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if IsDefined(qs) {
+      qs.SetFact(EdgerunnersFacts.PanamDowned(), 0);
+      qs.SetFact(EdgerunnersFacts.MitchDowned(), 0);
+      qs.SetFact(EdgerunnersFacts.PanamBleedoutSec(), 0);
+      qs.SetFact(EdgerunnersFacts.MitchBleedoutSec(), 0);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. CET-Safe Zero-Arg Simulation & Query Helpers (No Lua Enum Indexing)
+  // ---------------------------------------------------------------------------
+
+  public func CancelBleedoutForAlly(ally: EdgerunnersAllyId) -> Void {
+    this.CancelBleedoutTimer(ally);
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if IsDefined(qs) {
+      this.SetBleedoutSecondsFact(qs, ally, 0);
+    }
+  }
+
+  public func SimulatePanamDowned() -> Bool {
+    let npc: ref<NPCPuppet> = this.m_panamPuppet;
+    if !IsDefined(npc) || npc.IsDead() {
+      let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(castSys) {
+        npc = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Panam);
+      }
+    }
+    return this.BeginAllyBleedout(EdgerunnersAllyId.Panam, npc);
+  }
+
+  public func SimulateMitchDowned() -> Bool {
+    let npc: ref<NPCPuppet> = this.m_mitchPuppet;
+    if !IsDefined(npc) || npc.IsDead() {
+      let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(castSys) {
+        npc = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Mitch);
+      }
+    }
+    return this.BeginAllyBleedout(EdgerunnersAllyId.Mitch, npc);
+  }
+
+  public func RescuePanam() -> Bool {
+    return this.RescueDownedAlly(EdgerunnersAllyId.Panam);
+  }
+
+  public func RescueMitch() -> Bool {
+    return this.RescueDownedAlly(EdgerunnersAllyId.Mitch);
+  }
+
+  public const func GetPanamBleedoutRemaining() -> Int32 {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    return IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.PanamBleedoutSec()) : 0;
+  }
+
+  public const func GetMitchBleedoutRemaining() -> Int32 {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    return IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.MitchBleedoutSec()) : 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. Belt-and-Suspenders GodMode Stripping & Potential-Death / Death Routing
+  // ---------------------------------------------------------------------------
+
+  public func StripGodMode(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let entID: EntityID = npc.GetEntityID();
+    let statsID: StatsObjectID = Cast<StatsObjectID>(entID);
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(gms) {
+      let invSources: array<CName> = gms.GetGodModeSources(entID, gameGodModeType.Invulnerable);
+      let i: Int32 = 0;
+      while i < ArraySize(invSources) {
+        gms.RemoveGodMode(entID, gameGodModeType.Invulnerable, invSources[i]);
+        i += 1;
+      }
+      let immSources: array<CName> = gms.GetGodModeSources(entID, gameGodModeType.Immortal);
+      let j: Int32 = 0;
+      while j < ArraySize(immSources) {
+        gms.RemoveGodMode(entID, gameGodModeType.Immortal, immSources[j]);
+        j += 1;
+      }
+      gms.RemoveGodMode(entID, gameGodModeType.Invulnerable, n"Default");
+      gms.RemoveGodMode(entID, gameGodModeType.Immortal, n"Default");
+      gms.ClearGodMode(entID, n"Default");
+      gms.DisableOverride(entID, n"Default");
+    }
+
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) {
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Invulnerable");
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.InvulnerableAfterDefeated");
+    }
+
+    let ss: ref<StatsSystem> = GameInstance.GetStatsSystem(gi);
+    if IsDefined(ss) {
+      ss.RemoveAllModifiers(statsID, gamedataStatType.IsInvulnerable, true);
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.IsInvulnerable, gameStatModifierType.Additive, 0.0));
+    }
+
+    let hrc: ref<HitReactionComponent> = npc.GetHitReactionComponent();
+    if IsDefined(hrc) {
+      hrc.UpdateOwnerIsInvulnerableData(0.0);
+    }
+  }
+
+  // Normalizes runtime Max HP, Armor, subdermal tanking, and quickhack immunities on spawned cast
+  // puppets (overrides vanilla NPCRarity.Elite / VeryHighHealth / HasSubdermalArmor* curves).
+  public func ApplyMortalCastStats(npc: ref<NPCPuppet>, role: EdgerunnersCastRole) -> Void {
+    if !IsDefined(npc) || Equals(role, EdgerunnersCastRole.Smasher) {
+      return;
+    }
+
+    let gi: GameInstance = this.GetGameInstance();
+    let entID: EntityID = npc.GetEntityID();
+    let statsID: StatsObjectID = Cast<StatsObjectID>(entID);
+
+    let targetHP: Float = 550.0;
+    if Equals(role, EdgerunnersCastRole.Panam) { targetHP = EdgerunnersConfig.PanamMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Mitch) { targetHP = EdgerunnersConfig.MitchMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Rogue) { targetHP = EdgerunnersConfig.RogueMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Weyland) { targetHP = EdgerunnersConfig.WeylandMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.David) { targetHP = EdgerunnersConfig.DavidMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Lucy) { targetHP = EdgerunnersConfig.LucyMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Maine) { targetHP = EdgerunnersConfig.MaineMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Kiwi) { targetHP = EdgerunnersConfig.KiwiMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Rebecca) { targetHP = EdgerunnersConfig.RebeccaMaxHealth(); }
+
+    let targetArmor: Float = Equals(role, EdgerunnersCastRole.David)
+      ? EdgerunnersConfig.DavidCyberskeletonArmor()
+      : EdgerunnersConfig.MortalCastArmor();
+    let targetExpRed: Float = Equals(role, EdgerunnersCastRole.David)
+      ? EdgerunnersConfig.DavidExplosionResistance()
+      : 0.0;
+    let ss: ref<StatsSystem> = GameInstance.GetStatsSystem(gi);
+    if IsDefined(ss) {
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.Health, gameStatModifierType.Additive, targetHP));
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.HasSubdermalArmor, gameStatModifierType.Additive, 0.0));
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.BonusHealth, gameStatModifierType.Additive, 0.0));
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.Armor, gameStatModifierType.Additive, targetArmor));
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.HitShapeArmor, gameStatModifierType.Additive, 0.0));
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.DamageReductionExplosion, gameStatModifierType.Additive, targetExpRed));
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.IsInvulnerable, gameStatModifierType.Additive, 0.0));
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.BurningImmunity, gameStatModifierType.Additive, 0.0));
+      ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.SystemCollapseImmunity, gameStatModifierType.Additive, 0.0));
+    }
+
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+    if IsDefined(sps) {
+      sps.RequestSettingStatPoolValue(statsID, gamedataStatPoolType.Health, 100.0, null, true);
+    }
+
+    // Rogue and Weyland die cleanly without a bleed-out window; disable 0.1% defeat clamp.
+    if Equals(role, EdgerunnersCastRole.Rogue) || Equals(role, EdgerunnersCastRole.Weyland) {
+      npc.SetIsDefeatMechanicActive(false);
+    }
+
+    this.DebugLog(s"Applied mortal stats to role \(EnumInt(role)): MaxHP=\(targetHP), Armor=\(targetArmor).");
+  }
+
+  public const func IsFriendlyFireTargetPuppet(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    if EdgerunnersRecords.IsAnyEdgerunnersRecord(npc.GetRecordID()) {
+      return true;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) {
+      return castSys.IsTrackedFriendlyCastPuppet(npc);
+    }
+    return false;
+  }
+
+  public const func IsSmasherPuppet(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    if EdgerunnersRecords.IsSmasherRecord(npc.GetRecordID()) {
+      return true;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) {
+      return castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Smasher);
+    }
+    return false;
+  }
+
+  public func RecordPlayerHitSmasher() -> Void {
+    this.m_lastPlayerHitSmasherTime = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance()));
+  }
+
+  public const func GetLastPlayerHitSmasherTime() -> Float {
+    return this.m_lastPlayerHitSmasherTime;
+  }
+
+  public static func TryRecordSmasherEngagement(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let gi: GameInstance = npc.GetGame();
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    if !IsDefined(mortSys) || !mortSys.IsSmasherPuppet(npc) {
+      return;
+    }
+    mortSys.RecordPlayerHitSmasher();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if IsDefined(stateSys) {
+      stateSys.RecordSmasherAttempted();
+    }
+  }
+
+  // V-first Smasher threat rebalance: V is Smasher's primary target (5.5 baseline, 8.0 when V hits
+  // within 3.0s or closes <= 8.0m), David gets periodic pressure (4.5 / 3.0), Aldecaldos pull 3.5
+  // during SaveRogueFirst heroic charge (2.0 otherwise), and Rogue stays low (1.2-1.5) to prevent 1-taps.
+  public static func RebalanceSmasherThreats(puppet: ref<NPCPuppet>) -> Void {
+    if !IsDefined(puppet) {
+      return;
+    }
+    let gi: GameInstance = puppet.GetGame();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if !IsDefined(castSys) {
+      return;
+    }
+    if castSys.GetCastRoleByEntityID(puppet.GetEntityID()) != EnumInt(EdgerunnersCastRole.Smasher) {
+      return;
+    }
+
+    let ttc: ref<TargetTrackerComponent> = puppet.GetTargetTrackerComponent();
+    if !IsDefined(ttc) {
+      return;
+    }
+    let allThreats: array<TrackedLocation> = ttc.GetHostileThreats(false);
+    if ArraySize(allThreats) == 0 {
+      return;
+    }
+
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    let simTime: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    let bucket: Int32 = Cast<Int32>(simTime / 6.0);
+    if bucket < 0 {
+      bucket = 0;
+    }
+
+    let smasherPos: Vector4 = puppet.GetWorldPosition();
+    let lastPlayerHit: Float = IsDefined(mortSys) ? mortSys.GetLastPlayerHitSmasherTime() : -999.0;
+    let davidClamp: Bool = IsDefined(mortSys) && mortSys.IsDavidClampActive();
+
+    let playerObj: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+    let distToV: Float = IsDefined(playerObj) ? Vector4.Distance(smasherPos, playerObj.GetWorldPosition()) : 999.0;
+    let vPulledBack: Bool = distToV > 14.0;
+    let davidFocusWindow: Bool = (bucket % 2) == 0;
+
+    let j: Int32 = 0;
+    while j < ArraySize(allThreats) {
+      let threatObj: ref<GameObject> = allThreats[j].entity as GameObject;
+      if IsDefined(threatObj) {
+        if threatObj.IsPlayerControlled() {
+          let playerAggroPull: Bool = (simTime - lastPlayerHit) <= 3.0 || distToV <= 8.0;
+          ttc.SetThreatBaseMul(threatObj, playerAggroPull ? 8.0 : 5.5);
+        } else {
+          let threatNpc2: ref<NPCPuppet> = threatObj as NPCPuppet;
+          if IsDefined(threatNpc2) && !threatNpc2.IsDead() && castSys.IsTrackedFriendlyCastPuppet(threatNpc2) {
+            let role: Int32 = castSys.GetCastRoleByEntityID(threatNpc2.GetEntityID());
+            if role == EnumInt(EdgerunnersCastRole.David) {
+              ttc.SetThreatBaseMul(threatObj, (davidFocusWindow || vPulledBack) ? 4.5 : 3.0);
+            } else if role == EnumInt(EdgerunnersCastRole.Panam) || role == EnumInt(EdgerunnersCastRole.Mitch) {
+              ttc.SetThreatBaseMul(threatObj, davidClamp ? 3.5 : 2.0);
+            } else if role == EnumInt(EdgerunnersCastRole.Rogue) {
+              ttc.SetThreatBaseMul(threatObj, vPulledBack ? 1.5 : 1.2);
+            } else {
+              ttc.SetThreatBaseMul(threatObj, 2.0);
+            }
+          }
+        }
+      }
+      j += 1;
+    }
+  }
+
+  // Overrides RegularThreatCalculation's 1.0 vs 0.01 (100x) player bias on tracked Badlands
+  // Wave 1 Arasaka and Wave 2 MaxTac enemies so ~50% pressure Mitch & Panam while still letting
+  // V pull aggro by dealing damage within 3.0s or closing within 5.0m.
+  public static func RebalanceWaveEnemyThreats(puppet: ref<NPCPuppet>) -> Void {
+    if !IsDefined(puppet) {
+      return;
+    }
+    let gi: GameInstance = puppet.GetGame();
+    if !EdgerunnersEncounterSystem.IsTrackedWaveEnemyEntity(gi, puppet.GetEntityID()) {
+      return;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ttc: ref<TargetTrackerComponent> = puppet.GetTargetTrackerComponent();
+    if !IsDefined(castSys) || !IsDefined(ttc) {
+      return;
+    }
+
+    let allThreats: array<TrackedLocation> = ttc.GetHostileThreats(false);
+    let allyIndices: array<Int32>;
+    let i: Int32 = 0;
+    while i < ArraySize(allThreats) {
+      let threatNpc: ref<NPCPuppet> = allThreats[i].entity as NPCPuppet;
+      if IsDefined(threatNpc) && !threatNpc.IsDead() && !ScriptedPuppet.IsDefeated(threatNpc)
+        && castSys.IsTrackedFriendlyCastPuppet(threatNpc) {
+        ArrayPush(allyIndices, i);
+      }
+      i += 1;
+    }
+
+    let allyCount: Int32 = ArraySize(allyIndices);
+    if allyCount == 0 {
+      return;
+    }
+
+    let h: Uint32 = EntityID.GetHash(puppet.GetEntityID());
+    let allyFocused: Bool = (h % 2u) == 0u;
+    let focusAllySlot: Int32 = Cast<Int32>((h / 2u) % Cast<Uint32>(allyCount));
+    let focusThreatIdx: Int32 = allyIndices[focusAllySlot];
+
+    let enemyPos: Vector4 = puppet.GetWorldPosition();
+    let simTime: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+
+    let j: Int32 = 0;
+    while j < ArraySize(allThreats) {
+      let threatObj: ref<GameObject> = allThreats[j].entity as GameObject;
+      if IsDefined(threatObj) {
+        if threatObj.IsPlayerControlled() {
+          if allyFocused {
+            let isMelee: Bool = false;
+            let lastHitTime: Float = puppet.GetLastDamageTimeFrom(threatObj, isMelee);
+            let recentlyDamagedByV: Bool = lastHitTime >= 0.0 && (simTime - lastHitTime) <= 3.0;
+            let distToV: Float = Vector4.Distance(enemyPos, threatObj.GetWorldPosition());
+            let playerAggroPull: Bool = recentlyDamagedByV || distToV <= 5.0;
+            ttc.SetThreatBaseMul(threatObj, playerAggroPull ? 5.5 : 1.5);
+          } else {
+            ttc.SetThreatBaseMul(threatObj, 4.0);
+          }
+        } else {
+          let threatNpc2: ref<NPCPuppet> = threatObj as NPCPuppet;
+          if IsDefined(threatNpc2) && !threatNpc2.IsDead() && !ScriptedPuppet.IsDefeated(threatNpc2)
+            && castSys.IsTrackedFriendlyCastPuppet(threatNpc2) {
+            if allyFocused {
+              ttc.SetThreatBaseMul(threatObj, j == focusThreatIdx ? 4.0 : 2.5);
+            } else {
+              ttc.SetThreatBaseMul(threatObj, 1.5);
+            }
+          }
+        }
+      }
+      j += 1;
+    }
+  }
+
+  public static func TryStripGodModeForPuppet(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(npc.GetGame());
+    if IsDefined(mortSys) && mortSys.IsFriendlyFireTargetPuppet(npc) {
+      mortSys.StripGodMode(npc);
+    }
+  }
+
+  public static func IsQuickHackAllowedOnFriendlyPuppet(puppet: ref<ScriptedPuppet>) -> Bool {
+    let npc: ref<NPCPuppet> = puppet as NPCPuppet;
+    if !IsDefined(npc) {
+      return false;
+    }
+    if !EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(npc) {
+      return false;
+    }
+    if !puppet.IsActive() {
+      return false;
+    }
+    let gi: GameInstance = puppet.GetGame();
+    let player: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+    if !IsDefined(player) || !EquipmentSystem.IsCyberdeckEquipped(player) {
+      return false;
+    }
+    if QuickhackModule.IsQuickhackBlockedByScene(player) {
+      return false;
+    }
+    let rec: ref<Character_Record> = puppet.GetRecord();
+    return IsDefined(rec) && rec.GetObjectActionsCount() > 0;
+  }
+
+  public static func ShouldSuppressFriendlyQuickHackAlert(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) || !EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(npc) {
+      return false;
+    }
+    let player: ref<GameObject> = GameInstance.GetPlayerSystem(npc.GetGame()).GetLocalPlayerMainGameObject();
+    if !IsDefined(player) {
+      return false;
+    }
+    return Equals(GameObject.GetAttitudeTowards(npc, player), EAIAttitude.AIA_Friendly);
+  }
+
+  public static func IsFriendlyFireAllowedOnNpc(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    let gi: GameInstance = npc.GetGame();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if !IsDefined(stateSys) {
+      return false;
+    }
+    if !stateSys.IsAllyFriendlyFireEnabled() {
+      return false;
+    }
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    if !IsDefined(mortSys) {
+      return false;
+    }
+    return mortSys.IsFriendlyFireTargetPuppet(npc);
+  }
+
+  public static func TryInterceptPotentialDeath(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(npc.GetGame());
+    if !IsDefined(mortSys) {
+      return false;
+    }
+    if mortSys.IsSmasherPuppet(npc) {
+      EdgerunnersMortalitySystem.TryRecordSmasherEngagement(npc);
+      return false;
+    }
+    let allyIdx: Int32 = mortSys.GetMortalAllyIndexForPuppet(npc);
+    if allyIdx < 0 {
+      return false;
+    }
+    return mortSys.HandleAllyPotentialDeathByIndex(npc, allyIdx);
+  }
+
+  public func HandleAllyPotentialDeathByIndex(npc: ref<NPCPuppet>, allyIdx: Int32) -> Bool {
+    if allyIdx == 0 { return this.HandleAllyPotentialDeath(npc, EdgerunnersAllyId.Panam); }
+    if allyIdx == 1 { return this.HandleAllyPotentialDeath(npc, EdgerunnersAllyId.Mitch); }
+    if allyIdx == 2 { return this.HandleAllyPotentialDeath(npc, EdgerunnersAllyId.Rogue); }
+    if allyIdx == 3 { return this.HandleAllyPotentialDeath(npc, EdgerunnersAllyId.Weyland); }
+    return false;
+  }
+
+  // Returns true if this system intercepted potential death to enter 7s bleed-out.
+  public func HandleAllyPotentialDeath(npc: ref<NPCPuppet>, ally: EdgerunnersAllyId) -> Bool {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if !IsDefined(qs) || !IsDefined(stateSys) {
+      return false;
+    }
+
+    // Panam & Mitch get the 6-8s downed bleed-out rescue window before permanent death.
+    if Equals(ally, EdgerunnersAllyId.Panam) || Equals(ally, EdgerunnersAllyId.Mitch) {
+      if !this.IsAllyDead(qs, ally) && !this.IsAllyDowned(qs, ally) {
+        return this.BeginAllyBleedout(ally, npc);
+      }
+      // If already bleeding out with time remaining, keep them downed until timer hits 0.
+      if this.IsAllyDowned(qs, ally) && this.GetBleedoutSecondsFact(qs, ally) > 0 {
+        return true;
+      }
+      return false;
+    }
+
+    // Rogue has no bleed-out window: record death once (guarded) and let KillCastRole finish teardown.
+    if Equals(ally, EdgerunnersAllyId.Rogue) {
+      if qs.GetFact(EdgerunnersFacts.RogueDead()) == 0 {
+        stateSys.RecordRogueDeath();
+      } else {
+        let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+        if IsDefined(castSys) {
+          castSys.KillCastPuppet(npc);
+        }
+      }
+      return true;
+    }
+
+    // Weyland has no bleed-out window: record death once (guarded) and let KillCastRole finish teardown.
+    if Equals(ally, EdgerunnersAllyId.Weyland) {
+      if qs.GetFact(EdgerunnersFacts.WeylandDead()) == 0 {
+        stateSys.RecordAllyDeath(EdgerunnersAllyId.Weyland);
+      } else {
+        let castSys2: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+        if IsDefined(castSys2) {
+          castSys2.KillCastPuppet(npc);
+        }
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  // Resolves mortal ally index (-1 if none, else EnumInt(EdgerunnersAllyId)) by either
+  // custom TweakDB record OR tracked spawned cast EntityID.
+  public const func GetMortalAllyIndexForPuppet(npc: ref<NPCPuppet>) -> Int32 {
+    if !IsDefined(npc) {
+      return -1;
+    }
+    let recID: TweakDBID = npc.GetRecordID();
+    if recID == EdgerunnersRecords.Panam() { return EnumInt(EdgerunnersAllyId.Panam); }
+    if recID == EdgerunnersRecords.Mitch() { return EnumInt(EdgerunnersAllyId.Mitch); }
+    if recID == EdgerunnersRecords.Rogue() { return EnumInt(EdgerunnersAllyId.Rogue); }
+    if recID == EdgerunnersRecords.Weyland() { return EnumInt(EdgerunnersAllyId.Weyland); }
+
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) {
+      return castSys.GetMortalAllyIndexByEntity(npc.GetEntityID());
+    }
+    return -1;
+  }
+
+  public const func IsDavidPuppet(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    if EdgerunnersRecords.IsEdgerunnersDavid(npc.GetRecordID()) {
+      return true;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) {
+      return castSys.IsSpawnedDavidEntity(npc.GetEntityID());
+    }
+    return false;
+  }
+
+  public func HandlePuppetDeath(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if !IsDefined(stateSys) {
+      return;
+    }
+
+    let allyIdx: Int32 = this.GetMortalAllyIndexForPuppet(npc);
+    if allyIdx >= 0 && allyIdx <= 3 {
+      stateSys.RecordAllyDeath(IntEnum<EdgerunnersAllyId>(allyIdx));
+      return;
+    }
+    if this.IsDavidPuppet(npc) {
+      stateSys.RecordDavidDeath();
+      return;
+    }
+    if this.IsSmasherPuppet(npc) {
+      stateSys.RecordSmasherDefeated();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internal Helpers
+  // ---------------------------------------------------------------------------
+
+  private func ApplyBleedoutEffectToPuppet(npc: ref<NPCPuppet>) -> Void {
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(this.GetGameInstance());
+    if !IsDefined(ses) || !IsDefined(npc) {
+      return;
+    }
+    if !ses.ApplyStatusEffect(npc.GetEntityID(), EdgerunnersRecords.AllyBleedoutEffect()) {
+      ses.ApplyStatusEffect(npc.GetEntityID(), EdgerunnersRecords.AllyBleedoutFallback());
+    }
+  }
+
+  private func RemoveBleedoutEffectFromPuppet(npc: ref<NPCPuppet>) -> Void {
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(this.GetGameInstance());
+    if !IsDefined(ses) || !IsDefined(npc) {
+      return;
+    }
+    ses.RemoveStatusEffect(npc.GetEntityID(), EdgerunnersRecords.AllyBleedoutEffect());
+    ses.RemoveStatusEffect(npc.GetEntityID(), EdgerunnersRecords.AllyBleedoutFallback());
+  }
+
+  private func ScheduleNextBleedoutTick(ally: EdgerunnersAllyId) -> Void {
+    this.CancelBleedoutTimer(ally);
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    let delayID: DelayID = ds.DelayCallback(
+      EdgerunnersAllyBleedoutTickCallback.Create(this, ally),
+      EdgerunnersConfig.CountdownTickSeconds(),
+      false
+    );
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      this.m_panamBleedoutDelayID = delayID;
+    } else {
+      this.m_mitchBleedoutDelayID = delayID;
+    }
+  }
+
+  private func CancelBleedoutTimer(ally: EdgerunnersAllyId) -> Void {
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      if this.m_panamBleedoutDelayID != GetInvalidDelayID() {
+        if IsDefined(ds) {
+          ds.CancelCallback(this.m_panamBleedoutDelayID);
+        }
+        this.m_panamBleedoutDelayID = GetInvalidDelayID();
+      }
+    } else if Equals(ally, EdgerunnersAllyId.Mitch) {
+      if this.m_mitchBleedoutDelayID != GetInvalidDelayID() {
+        if IsDefined(ds) {
+          ds.CancelCallback(this.m_mitchBleedoutDelayID);
+        }
+        this.m_mitchBleedoutDelayID = GetInvalidDelayID();
+      }
+    }
+  }
+
+  private func ClearBleedoutDelayHandle(ally: EdgerunnersAllyId) -> Void {
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      this.m_panamBleedoutDelayID = GetInvalidDelayID();
+    } else if Equals(ally, EdgerunnersAllyId.Mitch) {
+      this.m_mitchBleedoutDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private const func GetTrackedPuppet(ally: EdgerunnersAllyId) -> ref<NPCPuppet> {
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      return this.m_panamPuppet;
+    }
+    if Equals(ally, EdgerunnersAllyId.Mitch) {
+      return this.m_mitchPuppet;
+    }
+    return null;
+  }
+
+  private const func IsAllyDowned(qs: ref<QuestsSystem>, ally: EdgerunnersAllyId) -> Bool {
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      return qs.GetFact(EdgerunnersFacts.PanamDowned()) == 1;
+    }
+    if Equals(ally, EdgerunnersAllyId.Mitch) {
+      return qs.GetFact(EdgerunnersFacts.MitchDowned()) == 1;
+    }
+    return false;
+  }
+
+  private const func IsAllyDead(qs: ref<QuestsSystem>, ally: EdgerunnersAllyId) -> Bool {
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      return qs.GetFact(EdgerunnersFacts.PanamDead()) == 1;
+    }
+    if Equals(ally, EdgerunnersAllyId.Mitch) {
+      return qs.GetFact(EdgerunnersFacts.MitchDead()) == 1;
+    }
+    return false;
+  }
+
+  private const func GetBleedoutSecondsFact(qs: ref<QuestsSystem>, ally: EdgerunnersAllyId) -> Int32 {
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      return qs.GetFact(EdgerunnersFacts.PanamBleedoutSec());
+    }
+    if Equals(ally, EdgerunnersAllyId.Mitch) {
+      return qs.GetFact(EdgerunnersFacts.MitchBleedoutSec());
+    }
+    return 0;
+  }
+
+  private func SetBleedoutSecondsFact(qs: ref<QuestsSystem>, ally: EdgerunnersAllyId, sec: Int32) -> Void {
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      qs.SetFact(EdgerunnersFacts.PanamBleedoutSec(), sec);
+    } else if Equals(ally, EdgerunnersAllyId.Mitch) {
+      qs.SetFact(EdgerunnersFacts.MitchBleedoutSec(), sec);
+    }
+  }
+
+  private const func GetAllyDisplayName(ally: EdgerunnersAllyId) -> String {
+    if Equals(ally, EdgerunnersAllyId.Panam) {
+      return "PANAM";
+    }
+    if Equals(ally, EdgerunnersAllyId.Mitch) {
+      return "MITCH";
+    }
+    if Equals(ally, EdgerunnersAllyId.Rogue) {
+      return "ROGUE";
+    }
+    return "WEYLAND";
+  }
+
+  private const func DebugLog(msg: String) -> Void {
+    if EdgerunnersConfig.EnableDebugLogging() {
+      ScriptLog(s"[Edgerunners2076:Mortality] \(msg)");
+    }
+  }
+}
+
+// =============================================================================
+// Vanilla 2.51 @wrapMethod Hooks (Scoped Strictly to Character.Edgerunners2076_*)
+// =============================================================================
+
+@wrapMethod(NPCPuppet)
+protected cb func OnPostInitialize(evt: ref<entPostInitializeEvent>) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
+  return result;
+}
+
+@wrapMethod(NPCPuppet)
+protected cb func OnGameAttached() -> Bool {
+  let result: Bool = wrappedMethod();
+  EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
+  return result;
+}
+
+@wrapMethod(NPCPuppet)
+protected cb func OnPotentialDeath(evt: ref<gamePotentialDeathEvent>) -> Bool {
+  if EdgerunnersMortalitySystem.TryInterceptPotentialDeath(this) {
+    return true;
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(NPCPuppet)
+protected cb func OnDeath(evt: ref<gameDeathEvent>) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(this.GetGame());
+  if IsDefined(mortSys) {
+    mortSys.HandlePuppetDeath(this);
+  }
+  return result;
+}
+
+// Unlocks aiming, firing, crosshair, melee & cyberware on friendly cast NPCs when Friendly Fire is ON
+// without flipping AttitudeAgent (so allies stay AIA_Friendly and never turn hostile on V).
+@wrapMethod(PlayerPuppet)
+public static func IsTargetFriendlyNPC(player: ref<PlayerPuppet>, target: ref<Entity>) -> Bool {
+  if IsDefined(player) && IsDefined(target) {
+    let resolvedTarget: ref<Entity> = target;
+    let ws: ref<WeakspotObject> = target as WeakspotObject;
+    if IsDefined(ws) {
+      resolvedTarget = ws.GetOwner();
+    }
+    let npc: ref<NPCPuppet> = resolvedTarget as NPCPuppet;
+    if IsDefined(npc) {
+      let gi: GameInstance = player.GetGame();
+      let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+      let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+      if IsDefined(stateSys) && stateSys.IsAllyFriendlyFireEnabled()
+        && IsDefined(mortSys) && mortSys.IsFriendlyFireTargetPuppet(npc) {
+        return false;
+      }
+    }
+  }
+  return wrappedMethod(player, target);
+}
+
+@wrapMethod(DamageSystem)
+private func ModifyHitFlagsForPlayer(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> Void {
+  wrappedMethod(hitEvent, cache);
+
+  if !IsDefined(hitEvent) || !IsDefined(hitEvent.attackData) || !IsDefined(hitEvent.target) {
+    return;
+  }
+  let instigator: wref<GameObject> = hitEvent.attackData.GetInstigator();
+  if !IsDefined(instigator) || !instigator.IsPlayer() {
+    return;
+  }
+  let targetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
+  if !IsDefined(targetPuppet) {
+    return;
+  }
+
+  let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(targetPuppet.GetGame());
+  if !IsDefined(mortSys) || !mortSys.IsFriendlyFireTargetPuppet(targetPuppet) {
+    return;
+  }
+
+  let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(targetPuppet.GetGame());
+  if IsDefined(stateSys) && stateSys.IsAllyFriendlyFireEnabled() {
+    hitEvent.attackData.AddFlag(hitFlag.FriendlyFire, n"Edgerunners2076_FriendlyFire");
+  }
+}
+
+// Unblocks GameEffectSystem bullet/projectile targeting on friendly cast puppets when Friendly Fire is ON.
+@replaceMethod(IgnoreFriendlyTargets)
+public func Process(ctx: EffectScriptContext, filterCtx: EffectSingleFilterScriptContext) -> Bool {
+  let target: wref<GameObject> = EffectSingleFilterScriptContext.GetEntity(filterCtx) as GameObject;
+  let targetAsWeakspot: ref<WeakspotObject> = target as WeakspotObject;
+  if IsDefined(targetAsWeakspot) {
+    target = targetAsWeakspot.GetOwner();
+  }
+  let instigator: wref<GameObject> = EffectScriptContext.GetInstigator(ctx) as GameObject;
+  if IsDefined(instigator) && instigator.IsPlayer() {
+    let npc: ref<NPCPuppet> = target as NPCPuppet;
+    if IsDefined(npc) && EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(npc) {
+      return true;
+    }
+  }
+  if Equals(GameObject.GetAttitudeBetween(target, instigator), EAIAttitude.AIA_Friendly) {
+    return false;
+  }
+  return true;
+}
+
+@wrapMethod(DamageSystem)
+private func SendDamageEvents(hitEvent: ref<gameHitEvent>, const resourcesLost: script_ref<array<SDamageDealt>>) -> Void {
+  wrappedMethod(hitEvent, resourcesLost);
+
+  if IsDefined(hitEvent) && IsDefined(hitEvent.attackData) && IsDefined(hitEvent.target) {
+    let instigator: wref<GameObject> = hitEvent.attackData.GetInstigator();
+    let targetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
+    if IsDefined(instigator) && instigator.IsPlayer() && IsDefined(targetPuppet) {
+      EdgerunnersMortalitySystem.TryRecordSmasherEngagement(targetPuppet);
+    }
+  }
+}
+
+@wrapMethod(DamageSystem)
+private func PreProcess(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> Bool {
+  let shouldContinue: Bool = wrappedMethod(hitEvent, cache);
+  if !shouldContinue || !IsDefined(hitEvent) || !IsDefined(hitEvent.attackData) || !IsDefined(hitEvent.target) {
+    return shouldContinue;
+  }
+
+  let targetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
+  if IsDefined(targetPuppet) {
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(targetPuppet.GetGame());
+    if IsDefined(mortSys) && mortSys.IsDavidPuppet(targetPuppet) && mortSys.IsDavidClampActive() {
+      let clampPercent: Float = EdgerunnersConfig.DavidRescueHealthClampRatio() * 100.0;
+      if hitEvent.attackData.GetMinimumHealthPercent() < clampPercent {
+        hitEvent.attackData.SetMinimumHealthPercent(clampPercent);
+      }
+    }
+  }
+
+  return shouldContinue;
+}
+
+// =============================================================================
+// Quickhack Friendly-Fire Hooks (Strictly Gated on IsFriendlyFireAllowedOnNpc)
+// =============================================================================
+
+@wrapMethod(ScriptedPuppetPS)
+public const func IsQuickHacksExposed() -> Bool {
+  if wrappedMethod() {
+    return true;
+  }
+  let ownerNpc: ref<NPCPuppet> = this.GetOwnerEntity() as NPCPuppet;
+  if IsDefined(ownerNpc) && EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(ownerNpc) {
+    return true;
+  }
+  return false;
+}
+
+@wrapMethod(ScriptedPuppet)
+public const func IsQuickHackAble() -> Bool {
+  if wrappedMethod() {
+    return true;
+  }
+  let selfObj: ref<GameObject> = GameInstance.FindEntityByID(this.GetGame(), this.GetEntityID()) as GameObject;
+  let selfPuppet: ref<ScriptedPuppet> = selfObj as ScriptedPuppet;
+  if IsDefined(selfPuppet) && EdgerunnersMortalitySystem.IsQuickHackAllowedOnFriendlyPuppet(selfPuppet) {
+    return true;
+  }
+  return false;
+}
+
+@wrapMethod(HUDManager)
+private func CanShowHintMessage() -> Bool {
+  if wrappedMethod() {
+    return true;
+  }
+  if IsDefined(this.m_currentTarget) && Equals(this.m_currentTarget.GetType(), HUDActorType.PUPPET) {
+    let targetNpc: ref<NPCPuppet> = GameInstance.FindEntityByID(this.GetGameInstance(), this.m_currentTarget.GetEntityID()) as NPCPuppet;
+    if IsDefined(targetNpc) && EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(targetNpc) {
+      return this.IsCyberdeckEquipped();
+    }
+  }
+  return false;
+}
+
+@wrapMethod(NPCPuppet)
+protected cb func OnNonStealthQuickHackVictimEvent(evt: ref<NonStealthQuickHackVictimEvent>) -> Bool {
+  if EdgerunnersMortalitySystem.ShouldSuppressFriendlyQuickHackAlert(this) {
+    return true;
+  }
+  return wrappedMethod(evt);
+}
+
+// Mirrors 2.51 damageSystem.script:1797-1872, bypassing ONLY the AIA_Friendly early-return
+// when Friendly Fire is ON for a tracked friendly cast puppet so quickhack/weapon status effects apply.
+@replaceMethod(DamageSystem)
+private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
+  let attackData: ref<AttackData> = hitEvent.attackData;
+  let target: ref<GameObject> = hitEvent.target;
+  if !IsDefined(attackData) || !IsDefined(target) {
+    return;
+  }
+  let targetId: EntityID = target.GetEntityID();
+  let targetPuppet: ref<ScriptedPuppet> = target as ScriptedPuppet;
+  let statusEffectSystem: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(target.GetGame());
+  let instigator: ref<GameObject> = attackData.GetInstigator();
+  let hasPerkPurchased: Bool = RPGManager.HasStatFlag(instigator, gamedataStatType.CanDoGrandFinaleWithMantisBlades);
+  let playerJustLeaped: Bool = StatusEffectSystem.ObjectHasStatusEffectWithTag(instigator, n"JustLeaped");
+  let isMechanical: Bool = IsDefined(targetPuppet) && targetPuppet.IsMechanical();
+  let isExo: Bool = IsDefined(targetPuppet) && AIActionHelper.CheckAbility(targetPuppet, TweakDBInterface.GetGameplayAbilityRecord(t"Ability.IsExo"));
+
+  if (attackData.WasBlocked() || (!instigator.IsPlayer() && attackData.WasDeflectedAny())) || attackData.HasFlag(hitFlag.FriendlyFireIgnored) {
+    return;
+  }
+  if GameObject.IsVehicle(hitEvent.target) && !this.ShouldProcessStatusEffectsOnVehicleDriver(hitEvent, targetId) {
+    return;
+  }
+  if !target.IsPlayer() && instigator.IsPlayer() && Equals(GameObject.GetAttitudeTowards(target, instigator), EAIAttitude.AIA_Friendly) {
+    let targetNpc: ref<NPCPuppet> = target as NPCPuppet;
+    if !IsDefined(targetNpc) || !EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(targetNpc) {
+      return;
+    }
+  }
+
+  let instantEffects: array<SHitStatusEffect> = hitEvent.attackData.GetStatusEffects();
+  let i: Int32 = 0;
+  while i < ArraySize(instantEffects) {
+    let statusEffectID: TweakDBID = instantEffects[i].id;
+    if !this.IsImmune(target, statusEffectID, attackData) {
+      statusEffectSystem.ApplyStatusEffect(targetId, statusEffectID, GameObject.GetTDBID(instigator), instigator.GetEntityID(), Cast<Uint32>(instantEffects[i].stacks), hitEvent.hitDirection);
+    }
+    i += 1;
+  }
+
+  let effectDamages: array<wref<StatusEffectAttackData_Record>>;
+  attackData.GetAttackDefinition().GetRecord().StatusEffects(effectDamages);
+  i = 0;
+  while i < ArraySize(effectDamages) {
+    let statusEffectID2: TweakDBID = effectDamages[i].StatusEffect().GetID();
+    if !this.IsImmune(target, statusEffectID2, attackData) {
+      if effectDamages[i].ApplyImmediately() {
+        statusEffectSystem.ApplyStatusEffect(targetId, statusEffectID2, GameObject.GetTDBID(instigator), instigator.GetEntityID(), 1u, hitEvent.hitDirection);
+      } else {
+        StatPoolsManager.ApplyStatusEffectDamage(hitEvent, effectDamages[i].ResistPool(), statusEffectID2);
+      }
+    }
+    i += 1;
+  }
+
+  if instigator.IsPlayer() && statusEffectSystem.HasStatusEffectWithTag(targetId, n"GagOpportunity") {
+    statusEffectSystem.RemoveStatusEffect(targetId, t"BaseStatusEffect.GagOpportunity");
+    statusEffectSystem.ApplyStatusEffect(targetId, t"BaseStatusEffect.Gag");
+  }
+  if !target.IsPlayer() && instigator.IsPlayer() && hasPerkPurchased && playerJustLeaped && !isMechanical && !isExo {
+    StatusEffectHelper.ApplyStatusEffect(target, t"BaseStatusEffect.MantisBladesRelicDismemberment");
+  }
+  this.ProcessStatusEffectApplicationStats(hitEvent);
+}
+
+// Disables NCPD prevention de-aggro at 0 wanted stars for our spawned MaxTac Wave 2 units.
+@wrapMethod(ScriptedPuppet)
+public const func IsPrevention() -> Bool {
+  if EdgerunnersEncounterSystem.IsTrackedWaveEnemyEntity(this.GetGame(), this.GetEntityID()) {
+    return false;
+  }
+  return wrappedMethod();
+}
+
+// Rebalances threat weights on tracked Corpo Plaza Smasher and Badlands wave enemies so they
+// actively pressure allies & V dynamically.
+@wrapMethod(AIActionTarget)
+public static func UpdateThreatsValue(puppet: ref<NPCPuppet>, newTargetObject: ref<GameObject>, timeSinceTargetChange: Float) -> Void {
+  wrappedMethod(puppet, newTargetObject, timeSinceTargetChange);
+  EdgerunnersMortalitySystem.RebalanceSmasherThreats(puppet);
+  EdgerunnersMortalitySystem.RebalanceWaveEnemyThreats(puppet);
+}
