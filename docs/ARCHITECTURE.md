@@ -98,8 +98,9 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
 | `edgerunners_rooftop_arasaka_chosen` | State | `0` / `1` | `SetRooftopArasakaChosen()` | `1` once V sides with Hanako/Arasaka on Misty's Rooftop (`q115`) |
 | `edgerunners_rooftop_epilogue_shown` | State | `0` / `1` | `RecordRooftopEpilogueShown()` | `1` once V activates the Misty's Rooftop terrace Crew Epilogue summary pin |
 | `edgerunners_saved_tracked_quest_hash` | State | `Int32` hash | `ApplyActiveMissionLock()` | Saved vanilla tracked journal entry hash restored when active-mission lock releases |
-| `edgerunners_nocturne_disabled` | State | `0` / `1` | `DisableNocturneOp55N1()` | `1` once `Nocturne Op55N1` (`q115`) is suppressed after chain completion (reversible via `Reset Story`) |
+| `edgerunners_nocturne_disabled` | State | `0` / `1` | `DisableNocturneOp55N1()` | `1` once `Nocturne Op55N1` (`q115*`) is suppressed across the Edgerunners chain (reversible via `Reset Story`) |
 | `edgerunners_nocturne_hash` | State | `Int32` hash | `DisableNocturneOp55N1()` | Saved `q115` journal entry hash for clean restoration on `Reset Story` |
+| `edgerunners_hud_tracker_seq` | State | `Int32` counter | `SyncHudTrackerIfChanged()` | Sequence counter listened to by `QuestTrackerGameController` to refresh the live top-right Edgerunners HUD tracker |
 | `edgerunners_credits_skip_panam` | **Derived** | `0` play, `1` skip | `SyncRooftopAndCreditsFacts()` | `panam_dead == 1` |
 | `edgerunners_credits_skip_mitch` | **Derived** | `0` play, `1` skip | `SyncRooftopAndCreditsFacts()` | `mitch_dead == 1` |
 | `edgerunners_credits_skip_rogue` | **Derived** | `0` play, `1` skip | `SyncRooftopAndCreditsFacts()` | `rogue_dead == 1` |

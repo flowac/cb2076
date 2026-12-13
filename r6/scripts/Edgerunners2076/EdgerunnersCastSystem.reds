@@ -846,7 +846,15 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
           if Equals(pending.role, EdgerunnersCastRole.Smasher) {
             offset.Z = 1.25;
           } else if Equals(pending.role, EdgerunnersCastRole.Rebecca) {
-            offset.Z = 0.70;
+            offset.Z = 0.72;
+          } else if Equals(pending.role, EdgerunnersCastRole.David) {
+            offset.Z = 0.85;
+          } else if Equals(pending.role, EdgerunnersCastRole.Lucy) {
+            offset.Z = 0.85;
+          } else if Equals(pending.role, EdgerunnersCastRole.Maine) {
+            offset.Z = 0.92;
+          } else if Equals(pending.role, EdgerunnersCastRole.Kiwi) {
+            offset.Z = 0.85;
           } else {
             offset.Z = 0.85;
           }
@@ -1102,13 +1110,21 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     let vForward: Vector4 = player.GetWorldForward();
     let vRight: Vector4 = player.GetWorldRight();
 
-    // Semicircle in front of V (~4.5m-6.5m away) so cast faces player cleanly.
+    // Tight front arc in front of V so squads fit cleanly in one close view without overlapping.
     let spreadAngle: Float = 0.0;
-    let radius: Float = 4.8;
+    let radius: Float = 3.2;
     if totalSlots > 1 {
       let t: Float = Cast<Float>(slotIndex) / Cast<Float>(totalSlots - 1);
-      spreadAngle = (t - 0.5) * 2.1; // ~ -60 deg to +60 deg
-      radius = totalSlots > 4 ? 6.2 : 5.2;
+      if totalSlots <= 4 {
+        radius = 3.2;
+        spreadAngle = (t - 0.5) * 1.14;
+      } else if totalSlots == 5 {
+        radius = 3.3;
+        spreadAngle = (t - 0.5) * 1.44;
+      } else {
+        radius = 4.6;
+        spreadAngle = (t - 0.5) * 2.25;
+      }
     }
 
     let sinA: Float = SinF(spreadAngle);
@@ -1258,11 +1274,11 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   }
 
   // Two-pass World Static ground probe (+2.5..-6.0 headroom pass first, then +35..-60 outdoor fallback)
-  // with +0.35m floor clearance so NPCs stay under overhangs and never clip underground.
+  // with +0.05m floor clearance so NPCs stay grounded under overhangs and never clip underground.
   private const func ProbeGroundZ(x: Float, y: Float, fallbackZ: Float) -> Float {
     let sqs: ref<SpatialQueriesSystem> = GameInstance.GetSpatialQueriesSystem(this.GetGameInstance());
     if !IsDefined(sqs) {
-      return fallbackZ + 0.35;
+      return fallbackZ + 0.05;
     }
 
     let top: Vector4;
@@ -1273,16 +1289,16 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     let trace: TraceResult;
     let didHit: Bool = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);
     if didHit && TraceResult.IsValid(trace) {
-      return trace.position.Z + 0.35;
+      return trace.position.Z + 0.05;
     }
 
     top.Z = fallbackZ + 35.0;
     bottom.Z = fallbackZ - 60.0;
     didHit = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);
     if didHit && TraceResult.IsValid(trace) {
-      return trace.position.Z + 0.35;
+      return trace.position.Z + 0.05;
     }
-    return fallbackZ + 0.35;
+    return fallbackZ + 0.05;
   }
 
   private func ScheduleGroundSnapTick(delaySeconds: Float) -> Void {

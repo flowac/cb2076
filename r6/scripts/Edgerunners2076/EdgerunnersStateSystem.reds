@@ -111,6 +111,7 @@ public final class EdgerunnersFacts {
   public static func SavedTrackedQuestHash() -> CName { return n"edgerunners_saved_tracked_quest_hash"; }
   public static func NocturneDisabled() -> CName { return n"edgerunners_nocturne_disabled"; }
   public static func NocturneQuestHash() -> CName { return n"edgerunners_nocturne_hash"; }
+  public static func HudTrackerSeq() -> CName { return n"edgerunners_hud_tracker_seq"; }
   public static func CreditsSkipPanam() -> CName { return n"edgerunners_credits_skip_panam"; }
   public static func CreditsSkipMitch() -> CName { return n"edgerunners_credits_skip_mitch"; }
   public static func CreditsSkipRogue() -> CName { return n"edgerunners_credits_skip_rogue"; }
@@ -1077,6 +1078,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.SavedTrackedQuestHash(), 0);
     this.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
     this.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
+    this.SetFact(EdgerunnersFacts.HudTrackerSeq(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeploy(), 1);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 

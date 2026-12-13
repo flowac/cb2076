@@ -95,6 +95,7 @@ Character.Edgerunners2076_Kiwi:
 
 Character.Edgerunners2076_Rebecca:
   $base: Character.tyger_claws_biker3_shotgun2_tactician_wa
+  entityTemplatePath: base\characters\appearances\edgerunners2076\rebecca.ent
   displayName: LocKey#Edgerunners2076_NPC_Rebecca_Name
   fullDisplayName: LocKey#Edgerunners2076_NPC_Rebecca_Name
   appearanceName: rebecca_edgerunner
