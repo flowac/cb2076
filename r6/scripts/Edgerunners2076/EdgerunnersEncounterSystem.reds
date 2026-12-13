@@ -97,6 +97,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
   private let m_missionLocked: Bool;
+  private let m_lastHudTrackerSig: String;
 
   // Corpo Plaza encounter tracking, Limiter Override buff handles & periodic combat refresh.
   private let m_corpoPlazaActive: Bool;
@@ -148,6 +149,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_missionLocked = false;
+    this.m_lastHudTrackerSig = "";
     this.m_corpoPlazaActive = false;
     this.m_engageRefreshTicks = 0;
     this.m_overrideBuffActive = false;
@@ -242,6 +244,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if honeypot == 0 && kiwiFailed == 0 && smasherAttempted == 0 {
         this.EnsureMonitorRunning();
       }
+      this.SyncHudTrackerIfChanged();
       return;
     }
 
@@ -255,6 +258,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
     this.EnsureMonitorRunning();
+    this.SyncHudTrackerIfChanged();
   }
 
   // ---------------------------------------------------------------------------
@@ -268,6 +272,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(stateSys) {
       stateSys.SetAct1Path(EdgerunnersAct1Path.SmasherSoloFirst);
     }
+    this.DisableNocturneOp55N1(true);
+    this.SyncHudTrackerIfChanged();
     if IsDefined(fb) {
       fb.ShowOnscreenMessage("ACT 1 PATH: HUNT ADAM SMASHER SOLO", 3.5);
     }
@@ -280,6 +286,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(stateSys) {
       stateSys.SetAct1Path(EdgerunnersAct1Path.MaineCrewDayOne);
     }
+    this.DisableNocturneOp55N1(true);
+    this.SyncHudTrackerIfChanged();
     if IsDefined(fb) {
       fb.ShowOnscreenMessage("ACT 1 PATH: RIDE WITH MAINE'S CREW FROM DAY 1", 3.5);
     }
@@ -375,6 +383,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let via20Int: Bool = effectiveInt >= 20;
     this.UnregisterAfterlifeKiwiMappin();
+    this.DisableNocturneOp55N1(true);
     if via20Int {
       stateSys.RecordHoneypotExposed(true);
       if IsDefined(fb) {
@@ -476,7 +485,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiroshiNotified = false;
     this.m_hasTrackedLoot = false;
     this.m_badlandsWave = 1;
+    this.DisableNocturneOp55N1(true);
     this.ApplyActiveMissionLock();
+    this.SyncHudTrackerIfChanged();
 
     // Optional Aldecaldo Badlands support in shelter flanks beside V (gated on dead facts).
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
@@ -706,7 +717,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     this.m_corpoPlazaCenter = center;
     this.m_corpoPlazaActive = true;
+    this.DisableNocturneOp55N1(true);
     this.ApplyActiveMissionLock();
+    this.SyncHudTrackerIfChanged();
 
     let smasherPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 20.0, 0.0);
     let davidPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 11.0, -3.5);
@@ -791,6 +804,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     this.m_wasOnMistyRooftop = true;
     this.m_rooftopAutoLaunched = true;
+    this.DisableNocturneOp55N1(true);
     if this.m_actWaypointKind == 3 {
       this.UnregisterActWaypointMappin();
     }
@@ -1566,6 +1580,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_embersWatchActive = false;
     }
 
+    this.SyncHudTrackerIfChanged();
     if keepRunning {
       this.ScheduleNextMonitorTick();
     }
@@ -2123,7 +2138,105 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       SimpleMessageType.Relic,
       true
     );
-    this.DisableNocturneOp55N1();
+    this.DisableNocturneOp55N1(false);
+    this.SyncHudTrackerIfChanged();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Live Top-Right Vanilla Quest Tracker HUD Data & Sync (Zero Persistent Fields)
+  // ---------------------------------------------------------------------------
+
+  public const func HasActiveHudTrackerStage() -> Bool {
+    return NotEquals(this.GetLiveTrackerTitle(), "");
+  }
+
+  public const func GetLiveTrackerTitle() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return "";
+    }
+    if this.m_badlandsWave == 1 || this.m_badlandsWave == 2 || qs.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 {
+      return "EDGERUNNERS 2076: BADLANDS HONEYPOT";
+    }
+    if this.m_corpoPlazaActive {
+      return "EDGERUNNERS 2076: CORPO PLAZA";
+    }
+    if this.m_hasRooftopElevatorMappin || this.m_hasEpilogueMappin {
+      return "EDGERUNNERS 2076: MISTY'S ROOFTOP";
+    }
+    if this.m_hasActWaypointMappin {
+      if this.m_actWaypointKind == 1 { return "EDGERUNNERS 2076: BADLANDS HONEYPOT"; }
+      if this.m_actWaypointKind == 2 { return "EDGERUNNERS 2076: CORPO PLAZA"; }
+      if this.m_actWaypointKind == 3 { return "EDGERUNNERS 2076: MISTY'S ROOFTOP"; }
+    }
+    if this.m_hasAfterlifeKiwiMappin {
+      return "EDGERUNNERS 2076: AFTERLIFE";
+    }
+    return "";
+  }
+
+  public const func GetLiveTrackerObjectiveText() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return "";
+    }
+    if this.m_badlandsWave == 1 {
+      let rem1: Int32 = this.GetRemainingWaveEnemies();
+      return s"Defeat Arasaka Hit Squad (\(rem1) remaining)";
+    }
+    if this.m_badlandsWave == 2 {
+      let rem2: Int32 = this.GetRemainingWaveEnemies();
+      return s"Defeat MaxTac Drop (\(rem2) remaining)";
+    }
+    if qs.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 {
+      let sec: Int32 = qs.GetFact(EdgerunnersFacts.ExtractionSecondsLeft());
+      if qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0 {
+        return s"Reach Highway Exit [\(sec)s] — Optional: Loot Limiter Override";
+      }
+      return s"Reach Highway Exit [\(sec)s] (Override Secured)";
+    }
+    if this.m_corpoPlazaActive {
+      if qs.GetFact(EdgerunnersFacts.TriageActive()) == 1 {
+        let tSec: Int32 = qs.GetFact(EdgerunnersFacts.TriageSecondsLeft());
+        return s"AV Crash Triage [\(tSec)s]: Approach David or Rogue";
+      }
+      let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+      let hpPct: Float = IsDefined(castSys) ? castSys.GetLiveSmasherHealthPercent() : -1.0;
+      if hpPct >= 0.0 {
+        return s"Defeat Adam Smasher (\(CeilF(hpPct))% HP)";
+      }
+      return "Defeat Adam Smasher";
+    }
+    if this.m_hasRooftopElevatorMappin || this.m_hasEpilogueMappin {
+      return "Choose Crew Epilogue on Terrace or Take Elevator (Arasaka)";
+    }
+    if this.m_hasActWaypointMappin {
+      if this.m_actWaypointKind == 1 { return "Travel to Sunset Motel in the Badlands"; }
+      if this.m_actWaypointKind == 2 { return "Proceed to Corpo Plaza to intercept Adam Smasher"; }
+      if this.m_actWaypointKind == 3 { return "Meet at Misty's Rooftop for the Final Choice"; }
+    }
+    if this.m_hasAfterlifeKiwiMappin {
+      return "Approach Kiwi to inspect the Spiked BD Shard";
+    }
+    return "";
+  }
+
+  public func SyncHudTrackerIfChanged() -> Void {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if !IsDefined(qs) {
+      return;
+    }
+    let sig: String = s"\(this.GetLiveTrackerTitle())|\(this.GetLiveTrackerObjectiveText())|\(qs.GetFact(EdgerunnersFacts.NocturneDisabled()))";
+    if NotEquals(sig, this.m_lastHudTrackerSig) {
+      this.m_lastHudTrackerSig = sig;
+      let nextSeq: Int32 = qs.GetFact(EdgerunnersFacts.HudTrackerSeq()) + 1;
+      if nextSeq > 1000000 {
+        nextSeq = 1;
+      }
+      qs.SetFact(EdgerunnersFacts.HudTrackerSeq(), nextSeq);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2226,9 +2339,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(qs) && IsDefined(jm) {
       let savedHash: Int32 = qs.GetFact(EdgerunnersFacts.SavedTrackedQuestHash());
       if savedHash != 0 {
-        let nocturneHash: Int32 = qs.GetFact(EdgerunnersFacts.NocturneQuestHash());
         let nocturneDisabled: Bool = qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1;
-        if !nocturneDisabled || savedHash != nocturneHash {
+        if !nocturneDisabled && !this.HasActiveHudTrackerStage() {
           let entry: wref<JournalEntry> = jm.GetEntry(Cast<Uint32>(savedHash));
           if IsDefined(entry) && Equals(jm.GetEntryState(entry), gameJournalEntryState.Active) {
             jm.TrackEntry(entry);
@@ -2240,7 +2352,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_missionLocked = false;
   }
 
-  public func DisableNocturneOp55N1() -> Void {
+  public func DisableNocturneOp55N1(opt silent: Bool) -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
@@ -2248,47 +2360,63 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
 
-    let targetEntry: wref<JournalEntry> = null;
+    let wasAlreadyDisabled: Bool = qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1;
     let ctx: JournalRequestContext;
     ctx.stateFilter.active = true;
     let entries: array<wref<JournalEntry>>;
     jm.GetQuests(ctx, entries);
 
+    let firstHash: Int32 = 0;
     let i: Int32 = 0;
     while i < ArraySize(entries) {
       let q: wref<JournalEntry> = entries[i];
       if IsDefined(q) {
         let qid: String = q.GetId();
         if Equals(qid, "q115") || StrContains(qid, "q115") {
-          targetEntry = q;
-          break;
+          let hash: Int32 = jm.GetEntryHash(q);
+          if hash != 0 {
+            if firstHash == 0 {
+              firstHash = hash;
+            }
+            if jm.IsEntryTracked(q) {
+              jm.UntrackEntry();
+            }
+            jm.ChangeEntryStateByHash(Cast<Uint32>(hash), gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+          }
         }
       }
       i += 1;
     }
-    if !IsDefined(targetEntry) {
-      targetEntry = jm.GetEntryByString("quests/meta/02_sickness/q115", "gameJournalQuest");
+
+    if firstHash != 0 && qs.GetFact(EdgerunnersFacts.NocturneQuestHash()) == 0 {
+      qs.SetFact(EdgerunnersFacts.NocturneQuestHash(), firstHash);
     }
 
-    if IsDefined(targetEntry) {
-      let hash: Int32 = jm.GetEntryHash(targetEntry);
-      if hash != 0 {
-        qs.SetFact(EdgerunnersFacts.NocturneQuestHash(), hash);
-        if jm.IsEntryTracked(targetEntry) {
-          jm.UntrackEntry();
-        }
-        jm.ChangeEntryStateByHash(Cast<Uint32>(hash), gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+    // Explicitly deactivate all known q115 journal paths as belt-and-suspenders.
+    jm.ChangeEntryState("quests/meta/02_sickness/q115", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+    jm.ChangeEntryState("quests/main_quest/q115", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+    jm.ChangeEntryState("quests/main_quest/q115_afterlife", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+
+    // If current tracked entry belongs to q115, untrack it immediately.
+    let tracked: wref<JournalEntry> = jm.GetTrackedEntry();
+    let hops: Int32 = 0;
+    while IsDefined(tracked) && hops < 5 {
+      if StrContains(tracked.GetId(), "q115") {
+        jm.UntrackEntry();
+        break;
       }
-    } else {
-      jm.ChangeEntryState("quests/meta/02_sickness/q115", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+      tracked = jm.GetParentEntry(tracked);
+      hops += 1;
     }
 
     qs.SetFact(EdgerunnersFacts.NocturneDisabled(), 1);
-    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
-    if IsDefined(fb) {
-      fb.ShowOnscreenMessage("NOCTURNE OP55N1 DISABLED — EDGERUNNERS 2076 TIMELINE COMPLETE", 5.5);
+    if !silent && !wasAlreadyDisabled {
+      let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("NOCTURNE OP55N1 DISABLED — EDGERUNNERS 2076 TIMELINE COMPLETE", 5.5);
+      }
     }
-    this.DebugLog("Disabled Nocturne Op55N1 (q115) journal entry after Edgerunners 2076 epilogue.");
+    this.DebugLog("Suppressed all Nocturne Op55N1 (q115*) journal entries.");
   }
 
   public func RestoreNocturneOp55N1() -> Void {
@@ -2307,10 +2435,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       jm.ChangeEntryStateByHash(Cast<Uint32>(hash), gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
     }
     jm.ChangeEntryState("quests/meta/02_sickness/q115", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    jm.ChangeEntryState("quests/main_quest/q115", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    jm.ChangeEntryState("quests/main_quest/q115_afterlife", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
 
     qs.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
     qs.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
-    this.DebugLog("Restored Nocturne Op55N1 (q115) journal entry to Active.");
+    this.SyncHudTrackerIfChanged();
+    this.DebugLog("Restored Nocturne Op55N1 (q115*) journal entries to Active.");
   }
 
   private func UnregisterGhostPingMappin() -> Void {
@@ -2375,6 +2506,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_missionLocked = false;
+    this.m_lastHudTrackerSig = "";
     this.m_corpoPlazaActive = false;
     this.m_engageRefreshTicks = 0;
     this.m_overrideBuffActive = false;
@@ -2433,4 +2565,159 @@ private func IsSavingLocked() -> Bool {
     return true;
   }
   return wrappedMethod();
+}
+
+// =============================================================================
+// Live Top-Right Vanilla Quest Tracker HUD Override (QuestTrackerGameController)
+// Displays live Edgerunners 2076 mission title & objective instead of Nocturne Op55N1.
+// Custom inkText attaches to m_questTrackerContainer (never m_ObjectiveContainer) so
+// vanilla QuestTrackerObjectiveLogicController casts can never fail.
+// =============================================================================
+
+@addField(QuestTrackerGameController)
+private let m_edgerunnersObjectiveText: ref<inkText>;
+
+@addField(QuestTrackerGameController)
+private let m_edgerunnersTrackerListenerID: Uint32;
+
+@addMethod(QuestTrackerGameController)
+public func OnEdgerunnersTrackerSeqChanged(value: Int32) -> Void {
+  this.UpdateTrackerData();
+}
+
+@addMethod(QuestTrackerGameController)
+private func IsEdgerunnersHudStageActive() -> Bool {
+  if !IsDefined(this.m_player) {
+    return false;
+  }
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.m_player.GetGame());
+  return IsDefined(encSys) && encSys.HasActiveHudTrackerStage();
+}
+
+@addMethod(QuestTrackerGameController)
+private func ApplyEdgerunnersHudTracker() -> Bool {
+  if !IsDefined(this.m_player) {
+    return false;
+  }
+  let gi: GameInstance = this.m_player.GetGame();
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  if !IsDefined(encSys) {
+    return false;
+  }
+
+  let title: String = encSys.GetLiveTrackerTitle();
+  if NotEquals(title, "") {
+    let objText: String = encSys.GetLiveTrackerObjectiveText();
+    inkCompoundRef.RemoveAllChildren(this.m_ObjectiveContainer);
+    this.m_bufferedEntry = null;
+    this.m_bufferedPhase = null;
+    this.m_bufferedQuest = null;
+
+    inkWidgetRef.SetVisible(this.m_questTrackerContainer, true);
+    inkTextRef.SetText(this.m_QuestTitle, title);
+    inkWidgetRef.SetState(this.m_QuestTitle, n"Quest");
+
+    if !IsDefined(this.m_edgerunnersObjectiveText) {
+      let host: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_questTrackerContainer) as inkCompoundWidget;
+      if !IsDefined(host) {
+        host = this.GetRootCompoundWidget();
+      }
+      if IsDefined(host) {
+        let txt: ref<inkText> = new inkText();
+        txt.SetName(n"EdgerunnersObjectiveText");
+        txt.SetFontFamily("base\\gameplay\\gui\\fonts\\blender\\blender.inkfontfamily", n"Medium");
+        txt.SetFontSize(34);
+        txt.SetLetterCase(textLetterCase.OriginalCase);
+        txt.SetFitToContent(true);
+        txt.SetMargin(0.0, 6.0, 0.0, 0.0);
+        let tint: HDRColor;
+        tint.Red = 1.0; tint.Green = 0.85; tint.Blue = 0.30; tint.Alpha = 1.0;
+        txt.SetTintColor(tint);
+        txt.Reparent(host);
+        this.m_edgerunnersObjectiveText = txt;
+      }
+    }
+
+    if IsDefined(this.m_edgerunnersObjectiveText) {
+      this.m_edgerunnersObjectiveText.SetText(objText);
+      this.m_edgerunnersObjectiveText.SetVisible(NotEquals(objText, ""));
+    }
+    return true;
+  }
+
+  if IsDefined(this.m_edgerunnersObjectiveText) {
+    this.m_edgerunnersObjectiveText.SetVisible(false);
+  }
+
+  // If Nocturne Op55N1 is disabled and still tracked, untrack & hide tracker container cleanly.
+  let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+  if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1 && IsDefined(this.m_journalManager) {
+    let tracked: wref<JournalEntry> = this.m_journalManager.GetTrackedEntry();
+    let cur: wref<JournalEntry> = tracked;
+    let hops: Int32 = 0;
+    while IsDefined(cur) && hops < 5 {
+      if StrContains(cur.GetId(), "q115") {
+        this.m_journalManager.UntrackEntry();
+        inkCompoundRef.RemoveAllChildren(this.m_ObjectiveContainer);
+        inkWidgetRef.SetVisible(this.m_questTrackerContainer, false);
+        inkTextRef.SetText(this.m_QuestTitle, "");
+        return true;
+      }
+      cur = this.m_journalManager.GetParentEntry(cur);
+      hops += 1;
+    }
+  }
+
+  return false;
+}
+
+@wrapMethod(QuestTrackerGameController)
+protected cb func OnInitialize() -> Bool {
+  let res: Bool = wrappedMethod();
+  if IsDefined(this.m_player) {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.m_player.GetGame());
+    if IsDefined(qs) {
+      this.m_edgerunnersTrackerListenerID = qs.RegisterListener(EdgerunnersFacts.HudTrackerSeq(), this, n"OnEdgerunnersTrackerSeqChanged");
+    }
+  }
+  this.UpdateTrackerData();
+  return res;
+}
+
+@wrapMethod(QuestTrackerGameController)
+protected cb func OnUninitialize() -> Bool {
+  if IsDefined(this.m_player) && this.m_edgerunnersTrackerListenerID != 0u {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.m_player.GetGame());
+    if IsDefined(qs) {
+      qs.UnregisterListener(EdgerunnersFacts.HudTrackerSeq(), this.m_edgerunnersTrackerListenerID);
+    }
+    this.m_edgerunnersTrackerListenerID = 0u;
+  }
+  return wrappedMethod();
+}
+
+@wrapMethod(QuestTrackerGameController)
+private func UpdateTrackerData() -> Void {
+  if this.ApplyEdgerunnersHudTracker() {
+    return;
+  }
+  wrappedMethod();
+}
+
+@wrapMethod(QuestTrackerGameController)
+protected cb func OnStateChanges(hash: Uint32, className: CName, notifyOption: JournalNotifyOption, changeType: JournalChangeType) -> Bool {
+  if this.IsEdgerunnersHudStageActive() {
+    this.UpdateTrackerData();
+    return true;
+  }
+  return wrappedMethod(hash, className, notifyOption, changeType);
+}
+
+@wrapMethod(QuestTrackerGameController)
+protected cb func OnTrackedEntryChanges(hash: Uint32, className: CName, notifyOption: JournalNotifyOption, changeType: JournalChangeType) -> Bool {
+  if this.IsEdgerunnersHudStageActive() {
+    this.UpdateTrackerData();
+    return true;
+  }
+  return wrappedMethod(hash, className, notifyOption, changeType);
 }

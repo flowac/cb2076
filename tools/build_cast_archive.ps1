@@ -608,6 +608,86 @@ function Patch-EntJson {
     return @{ VanillaCount = $apps.Count; TotalCount = $newApps.Count }
 }
 
+function Build-RebeccaEntJson {
+    param(
+        [string]$SourceEntJsonPath,
+        [string]$OutEntJsonPath
+    )
+    $entObj = Get-Content -LiteralPath $SourceEntJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $entObj.Data.RootChunk
+    $apps = @($rc.appearances)
+    if ($apps.Count -lt 1) {
+        throw "Source .ent '$SourceEntJsonPath' has no appearances."
+    }
+
+    # Dedicated native woman_small combat .ent for Rebecca (keeps real animated root + AnimationControllerComponent).
+    $rc.defaultAppearance.'$value' = "rebecca_edgerunner"
+
+    $newEntApp = Deep-Clone $apps[0]
+    $newEntApp.name.'$value' = "rebecca_edgerunner"
+    $newEntApp.appearanceName.'$value' = "rebecca_edgerunner"
+    $newEntApp.appearanceResource.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\rebecca_edgerunner.app"
+    $newEntApp.appearanceResource.DepotPath.'$storage' = "string"
+
+    $newApps = New-Object System.Collections.ArrayList
+    foreach ($a in $apps) { $newApps.Add($a) | Out-Null }
+    $newApps.Add($newEntApp) | Out-Null
+    $rc.appearances = @($newApps)
+
+    $wsRig = "base\characters\base_entities\woman_small\woman_small.rig"
+    $wsDefRig = "base\characters\base_entities\woman_small\deformations_rigs\woman_small_deformations.rig"
+    $wsDefGraph = "base\characters\base_entities\woman_small\deformations_rigs\woman_small_deformations.animgraph"
+
+    $rootCompUpdated = $false; $rootChunkUpdated = $false
+    $defCompUpdated = $false;  $defChunkUpdated = $false
+
+    foreach ($c in @($rc.components)) {
+        $cname = if ($null -ne $c.PSObject.Properties["name"] -and $null -ne $c.name) { [string]$c.name.'$value' } else { "" }
+        if ($cname -eq "root" -and [string]$c.'$type' -eq "entAnimatedComponent") {
+            $c.rig.DepotPath.'$value' = $wsRig
+            $c.rig.DepotPath.'$storage' = "string"
+            $rootCompUpdated = $true
+        } elseif ($cname -eq "deformations" -and [string]$c.'$type' -eq "entAnimatedComponent") {
+            $c.rig.DepotPath.'$value' = $wsDefRig
+            $c.rig.DepotPath.'$storage' = "string"
+            $c.graph.DepotPath.'$value' = $wsDefGraph
+            $c.graph.DepotPath.'$storage' = "string"
+            $defCompUpdated = $true
+        }
+    }
+    foreach ($ch in @($rc.compiledData.Data.Chunks)) {
+        $cname = if ($null -ne $ch.PSObject.Properties["name"] -and $null -ne $ch.name) { [string]$ch.name.'$value' } else { "" }
+        if ($cname -eq "root" -and [string]$ch.'$type' -eq "entAnimatedComponent") {
+            $ch.rig.DepotPath.'$value' = $wsRig
+            $ch.rig.DepotPath.'$storage' = "string"
+            $rootChunkUpdated = $true
+        } elseif ($cname -eq "deformations" -and [string]$ch.'$type' -eq "entAnimatedComponent") {
+            $ch.rig.DepotPath.'$value' = $wsDefRig
+            $ch.rig.DepotPath.'$storage' = "string"
+            $ch.graph.DepotPath.'$value' = $wsDefGraph
+            $ch.graph.DepotPath.'$storage' = "string"
+            $defChunkUpdated = $true
+        }
+    }
+
+    if (-not ($rootCompUpdated -and $rootChunkUpdated -and $defCompUpdated -and $defChunkUpdated)) {
+        throw "Failed to update root/deformations in rebecca.ent (rootComp=$rootCompUpdated, rootChunk=$rootChunkUpdated, defComp=$defCompUpdated, defChunk=$defChunkUpdated)."
+    }
+
+    foreach ($dep in @($rc.resolvedDependencies)) {
+        if ($null -ne $dep.PSObject.Properties["DepotPath"] -and $null -ne $dep.DepotPath) {
+            $dp = [string]$dep.DepotPath.'$value'
+            if ($dp -eq "base\characters\base_entities\woman_base\woman_base.rig") { $dep.DepotPath.'$value' = $wsRig }
+            elseif ($dp -eq "base\characters\base_entities\woman_base\deformations_rigs\woman_base_deformations.rig") { $dep.DepotPath.'$value' = $wsDefRig }
+            elseif ($dp -eq "base\characters\base_entities\woman_base\deformations_rigs\woman_base_deformations.animgraph") { $dep.DepotPath.'$value' = $wsDefGraph }
+        }
+    }
+
+    $jsonOut = $entObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutEntJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+    return @{ VanillaCount = $apps.Count; TotalCount = $newApps.Count }
+}
+
 function Build-DavidAppJson {
     param([string]$ValAppJsonPath, [string]$OutAppJsonPath)
     $sliced = [Cb2076CastAppJsonSlicer]::ExtractSingleAppearanceAppJson($ValAppJsonPath, "_mq025__el_cesar")
@@ -683,7 +763,7 @@ function Build-DavidAppJson {
 
     foreach ($g in $garments) {
         $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
-            -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId)
+            -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
         $keptComponents.Add($pair[0]) | Out-Null
         $keptChunks.Add($pair[1]) | Out-Null
     }
@@ -932,7 +1012,7 @@ function Build-LucyAppJson {
     if ($null -eq $garmentTemplateComp) { throw "No garment template found in netrunner__lvl2_01." }
     if ($null -eq $faceSkinnedTemplateComp) { throw "No entSkinnedMeshComponent template found in netrunner__lvl2_01." }
 
-    # Lucy hair_dangle rig (supplies LOD0 dyng_* bones so hair never vanishes < 3m) + Hairstyle #16 + 35_silver_rose.
+    # Lucy hair_dangle rig (bound to real animated root so hair never vanishes < 3m) + Hairstyle #16 + 35_silver_rose.
     $hdPair = New-HairDanglePair -TemplateComp $HairDangleTemplate.Comp -TemplateChunk $HairDangleTemplate.Chunk `
         -RigDepotPath "base\characters\common\hair\hh_011_wa__demo\hh_011_wa__demo_dangle_skeleton.rig" `
         -GraphDepotPath "base\characters\common\hair\hh_011_wa__demo\hh_011_wa__demo_dangle.animgraph" `
@@ -1159,7 +1239,7 @@ function Build-KiwiAppJson {
         }
 
         # Drop proxy mesh, Judy's hair shadow, goggles, collar rig, agent jacket/pants, and Arasaka facial cyberware (Ripperdoc cyberware: OFF).
-        # Keep hair_dangle and retarget it to hh_078_wa__evelyn_dangle_skeleton.rig + .animgraph so LOD0 dyng_* bones stay intact < 3m.
+        # Keep hair_dangle and retarget it to hh_078_wa__evelyn_dangle_skeleton.rig + .animgraph bound to real animated root.
         if ($cname -eq "AppearanceProxyMesh" -or $cname -eq "collar") { continue }
         if ($meshPath -match "(proxy\\|h1_055_ma_specs__googles|hh_051_wa__judy_shadow_npc|l1_050_wa_pants__high_boots|t2_103_wa_jacket__agent|h1_023_wa_a__middle_arasaka_cyberware)") { continue }
 
@@ -1265,7 +1345,7 @@ function Build-KiwiAppJson {
         $keptChunks.Add($pair[1]) | Out-Null
     }
 
-    # Neck seamfix for pwa basehead -> wa_base body (bound to root).
+    # Neck seamfix for pwa basehead -> wa_base body (bound to real animated root).
     $seamPair = New-ClonedGarmentPair -TemplateComp $faceSkinnedTemplateComp -TemplateChunk $faceSkinnedTemplateChunk `
         -CompName "kiwi_neck_seamfix" `
         -MeshPath "base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full_seamfix.mesh" `
@@ -1275,7 +1355,7 @@ function Build-KiwiAppJson {
     $keptComponents.Add($seamPair[0]) | Out-Null
     $keptChunks.Add($seamPair[1]) | Out-Null
 
-    # Keep Kiwi's existing RED outfit + pink samurai mask untouched.
+    # Keep Kiwi's existing RED outfit + pink samurai mask untouched (bound to real animated root).
     $garments = @(
         @{ Name = "kiwi_pink_mask";    Mesh = "base\characters\garment\gang_tyger_claws\head\h1_056_mask__samurai\h1_056_wa_mask__samurai.mesh";        App = "pink";        Mask = "18446744073709551615"; Cruid = "920760000000000301" },
         @{ Name = "kiwi_red_bodysuit"; Mesh = "base\characters\garment\gang_tyger_claws\torso\t1_091_full__jumpsuit\t1_091_wa_full__jumpsuit.mesh";     App = "red2";        Mask = "18446744073709551615"; Cruid = "920760000000000302" },
@@ -1377,7 +1457,7 @@ function Build-MaineAppJson {
 
     if ($null -eq $garmentTemplateComp) { throw "No garment template found in strongarms__lvl3_01." }
 
-    # Maine Edgerunners look: full-length chrome arms + pure black David-style high-collar Crystaljock bomber jacket (3/4 rolled sleeves expose chrome forearms) + black sleeveless shirt.
+    # Maine Edgerunners look: full-length chrome arms + pure black David-style high-collar Crystaljock bomber jacket + black sleeveless shirt (bound to real animated root).
     $garments = @(
         @{ Name = "maine_chrome_arms_body";  Mesh = "base\characters\garment\citizen_casual\arms\a0_004_arms__cyber_mlstrm\a0_004_mb_arms__body_mlstrm.mesh";   App = "ml_chrome_doll"; Mask = "18446744073709551615"; Cruid = "920760000000000403" },
         @{ Name = "maine_chrome_arms_cyber"; Mesh = "base\characters\garment\citizen_casual\arms\a0_004_arms__cyber_mlstrm\a0_004_mb_arms__cyber_mlstrm.mesh";  App = "clean";          Mask = "18446744073709551615"; Cruid = "920760000000000404" },
@@ -1417,10 +1497,7 @@ function Build-RebeccaAppJson {
     $garmentTemplateChunk = $null
     $faceSkinnedTemplateComp = $null
     $faceSkinnedTemplateChunk = $null
-    $faceRigTemplateComp = $null
-    $faceRigTemplateChunk = $null
     $visualCtrlIndex = -1
-    $smallRootName = "rebecca_small_root"
 
     for ($idx = 0; $idx -lt $origComponents.Count; $idx++) {
         $comp = $origComponents[$idx]
@@ -1437,24 +1514,18 @@ function Build-RebeccaAppJson {
             $faceSkinnedTemplateComp = Deep-Clone $comp
             $faceSkinnedTemplateChunk = Deep-Clone $chunk
         }
-        if ($null -eq $faceRigTemplateComp -and $cname -eq "face_rig") {
-            $faceRigTemplateComp = Deep-Clone $comp
-            $faceRigTemplateChunk = Deep-Clone $chunk
-        }
 
         # Drop proxy mesh, Arasaka cyberdeck rig/meshes, visor/headgear, gloves, sneakers, and old t_bug suit.
         if ($cname -eq "AppearanceProxyMesh" -or $cname -eq "cyberdeck_setup" -or $cname -eq "Slot0008") { continue }
         if ($meshPath -match "(proxy\\|q108_cyberdeck|i1_121_|h1_048_|h1_015_|s1_068_|g1_014_|t0_005_wa_body__t_bug)") { continue }
 
-        # Swap face_rig to pwa basehead rig + bind to appearance-scoped woman_small rig so Rebecca is ~85% adult height with grounded feet.
+        # Swap face_rig to pwa basehead rig (bound to real animated root in rebecca.ent woman_small.rig).
         if ($cname -eq "face_rig") {
             foreach ($o in @($comp, $chunk)) {
                 $o.rig.DepotPath.'$value' = "base\characters\head\player_base_heads\player_female_average\h0_000_pwa_c__basehead\h0_000_pwa_c__basehead_skeleton.rig"
                 $o.rig.DepotPath.'$storage' = "string"
                 $o.facialSetup.DepotPath.'$value' = "base\characters\head\pma\h0_001_ma_c__player\h0_001_ma_c__player_rigsetup.facialsetup"
                 $o.facialSetup.DepotPath.'$storage' = "string"
-                if ($null -ne $o.PSObject.Properties["parentTransform"]) { Set-BindName -Wrapper $o.parentTransform -TargetBindName $smallRootName }
-                if ($null -ne $o.PSObject.Properties["skinning"]) { Set-BindName -Wrapper $o.skinning -TargetBindName $smallRootName }
             }
         }
         if ($meshPath -match "h0_096_wa_a__young\.mesh") {
@@ -1470,7 +1541,7 @@ function Build-RebeccaAppJson {
                 $o.name.'$value' = "rebecca_eyes"
                 $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\rebecca_eyes.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
-                $o.meshAppearance.'$value' = "rebecca_pink"
+                $o.meshAppearance.'$value' = "rebecca_baby_pink"
             }
         }
         if ($meshPath -match "ht_096_wa_a__young\.mesh") {
@@ -1486,24 +1557,16 @@ function Build-RebeccaAppJson {
                 $o.name.'$value' = "rebecca_brows"
                 $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\rebecca_brows.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
-                $o.meshAppearance.'$value' = "teal_ombre__03"
+                $o.meshAppearance.'$value' = "teal_ash__03"
             }
         }
-        # Pale cool skin (01_ca_albino) + standard body hiding feet (7) under chunky shoes; bind to rebecca_small_root.
+        # Matched 01_ca_pale skin (seamless with 01_ca_pale_d04 head, fixing cool-blue albino mismatch) + standard body hiding feet (7) under chunky shoes.
         if ($meshPath -match "t0_000_wa_base__full\.mesh") {
             foreach ($o in @($comp, $chunk)) {
                 $o.mesh.DepotPath.'$value' = "base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
-                $o.meshAppearance.'$value' = "01_ca_albino"
+                $o.meshAppearance.'$value' = "01_ca_pale"
                 $o.chunkMask = "18446742973660790655"
-                if ($null -ne $o.PSObject.Properties["parentTransform"]) { Set-BindName -Wrapper $o.parentTransform -TargetBindName $smallRootName }
-                if ($null -ne $o.PSObject.Properties["skinning"]) { Set-BindName -Wrapper $o.skinning -TargetBindName $smallRootName }
-            }
-        }
-        if ($meshPath -match "a0_000_wa_base__nails_") {
-            foreach ($o in @($comp, $chunk)) {
-                if ($null -ne $o.PSObject.Properties["parentTransform"]) { Set-BindName -Wrapper $o.parentTransform -TargetBindName $smallRootName }
-                if ($null -ne $o.PSObject.Properties["skinning"]) { Set-BindName -Wrapper $o.skinning -TargetBindName $smallRootName }
             }
         }
 
@@ -1514,50 +1577,16 @@ function Build-RebeccaAppJson {
 
     if ($null -eq $garmentTemplateComp) { throw "No garment template found for Rebecca." }
     if ($null -eq $faceSkinnedTemplateComp) { throw "No face entSkinnedMeshComponent template found for Rebecca." }
-    if ($null -eq $faceRigTemplateComp) { throw "No face_rig template found for Rebecca." }
 
-    # Insert appearance-scoped ~85% height adult combat rig (woman_small.rig + humanoid.animgraph) at index 0
-    # so vanilla gang__ep1_tyger_wa.ent Tyger Claws stay 100% normal height while Rebecca renders petite with grounded feet.
-    $srComp = Deep-Clone $faceRigTemplateComp
-    $srChunk = Deep-Clone $faceRigTemplateChunk
-    foreach ($o in @($srComp, $srChunk)) {
-        $o.name.'$value' = $smallRootName
-        $o.id = "920760000000000510"
-        $o.rig.DepotPath.'$value' = "base\characters\base_entities\woman_small\woman_small.rig"
-        $o.rig.DepotPath.'$storage' = "string"
-        if ($null -ne $o.PSObject.Properties["graph"] -and $null -ne $o.graph) {
-            $o.graph.DepotPath.'$value' = "base\gameplay\anim_graphs\humanoid.animgraph"
-            $o.graph.DepotPath.'$storage' = "string"
-        }
-        if ($null -ne $o.PSObject.Properties["facialSetup"] -and $null -ne $o.facialSetup) {
-            $o.facialSetup.DepotPath.'$storage' = "uint64"
-            $o.facialSetup.DepotPath.'$value' = "0"
-        }
-        if ($null -ne $o.PSObject.Properties["parentTransform"]) { Set-BindNameRoot -Wrapper $o.parentTransform }
-        if ($null -ne $o.PSObject.Properties["skinning"]) { Set-BindNameRoot -Wrapper $o.skinning }
-    }
-    foreach ($bindProp in @("controlBinding", "parentTransform", "skinning")) {
-        if ($null -ne $srComp.PSObject.Properties[$bindProp] -and $null -ne $srChunk.PSObject.Properties[$bindProp] -and
-            $null -ne $srComp.$bindProp.PSObject.Properties["HandleRefId"] -and $null -ne $srChunk.$bindProp.PSObject.Properties["HandleId"]) {
-            $nextHandleId++
-            $hid = [string]$nextHandleId
-            $srComp.$bindProp.HandleRefId = $hid
-            $srChunk.$bindProp.HandleId = $hid
-        }
-    }
-    $keptComponents.Insert(0, $srComp)
-    $keptChunks.Insert(0, $srChunk)
-    if ($visualCtrlIndex -ge 0) { $visualCtrlIndex++ }
-
-    # Rebecca hair_dangle rig (bound to rebecca_small_root so ponytails follow ~85% woman_small.rig head height and never vanish < 3m).
+    # Rebecca hair_dangle rig (bound to real animated root in rebecca.ent so ponytails never vanish < 3m).
     $hdPair = New-HairDanglePair -TemplateComp $HairDangleTemplate.Comp -TemplateChunk $HairDangleTemplate.Chunk `
         -RigDepotPath "base\characters\common\hair\hh_106_wa__ponytails\hh_106_wa__ponytails_dangle_skeleton.rig" `
         -GraphDepotPath "base\characters\common\hair\hh_106_wa__ponytails\hh_106_wa__ponytails_dangle_skeleton.animgraph" `
-        -ParentBindName $smallRootName -Cruid "920760000000000511" -NextHandleId ([ref]$nextHandleId)
+        -ParentBindName "root" -Cruid "920760000000000511" -NextHandleId ([ref]$nextHandleId)
     $keptComponents.Add($hdPair[0]) | Out-Null
     $keptChunks.Add($hdPair[1]) | Out-Null
 
-    # Rebecca twin high pigtails (teal_ombre, bound to hair_dangle) + hair bands & neck seamfix (bound to rebecca_small_root).
+    # Rebecca twin high pigtails (teal_ombre, bound to hair_dangle) + hair bands & neck seamfix (bound to real animated root).
     $ponyPair = New-ClonedGarmentPair -TemplateComp $faceSkinnedTemplateComp -TemplateChunk $faceSkinnedTemplateChunk `
         -CompName "rebecca_hair_ponytails" `
         -MeshPath "base\characters\common\hair\hh_106_wa__ponytails\hh_106_wa__ponytails.mesh" `
@@ -1571,7 +1600,7 @@ function Build-RebeccaAppJson {
         -CompName "rebecca_hair_bands" `
         -MeshPath "base\characters\common\hair\hh_106_wa__ponytails\hh_106_wa__ponytails_bands.mesh" `
         -MeshApp "default" -ChunkMask "18446744073709551615" -Cruid "920760000000000502" `
-        -NextHandleId ([ref]$nextHandleId) -BindToRoot $false -BindNameOverride $smallRootName
+        -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
     Set-MeshVisibilityProps -Comp $bandsPair[0] -Chunk $bandsPair[1] -AutoHideDistance 50 -LODMode "AlwaysVisible" -ForceLODLevel 0
     $keptComponents.Add($bandsPair[0]) | Out-Null
     $keptChunks.Add($bandsPair[1]) | Out-Null
@@ -1580,15 +1609,15 @@ function Build-RebeccaAppJson {
         -CompName "rebecca_neck_seamfix" `
         -MeshPath "base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full_seamfix.mesh" `
         -MeshApp "default" -ChunkMask "18446744073709551615" -Cruid "920760000000000503" `
-        -NextHandleId ([ref]$nextHandleId) -BindToRoot $false -BindNameOverride $smallRootName
+        -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
     Set-MeshVisibilityProps -Comp $seamPair[0] -Chunk $seamPair[1] -AutoHideDistance 0
     $keptComponents.Add($seamPair[0]) | Out-Null
     $keptChunks.Add($seamPair[1]) | Out-Null
 
-    # Rebecca pink eye & lip makeup (bound to face_rig).
+    # Rebecca natural cute makeup: black_01 eyeliner + pink_03 lips (bound to face_rig).
     $faceMakeups = @(
-        @{ Name = "rebecca_makeup_eyes"; Mesh = "base\characters\appearances\edgerunners2076\rebecca_makeup_eyes.mesh"; App = "pink_01"; Mask = "18446744073709551615"; Cruid = "920760000000000504" },
-        @{ Name = "rebecca_makeup_lips"; Mesh = "base\characters\appearances\edgerunners2076\rebecca_makeup_lips.mesh"; App = "pink_01"; Mask = "18446744073709551615"; Cruid = "920760000000000505" }
+        @{ Name = "rebecca_makeup_eyes"; Mesh = "base\characters\appearances\edgerunners2076\rebecca_makeup_eyes.mesh"; App = "black_01"; Mask = "18446744073709551615"; Cruid = "920760000000000504" },
+        @{ Name = "rebecca_makeup_lips"; Mesh = "base\characters\appearances\edgerunners2076\rebecca_makeup_lips.mesh"; App = "pink_03";  Mask = "18446744073709551615"; Cruid = "920760000000000505" }
     )
     foreach ($mk in $faceMakeups) {
         $pair = New-ClonedGarmentPair -TemplateComp $faceSkinnedTemplateComp -TemplateChunk $faceSkinnedTemplateChunk `
@@ -1599,7 +1628,7 @@ function Build-RebeccaAppJson {
         $keptChunks.Add($pair[1]) | Out-Null
     }
 
-    # Rebecca iconic outfit: oversized teal/blue heavy bomber jacket + black cropped bra top + black shorts + chunky black/gold shoes (bound to rebecca_small_root).
+    # Rebecca iconic outfit: oversized teal/blue heavy bomber jacket + black cropped bra top + black shorts + chunky black/gold shoes (bound to real animated root).
     $garments = @(
         @{ Name = "rebecca_jacket";  Mesh = "base\characters\garment\player_equipment\torso\t2_064_jacket__t2_player_heavy\t2_064_pwa_jacket__t2_player_heavy.mesh"; App = "green_blue"; Mask = "18446744073709551615"; Cruid = "920760000000000506" },
         @{ Name = "rebecca_bra_top"; Mesh = "base\characters\garment\citizen_prostitute\torso\t1_098_tank__bra_doll\t1_098_wa_tank__bra_doll.mesh";                 App = "black";      Mask = "18446744073709551615"; Cruid = "920760000000000507" },
@@ -1609,7 +1638,7 @@ function Build-RebeccaAppJson {
     foreach ($g in $garments) {
         $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
             -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid `
-            -NextHandleId ([ref]$nextHandleId) -BindToRoot $false -BindNameOverride $smallRootName
+            -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
         $keptComponents.Add($pair[0]) | Out-Null
         $keptChunks.Add($pair[1]) | Out-Null
     }
@@ -1702,7 +1731,7 @@ try {
         Invoke-Wkit -Arguments @("convert", "serialize", $f, "-o", $JsonDir) | Out-Null
     }
 
-    Write-Host "[3/6] Patching all 5 .ent files (preserving 100% of vanilla appearances)..."
+    Write-Host "[3/6] Patching all 5 vanilla .ent files + building dedicated native woman_small rebecca.ent..."
     $entSpecs = @(
         @{ Src = (Join-Path $JsonDir "mq025_cesar.ent.json");            Out = (Join-Path $JsonDir "mq025_cesar_patched.ent.json");            StageDir = $StageCesarDir;    FinalName = "mq025_cesar.ent";            AppName = "david_martinez";     AppPath = "base\characters\appearances\edgerunners2076\david_martinez.app" },
         @{ Src = (Join-Path $JsonDir "songbird.ent.json");               Out = (Join-Path $JsonDir "songbird_patched.ent.json");               StageDir = $StageSongbirdDir; FinalName = "songbird.ent";               AppName = "lucy_edgerunner";    AppPath = "base\characters\appearances\edgerunners2076\lucy_edgerunner.app" },
@@ -1717,6 +1746,11 @@ try {
         $expectedEntTotals[$spec.FinalName] = $counts
         Write-Host ("  - {0}: preserved {1} vanilla -> {2} total (+ {3})" -f $spec.FinalName, $counts.VanillaCount, $counts.TotalCount, $spec.AppName)
     }
+
+    $RebeccaDedicatedEntJson = Join-Path $JsonDir "rebecca.ent.json"
+    $rebeccaDedicatedCounts = Build-RebeccaEntJson -SourceEntJsonPath (Join-Path $JsonDir "gang__ep1_tyger_wa.ent.json") -OutEntJsonPath $RebeccaDedicatedEntJson
+    $expectedEntTotals["rebecca.ent"] = $rebeccaDedicatedCounts
+    Write-Host ("  - rebecca.ent: native woman_small.rig + woman_small_deformations, defaultAppearance=rebecca_edgerunner ({0} total appearances)" -f $rebeccaDedicatedCounts.TotalCount)
 
     Write-Host "[4/6] Building all 5 standalone .app JSONs + baking 18 pwa head meshes (Kiwi, Lucy, Rebecca) + custom garments..."
     $DavidAppJson = Join-Path $JsonDir "david_martinez.app.json"
@@ -1831,15 +1865,27 @@ try {
         -MorphTargetJsonPath (Join-Path $JsonDir "hx_000_pwa__morphs_makeup_lips_01.morphtarget.json") `
         -OutMeshJsonPath $LucyMakeupLipsMeshJson -TargetNames $lucyAllTargets -MinExpectedDeltaMm 0.1
 
-    # Reuse the shared pwa basehead meshes & morphtargets in TEMP for Rebecca's petite expressive face.
-    $rebeccaAllTargets = @("h171", "h082", "h193", "h054", "h105")
+    # Reuse the shared pwa basehead meshes & morphtargets in TEMP for Rebecca's natural cute petite face.
+    $rebeccaAllTargets = @("h041", "h052", "h043", "h054", "h105")
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "h0_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "h0_000_pwa__morphs.morphtarget.json") `
         -OutMeshJsonPath $RebeccaHeadMeshJson -TargetNames $rebeccaAllTargets
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "he_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "he_000_pwa__morphs.morphtarget.json") `
-        -OutMeshJsonPath $RebeccaEyesMeshJson -TargetNames @("h171") -MinExpectedDeltaMm 0.1
+        -OutMeshJsonPath $RebeccaEyesMeshJson -TargetNames @("h041") -MinExpectedDeltaMm 0.1 `
+        -PostPatchMeshObj {
+            param($mObj)
+            foreach ($a in @($mObj.Data.RootChunk.appearances)) {
+                if ([string]$a.Data.name.'$value' -eq "rebecca_baby_pink") {
+                    foreach ($cm in @($a.Data.chunkMaterials)) {
+                        if ([string]$cm.'$value' -eq "eyelashes_MAT") {
+                            $cm.'$value' = "eyelashes__black_carbon"
+                        }
+                    }
+                }
+            }
+        }
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "heb_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "heb_000_pwa__morphs.morphtarget.json") `
@@ -1847,7 +1893,7 @@ try {
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "ht_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "ht_000_pwa__morphs.morphtarget.json") `
-        -OutMeshJsonPath $RebeccaTeethMeshJson -TargetNames $rebeccaAllTargets -MinExpectedDeltaMm 0.1
+        -OutMeshJsonPath $RebeccaTeethMeshJson -TargetNames @("h043") -MinExpectedDeltaMm 0.1
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "hx_000_pwa_c__basehead_makeup_eyes_01.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "hx_000_pwa__morphs_makeup_eyes_01.morphtarget.json") `
@@ -1875,7 +1921,7 @@ try {
         -OutMeshJsonPath $LucyTopMeshJson -MaterialIndex 0 `
         -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_top_white.mlsetup"
 
-    Write-Host "[5/6] Deserializing all CR2W files & packing 34 files into archive/pc/mod/Edgerunners2076.archive..."
+    Write-Host "[5/6] Deserializing all CR2W files & packing 35 files into archive/pc/mod/Edgerunners2076.archive..."
     foreach ($spec in $entSpecs) {
         Invoke-Wkit -Arguments @("convert", "deserialize", $spec.Out, "-o", $spec.StageDir) | Out-Null
         $patchedName = [System.IO.Path]::GetFileNameWithoutExtension($spec.Out)
@@ -1886,6 +1932,7 @@ try {
     }
 
     $customAssetJsons = @(
+        $RebeccaDedicatedEntJson,
         $DavidAppJson, $LucyAppJson, $KiwiAppJson, $MaineAppJson, $RebeccaAppJson,
         $KiwiHeadMeshJson, $KiwiEyesMeshJson, $KiwiBrowsMeshJson, $KiwiTeethMeshJson, $KiwiMakeupEyesMeshJson, $KiwiMakeupLipsMeshJson,
         $LucyHeadMeshJson, $LucyEyesMeshJson, $LucyBrowsMeshJson, $LucyTeethMeshJson, $LucyMakeupEyesMeshJson, $LucyMakeupLipsMeshJson,
@@ -1910,7 +1957,7 @@ try {
         throw "Expected packed archive not found at '$OutArchivePath'."
     }
 
-    Write-Host "[6/6] Running built-in archiveinfo & CR2W serialize round-trip check on all 34 packed files..."
+    Write-Host "[6/6] Running built-in archiveinfo & CR2W serialize round-trip check on all 35 packed files..."
     $archiveListOut = Invoke-Wkit -Arguments @("archiveinfo", $OutArchivePath, "-l")
     $expectedDepotPaths = @(
         "base\quest\minor_quests\mq025\characters\mq025_cesar.ent",
@@ -1918,6 +1965,7 @@ try {
         "base\quest\main_quests\part1\q112\characters\q112_arasaka_netrunner.ent",
         "base\quest\tertiary_characters\placide.ent",
         "ep1\characters\entities\gang\gang__ep1_tyger_wa.ent",
+        "base\characters\appearances\edgerunners2076\rebecca.ent",
         "base\characters\appearances\edgerunners2076\david_martinez.app",
         "base\characters\appearances\edgerunners2076\lucy_edgerunner.app",
         "base\characters\appearances\edgerunners2076\kiwi_edgerunner.app",
@@ -1956,8 +2004,8 @@ try {
 
     Invoke-Wkit -Arguments @("unbundle", $OutArchivePath, "-o", $RoundTripExtractDir) | Out-Null
     $extractedFiles = @(Get-ChildItem -Path $RoundTripExtractDir -Recurse -File)
-    if ($extractedFiles.Count -ne 34) {
-        throw "Round-trip check failed: expected 34 extracted files, got $($extractedFiles.Count)."
+    if ($extractedFiles.Count -ne 35) {
+        throw "Round-trip check failed: expected 35 extracted files, got $($extractedFiles.Count)."
     }
 
     foreach ($ef in $extractedFiles) {
@@ -1973,6 +2021,24 @@ try {
             if ($rtApps.Count -ne $expTotal) {
                 throw "Round-trip .ent check failed for '$($ef.Name)': expected $expTotal appearances, got $($rtApps.Count)."
             }
+            if ($ef.Name -eq "rebecca.ent") {
+                if ([string]$rtObj.Data.RootChunk.defaultAppearance.'$value' -ne "rebecca_edgerunner") {
+                    throw "Round-trip rebecca.ent defaultAppearance is not 'rebecca_edgerunner'."
+                }
+                $rtRootChunk = @($rtObj.Data.RootChunk.compiledData.Data.Chunks) | Where-Object { $null -ne $_.PSObject.Properties["name"] -and [string]$_.name.'$value' -eq "root" } | Select-Object -First 1
+                $rtDefChunk = @($rtObj.Data.RootChunk.compiledData.Data.Chunks) | Where-Object { $null -ne $_.PSObject.Properties["name"] -and [string]$_.name.'$value' -eq "deformations" } | Select-Object -First 1
+                if ($null -eq $rtRootChunk -or [string]$rtRootChunk.rig.DepotPath.'$value' -ne "base\characters\base_entities\woman_small\woman_small.rig") {
+                    throw "Round-trip rebecca.ent root chunk missing native woman_small.rig."
+                }
+                if ([string]$rtRootChunk.controlBinding.Data.bindName.'$value' -ne "AnimationControllerComponent") {
+                    throw "Round-trip rebecca.ent root chunk controlBinding is not AnimationControllerComponent."
+                }
+                if ($null -eq $rtDefChunk -or
+                    [string]$rtDefChunk.rig.DepotPath.'$value' -ne "base\characters\base_entities\woman_small\deformations_rigs\woman_small_deformations.rig" -or
+                    [string]$rtDefChunk.graph.DepotPath.'$value' -ne "base\characters\base_entities\woman_small\deformations_rigs\woman_small_deformations.animgraph") {
+                    throw "Round-trip rebecca.ent deformations chunk missing native woman_small_deformations rig/animgraph."
+                }
+            }
         } elseif ($ef.Extension -eq ".app") {
             $rtDef = $rtObj.Data.RootChunk.appearances[0].Data
             $rtComps = @($rtDef.components)
@@ -1984,7 +2050,12 @@ try {
             if ($proxyFound) {
                 throw "Round-trip .app check failed for '$($ef.Name)': AppearanceProxyMesh was not stripped."
             }
+            $fakeRootFound = $rtComps | Where-Object { $null -ne $_.PSObject.Properties["name"] -and [string]$_.name.'$value' -match "_root$" }
+            if ($fakeRootFound) {
+                throw "Round-trip .app check failed for '$($ef.Name)': fake *_root component '$($fakeRootFound[0].name.'$value')' must not exist in .app."
+            }
             $rtRaw = Get-Content -LiteralPath $rtJsonPath -Raw -Encoding UTF8
+
             if ($ef.Name -in @("lucy_edgerunner.app", "kiwi_edgerunner.app", "rebecca_edgerunner.app")) {
                 $hdComp = $rtComps | Where-Object { $null -ne $_.PSObject.Properties["name"] -and [string]$_.name.'$value' -eq "hair_dangle" -and [string]$_.'$type' -eq "entAnimatedComponent" }
                 if (-not $hdComp) { throw "Round-trip $($ef.Name) missing hair_dangle entAnimatedComponent." }
@@ -2021,7 +2092,7 @@ try {
                     throw "Round-trip kiwi_edgerunner.app still contains Arasaka cyberware mesh component."
                 }
             } elseif ($ef.Name -eq "rebecca_edgerunner.app") {
-                foreach ($req in @("hh_106_wa__ponytails_dangle_skeleton.rig", "hh_106_wa__ponytails_dangle_skeleton.animgraph", "woman_small.rig", "rebecca_small_root", "rebecca_head.mesh", "01_ca_pale_d04", "rebecca_eyes.mesh", "rebecca_pink", "rebecca_brows.mesh", "teal_ombre__03", "rebecca_teeth.mesh", "rebecca_makeup_eyes.mesh", "rebecca_makeup_lips.mesh", "t0_000_wa_base__full.mesh", "01_ca_albino", "18446742973660790655", "hh_106_wa__ponytails.mesh", "teal_ombre", "t2_064_pwa_jacket__t2_player_heavy.mesh", "green_blue", "t1_098_wa_tank__bra_doll.mesh", "l1_019_wa_shorts__teen.mesh", "s1_038_wa_shoe__thick_sole.mesh")) {
+                foreach ($req in @("hh_106_wa__ponytails_dangle_skeleton.rig", "hh_106_wa__ponytails_dangle_skeleton.animgraph", "rebecca_head.mesh", "01_ca_pale_d04", "rebecca_eyes.mesh", "rebecca_baby_pink", "rebecca_brows.mesh", "teal_ash__03", "rebecca_teeth.mesh", "rebecca_makeup_eyes.mesh", "black_01", "rebecca_makeup_lips.mesh", "pink_03", "t0_000_wa_base__full.mesh", "01_ca_pale", "18446742973660790655", "hh_106_wa__ponytails.mesh", "teal_ombre", "t2_064_pwa_jacket__t2_player_heavy.mesh", "green_blue", "t1_098_wa_tank__bra_doll.mesh", "l1_019_wa_shorts__teen.mesh", "s1_038_wa_shoe__thick_sole.mesh")) {
                     if ($rtRaw -notmatch [regex]::Escape($req)) { throw "Round-trip rebecca_edgerunner.app missing expected token '$req'." }
                 }
             } elseif ($ef.Name -eq "maine_edgerunner.app") {
@@ -2034,8 +2105,8 @@ try {
             if (($ef.Name -eq "kiwi_eyes.mesh" -or $ef.Name -eq "lucy_eyes.mesh") -and $rtRaw -notmatch [regex]::Escape("eyelashes__ginger_copper")) {
                 throw "Round-trip $($ef.Name) missing eyelashes__ginger_copper."
             }
-            if ($ef.Name -eq "rebecca_eyes.mesh" -and $rtRaw -notmatch [regex]::Escape("rebecca_pink")) {
-                throw "Round-trip rebecca_eyes.mesh missing rebecca_pink."
+            if ($ef.Name -eq "rebecca_eyes.mesh" -and ($rtRaw -notmatch [regex]::Escape("rebecca_baby_pink") -or $rtRaw -notmatch [regex]::Escape("eyelashes__black_carbon"))) {
+                throw "Round-trip rebecca_eyes.mesh missing rebecca_baby_pink or eyelashes__black_carbon."
             }
             if ($ef.Name -eq "maine_jacket.mesh" -and $rtRaw -notmatch [regex]::Escape("maine_jacket.mlsetup")) {
                 throw "Round-trip maine_jacket.mesh missing maine_jacket.mlsetup."
@@ -2058,7 +2129,7 @@ try {
     }
 
     $len = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "[PASS] Built & round-trip verified '$OutArchivePath' ($len bytes, 34/34 CR2W files valid)." -ForegroundColor Green
+    Write-Host "[PASS] Built & round-trip verified '$OutArchivePath' ($len bytes, 35/35 CR2W files valid)." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
 }
