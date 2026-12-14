@@ -94,34 +94,9 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 0.0,
-                                                "Y": 0.0,
-                                                "Z": 0.5
-                                              },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
-                                                  "$type": "NodeRef",
-                                                  "$storage": "string",
-                                                  "$value": "#q103_dvc_door_afterlife_main"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
+                                                "X": -1479.0,
+                                                "Y": 1048.0,
+                                                "Z": 23.66
                                               },
                                               "slotName": {
                                                 "$type": "CName",

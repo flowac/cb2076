@@ -1,6 +1,7 @@
-# Third-party authoring tools (re-downloadable, ~520 MB)
+# Third-party authoring tools & local read-only reference repos
 tools/WolvenKit/
 tools/WolvenKit.Console/
+tools/refs/
 
 # Downloaded archives, logs, and temp files
 *.zip

@@ -92,6 +92,34 @@ try {
     $seatGlobalNodeHash = "9000207600000001"
 
     # Seat position (-1422.7, 1022.3, 16.90), yaw = 83 deg -> quaternion (0, 0, sin(41.5 deg), cos(41.5 deg))
+    $nodeDataEntry = [ordered]@{
+        '$type' = "worldCompiledNodeInstanceSetupInfo"
+        dataGroup = "Base"
+        externalInplaceResourceHash = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+            Flags = "Default"
+        }
+        globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $seatGlobalNodeHash }
+        instanceIndex = 4294967295
+        nodeFlags = "FLAG_AllowForceStreamIn"
+        nodeIdx = "0"
+        patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
+        proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+        scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+        secondaryRefPointDistance = 0.0
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
+        streamingDistance = 80.0
+        streamingPriority = "1"
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
+        todvisMask = "0"
+        transform = [ordered]@{
+            '$type' = "Transform"
+            orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.6626200; r = 0.7489557 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1422.7; Y = 1022.3; Z = 16.9 }
+        }
+    }
+
     $sectorJson = [ordered]@{
         Header = [ordered]@{
             WKitJsonVersion = "0.0.9"
@@ -115,35 +143,7 @@ try {
                     BufferId = "0"
                     Flags = 7471104
                     Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
-                    Data = @(
-                        [ordered]@{
-                            '$type' = "worldCompiledNodeInstanceSetupInfo"
-                            dataGroup = "Base"
-                            externalInplaceResourceHash = [ordered]@{
-                                DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
-                                Flags = "Default"
-                            }
-                            globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $seatGlobalNodeHash }
-                            instanceIndex = 4294967295
-                            nodeFlags = "FLAG_AllowForceStreamIn"
-                            nodeIdx = "0"
-                            patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-                            preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
-                            proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
-                            scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
-                            secondaryRefPointDistance = 0.0
-                            secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
-                            streamingDistance = 80.0
-                            streamingPriority = "1"
-                            streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
-                            todvisMask = "0"
-                            transform = [ordered]@{
-                                '$type' = "Transform"
-                                orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.6626200; r = 0.7489557 }
-                                position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1422.7; Y = 1022.3; Z = 16.9 }
-                            }
-                        }
-                    )
+                    Data = @($nodeDataEntry)
                 }
                 nodeRefs = @(
                     [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $seatNodeRef }
@@ -178,6 +178,7 @@ try {
                                         DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $seatWorkspot }
                                         Flags = "Soft"
                                     }
+                                    snapToGround = 0
                                     useClippingSpace = 0
                                 }
                             }
@@ -187,7 +188,7 @@ try {
                     }
                 )
                 persistentNodeIndex = 0
-                persistentNodes = @()
+                persistentNodes = @($nodeDataEntry)
                 variantIndices = @(0)
                 variantNodes = @()
                 version = 68
@@ -319,18 +320,12 @@ try {
         if ($pins.Count -lt 1 -or $pins[0].Data.'$type' -ne "gameJournalQuestMapPin" -or $pins[0].Data.enableGPS -ne 1) {
             throw "Round-trip objective '$($objEntry.Data.id)' missing gameJournalQuestMapPin with enableGPS=1."
         }
-        if ($objEntry.Data.id -eq "01_talk_kiwi") {
-            if ($pins[0].Data.reference.reference.'$value' -ne "#q103_dvc_door_afterlife_main" -or $pins[0].Data.mappinData.variant -ne "ExclamationMarkVariant") {
-                throw "Round-trip objective '01_talk_kiwi' must bind to '#q103_dvc_door_afterlife_main' with ExclamationMarkVariant."
-            }
-        } else {
-            if ($null -ne $pins[0].Data.reference -and $pins[0].Data.reference.reference.'$value' -ne "0") {
-                throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
-            }
-            $off = $pins[0].Data.offset
-            if ([math]::Abs([double]$off.X) -lt 1.0 -and [math]::Abs([double]$off.Y) -lt 1.0) {
-                throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin has zero offset."
-            }
+        if ($null -ne $pins[0].Data.reference -and $pins[0].Data.reference.reference.'$value' -ne "0") {
+            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
+        }
+        $off = $pins[0].Data.offset
+        if ([math]::Abs([double]$off.X) -lt 1.0 -and [math]::Abs([double]$off.Y) -lt 1.0) {
+            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin has zero offset."
         }
         $gpsPins++
     }
@@ -340,8 +335,9 @@ try {
     $rtRef = $rtSectorObj.Data.RootChunk.nodeRefs[0].'$value'
     $rtWsPath = $rtNode.spot.Data.resource.DepotPath.'$value'
     $rtGlobalHash = $rtSectorObj.Data.RootChunk.nodeData.Data[0].globalNodeId.hash
-    if ($rtNode.'$type' -ne "worldAISpotNode" -or $rtRef -ne $seatNodeRef -or $rtWsPath -ne $seatWorkspot -or $rtGlobalHash -ne $seatGlobalNodeHash) {
-        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ws='$rtWsPath', globalHash='$rtGlobalHash')."
+    $rtPersistentCount = @($rtSectorObj.Data.RootChunk.persistentNodes).Count
+    if ($rtNode.'$type' -ne "worldAISpotNode" -or $rtRef -ne $seatNodeRef -or $rtWsPath -ne $seatWorkspot -or $rtGlobalHash -ne $seatGlobalNodeHash -or $rtPersistentCount -lt 1) {
+        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ws='$rtWsPath', globalHash='$rtGlobalHash', persistentNodes=$rtPersistentCount)."
     }
 
     $rtBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_afterlife.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
