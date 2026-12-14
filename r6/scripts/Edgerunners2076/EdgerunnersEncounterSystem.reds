@@ -2948,9 +2948,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return false;
   }
 
-  // Relocates non-quest ambient patrons out of Kiwi's NE Afterlife booth (<= 5.5m of (-1425.0, 1022.5, 16.90),
-  // |dZ| <= 1.2m) onto verified Afterlife main bar floor navmesh (-1445.0, 1011.5, 16.90) via Teleport +
-  // guarded AIMoveToCommand (ZERO Entity_Detach / despawn / crowd null area), sparing named NPCs & mod cast.
+  // Relocates non-quest ambient patrons out of Kiwi's NE Afterlife booth (<= 5.5m of (-1423.5, 1022.5, 16.90),
+  // |dZ| <= 1.2m) onto verified Afterlife main bar floor navmesh (-1445.0, 1011.5, 16.90). Seated patrons
+  // receive SendFastExitSignal (instant) first and relocate on the next tick via Teleport + guarded
+  // AIMoveToCommand (ignoreNavigation = true) with ZERO Entity_Detach / despawn / crowd null area.
   private func ClearAfterlifeBoothCrowd() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
@@ -2963,7 +2964,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     let boothCenter: Vector4;
-    boothCenter.X = -1425.0; boothCenter.Y = 1022.5; boothCenter.Z = 16.90; boothCenter.W = 1.0;
+    boothCenter.X = -1423.5; boothCenter.Y = 1022.5; boothCenter.Z = 16.90; boothCenter.W = 1.0;
 
     let query: TargetSearchQuery = TSQ_ALL();
     query.testedSet = TargetingSet.Complete;
@@ -2995,37 +2996,39 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
                 }
               }
               if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
-                ws.StopNpcInWorkspot(npc);
+                let zeroDir: Vector3;
+                ws.SendFastExitSignal(npc, zeroDir, false, false, true, false);
+              } else {
+                let slot: Int32 = relocatedCount % 4;
+                let barPos: Vector4;
+                barPos.X = -1445.0 + Cast<Float>(slot) * 0.8;
+                barPos.Y = 1011.5;
+                barPos.Z = 16.90;
+                barPos.W = 1.0;
+                let rot: EulerAngles;
+                rot.Roll = 0.0;
+                rot.Pitch = 0.0;
+                rot.Yaw = 180.0;
+                tp.Teleport(npc, barPos, rot);
+                let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
+                if IsDefined(aiComp) && !aiComp.IsCommandActive(n"AIMoveToCommand") {
+                  let wp: WorldPosition;
+                  WorldPosition.SetVector4(wp, barPos);
+                  let posSpec: AIPositionSpec;
+                  AIPositionSpec.SetWorldPosition(posSpec, wp);
+                  let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
+                  moveCmd.movementTarget = posSpec;
+                  moveCmd.movementType = moveMovementType.Walk;
+                  moveCmd.ignoreNavigation = true;
+                  moveCmd.useStart = false;
+                  moveCmd.useStop = false;
+                  moveCmd.desiredDistanceFromTarget = 1.0;
+                  moveCmd.finishWhenDestinationReached = true;
+                  moveCmd.ignoreInCombat = true;
+                  AIComponent.SendCommand(npc, moveCmd);
+                }
+                relocatedCount += 1;
               }
-              let slot: Int32 = relocatedCount % 4;
-              let barPos: Vector4;
-              barPos.X = -1445.0 + Cast<Float>(slot) * 0.8;
-              barPos.Y = 1011.5;
-              barPos.Z = 16.90;
-              barPos.W = 1.0;
-              let rot: EulerAngles;
-              rot.Roll = 0.0;
-              rot.Pitch = 0.0;
-              rot.Yaw = 180.0;
-              tp.Teleport(npc, barPos, rot);
-              let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
-              if IsDefined(aiComp) && !aiComp.IsCommandActive(n"AIMoveToCommand") {
-                let wp: WorldPosition;
-                WorldPosition.SetVector4(wp, barPos);
-                let posSpec: AIPositionSpec;
-                AIPositionSpec.SetWorldPosition(posSpec, wp);
-                let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
-                moveCmd.movementTarget = posSpec;
-                moveCmd.movementType = moveMovementType.Walk;
-                moveCmd.ignoreNavigation = false;
-                moveCmd.useStart = false;
-                moveCmd.useStop = false;
-                moveCmd.desiredDistanceFromTarget = 1.0;
-                moveCmd.finishWhenDestinationReached = true;
-                moveCmd.ignoreInCombat = true;
-                AIComponent.SendCommand(npc, moveCmd);
-              }
-              relocatedCount += 1;
             }
           }
         }
@@ -3040,14 +3043,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let gi: GameInstance = this.GetGameInstance();
     let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
-    if IsDefined(ws) && ws.IsActorInWorkspot(kiwi) {
+    if !IsDefined(ws) {
+      return;
+    }
+    if ws.IsActorInWorkspot(kiwi) {
       if !this.m_afterlifeKiwiSeatSent {
         FTLog("[Edgerunners2076] Afterlife Kiwi is seated in booth workspot.");
       }
       this.m_afterlifeKiwiSeatSent = true;
-      return;
-    }
-    if AIActionHelper.HasWorkspotAICommand(kiwi) {
       return;
     }
     let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
@@ -3063,21 +3066,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let resolved: GlobalNodeRef = ResolveNodeRef(wsRef.reference, rootCtx);
     let isResolved: Bool = GlobalNodeRef.IsDefined(resolved);
     if !isResolved {
-      FTLog("[Edgerunners2076] TrySeatAfterlifeKiwiInBooth waiting: nodeRef not yet resolved.");
+      return;
+    }
+    let seatObj: ref<GameObject> = GameInstance.FindEntityByID(gi, Cast<EntityID>(resolved)) as GameObject;
+    if !IsDefined(seatObj) {
       return;
     }
     this.m_afterlifeKiwiSeatRetries += 1;
-    FTLog(s"[Edgerunners2076] TrySeatAfterlifeKiwiInBooth attempt=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=true");
-    let eid: WorkEntryId;
-    eid.id = 1u;
-    let cmd: ref<AIUseWorkspotCommand> = new AIUseWorkspotCommand();
-    cmd.workspotNode = wsRef.reference;
-    cmd.entryId = eid;
-    cmd.moveToWorkspot = true;
-    cmd.jumpToEntry = false;
-    cmd.movementType = moveMovementType.Walk;
-    AIComponent.SendCommand(kiwi, cmd);
     this.m_afterlifeKiwiSeatNextRetryTime = now + 2.0;
+    FTLog(s"[Edgerunners2076] TrySeatAfterlifeKiwiInBooth attempt=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=true seatObjFound=true");
+    ws.PlayInDeviceSimple(seatObj, kiwi, false, n"kiwiSeatWorkspot", n"", n"", 0.25, WorkspotSlidingBehaviour.PlayAtResourcePosition);
     this.m_afterlifeKiwiSeatSent = true;
   }
 
@@ -3164,16 +3162,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let rootCtx: GlobalNodeRef = Cast<GlobalNodeRef>(GlobalNodeID.GetRoot());
     let resolved: GlobalNodeRef = ResolveNodeRef(wsRef.reference, rootCtx);
     let nodeRes: Bool = GlobalNodeRef.IsDefined(resolved);
+    let seatObj: ref<GameObject> = nodeRes ? (GameInstance.FindEntityByID(gi, Cast<EntityID>(resolved)) as GameObject) : null;
+    let seatObjFound: Bool = IsDefined(seatObj);
     if IsDefined(castSys) {
       let liveKiwi: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
       if IsDefined(liveKiwi) {
         let kp: Vector4 = liveKiwi.GetWorldPosition();
         let distV: Float = IsDefined(player) ? Vector4.Distance(player.GetWorldPosition(), kp) : -1.0;
         let inWs: Bool = IsDefined(ws) && ws.IsActorInWorkspot(liveKiwi);
-        let hasWsCmd: Bool = AIActionHelper.HasWorkspotAICommand(liveKiwi);
-        out += s"[Kiwi] pos=(\(kp.X), \(kp.Y), \(kp.Z)) distToV=\(distV) inWorkspot=\(inWs) hasWsCmd=\(hasWsCmd) seatRetries=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=\(nodeRes)\n";
+        out += s"[Kiwi] pos=(\(kp.X), \(kp.Y), \(kp.Z)) distToV=\(distV) inWorkspot=\(inWs) seatRetries=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=\(nodeRes) seatObjFound=\(seatObjFound)\n";
       } else {
-        out += s"[Kiwi] NOT SPAWNED (afterlifeKiwiSpawned=\(this.m_afterlifeKiwiSpawned)) nodeResolved=\(nodeRes)\n";
+        out += s"[Kiwi] NOT SPAWNED (afterlifeKiwiSpawned=\(this.m_afterlifeKiwiSpawned)) nodeResolved=\(nodeRes) seatObjFound=\(seatObjFound)\n";
       }
     }
 
@@ -3230,20 +3229,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private const func IsCustomDialogLiveOnBlackboard(hubId: Int32) -> Bool {
-    if this.m_activeDialogHubID != hubId {
-      return false;
-    }
-    let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(this.GetGameInstance());
-    if !IsDefined(bbSys) {
-      return false;
-    }
-    let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
-    let bb: ref<IBlackboard> = bbSys.Get(defs);
-    if !IsDefined(bb) {
-      return false;
-    }
-    let existing: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(defs.DialogChoiceHubs));
-    return bb.GetInt(defs.ActiveChoiceHubID) == hubId && ArraySize(existing.choiceHubs) > 0;
+    return this.m_activeDialogHubID == hubId && ArraySize(this.m_activeDialogHubs.choiceHubs) > 0;
   }
 
   private func ShowScrollableDialogHub(hubId: Int32, title: String, choices: array<ListChoiceData>, initialIndex: Int32) -> Bool {
@@ -3333,10 +3319,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if IsDefined(bbSys) {
         let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
         let bb: ref<IBlackboard> = bbSys.Get(defs);
-        if IsDefined(bb) && bb.GetInt(defs.ActiveChoiceHubID) == closingId {
-          bb.SetVariant(defs.DialogChoiceHubs, ToVariant(emptyHubs), true);
-          bb.SetInt(defs.ActiveChoiceHubID, -1, true);
-          bb.SetInt(defs.SelectedIndex, 0, true);
+        if IsDefined(bb) {
+          let existing: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(defs.DialogChoiceHubs));
+          let bbActiveId: Int32 = bb.GetInt(defs.ActiveChoiceHubID);
+          let hasForeignHub: Bool = ArraySize(existing.choiceHubs) > 0 && existing.choiceHubs[0].id != closingId && bbActiveId > 0 && bbActiveId != closingId;
+          if !hasForeignHub {
+            bb.SetVariant(defs.DialogChoiceHubs, ToVariant(emptyHubs), true);
+            bb.SetInt(defs.ActiveChoiceHubID, -1, true);
+            bb.SetInt(defs.SelectedIndex, 0, true);
+            bb.SignalVariant(defs.DialogChoiceHubs);
+            bb.SignalInt(defs.ActiveChoiceHubID);
+          }
         }
       }
       FTLog(s"[Edgerunners2076] ClearScrollableDialogHub closed hubId=\(closingId)");
