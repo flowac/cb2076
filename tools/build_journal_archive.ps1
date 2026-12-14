@@ -77,18 +77,22 @@ try {
     $StageRoot = Join-Path $WorkDir "Edgerunners2076_Journal"
     $StageJournalDir = Join-Path $StageRoot "edgerunners2076\journal"
     $StageWorldDir = Join-Path $StageRoot "edgerunners2076\world"
+    $StageEntitiesDir = Join-Path $StageRoot "edgerunners2076\entities"
     $VerifyDir = Join-Path $WorkDir "verify"
-    New-Item -ItemType Directory -Path $InDir, $StageJournalDir, $StageWorldDir, $VerifyDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $InDir, $StageJournalDir, $StageWorldDir, $StageEntitiesDir, $VerifyDir -Force | Out-Null
 
     # 1. Stage source journal JSON
     $inJournalJson = Join-Path $InDir "edgerunners2076.journal.json"
     Copy-Item -LiteralPath $SourceJournal -Destination $inJournalJson -Force
 
-    # 2. Emit ArchiveXL streamingsector + streamingblock containing NE Afterlife booth seat workspot
+    # 2. Emit minimal seat entity (.ent) + ArchiveXL streamingsector + streamingblock for NE Afterlife booth
     $sectorDepot = "edgerunners2076\world\edgerunners2076_afterlife.streamingsector"
     $blockDepot = "edgerunners2076\world\edgerunners2076_afterlife.streamingblock"
+    $seatEntDepot = "edgerunners2076\entities\kiwi_booth_seat.ent"
     $seatWorkspot = "base\workspots\master\master_generic__sit_chair__sit_around__01.workspot"
     $seatNodeRef = '$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws'
+    $seatCompId = "9000207600000011"
+    $seatCompName = "kiwiSeatWorkspot"
     if (-not ("EdgerunnersFnv1a64" -as [type])) {
         Add-Type -TypeDefinition @"
 using System.Text;
@@ -140,6 +144,93 @@ public static class EdgerunnersFnv1a64 {
         }
     }
 
+    $seatEntityChunk = [ordered]@{
+        '$type' = "gameObject"
+        customCameraTarget = "ECCTV_All"
+        renderSceneLayerMask = "Default"
+    }
+
+    $seatWorkspotComp = [ordered]@{
+        '$type' = "workWorkspotResourceComponent"
+        deviceWorkspotResourceSync = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+            Flags = "Default"
+        }
+        id = $seatCompId
+        isReplicable = 0
+        localTransform = [ordered]@{
+            '$type' = "WorldTransform"
+            Orientation = [ordered]@{ '$type' = "Quaternion"; i = 0; j = 0; k = 0; r = 1 }
+            Position = [ordered]@{
+                '$type' = "WorldPosition"
+                x = [ordered]@{ '$type' = "FixedPoint"; Bits = 0 }
+                y = [ordered]@{ '$type' = "FixedPoint"; Bits = 0 }
+                z = [ordered]@{ '$type' = "FixedPoint"; Bits = 0 }
+            }
+        }
+        name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $seatCompName }
+        npcWorkspotResourceSync = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+            Flags = "Default"
+        }
+        parentTransform = $null
+        shouldCrouch = 0
+        syncSlotName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+        workspotResource = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $seatWorkspot }
+            Flags = "Default"
+        }
+    }
+
+    $seatEntJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "entEntityTemplate"
+                appearances = @()
+                backendDataOverrides = @()
+                bindingOverrides = @()
+                compiledData = [ordered]@{
+                    BufferId = "0"
+                    Flags = 7471104
+                    Type = "WolvenKit.RED4.Archive.Buffer.RedPackage, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
+                    Data = [ordered]@{
+                        Version = 4
+                        Sections = 2
+                        CruidIndex = 0
+                        CruidDict = [ordered]@{
+                            "0" = "0"
+                            "1" = $seatCompId
+                        }
+                        Chunks = @($seatEntityChunk, $seatWorkspotComp)
+                    }
+                }
+                compiledEntityLODFlags = 0
+                componentResolveSettings = @()
+                components = @($seatWorkspotComp)
+                cookingPlatform = "PLATFORM_PC"
+                defaultAppearance = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "default" }
+                entity = [ordered]@{
+                    HandleId = "0"
+                    Data = $seatEntityChunk
+                }
+                includeInstanceBuffer = $null
+                includes = @()
+                inplaceResources = @()
+                localData = $null
+                resolvedDependencies = @()
+                visualTagsSchema = $null
+            }
+            EmbeddedFiles = @()
+        }
+    }
+
     $sectorJson = [ordered]@{
         Header = [ordered]@{
             WKitJsonVersion = "0.0.9"
@@ -172,38 +263,22 @@ public static class EdgerunnersFnv1a64 {
                     [ordered]@{
                         HandleId = "0"
                         Data = [ordered]@{
-                            '$type' = "worldAISpotNode"
-                            crowdBlacklist = [ordered]@{ '$type' = "redTagList"; tags = @() }
-                            crowdWhitelist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            '$type' = "worldEntityNode"
+                            appearanceName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "default" }
                             debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_kiwi_booth_ws" }
-                            disableBumps = 0
+                            entityLod = 0
+                            entityTemplate = [ordered]@{
+                                DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $seatEntDepot }
+                                Flags = "Soft"
+                            }
+                            instanceData = $null
+                            ioPriority = "Immediate"
                             isHostOnly = 0
                             isVisibleInGame = 1
-                            isWorkspotInfinite = 1
-                            isWorkspotStatic = 0
-                            lookAtTarget = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-                            markings = @()
                             proxyScale = $null
                             sourcePrefabHash = "0"
-                            spot = [ordered]@{
-                                HandleId = "1"
-                                Data = [ordered]@{
-                                    '$type' = "AIActionSpot"
-                                    ActorBodytypeE3 = "Undefined"
-                                    clippingSpaceOrientation = 180
-                                    clippingSpaceRange = 120
-                                    enabledWhenMasterOccupied = 0
-                                    masterNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-                                    resource = [ordered]@{
-                                        DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $seatWorkspot }
-                                        Flags = "Soft"
-                                    }
-                                    snapToGround = 0
-                                    useClippingSpace = 0
-                                }
-                            }
-                            useCrowdBlacklist = 0
-                            useCrowdWhitelist = 0
+                            tag = "None"
+                            tagExt = "None"
                         }
                     }
                 )
@@ -254,14 +329,19 @@ public static class EdgerunnersFnv1a64 {
         }
     }
 
+    $inSeatEntJson = Join-Path $InDir "kiwi_booth_seat.ent.json"
     $inSectorJson = Join-Path $InDir "edgerunners2076_afterlife.streamingsector.json"
     $inBlockJson = Join-Path $InDir "edgerunners2076_afterlife.streamingblock.json"
+    [System.IO.File]::WriteAllText($inSeatEntJson, ($seatEntJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($inSectorJson, ($sectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($inBlockJson, ($blockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
 
-    Write-Host "[2/4] Cooking CR2W journal + Afterlife booth seat streamingsector/streamingblock via WolvenKit CLI..."
+    Write-Host "[2/4] Cooking CR2W journal + Kiwi seat .ent + Afterlife streamingsector/streamingblock via WolvenKit CLI..."
     $deserOut1 = Invoke-Wkit -Arguments @("convert", "deserialize", $inJournalJson, "-o", $StageJournalDir)
     if ($deserOut1 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI journal deserialize error:`n$deserOut1" }
+
+    $deserOutEnt = Invoke-Wkit -Arguments @("convert", "deserialize", $inSeatEntJson, "-o", $StageEntitiesDir)
+    if ($deserOutEnt -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI seat .ent deserialize error:`n$deserOutEnt" }
 
     $deserOut2 = Invoke-Wkit -Arguments @("convert", "deserialize", $inSectorJson, "-o", $StageWorldDir)
     if ($deserOut2 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI streamingsector deserialize error:`n$deserOut2" }
@@ -270,12 +350,13 @@ public static class EdgerunnersFnv1a64 {
     if ($deserOut3 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI streamingblock deserialize error:`n$deserOut3" }
 
     $cookedJournal = Join-Path $StageJournalDir "edgerunners2076.journal"
+    $cookedSeatEnt = Join-Path $StageEntitiesDir "kiwi_booth_seat.ent"
     $cookedSector = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingsector"
     $cookedBlock = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingblock"
-    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock)) {
+    foreach ($p in @($cookedJournal, $cookedSeatEnt, $cookedSector, $cookedBlock)) {
         if (-not (Test-Path -LiteralPath $p)) { throw "Cooked CR2W file missing at '$p'." }
     }
-    Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), sector ($((Get-Item -LiteralPath $cookedSector).Length)B), block ($((Get-Item -LiteralPath $cookedBlock).Length)B)."
+    Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), seat .ent ($((Get-Item -LiteralPath $cookedSeatEnt).Length)B), sector ($((Get-Item -LiteralPath $cookedSector).Length)B), block ($((Get-Item -LiteralPath $cookedBlock).Length)B)."
 
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
         New-Item -ItemType Directory -Path $OutArchiveDir -Force | Out-Null
@@ -298,7 +379,7 @@ public static class EdgerunnersFnv1a64 {
     Write-Host "[4/4] Running archiveinfo + extract & CR2W round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
     $expectedJournalDepot = "edgerunners2076\journal\edgerunners2076.journal"
-    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot)) {
+    foreach ($dep in @($expectedJournalDepot, $seatEntDepot, $sectorDepot, $blockDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
@@ -318,9 +399,11 @@ public static class EdgerunnersFnv1a64 {
     Invoke-Wkit -Arguments @("unbundle", $OutArchivePath, "-o", $unbundleDir) | Out-Null
 
     $extractedJournal = Join-Path $unbundleDir $expectedJournalDepot
+    $extractedSeatEnt = Join-Path $unbundleDir $seatEntDepot
     $extractedSector = Join-Path $unbundleDir $sectorDepot
     $extractedBlock = Join-Path $unbundleDir $blockDepot
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedJournal, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedSeatEnt, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedBlock, "-o", $rtDir) | Out-Null
 
@@ -350,16 +433,27 @@ public static class EdgerunnersFnv1a64 {
         $gpsPins++
     }
 
+    $rtSeatEntObj = Get-Content -LiteralPath (Join-Path $rtDir "kiwi_booth_seat.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtEntType = $rtSeatEntObj.Data.RootChunk.entity.Data.'$type'
+    $rtCompiledEntType = $rtSeatEntObj.Data.RootChunk.compiledData.Data.Chunks[0].'$type'
+    $rtComp0 = $rtSeatEntObj.Data.RootChunk.components[0]
+    $rtCompType = $rtComp0.'$type'
+    $rtCompName = $rtComp0.name.'$value'
+    $rtCompWs = $rtComp0.workspotResource.DepotPath.'$value'
+    if ($rtEntType -ne "gameObject" -or $rtCompiledEntType -ne "gameObject" -or $rtCompType -ne "workWorkspotResourceComponent" -or $rtCompName -ne $seatCompName -or $rtCompWs -ne $seatWorkspot) {
+        throw "Round-trip kiwi_booth_seat.ent mismatch (entType='$rtEntType', compiledEntType='$rtCompiledEntType', compType='$rtCompType', compName='$rtCompName', ws='$rtCompWs')."
+    }
+
     $rtSectorObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_afterlife.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     $rtNode = $rtSectorObj.Data.RootChunk.nodes[0].Data
     $rtRef = $rtSectorObj.Data.RootChunk.nodeRefs[0].'$value'
-    $rtWsPath = $rtNode.spot.Data.resource.DepotPath.'$value'
+    $rtEntPath = $rtNode.entityTemplate.DepotPath.'$value'
     $rtGlobalHash = $rtSectorObj.Data.RootChunk.nodeData.Data[0].globalNodeId.hash
     $rtPersistentNodes = @($rtSectorObj.Data.RootChunk.persistentNodes)
     $rtPersistentCount = $rtPersistentNodes.Count
     $rtPersistentHash = if ($rtPersistentCount -ge 1) { $rtPersistentNodes[0].globalNodeId.hash } else { "" }
-    if ($rtNode.'$type' -ne "worldAISpotNode" -or $rtRef -ne $seatNodeRef -or $rtWsPath -ne $seatWorkspot -or $rtGlobalHash -ne $seatGlobalNodeHash -or $rtPersistentCount -lt 1 -or $rtPersistentHash -ne $seatGlobalNodeHash) {
-        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ws='$rtWsPath', globalHash='$rtGlobalHash', persistentNodes=$rtPersistentCount, persistentHash='$rtPersistentHash', expected='$seatGlobalNodeHash')."
+    if ($rtNode.'$type' -ne "worldEntityNode" -or $rtRef -ne $seatNodeRef -or $rtEntPath -ne $seatEntDepot -or $rtGlobalHash -ne $seatGlobalNodeHash -or $rtPersistentCount -lt 1 -or $rtPersistentHash -ne $seatGlobalNodeHash) {
+        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ent='$rtEntPath', globalHash='$rtGlobalHash', persistentNodes=$rtPersistentCount, persistentHash='$rtPersistentHash', expected='$seatGlobalNodeHash')."
     }
 
     $rtBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_afterlife.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
