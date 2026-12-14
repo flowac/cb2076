@@ -27,10 +27,15 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
 | Fact Name | Category | Values | Writer | Purpose |
 | --- | --- | --- | --- | --- |
 | `edgerunners_act1_path` | State | `0` unset, `1` solo Smasher first, `2` Maine's crew Day 1 | REDscript | Act 1 binary timeline split |
-| `edgerunners_honeypot_exposed` | State | `0` / `1` | REDscript | Kiwi spiked BD or 20 INT breach revealed Badlands trap |
-| `edgerunners_honeypot_bypass_20int` | State | `0` / `1` | REDscript | Player used 20 Intelligence netrunner bypass |
-| `edgerunners_kiwi_breach_failed` | State | `0` / `1` | REDscript | `1` when player failed the 20 INT Kiwi BD check (skips Badlands and routes directly to Corpo Plaza without override) |
+| `edgerunners_honeypot_exposed` | State | `0` / `1` | REDscript | Kiwi spiked BD or 15 INT inspection revealed Badlands trap |
+| `edgerunners_honeypot_bypass_15int` | State | `0` / `1` | REDscript | Player used 15 Intelligence netrunner inspection on Kiwi's shard |
+| `edgerunners_kiwi_breach_failed` | State | `0` / `1` | REDscript | `1` when player slotted Kiwi's shard without inspecting or failed 15 INT check (knocks V out -> Vik's clinic -> Falco SMS -> Corpo Plaza without override) |
 | `edgerunners_badlands_gauntlet_cleared` | State | `0` / `1` | REDscript | Arasaka hit squad + MaxTac drop cleared |
+| `edgerunners_kiwi_gas_station_active` | State | `0` / `1` | REDscript | `1` while optional post-Badlands Save Kiwi gas station dumpster ambush is armed |
+| `edgerunners_kiwi_saved` | State | `0` / `1` | REDscript | `1` once V defeats the 2 Badlands Wraith goons while Kiwi survives |
+| `edgerunners_kiwi_dead` | State | `0` / `1` | REDscript | `1` if Kiwi dies during the Badlands gas station ambush |
+| `edgerunners_kiwi_tracker_accepted` | State | `0` / `1` | REDscript | `1` when V accepts Kiwi's Tracking Shard (unlocks Mysterious Stranger) |
+| `edgerunners_kiwi_tracker_declined` | State | `0` / `1` | REDscript | `1` when V rejects Kiwi's Tracking Shard |
 
 ### 2.2 Badlands 2-Minute Unmarked Extraction Gamble
 
@@ -165,7 +170,7 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
 
 ## 6. Phase 3 Playable Encounter Director (`Edgerunners2076.EdgerunnersEncounterSystem`)
 
-- **Act 1 & Real `20 INT` Breach**: `AttemptKiwiBDBreach()` reads V's real `gamedataStatType.Intelligence` + `IntelligenceSkillcheckBonus` via `StatsSystem` (`Min(base + bonus, 20) >= 20`) and calls `stateSys.RecordHoneypotExposed(via20Int)`.
+- **Act 1 & Real `15 INT` Inspection**: `AttemptKiwiBDBreach()` reads V's real `gamedataStatType.Intelligence` + `IntelligenceSkillcheckBonus` via `StatsSystem` (`Min(base + bonus, 20) >= 15`) and calls `stateSys.RecordHoneypotExposed(via15Int)`.
 - **Badlands Double-Gauntlet + Extraction (Sunset Motel Courtyard & 4-Lane Highway)**:
   - Anchored at **Sunset Motel** (`1628.26, -775.43, 49.98`, `yaw = -53.0` facing ENE across open courtyard), with static drop bag anchor at `(1640.0, -766.0, 50.0)` and closer **Westbound (Night City side)** Highway Extraction Exit at `(1557.94, -761.49, 49.95)` (`~72m` WSW along the highway, `9.0m` trigger radius). Uses two-pass `SyncRaycastByCollisionPreset(..., n"World Static", ...)` ground probing (`+2.5..-6.0` headroom pass first, `+35..-60` outdoor fallback, `+0.35m` clearance).
   - Friendly cast uses `n"follower"` (`Attitudes.Group_Follower`) and enemies use `n"enemyHostile"` (`Attitudes.Group_EnemyHostile`); `CrossEngageEnemiesAndAllies()` pairs live enemies <-> friendly cast + V with mutual `AIA_Hostile`, bidirectional `TargetTrackingExtension.InjectThreat(..., 1.0)`, and `NPCStatesComponent.AlertPuppet(...)`. `@wrapMethod(ScriptedPuppet) IsPrevention()` returns `false` for tracked wave enemies so MaxTac Wave 2 never de-aggros at 0 wanted stars.
@@ -198,12 +203,16 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
     - `01_talk_kiwi` (`LocKey#Edgerunners2076_Journal_Obj_TalkKiwi`)
     - `02_badlands_honeypot` (`LocKey#Edgerunners2076_Journal_Obj_BadlandsHoneypot`)
     - `03_badlands_extract` (`LocKey#Edgerunners2076_Journal_Obj_BadlandsExtract`)
+    - `03b_save_kiwi` (`optional: 1`, `LocKey#Edgerunners2076_Journal_Obj_SaveKiwi`)
     - `04_corpo_plaza` (`LocKey#Edgerunners2076_Journal_Obj_CorpoPlaza`)
     - `05_misty_rooftop` (`LocKey#Edgerunners2076_Journal_Obj_MistyRooftop`)
   - `EdgerunnersEncounterSystem` (`ActivateEdgerunnersJournalQuest()`, `SyncEdgerunnersJournalStage()`, `ResetEdgerunnersJournalQuest()`) drives `JournalManager.ChangeEntryState` + `TrackEntry` across all in-world transitions and CET shortcuts, and resets all entries to `Inactive` inside `EdgerunnersStateSystem.ResetAllStoryFacts()`.
-  - **HUD Coordination**: When `IsNativeJournalLoaded()` is true, static travel/Afterlife/rooftop objectives render natively via `JournalManager`, while `QuestTrackerGameController`'s live override remains active for real-time combat and countdown tickers (Wave 1/2 remaining enemies, 120s extraction timer, 10s AV triage timer, Smasher live HP %).
-- **Interactive Afterlife `[F]` Talk-to-Kiwi Trigger**:
-  - Entering `LittleChina_Afterlife` before the quest starts spawns Kiwi (`3.5m` ahead) with a pulsing pin (`"KIWI: TALK [F] — SPIKED BD SHARD"`).
-  - Approaching within `<= 2.8m` while out of combat publishes a native `UIInteractions.InteractionChoiceHub` (`id = 207601`, `Choice1` `[F]`, showing `[20 INT] Decrypt Spiked BD` or `Take Spiked BD (INT < 20)`) and registers `player.RegisterInputListener(this, n"Choice1")`.
-  - Pressing `[F]` (`OnAction` `JustReleased`) runs `ClearAfterlifeKiwiPrompt()`, `ActivateEdgerunnersJournalQuest()`, and `AttemptKiwiBDBreach()`.
-  - `ClearAfterlifeKiwiPrompt()` unconditionally clears the hub and unregisters `Choice1` on `Distance > 3.2m`, leaving Afterlife, entering combat, triggering the choice, `ResetTransientEncounterState()`, `CleanupAllEncounters()`, `OnDetach()`, and `OnRestored()`.
+  - **HUD Coordination & Re-Entrancy Safety**: When `IsNativeJournalLoaded()` is true, static travel/Afterlife/rooftop objectives render natively via `JournalManager`, while `QuestTrackerGameController`'s live override remains active for real-time combat and countdown tickers (Wave 1/2 remaining enemies, 120s extraction timer, 10s AV triage timer, Smasher live HP %). `QuestTrackerGameController` hooks NEVER call `UntrackEntry()`/`TrackEntry()`/`ChangeEntryState()` synchronously (preventing native `JournalManager` mutex deadlock near Misty's rooftop chair).
+- **Interactive Afterlife 2-Choice `[F/R]` Talk-to-Kiwi Trigger & Vik's Clinic Wakeup**:
+  - Entering `LittleChina_Afterlife` before the quest starts spawns Kiwi (`3.5m` ahead) with a pulsing pin (`"KIWI: TALK [F/R] — SPIKED BD SHARD"`).
+  - Approaching within `<= 2.8m` while out of combat publishes a scoped native 2-choice `UIInteractions.InteractionChoiceHub` (`id = 207601`, `Choice1` `[F]` = `[15 INT] Inspect Shard` with `Blueline` when `>= 15` or `CheckFailed` when `< 15`, `Choice2` `[R]` = `Take Shard Without Inspecting`) and registers `Choice1`/`Choice2`.
+  - Choosing `[F]` (`INT >= 15`) exposes the Badlands honeypot (`02_badlands_honeypot`). Choosing `[R]` plays a 2.0s spiked-BD knockout glitch, teleports V safely beside Viktor Vektor's basement ripperdoc chair `(-1544.5, 1231.0, 11.65)` (strict `+2.0m` indoor headroom so V never snaps up to Misty's street floor), clears knockout effects, and delivers an urgent SMS from Falco (`UI_CustomQuestNotification` + `ui_phone_sms`) routing directly to `04_corpo_plaza`.
+  - `ClearAfterlifeKiwiPrompt()` and `ClearGasStationKiwiPrompt()` check `ActiveChoiceHubID == 207601` / `207602` before clearing so vanilla scene chairs/dialogs are never disturbed.
+- **Optional Post-Badlands "Save Kiwi" Gas Station Encounter**:
+  - Triggers ONLY if `edgerunners_honeypot_exposed == 1` AND Badlands extraction completes (`!timedOut`): ~2.5s later, Kiwi sends a panicked SMS (`UI_CustomQuestNotification` + `ui_phone_sms`), activating optional `03b_save_kiwi` + a Cyan pin at the Badlands gas station dumpster `(1476.99, -1399.96, 51.24)` while keeping `04_corpo_plaza` active.
+  - Arriving within `<= 45m` spawns mortal Kiwi + 2 non-prevention Badlands Wraith goons (`Edgerunners2076_Wraith_SMG`, `Edgerunners2076_Wraith_Rifle`). Saving Kiwi unlocks a 2-choice `[F/R]` dialogue (`id = 207602`): `[F] Accept Tracking Shard` grants `Items.Edgerunners2076_KiwiTrackingShard` and displays `"Mysterious Stranger unlocked"`; `[R] Reject Tracking Shard` closes the optional objective cleanly.

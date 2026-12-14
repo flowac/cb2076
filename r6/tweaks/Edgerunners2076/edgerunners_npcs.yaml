@@ -142,6 +142,20 @@ Character.Edgerunners2076_MaxTac_Rifle:
   reactionPreset: ReactionPresets.Ganger_Aggressive
 
 # =============================================================================
+# 4. Non-Prevention Badlands Wraith Goons (Save Kiwi Gas Station Ambush)
+# =============================================================================
+
+Character.Edgerunners2076_Wraith_SMG:
+  $base: Character.wraiths_grunt2_ranged2_pulsar_ma
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_Wraith_Rifle:
+  $base: Character.wraiths_grunt2_ranged2_copperhead_wa
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+# =============================================================================
 # 4. Ally Bleed-Out Rescue Status Effect (6-8s Window Managed by REDscript)
 # =============================================================================
 

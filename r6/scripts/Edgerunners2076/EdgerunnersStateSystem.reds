@@ -47,9 +47,14 @@ public final class EdgerunnersFacts {
   // --- Act 1 & Badlands Honeypot (State) ---
   public static func Act1Path() -> CName { return n"edgerunners_act1_path"; }
   public static func HoneypotExposed() -> CName { return n"edgerunners_honeypot_exposed"; }
-  public static func HoneypotBypass20Int() -> CName { return n"edgerunners_honeypot_bypass_20int"; }
+  public static func HoneypotBypass15Int() -> CName { return n"edgerunners_honeypot_bypass_15int"; }
   public static func KiwiBreachFailed() -> CName { return n"edgerunners_kiwi_breach_failed"; }
   public static func BadlandsGauntletCleared() -> CName { return n"edgerunners_badlands_gauntlet_cleared"; }
+  public static func KiwiGasStationActive() -> CName { return n"edgerunners_kiwi_gas_station_active"; }
+  public static func KiwiSaved() -> CName { return n"edgerunners_kiwi_saved"; }
+  public static func KiwiDead() -> CName { return n"edgerunners_kiwi_dead"; }
+  public static func KiwiTrackerAccepted() -> CName { return n"edgerunners_kiwi_tracker_accepted"; }
+  public static func KiwiTrackerDeclined() -> CName { return n"edgerunners_kiwi_tracker_declined"; }
 
   // --- Badlands 2-Minute Extraction (Triggers: written by WolvenKit / CET) ---
   public static func TriggerStartExtraction() -> CName { return n"edgerunners_trigger_start_extraction"; }
@@ -402,28 +407,85 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     return EdgerunnersAct1Path.Unset;
   }
 
-  public func RecordHoneypotExposed(via20IntBypass: Bool) -> Void {
+  public func RecordHoneypotExposed(via15IntBypass: Bool) -> Void {
     this.SetFact(EdgerunnersFacts.HoneypotExposed(), 1);
     this.SetFact(EdgerunnersFacts.KiwiBreachFailed(), 0);
-    if via20IntBypass {
-      this.SetFact(EdgerunnersFacts.HoneypotBypass20Int(), 1);
+    if via15IntBypass {
+      this.SetFact(EdgerunnersFacts.HoneypotBypass15Int(), 1);
     }
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
     if IsDefined(encSys) {
       encSys.RefreshWorldProgressionWatches();
     }
-    this.DebugLog(s"Badlands honeypot exposed (20 INT bypass: \(via20IntBypass)).");
+    this.DebugLog(s"Badlands honeypot exposed (15 INT bypass: \(via15IntBypass)).");
   }
 
   public func RecordKiwiBreachFailed() -> Void {
     this.SetFact(EdgerunnersFacts.HoneypotExposed(), 0);
-    this.SetFact(EdgerunnersFacts.HoneypotBypass20Int(), 0);
+    this.SetFact(EdgerunnersFacts.HoneypotBypass15Int(), 0);
     this.SetFact(EdgerunnersFacts.KiwiBreachFailed(), 1);
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
     if IsDefined(encSys) {
       encSys.RefreshWorldProgressionWatches();
     }
-    this.DebugLog("Kiwi BD 20 INT breach failed -> skipping Badlands, routing directly to Corpo Plaza.");
+    this.DebugLog("Kiwi BD 15 INT inspection skipped/failed -> skipping Badlands, routing directly to Corpo Plaza.");
+  }
+
+  public func RecordKiwiGasStationActive() -> Void {
+    this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 1);
+    this.DebugLog("Optional Save Kiwi gas station encounter armed.");
+  }
+
+  public func RecordKiwiSaved() -> Void {
+    this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiSaved(), 1);
+    this.DebugLog("Kiwi survived the Badlands gas station ambush.");
+  }
+
+  public func RecordKiwiDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.KiwiDead()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiDead(), 1);
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.OnKiwiDiedInGasStationAmbush();
+    }
+    this.DebugLog("Kiwi died during the Badlands gas station ambush.");
+  }
+
+  public func RecordKiwiTrackerDecision(accepted: Bool) -> Void {
+    this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
+    if accepted {
+      this.SetFact(EdgerunnersFacts.KiwiTrackerAccepted(), 1);
+      this.SetFact(EdgerunnersFacts.KiwiTrackerDeclined(), 0);
+      this.GrantKiwiTrackingShardIfLoaded();
+    } else {
+      this.SetFact(EdgerunnersFacts.KiwiTrackerAccepted(), 0);
+      this.SetFact(EdgerunnersFacts.KiwiTrackerDeclined(), 1);
+    }
+    this.DebugLog(s"Kiwi tracking shard decision recorded: accepted=\(accepted).");
+  }
+
+  private func GrantKiwiTrackingShardIfLoaded() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(ps) || !IsDefined(ts) {
+      return;
+    }
+    let player: ref<GameObject> = ps.GetLocalPlayerMainGameObject();
+    if !IsDefined(player) {
+      return;
+    }
+    let shardTdbid: TweakDBID = t"Items.Edgerunners2076_KiwiTrackingShard";
+    if IsDefined(TweakDBInterface.GetItemRecord(shardTdbid)) {
+      let shardID: ItemID = ItemID.FromTDBID(shardTdbid);
+      if ts.GetItemQuantity(player, shardID) <= 0 {
+        ts.GiveItem(player, shardID, 1);
+      }
+    }
   }
 
   public func RecordBadlandsGauntletCleared() -> Void {
@@ -554,6 +616,15 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       let qty2: Int32 = ts.GetItemQuantity(player, daemonID);
       if qty2 > 0 {
         ts.RemoveItem(player, daemonID, qty2);
+      }
+    }
+
+    let kiwiShardTdbid: TweakDBID = t"Items.Edgerunners2076_KiwiTrackingShard";
+    if IsDefined(TweakDBInterface.GetItemRecord(kiwiShardTdbid)) {
+      let kiwiShardID: ItemID = ItemID.FromTDBID(kiwiShardTdbid);
+      let qty3: Int32 = ts.GetItemQuantity(player, kiwiShardID);
+      if qty3 > 0 {
+        ts.RemoveItem(player, kiwiShardID, qty3);
       }
     }
   }
@@ -1032,9 +1103,14 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     // Act 1 & Badlands
     this.SetFact(EdgerunnersFacts.Act1Path(), 0);
     this.SetFact(EdgerunnersFacts.HoneypotExposed(), 0);
-    this.SetFact(EdgerunnersFacts.HoneypotBypass20Int(), 0);
+    this.SetFact(EdgerunnersFacts.HoneypotBypass15Int(), 0);
     this.SetFact(EdgerunnersFacts.KiwiBreachFailed(), 0);
     this.SetFact(EdgerunnersFacts.BadlandsGauntletCleared(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiSaved(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiDead(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiTrackerAccepted(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiTrackerDeclined(), 0);
     this.SetFact(EdgerunnersFacts.TriggerStartExtraction(), 0);
     this.SetFact(EdgerunnersFacts.TriggerOverrideLooted(), 0);
     this.SetFact(EdgerunnersFacts.TriggerExitReached(), 0);
@@ -1085,7 +1161,13 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SyncRooftopAndCreditsFacts();
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
     if IsDefined(encSys) {
+      encSys.CancelSpikedBdKnockout();
+      encSys.CancelKiwiSosSmsTimer();
       encSys.ResetEdgerunnersJournalQuest();
+    }
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(fb) {
+      fb.ClearSpikedBdKnockoutEffects();
     }
     this.DebugLog("Reset all Edgerunners 2076 story facts (preserved Friendly Fire config).");
   }

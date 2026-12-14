@@ -155,6 +155,58 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
+  // Verified Viktor Vektor's clinic basement floor right beside his ripperdoc chair (Z ~ 11.6m,
+  // safely below Misty's Esoterica street floor at Z ~ 16.9m).
+  public static func VikClinicWakeupPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1544.5;
+    pos.Y = 1231.0;
+    pos.Z = 11.65;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func VikClinicWakeupYaw() -> Float {
+    return 45.0;
+  }
+
+  // Verified Badlands Gas Station dumpster (~645m SSW of Sunset Motel) for optional Save Kiwi encounter.
+  public static func BadlandsGasStationDumpsterPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1476.99;
+    pos.Y = -1399.96;
+    pos.Z = 51.24;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func BadlandsGasStationKiwiPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1479.8;
+    pos.Y = -1399.2;
+    pos.Z = 51.3;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func BadlandsGasStationWraithPos1() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1483.8;
+    pos.Y = -1396.5;
+    pos.Z = 51.3;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func BadlandsGasStationWraithPos2() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1484.8;
+    pos.Y = -1401.8;
+    pos.Z = 51.3;
+    pos.W = 1.0;
+    return pos;
+  }
+
   // Fallback Badlands anchor (Sunset Motel courtyard) for the ghost-ping world mappin.
   public static func BadlandsGhostPingFallbackPosition() -> Vector4 {
     return EdgerunnersConfig.BadlandsContainerPosition();

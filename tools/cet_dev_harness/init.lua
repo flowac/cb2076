@@ -352,6 +352,7 @@ registerForEvent("onDraw", function()
         if fb then
           fb:ClearRelicSeizureEffects()
           fb:ClearDevilElevatorTrapEffects()
+          fb:ClearSpikedBdKnockoutEffects()
         end
       end)
     end
@@ -392,6 +393,14 @@ registerForEvent("onDraw", function()
       queueAction(dumpPlayerFacePreset)
     end
     ImGui.SameLine()
+    if ImGui.Button("TP: Vik's Clinic") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToVikClinic() end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("Start Save Kiwi") then
+      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:StartSaveKiwiTestEncounter() end end)
+    end
+    ImGui.SameLine()
     if ImGui.Button("Reset Story") then
       queueAction(function()
         local e = getSystem(EdgerunnersDev.encounterSystemName)
@@ -407,6 +416,7 @@ registerForEvent("onDraw", function()
         if fb then
           fb:ClearRelicSeizureEffects()
           fb:ClearDevilElevatorTrapEffects()
+          fb:ClearSpikedBdKnockoutEffects()
         end
         if st then st:ResetAllStoryFacts() end
         if fb then fb:ShowOnscreenMessage("EDGERUNNERS 2076: STORY FACTS RESET", 3.5) end

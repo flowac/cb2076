@@ -135,6 +135,32 @@
                                       }
                                     },
                                     {
+                                      "HandleId": "11",
+                                      "Data": {
+                                        "$type": "gameJournalQuestObjective",
+                                        "counter": 0,
+                                        "description": {
+                                          "unk1": "0",
+                                          "value": "LocKey#Edgerunners2076_Journal_Obj_SaveKiwi"
+                                        },
+                                        "districtID": "Districts.Badlands",
+                                        "entries": [],
+                                        "id": "03b_save_kiwi",
+                                        "itemID": {
+                                          "$type": "TweakDBID",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "journalEntryOverrideDataList": [],
+                                        "locationPrefabRef": {
+                                          "$type": "NodeRef",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "optional": 1
+                                      }
+                                    },
+                                    {
                                       "HandleId": "9",
                                       "Data": {
                                         "$type": "gameJournalQuestObjective",

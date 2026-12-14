@@ -43,6 +43,40 @@ public class EdgerunnersLaunchPollCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersSpikedBdKnockoutCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+  private let m_step: Int32;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>, step: Int32) -> ref<EdgerunnersSpikedBdKnockoutCallback> {
+    let cb: ref<EdgerunnersSpikedBdKnockoutCallback> = new EdgerunnersSpikedBdKnockoutCallback();
+    cb.m_system = system;
+    cb.m_step = step;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnSpikedBdKnockoutStep(this.m_step);
+    }
+  }
+}
+
+public class EdgerunnersKiwiSosSmsCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersKiwiSosSmsCallback> {
+    let cb: ref<EdgerunnersKiwiSosSmsCallback> = new EdgerunnersKiwiSosSmsCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnKiwiSosSmsTick();
+    }
+  }
+}
+
 public class EdgerunnersWaveEnemy {
   public let entityID: EntityID;
   public let puppet: wref<NPCPuppet>;
@@ -97,8 +131,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
   private let m_afterlifeKiwiPromptActive: Bool;
-  private let m_afterlifeKiwiPromptIs20Int: Bool;
+  private let m_afterlifeKiwiPromptIs15Int: Bool;
   private let m_afterlifeKiwiInputRegistered: Bool;
+  private let m_spikedBdKnockoutActive: Bool;
+  private let m_spikedBdKnockoutDelayID: DelayID;
+  private let m_kiwiSosSmsDelayID: DelayID;
+  private let m_gasStationAmbushSpawned: Bool;
+  private let m_gasStationAmbushActive: Bool;
+  private let m_hasGasStationKiwiMappin: Bool;
+  private let m_gasStationKiwiMappinID: NewMappinID;
+  private let m_gasStationKiwiPromptActive: Bool;
+  private let m_gasStationKiwiInputRegistered: Bool;
   private let m_missionLocked: Bool;
   private let m_lastHudTrackerSig: String;
 
@@ -152,8 +195,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptActive = false;
-    this.m_afterlifeKiwiPromptIs20Int = false;
+    this.m_afterlifeKiwiPromptIs15Int = false;
     this.m_afterlifeKiwiInputRegistered = false;
+    this.m_spikedBdKnockoutActive = false;
+    this.m_spikedBdKnockoutDelayID = GetInvalidDelayID();
+    this.m_kiwiSosSmsDelayID = GetInvalidDelayID();
+    this.m_gasStationAmbushSpawned = false;
+    this.m_gasStationAmbushActive = false;
+    this.m_hasGasStationKiwiMappin = false;
+    this.m_gasStationKiwiPromptActive = false;
+    this.m_gasStationKiwiInputRegistered = false;
     this.m_missionLocked = false;
     this.m_lastHudTrackerSig = "";
     this.m_corpoPlazaActive = false;
@@ -186,6 +237,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
     this.ClearAfterlifeKiwiPrompt();
+    this.ClearGasStationKiwiPrompt();
+    this.CancelSpikedBdKnockout();
+    this.CancelKiwiSosSmsTimer();
     this.RemoveLimiterOverrideBuffs();
     this.ReleaseActiveMissionLock();
     this.CancelPendingLaunch();
@@ -213,6 +267,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     if qs.GetFact(EdgerunnersFacts.GhostPingActive()) == 1 && !this.m_hasGhostPingMappin {
       this.ActivateGhostPingMappin();
+    }
+    if qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1 && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0 && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0 {
+      if !this.m_hasGasStationKiwiMappin {
+        this.RegisterGasStationDumpsterMappin();
+      }
+      this.EnsureMonitorRunning();
     }
     this.RefreshWorldProgressionWatches();
   }
@@ -271,7 +331,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Act 1 Split, Aldecaldo Deployment & Real 20 INT Kiwi BD Breach
+  // 1. Act 1 Split, Aldecaldo Deployment & Real 15 INT Kiwi BD Breach
   // ---------------------------------------------------------------------------
 
   public func ChooseAct1Solo() -> Void {
@@ -388,7 +448,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return Min(baseInt + bonusInt, 20);
   }
 
-  // Reads V's real Intelligence + IntelligenceSkillcheckBonus via StatsSystem (>= 20).
+  // Reads V's real Intelligence + IntelligenceSkillcheckBonus via StatsSystem (>= 15).
   public func AttemptKiwiBDBreach() -> Bool {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
@@ -399,26 +459,140 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     let effectiveInt: Int32 = this.GetPlayerEffectiveIntelligence();
-    let via20Int: Bool = effectiveInt >= 20;
+    let via15Int: Bool = effectiveInt >= 15;
     this.ClearAfterlifeKiwiPrompt();
     this.UnregisterAfterlifeKiwiMappin();
     this.DisableNocturneOp55N1(true);
     this.ActivateEdgerunnersJournalQuest();
-    if via20Int {
+    if via15Int {
       stateSys.RecordHoneypotExposed(true);
       if IsDefined(fb) {
-        fb.ShowWarningBanner(s"[20 INT NETRUNNER BREACH] KIWI SPIKED BD BYPASSED — BADLANDS HONEYPOT EXPOSED (INT \(effectiveInt))", 5.0, SimpleMessageType.Relic, true);
+        fb.ShowWarningBanner(s"[15 INT NETRUNNER BREACH] KIWI SPIKED BD INSPECTED — BADLANDS HONEYPOT EXPOSED (INT \(effectiveInt))", 5.0, SimpleMessageType.Relic, true);
       }
     } else {
       stateSys.RecordKiwiBreachFailed();
       if IsDefined(fb) {
-        fb.ShowWarningBanner(s"[BREACH FAILED (INT \(effectiveInt)/20)] BADLANDS HONEYPOT MISSED — ROUTING DIRECTLY TO CORPO PLAZA (NO OVERRIDE)", 5.5, SimpleMessageType.Boss, true);
+        fb.ShowWarningBanner(s"[INSPECTION FAILED (INT \(effectiveInt)/15)] BADLANDS HONEYPOT MISSED — ROUTING DIRECTLY TO CORPO PLAZA (NO OVERRIDE)", 5.5, SimpleMessageType.Boss, true);
       }
     }
     this.SyncEdgerunnersJournalStage();
     this.SyncHudTrackerIfChanged();
-    this.DebugLog(s"Kiwi BD breach resolved: effectiveInt=\(effectiveInt), via20Int=\(via20Int).");
-    return via20Int;
+    this.DebugLog(s"Kiwi BD breach resolved: effectiveInt=\(effectiveInt), via15Int=\(via15Int).");
+    return via15Int;
+  }
+
+  // Choice 2 at Afterlife Kiwi: slot spiked BD without inspecting -> 2.0s knockout glitch
+  // -> teleport safely beside Vik's ripperdoc chair -> Falco urgent SMS -> Corpo Plaza.
+  public func TakeKiwiShardWithoutInspecting() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    this.ClearAfterlifeKiwiPrompt();
+    this.UnregisterAfterlifeKiwiMappin();
+    this.DisableNocturneOp55N1(true);
+    this.ActivateEdgerunnersJournalQuest();
+    this.CancelSpikedBdKnockout();
+
+    this.m_spikedBdKnockoutActive = true;
+    if IsDefined(fb) {
+      fb.StartSpikedBdKnockoutEffects();
+    }
+    if IsDefined(ds) {
+      this.m_spikedBdKnockoutDelayID = ds.DelayCallback(
+        EdgerunnersSpikedBdKnockoutCallback.Create(this, 1),
+        2.0,
+        false
+      );
+    } else {
+      this.OnSpikedBdKnockoutStep(1);
+    }
+    this.DebugLog("Player slotted Kiwi's spiked BD without inspecting -> knockout sequence started.");
+  }
+
+  public func OnSpikedBdKnockoutStep(step: Int32) -> Void {
+    this.m_spikedBdKnockoutDelayID = GetInvalidDelayID();
+    let gi: GameInstance = this.GetGameInstance();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+
+    if step == 1 {
+      if IsDefined(castSys) {
+        castSys.TeleportToVikClinic();
+      }
+      if IsDefined(fb) {
+        fb.ClearSpikedBdKnockoutEffects();
+      }
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+      if IsDefined(ds) {
+        this.m_spikedBdKnockoutDelayID = ds.DelayCallback(
+          EdgerunnersSpikedBdKnockoutCallback.Create(this, 2),
+          1.5,
+          false
+        );
+      } else {
+        this.OnSpikedBdKnockoutStep(2);
+      }
+      return;
+    }
+
+    this.m_spikedBdKnockoutActive = false;
+    if IsDefined(fb) {
+      fb.ClearSpikedBdKnockoutEffects();
+      fb.ShowSmsNotification("FALCO", "V, wake up! David's losing it at Corpo Plaza and Adam Smasher's closing in. Hurry to City Center NOW!");
+    }
+    if IsDefined(stateSys) {
+      stateSys.RecordKiwiBreachFailed();
+    }
+    this.SyncEdgerunnersJournalStage();
+    this.SyncHudTrackerIfChanged();
+    this.DebugLog("Vik's clinic wakeup + Falco urgent SMS complete -> routed to Corpo Plaza.");
+  }
+
+  public func CancelSpikedBdKnockout() -> Void {
+    if this.m_spikedBdKnockoutDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_spikedBdKnockoutDelayID);
+      }
+      this.m_spikedBdKnockoutDelayID = GetInvalidDelayID();
+    }
+    if this.m_spikedBdKnockoutActive {
+      let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(fb) {
+        fb.ClearSpikedBdKnockoutEffects();
+      }
+      this.m_spikedBdKnockoutActive = false;
+    }
+  }
+
+  public func CancelKiwiSosSmsTimer() -> Void {
+    if this.m_kiwiSosSmsDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_kiwiSosSmsDelayID);
+      }
+      this.m_kiwiSosSmsDelayID = GetInvalidDelayID();
+    }
+  }
+
+  // Dev/CET helper: arms Save Kiwi gas station encounter immediately and teleports V to the gas station.
+  public func StartSaveKiwiTestEncounter() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    this.ResetTransientEncounterState();
+    this.ActivateEdgerunnersJournalQuest();
+    if IsDefined(stateSys) {
+      stateSys.RecordHoneypotExposed(true);
+      stateSys.RecordKiwiGasStationActive();
+    }
+    this.m_gasStationAmbushSpawned = false;
+    this.m_gasStationAmbushActive = false;
+    this.OnKiwiSosSmsTick();
+    if IsDefined(castSys) {
+      castSys.TeleportToBadlandsGasStation();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1078,6 +1252,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   // Preserves all QuestsSystem story facts AND the 5.0 km Ghost Ping mappin.
   private func ResetTransientEncounterState() -> Void {
     this.ClearAfterlifeKiwiPrompt();
+    this.ClearGasStationKiwiPrompt();
+    this.CancelSpikedBdKnockout();
+    this.CancelKiwiSosSmsTimer();
     this.CancelPendingLaunch();
     this.RemoveLimiterOverrideBuffs();
     this.ReleaseActiveMissionLock();
@@ -1088,6 +1265,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.UnregisterEpilogueMappin();
     this.UnregisterTriageMappins();
     this.UnregisterAfterlifeKiwiMappin();
+    this.UnregisterGasStationKiwiMappin();
     this.UnregisterActWaypointMappin();
 
     let gi: GameInstance = this.GetGameInstance();
@@ -1106,6 +1284,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     this.m_badlandsWave = 0;
     this.m_corpoPlazaActive = false;
+    this.m_gasStationAmbushSpawned = false;
+    this.m_gasStationAmbushActive = false;
     this.m_engageRefreshTicks = 0;
     this.m_davidStabilizeAttempted = false;
     this.m_kiroshiDetected = false;
@@ -1121,6 +1301,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   public func CleanupAllEncounters() -> Void {
     this.ClearAfterlifeKiwiPrompt();
+    this.ClearGasStationKiwiPrompt();
+    this.CancelSpikedBdKnockout();
+    this.CancelKiwiSosSmsTimer();
     this.CancelPendingLaunch();
     this.CancelMonitorTimer();
     this.RemoveLimiterOverrideBuffs();
@@ -1132,6 +1315,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.UnregisterEpilogueMappin();
     this.UnregisterTriageMappins();
     this.UnregisterAfterlifeKiwiMappin();
+    this.UnregisterGasStationKiwiMappin();
     this.UnregisterActWaypointMappin();
     this.UnregisterGhostPingMappin();
 
@@ -1151,6 +1335,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     this.m_badlandsWave = 0;
     this.m_corpoPlazaActive = false;
+    this.m_gasStationAmbushSpawned = false;
+    this.m_gasStationAmbushActive = false;
     this.m_engageRefreshTicks = 0;
     this.m_davidStabilizeAttempted = false;
     this.m_embersWatchActive = false;
@@ -1504,8 +1690,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
 
-    // Periodic ~2.0s combat engagement refresh while Badlands Wave 1/2 or Corpo Plaza is active.
-    if this.m_badlandsWave == 1 || this.m_badlandsWave == 2 || this.m_corpoPlazaActive {
+    // Periodic ~2.0s combat engagement refresh while Badlands Wave 1/2, Corpo Plaza, or Gas Station ambush is active.
+    if this.m_badlandsWave == 1 || this.m_badlandsWave == 2 || this.m_corpoPlazaActive || this.m_gasStationAmbushActive {
       this.m_engageRefreshTicks += 1;
       if this.m_engageRefreshTicks >= 4 {
         this.m_engageRefreshTicks = 0;
@@ -1515,10 +1701,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_engageRefreshTicks = 0;
     }
 
-    // D1. In-World Afterlife Kiwi Interactive [F] Prompt (Act 1 20 INT Branch)
+    // D1. In-World Afterlife Kiwi Interactive 2-Choice [F/R] Prompt (Act 1 15 INT Branch)
     if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0
       && qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 0
       && qs.GetFact(EdgerunnersFacts.SmasherAttempted()) == 0
+      && !this.m_spikedBdKnockoutActive
       && this.m_badlandsWave == 0
       && !this.m_corpoPlazaActive {
       keepRunning = true;
@@ -1555,6 +1742,55 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if this.m_hasAfterlifeKiwiMappin {
         this.UnregisterAfterlifeKiwiMappin();
       }
+    }
+
+    // D1b. Optional Post-Badlands "Save Kiwi" Gas Station Dumpster Ambush & 2-Choice Offer
+    let kiwiGasActive: Bool = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1;
+    let kiwiSaved: Bool = qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 1;
+    let kiwiDead: Bool = qs.GetFact(EdgerunnersFacts.KiwiDead()) == 1;
+    let kiwiDecided: Bool = qs.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 1 || qs.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 1;
+
+    if kiwiGasActive && !kiwiDead && !kiwiSaved && this.m_badlandsWave == 0 && !this.m_corpoPlazaActive {
+      keepRunning = true;
+      if !this.m_gasStationAmbushSpawned && IsDefined(castSys) {
+        let dumpsterPos: Vector4 = EdgerunnersConfig.BadlandsGasStationDumpsterPosition();
+        if Vector4.Distance2D(vPos, dumpsterPos) <= 45.0 {
+          this.SpawnGasStationKiwiAmbush();
+        }
+      } else if this.m_gasStationAmbushActive && IsDefined(castSys) {
+        let liveGasKiwi: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
+        if IsDefined(liveGasKiwi) && liveGasKiwi.IsDead() {
+          stateSys.RecordKiwiDeath();
+        } else if ArraySize(this.m_pendingWaveRequests) == 0 && this.GetRemainingWaveEnemies() == 0 {
+          this.m_gasStationAmbushActive = false;
+          stateSys.RecordKiwiSaved();
+          this.UnregisterGasStationKiwiMappin();
+          if IsDefined(liveGasKiwi) && !liveGasKiwi.IsDead() {
+            this.RegisterGasStationSavedKiwiMappin(liveGasKiwi);
+          }
+          if IsDefined(fb) {
+            fb.ShowSmsNotification("KIWI", "You pulled me out of the fire, V. I'll help you out whenever I can—just not right now. Take this tracking shard.");
+          }
+          this.SyncEdgerunnersJournalStage();
+        }
+      }
+    } else if kiwiSaved && !kiwiDead && !kiwiDecided && !this.m_corpoPlazaActive && IsDefined(castSys) {
+      keepRunning = true;
+      let savedKiwi: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
+      if IsDefined(savedKiwi) && !savedKiwi.IsDead() {
+        let playerPuppet2: ref<PlayerPuppet> = player as PlayerPuppet;
+        let inCombat2: Bool = IsDefined(playerPuppet2) && playerPuppet2.IsInCombat();
+        let distSavedKiwi: Float = Vector4.Distance(vPos, savedKiwi.GetWorldPosition());
+        if !inCombat2 && distSavedKiwi <= 2.8 {
+          this.ShowGasStationKiwiPrompt();
+        } else if inCombat2 || distSavedKiwi > 3.2 {
+          this.ClearGasStationKiwiPrompt();
+        }
+      } else {
+        this.ClearGasStationKiwiPrompt();
+      }
+    } else {
+      this.ClearGasStationKiwiPrompt();
     }
 
     // D2. Seamless Zero-CET Act-to-Act World Proximity Auto-Launches
@@ -1706,8 +1942,160 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if IsDefined(fb) {
         fb.ShowOnscreenMessage("EXTRACTION COMPLETE — PROCEED TO CORPO PLAZA TO INTERCEPT ADAM SMASHER", 5.5);
       }
+      // Schedule optional panicked Kiwi SMS ~2.5s after Badlands ambush completes (only if V inspected shard).
+      let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+      if IsDefined(qs)
+        && qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 1
+        && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0
+        && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
+        && qs.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 0
+        && qs.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 0 {
+        this.CancelKiwiSosSmsTimer();
+        let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+        if IsDefined(ds) {
+          this.m_kiwiSosSmsDelayID = ds.DelayCallback(
+            EdgerunnersKiwiSosSmsCallback.Create(this),
+            2.5,
+            false
+          );
+        }
+      }
     }
     this.RefreshWorldProgressionWatches();
+  }
+
+  public func OnKiwiSosSmsTick() -> Void {
+    this.m_kiwiSosSmsDelayID = GetInvalidDelayID();
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if !IsDefined(qs) || !IsDefined(stateSys) {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0
+      || qs.GetFact(EdgerunnersFacts.KiwiDead()) == 1
+      || qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 1 {
+      return;
+    }
+    stateSys.RecordKiwiGasStationActive();
+    this.RegisterGasStationDumpsterMappin();
+    if IsDefined(fb) {
+      fb.ShowSmsNotification("KIWI", "V! I got double-crossed—Wraiths have me cornered by a dumpster at the Badlands gas station south of Sunset Motel. Help me!");
+    }
+    this.SyncEdgerunnersJournalStage();
+    this.EnsureMonitorRunning();
+  }
+
+  private func SpawnGasStationKiwiAmbush() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if !IsDefined(castSys) {
+      return;
+    }
+    this.m_gasStationAmbushSpawned = true;
+    this.m_gasStationAmbushActive = true;
+
+    let kiwiPos: Vector4 = EdgerunnersConfig.BadlandsGasStationKiwiPosition();
+    kiwiPos.Z = this.ProbeGroundZ(kiwiPos.X, kiwiPos.Y, kiwiPos.Z);
+    let w1Pos: Vector4 = EdgerunnersConfig.BadlandsGasStationWraithPos1();
+    w1Pos.Z = this.ProbeGroundZ(w1Pos.X, w1Pos.Y, w1Pos.Z);
+    let w2Pos: Vector4 = EdgerunnersConfig.BadlandsGasStationWraithPos2();
+    w2Pos.Z = this.ProbeGroundZ(w2Pos.X, w2Pos.Y, w2Pos.Z);
+
+    castSys.SpawnCastMemberAt(EdgerunnersCastRole.Kiwi, kiwiPos, w1Pos, false);
+
+    let smgRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.Edgerunners2076_Wraith_SMG"))
+      ? t"Character.Edgerunners2076_Wraith_SMG"
+      : t"Character.wraiths_grunt2_ranged2_pulsar_ma";
+    let rifleRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.Edgerunners2076_Wraith_Rifle"))
+      ? t"Character.Edgerunners2076_Wraith_Rifle"
+      : t"Character.wraiths_grunt2_ranged2_copperhead_wa";
+
+    this.SpawnWaveUnitAtWorldPos(smgRec, w1Pos, kiwiPos);
+    this.SpawnWaveUnitAtWorldPos(rifleRec, w2Pos, kiwiPos);
+    this.DebugLog("Spawned Badlands gas station Save Kiwi ambush (mortal Kiwi + 2 Wraith goons).");
+  }
+
+  public func OnKiwiDiedInGasStationAmbush() -> Void {
+    this.m_gasStationAmbushActive = false;
+    this.ClearGasStationKiwiPrompt();
+    this.UnregisterGasStationKiwiMappin();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(fb) {
+      fb.ShowWarningBanner("KIWI KIA — OPTIONAL OBJECTIVE FAILED (PROCEED TO CORPO PLAZA)", 5.0, SimpleMessageType.Negative, true);
+    }
+    this.SyncEdgerunnersJournalStage();
+  }
+
+  private func ResolveKiwiTrackerOffer(accepted: Bool) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    this.ClearGasStationKiwiPrompt();
+    this.UnregisterGasStationKiwiMappin();
+    if IsDefined(stateSys) {
+      stateSys.RecordKiwiTrackerDecision(accepted);
+    }
+    if IsDefined(fb) {
+      if accepted {
+        fb.ShowMysteriousStrangerUnlockedPopup();
+      } else {
+        fb.ShowOnscreenMessage("REJECTED KIWI'S TRACKING SHARD — PROCEED TO CORPO PLAZA", 4.5);
+      }
+    }
+    this.SyncEdgerunnersJournalStage();
+    this.SyncHudTrackerIfChanged();
+  }
+
+  private func RegisterGasStationDumpsterMappin() -> Void {
+    this.UnregisterGasStationKiwiMappin();
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+    if !IsDefined(ms) {
+      return;
+    }
+    let label: String = "OPTIONAL: SAVE KIWI (GAS STATION DUMPSTER)";
+    let data: MappinData;
+    data.mappinType = t"Mappins.QuestStaticMappinDefinition";
+    data.variant = gamedataMappinVariant.MinorActivityVariant;
+    data.active = true;
+    data.visibleThroughWalls = true;
+    data.debugCaption = label;
+    data.scriptData = EdgerunnersWorldPinData.Create(label, false, true, true);
+    this.m_gasStationKiwiMappinID = ms.RegisterMappin(data, EdgerunnersConfig.BadlandsGasStationDumpsterPosition());
+    this.m_hasGasStationKiwiMappin = true;
+  }
+
+  private func RegisterGasStationSavedKiwiMappin(kiwi: ref<NPCPuppet>) -> Void {
+    this.UnregisterGasStationKiwiMappin();
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+    if !IsDefined(ms) || !IsDefined(kiwi) {
+      return;
+    }
+    let label: String = "KIWI: TALK [F/R] — TRACKING SHARD";
+    let data: MappinData;
+    data.mappinType = t"Mappins.QuestStaticMappinDefinition";
+    data.variant = gamedataMappinVariant.MinorActivityVariant;
+    data.active = true;
+    data.visibleThroughWalls = true;
+    data.debugCaption = label;
+    data.scriptData = EdgerunnersWorldPinData.Create(label, false, true, true);
+    let offset: Vector3;
+    offset.X = 0.0;
+    offset.Y = 0.0;
+    offset.Z = 2.05;
+    this.m_gasStationKiwiMappinID = ms.RegisterMappinWithObject(data, kiwi, kiwi.GetRoleMappinSlotName(), offset);
+    this.m_hasGasStationKiwiMappin = true;
+  }
+
+  private func UnregisterGasStationKiwiMappin() -> Void {
+    if this.m_hasGasStationKiwiMappin {
+      let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+      if IsDefined(ms) {
+        ms.UnregisterMappin(this.m_gasStationKiwiMappinID);
+      }
+      this.m_hasGasStationKiwiMappin = false;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2277,6 +2665,21 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let badlandsDone: Bool = extOutcome == 1 || extOutcome == 2;
     let shouldTrack: Bool = !this.m_missionLocked;
 
+    // Optional objective 03b_save_kiwi stays synced independently without blocking 04_corpo_plaza.
+    let kiwiGasActive: Int32 = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive());
+    let kiwiSaved: Int32 = qs.GetFact(EdgerunnersFacts.KiwiSaved());
+    let kiwiDead: Int32 = qs.GetFact(EdgerunnersFacts.KiwiDead());
+    let kiwiDecided: Bool = qs.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 1 || qs.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 1;
+    if kiwiDead == 1 {
+      this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Failed, false);
+    } else if kiwiDecided {
+      this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Succeeded, false);
+    } else if kiwiGasActive == 1 || kiwiSaved == 1 {
+      this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Active, false);
+    } else {
+      this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
+    }
+
     if epilogueShown == 1 || devilTriggered == 1 {
       this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
       if honeypot == 1 {
@@ -2356,6 +2759,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Active, shouldTrack);
     this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
+    this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Inactive, false);
   }
@@ -2372,6 +2776,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
+    this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Inactive, false);
     jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
@@ -2385,29 +2790,39 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
 
-    let is20Int: Bool = effectiveInt >= 20;
+    let is15Int: Bool = effectiveInt >= 15;
     if !this.m_afterlifeKiwiInputRegistered {
       player.RegisterInputListener(this, n"Choice1");
+      player.RegisterInputListener(this, n"Choice2");
       this.m_afterlifeKiwiInputRegistered = true;
     }
 
-    if !this.m_afterlifeKiwiPromptActive || NotEquals(this.m_afterlifeKiwiPromptIs20Int, is20Int) {
-      let choice: InteractionChoiceData;
-      choice.inputAction = n"Choice1";
-      choice.isHoldAction = false;
-      choice.localizedName = is20Int
-        ? s"[20 INT] Decrypt Spiked BD (INT \(effectiveInt))"
-        : s"Take Spiked BD (INT \(effectiveInt)/20)";
-      ChoiceTypeWrapper.SetType(choice.type, gameinteractionsChoiceType.QuestImportant);
-      if is20Int {
-        ChoiceTypeWrapper.SetType(choice.type, gameinteractionsChoiceType.Blueline);
+    if !this.m_afterlifeKiwiPromptActive || NotEquals(this.m_afterlifeKiwiPromptIs15Int, is15Int) {
+      let c1: InteractionChoiceData;
+      c1.inputAction = n"Choice1";
+      c1.isHoldAction = false;
+      c1.localizedName = is15Int
+        ? s"[15 INT] Inspect Shard (INT \(effectiveInt))"
+        : s"[15 INT] Inspect Shard (Requires 15 INT — Current: \(effectiveInt))";
+      if is15Int {
+        ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
+        ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.Blueline);
+      } else {
+        ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.CheckFailed);
       }
+
+      let c2: InteractionChoiceData;
+      c2.inputAction = n"Choice2";
+      c2.isHoldAction = false;
+      c2.localizedName = "Take Shard Without Inspecting";
+      ChoiceTypeWrapper.SetType(c2.type, gameinteractionsChoiceType.QuestImportant);
 
       let hub: InteractionChoiceHubData;
       hub.id = 207601;
       hub.active = true;
-      hub.title = "KIWI — TALK";
-      ArrayPush(hub.choices, choice);
+      hub.title = "KIWI — SPIKED BD SHARD";
+      ArrayPush(hub.choices, c1);
+      ArrayPush(hub.choices, c2);
 
       let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
       let bb: ref<IBlackboard> = bbSys.Get(defs);
@@ -2416,7 +2831,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         bb.SetInt(defs.ActiveChoiceHubID, 207601, true);
       }
       this.m_afterlifeKiwiPromptActive = true;
-      this.m_afterlifeKiwiPromptIs20Int = is20Int;
+      this.m_afterlifeKiwiPromptIs15Int = is15Int;
     }
   }
 
@@ -2425,6 +2840,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let player: ref<GameObject> = this.GetLocalPlayer();
       if IsDefined(player) {
         player.UnregisterInputListener(this, n"Choice1");
+        player.UnregisterInputListener(this, n"Choice2");
       }
       this.m_afterlifeKiwiInputRegistered = false;
     }
@@ -2433,27 +2849,112 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if IsDefined(bbSys) {
         let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
         let bb: ref<IBlackboard> = bbSys.Get(defs);
-        if IsDefined(bb) {
+        if IsDefined(bb) && bb.GetInt(defs.ActiveChoiceHubID) == 207601 {
           let hub: InteractionChoiceHubData;
           hub.id = 207601;
           hub.active = false;
           bb.SetVariant(defs.InteractionChoiceHub, ToVariant(hub), true);
+          bb.SetInt(defs.ActiveChoiceHubID, 0, true);
         }
       }
       this.m_afterlifeKiwiPromptActive = false;
-      this.m_afterlifeKiwiPromptIs20Int = false;
+      this.m_afterlifeKiwiPromptIs15Int = false;
+    }
+  }
+
+  private func ShowGasStationKiwiPrompt() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(gi);
+    if !IsDefined(player) || !IsDefined(bbSys) {
+      return;
+    }
+    if !this.m_gasStationKiwiInputRegistered {
+      player.RegisterInputListener(this, n"Choice1");
+      player.RegisterInputListener(this, n"Choice2");
+      this.m_gasStationKiwiInputRegistered = true;
+    }
+    if !this.m_gasStationKiwiPromptActive {
+      let c1: InteractionChoiceData;
+      c1.inputAction = n"Choice1";
+      c1.isHoldAction = false;
+      c1.localizedName = "Accept Tracking Shard";
+      ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
+
+      let c2: InteractionChoiceData;
+      c2.inputAction = n"Choice2";
+      c2.isHoldAction = false;
+      c2.localizedName = "Reject Tracking Shard";
+      ChoiceTypeWrapper.SetType(c2.type, gameinteractionsChoiceType.QuestImportant);
+
+      let hub: InteractionChoiceHubData;
+      hub.id = 207602;
+      hub.active = true;
+      hub.title = "KIWI — TRACKING SHARD";
+      ArrayPush(hub.choices, c1);
+      ArrayPush(hub.choices, c2);
+
+      let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+      let bb: ref<IBlackboard> = bbSys.Get(defs);
+      if IsDefined(bb) {
+        bb.SetVariant(defs.InteractionChoiceHub, ToVariant(hub), true);
+        bb.SetInt(defs.ActiveChoiceHubID, 207602, true);
+      }
+      this.m_gasStationKiwiPromptActive = true;
+    }
+  }
+
+  public func ClearGasStationKiwiPrompt() -> Void {
+    if this.m_gasStationKiwiInputRegistered {
+      let player: ref<GameObject> = this.GetLocalPlayer();
+      if IsDefined(player) {
+        player.UnregisterInputListener(this, n"Choice1");
+        player.UnregisterInputListener(this, n"Choice2");
+      }
+      this.m_gasStationKiwiInputRegistered = false;
+    }
+    if this.m_gasStationKiwiPromptActive {
+      let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(this.GetGameInstance());
+      if IsDefined(bbSys) {
+        let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+        let bb: ref<IBlackboard> = bbSys.Get(defs);
+        if IsDefined(bb) && bb.GetInt(defs.ActiveChoiceHubID) == 207602 {
+          let hub: InteractionChoiceHubData;
+          hub.id = 207602;
+          hub.active = false;
+          bb.SetVariant(defs.InteractionChoiceHub, ToVariant(hub), true);
+          bb.SetInt(defs.ActiveChoiceHubID, 0, true);
+        }
+      }
+      this.m_gasStationKiwiPromptActive = false;
     }
   }
 
   protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
-    if !this.m_afterlifeKiwiPromptActive {
-      return false;
+    if this.m_afterlifeKiwiPromptActive {
+      if ListenerAction.IsAction(action, n"Choice1") && ListenerAction.IsButtonJustReleased(action) {
+        if this.GetPlayerEffectiveIntelligence() >= 15 {
+          this.ClearAfterlifeKiwiPrompt();
+          this.ActivateEdgerunnersJournalQuest();
+          this.AttemptKiwiBDBreach();
+          return true;
+        }
+        return false;
+      }
+      if ListenerAction.IsAction(action, n"Choice2") && ListenerAction.IsButtonJustReleased(action) {
+        this.TakeKiwiShardWithoutInspecting();
+        return true;
+      }
     }
-    if ListenerAction.IsAction(action, n"Choice1") && ListenerAction.IsButtonJustReleased(action) {
-      this.ClearAfterlifeKiwiPrompt();
-      this.ActivateEdgerunnersJournalQuest();
-      this.AttemptKiwiBDBreach();
-      return true;
+    if this.m_gasStationKiwiPromptActive {
+      if ListenerAction.IsAction(action, n"Choice1") && ListenerAction.IsButtonJustReleased(action) {
+        this.ResolveKiwiTrackerOffer(true);
+        return true;
+      }
+      if ListenerAction.IsAction(action, n"Choice2") && ListenerAction.IsButtonJustReleased(action) {
+        this.ResolveKiwiTrackerOffer(false);
+        return true;
+      }
     }
     return false;
   }
@@ -2594,7 +3095,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(ms) || !IsDefined(kiwi) {
       return;
     }
-    let label: String = "KIWI: TALK [F] — SPIKED BD SHARD";
+    let label: String = "KIWI: TALK [F/R] — SPIKED BD SHARD";
     let data: MappinData;
     data.mappinType = t"Mappins.QuestStaticMappinDefinition";
     data.variant = gamedataMappinVariant.MinorActivityVariant;
@@ -2831,8 +3332,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptActive = false;
-    this.m_afterlifeKiwiPromptIs20Int = false;
+    this.m_afterlifeKiwiPromptIs15Int = false;
     this.m_afterlifeKiwiInputRegistered = false;
+    this.m_spikedBdKnockoutActive = false;
+    this.m_spikedBdKnockoutDelayID = GetInvalidDelayID();
+    this.m_kiwiSosSmsDelayID = GetInvalidDelayID();
+    this.m_gasStationAmbushSpawned = false;
+    this.m_gasStationAmbushActive = false;
+    this.m_hasGasStationKiwiMappin = false;
+    this.m_gasStationKiwiPromptActive = false;
+    this.m_gasStationKiwiInputRegistered = false;
     this.m_missionLocked = false;
     this.m_lastHudTrackerSig = "";
     this.m_corpoPlazaActive = false;
@@ -2977,7 +3486,9 @@ private func ApplyEdgerunnersHudTracker() -> Bool {
     this.m_edgerunnersObjectiveText.SetVisible(false);
   }
 
-  // If Nocturne Op55N1 is disabled and still tracked, untrack & hide tracker container cleanly.
+  // If Nocturne Op55N1 is disabled and still tracked, hide tracker container visually ONLY.
+  // NEVER call m_journalManager.UntrackEntry()/TrackEntry()/ChangeEntryState() synchronously
+  // inside QuestTrackerGameController callbacks (prevents native JournalManager mutex deadlock!).
   let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
   if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1 && IsDefined(this.m_journalManager) {
     let tracked: wref<JournalEntry> = this.m_journalManager.GetTrackedEntry();
@@ -2985,7 +3496,6 @@ private func ApplyEdgerunnersHudTracker() -> Bool {
     let hops: Int32 = 0;
     while IsDefined(cur) && hops < 5 {
       if StrContains(cur.GetId(), "q115") {
-        this.m_journalManager.UntrackEntry();
         inkCompoundRef.RemoveAllChildren(this.m_ObjectiveContainer);
         inkWidgetRef.SetVisible(this.m_questTrackerContainer, false);
         inkTextRef.SetText(this.m_QuestTitle, "");
