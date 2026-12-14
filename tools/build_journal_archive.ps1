@@ -84,10 +84,12 @@ try {
     $inJournalJson = Join-Path $InDir "edgerunners2076.journal.json"
     Copy-Item -LiteralPath $SourceJournal -Destination $inJournalJson -Force
 
-    # 2. Emit ArchiveXL streamingsector + streamingblock containing NE Afterlife booth seat workspot (#edgerunners_kiwi_booth_ws)
+    # 2. Emit ArchiveXL streamingsector + streamingblock containing NE Afterlife booth seat workspot
     $sectorDepot = "edgerunners2076\world\edgerunners2076_afterlife.streamingsector"
     $blockDepot = "edgerunners2076\world\edgerunners2076_afterlife.streamingblock"
-    $seatWorkspot = "base\workspots\main_characters\rogue\rogue__sit_couch_lean_back__sit_around__01.workspot"
+    $seatWorkspot = "base\workspots\master\master_generic__sit_chair__sit_around__01.workspot"
+    $seatNodeRef = '$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws'
+    $seatGlobalNodeHash = "9000207600000001"
 
     # Seat position (-1422.7, 1022.3, 16.90), yaw = 83 deg -> quaternion (0, 0, sin(41.5 deg), cos(41.5 deg))
     $sectorJson = [ordered]@{
@@ -121,7 +123,7 @@ try {
                                 DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
                                 Flags = "Default"
                             }
-                            globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+                            globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $seatGlobalNodeHash }
                             instanceIndex = 4294967295
                             nodeFlags = "FLAG_AllowForceStreamIn"
                             nodeIdx = "0"
@@ -144,7 +146,7 @@ try {
                     )
                 }
                 nodeRefs = @(
-                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = "#edgerunners_kiwi_booth_ws" }
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $seatNodeRef }
                 )
                 nodes = @(
                     [ordered]@{
@@ -209,7 +211,7 @@ try {
                 descriptors = @(
                     [ordered]@{
                         '$type' = "worldStreamingSectorDescriptor"
-                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "EP1"; rldGridCell = 0 }
+                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 8425321 }
                         category = "Exterior"
                         data = [ordered]@{
                             DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $sectorDepot }
@@ -220,8 +222,8 @@ try {
                         questPrefabNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
                         streamingBox = [ordered]@{
                             '$type' = "Box"
-                            Max = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1380.0; Y = 1070.0; Z = 30.0 }
-                            Min = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1470.0; Y = 980.0; Z = 10.0 }
+                            Max = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -1380.0; Y = 1070.0; Z = 30.0 }
+                            Min = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -1470.0; Y = 980.0; Z = 10.0 }
                         }
                         variants = @()
                     }
@@ -317,12 +319,18 @@ try {
         if ($pins.Count -lt 1 -or $pins[0].Data.'$type' -ne "gameJournalQuestMapPin" -or $pins[0].Data.enableGPS -ne 1) {
             throw "Round-trip objective '$($objEntry.Data.id)' missing gameJournalQuestMapPin with enableGPS=1."
         }
-        if ($null -ne $pins[0].Data.reference -and $pins[0].Data.reference.reference.'$value' -ne "0") {
-            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
-        }
-        $off = $pins[0].Data.offset
-        if ([math]::Abs([double]$off.X) -lt 1.0 -and [math]::Abs([double]$off.Y) -lt 1.0) {
-            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin has zero offset."
+        if ($objEntry.Data.id -eq "01_talk_kiwi") {
+            if ($pins[0].Data.reference.reference.'$value' -ne "#q103_dvc_door_afterlife_main" -or $pins[0].Data.mappinData.variant -ne "ExclamationMarkVariant") {
+                throw "Round-trip objective '01_talk_kiwi' must bind to '#q103_dvc_door_afterlife_main' with ExclamationMarkVariant."
+            }
+        } else {
+            if ($null -ne $pins[0].Data.reference -and $pins[0].Data.reference.reference.'$value' -ne "0") {
+                throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
+            }
+            $off = $pins[0].Data.offset
+            if ([math]::Abs([double]$off.X) -lt 1.0 -and [math]::Abs([double]$off.Y) -lt 1.0) {
+                throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin has zero offset."
+            }
         }
         $gpsPins++
     }
@@ -331,14 +339,15 @@ try {
     $rtNode = $rtSectorObj.Data.RootChunk.nodes[0].Data
     $rtRef = $rtSectorObj.Data.RootChunk.nodeRefs[0].'$value'
     $rtWsPath = $rtNode.spot.Data.resource.DepotPath.'$value'
-    if ($rtNode.'$type' -ne "worldAISpotNode" -or $rtRef -ne "#edgerunners_kiwi_booth_ws" -or $rtWsPath -ne $seatWorkspot) {
-        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ws='$rtWsPath')."
+    $rtGlobalHash = $rtSectorObj.Data.RootChunk.nodeData.Data[0].globalNodeId.hash
+    if ($rtNode.'$type' -ne "worldAISpotNode" -or $rtRef -ne $seatNodeRef -or $rtWsPath -ne $seatWorkspot -or $rtGlobalHash -ne $seatGlobalNodeHash) {
+        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ws='$rtWsPath', globalHash='$rtGlobalHash')."
     }
 
     $rtBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_afterlife.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    $rtDescDepot = $rtBlockObj.Data.RootChunk.descriptors[0].data.DepotPath.'$value'
-    if ($rtDescDepot -ne $sectorDepot) {
-        throw "Round-trip streamingblock descriptor mismatch ('$rtDescDepot' vs '$sectorDepot')."
+    $rtDesc = $rtBlockObj.Data.RootChunk.descriptors[0]
+    if ($rtDesc.data.DepotPath.'$value' -ne $sectorDepot -or $rtDesc.blockIndex.oup -ne "Base" -or $rtDesc.blockIndex.rldGridCell -ne 8425321) {
+        throw "Round-trip streamingblock descriptor mismatch (depot='$($rtDesc.data.DepotPath.'$value')', oup='$($rtDesc.blockIndex.oup)', cell='$($rtDesc.blockIndex.rldGridCell)')."
     }
 
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length

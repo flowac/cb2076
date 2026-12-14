@@ -81,7 +81,7 @@
                                                 "debugCaption": "Edgerunners2076_Journal_Obj_TalkKiwi",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": "Edgerunners2076_Journal_Obj_TalkKiwi"
+                                                  "value": ""
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -89,14 +89,39 @@
                                                   "$value": "Mappins.QuestStaticMappinDefinition"
                                                 },
                                                 "scriptData": null,
-                                                "variant": "DefaultQuestVariant",
+                                                "variant": "ExclamationMarkVariant",
                                                 "visibleThroughWalls": 1
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1424.3,
-                                                "Y": 1023.0,
-                                                "Z": 16.9
+                                                "X": 0.0,
+                                                "Y": 0.0,
+                                                "Z": 0.5
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#q103_dvc_door_afterlife_main"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
