@@ -130,6 +130,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_afterlifeKiwiSpawned: Bool;
   private let m_afterlifeKiwiSeatSent: Bool;
   private let m_afterlifeKiwiSeatRetries: Int32;
+  private let m_afterlifeCrowdNullAreaID: Uint64;
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
   private let m_afterlifeKiwiPromptIs15Int: Bool;
@@ -202,6 +203,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_afterlifeKiwiSeatSent = false;
     this.m_afterlifeKiwiSeatRetries = 0;
+    this.m_afterlifeCrowdNullAreaID = 0ul;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
     let emptyDialogHubs: DialogChoiceHubs;
@@ -254,6 +256,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
     this.ClearScrollableDialogHub(0);
+    this.DisableAfterlifeBoothCrowdNullArea();
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.RemoveLimiterOverrideBuffs();
@@ -1313,6 +1316,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
     this.ClearScrollableDialogHub(0);
+    this.DisableAfterlifeBoothCrowdNullArea();
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.CancelPendingLaunch();
@@ -1367,6 +1371,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
     this.ClearScrollableDialogHub(0);
+    this.DisableAfterlifeBoothCrowdNullArea();
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.CancelPendingLaunch();
@@ -1782,10 +1787,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if inAfterlife {
         if this.m_actWaypointKind == 4 {
           this.UnregisterActWaypointMappin();
+          this.SyncEdgerunnersJournalStage();
         }
+        this.EnsureAfterlifeBoothCrowdNullArea();
         this.ClearAfterlifeBoothCrowd();
-      } else if !this.m_hasActWaypointMappin {
-        this.RegisterActWaypointMappin(4, "Afterlife", EdgerunnersConfig.AfterlifeFrontEntrancePosition());
+      } else {
+        this.DisableAfterlifeBoothCrowdNullArea();
+        if !this.m_hasActWaypointMappin {
+          this.RegisterActWaypointMappin(4, "Afterlife", EdgerunnersConfig.AfterlifeFrontEntrancePosition());
+          this.SyncEdgerunnersJournalStage();
+        }
       }
       if !this.m_afterlifeKiwiSpawned && inAfterlife && IsDefined(castSys) {
         this.m_afterlifeKiwiSpawned = true;
@@ -2712,7 +2723,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return "";
   }
 
-  private func SetJournalObjectiveState(jm: ref<JournalManager>, objId: String, targetState: gameJournalEntryState, trackIfActive: Bool) -> Void {
+  private func SetJournalObjectiveState(jm: ref<JournalManager>, objId: String, targetState: gameJournalEntryState, trackIfActive: Bool, opt pinActiveOverride: Int32) -> Void {
     let path: String = s"quests/side_quest/edgerunners_2076/phase_main/\(objId)";
     let entry: wref<JournalEntry> = jm.GetEntryByString(path, "gameJournalQuestObjective");
     if !IsDefined(entry) {
@@ -2725,8 +2736,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if NotEquals(pinId, "") {
       let pinPath: String = s"\(path)/\(pinId)";
       let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
-      if IsDefined(pinEntry) && !Equals(jm.GetEntryState(pinEntry), targetState) {
-        jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", targetState, JournalNotifyOption.DoNotNotify);
+      if IsDefined(pinEntry) {
+        let pinTargetState: gameJournalEntryState = targetState;
+        if Equals(targetState, gameJournalEntryState.Active) && pinActiveOverride == -1 {
+          pinTargetState = gameJournalEntryState.Inactive;
+        }
+        if !Equals(jm.GetEntryState(pinEntry), pinTargetState) {
+          jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", pinTargetState, JournalNotifyOption.DoNotNotify);
+        }
       }
     }
     if trackIfActive && Equals(targetState, gameJournalEntryState.Active) && !jm.IsEntryTracked(entry) {
@@ -2828,6 +2845,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     if plazaResolved == 1 || smasherDefeated == 1 || this.m_hasRooftopElevatorMappin || this.m_hasEpilogueMappin || this.m_rooftopAutoLaunched {
+      let roofPinMode: Int32 = (this.m_rooftopAutoLaunched || this.m_hasRooftopElevatorMappin || this.m_hasEpilogueMappin) ? -1 : 0;
       this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
       if honeypot == 1 {
         this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Succeeded, false);
@@ -2836,11 +2854,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Succeeded, false);
       }
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Succeeded, false);
-      this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Active, shouldTrack);
+      this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Active, shouldTrack, roofPinMode);
       return;
     }
 
     if this.m_corpoPlazaActive || badlandsDone || kiwiFailed == 1 {
+      let plazaPinMode: Int32 = this.m_corpoPlazaActive ? -1 : 0;
       this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
       if honeypot == 1 {
         this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Succeeded, false);
@@ -2848,7 +2867,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if badlandsDone {
         this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Succeeded, false);
       }
-      this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack);
+      this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack, plazaPinMode);
       this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Inactive, false);
       return;
     }
@@ -2863,15 +2882,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     if honeypot == 1 || this.m_badlandsWave > 0 {
+      let badlandsPinMode: Int32 = this.m_badlandsWave > 0 ? -1 : 0;
       this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
-      this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Active, shouldTrack);
+      this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Active, shouldTrack, badlandsPinMode);
       this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Inactive, false);
       return;
     }
 
-    this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Active, shouldTrack);
+    let kiwiPinMode: Int32 = this.IsPlayerInAfterlife() ? -1 : 0;
+    this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Active, shouldTrack, kiwiPinMode);
     this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
@@ -2914,40 +2935,106 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return fallbackZ + 0.05;
   }
 
-  // Clears ONLY generic ambient crowd patrons inside Kiwi's NE Afterlife booth (<= 5.5m).
-  // Strictly skips player, prevention, dead, non-crowd (Rogue, Claire, Nix, Emmerick), and all cast entities.
+  private const func IsProtectedAfterlifeNPC(npc: ref<NPCPuppet>, castSys: ref<EdgerunnersCastSystem>) -> Bool {
+    if !IsDefined(npc) {
+      return true;
+    }
+    if npc.IsPlayer() || npc.IsPrevention() || npc.IsDead() || npc.IsVendor() || npc.IsQuest() {
+      return true;
+    }
+    if IsDefined(castSys) && castSys.GetCastRoleByEntityID(npc.GetEntityID()) != 0 {
+      return true;
+    }
+    let recStr: String = StrLower(TDBID.ToStringDEBUG(npc.GetRecordID()));
+    if StrContains(recStr, "rogue") || StrContains(recStr, "claire") || StrContains(recStr, "nix") || StrContains(recStr, "emmerick") || StrContains(recStr, "weyland") {
+      return true;
+    }
+    return false;
+  }
+
+  private func EnsureAfterlifeBoothCrowdNullArea() -> Void {
+    if this.m_afterlifeCrowdNullAreaID != 0ul {
+      return;
+    }
+    let cs: ref<CommunitySystem> = GameInstance.GetCommunitySystem(this.GetGameInstance());
+    if !IsDefined(cs) {
+      return;
+    }
+    let bbox: Box;
+    bbox.Min.X = -6.0; bbox.Min.Y = -6.0; bbox.Min.Z = -2.0; bbox.Min.W = 1.0;
+    bbox.Max.X = 6.0; bbox.Max.Y = 6.0; bbox.Max.Z = 3.0; bbox.Max.W = 1.0;
+
+    let boothCenter: Vector4;
+    boothCenter.X = -1425.5; boothCenter.Y = 1022.3; boothCenter.Z = 16.90; boothCenter.W = 1.0;
+    let xform: WorldTransform;
+    WorldTransform.SetPosition(xform, boothCenter);
+    let idQuat: Quaternion;
+    Quaternion.SetIdentity(idQuat);
+    WorldTransform.SetOrientation(xform, idQuat);
+
+    this.m_afterlifeCrowdNullAreaID = cs.EnableDynamicCrowdNullArea(bbox, xform, false, 600.0);
+  }
+
+  private func DisableAfterlifeBoothCrowdNullArea() -> Void {
+    if this.m_afterlifeCrowdNullAreaID == 0ul {
+      return;
+    }
+    let cs: ref<CommunitySystem> = GameInstance.GetCommunitySystem(this.GetGameInstance());
+    if IsDefined(cs) {
+      cs.DisableCrowdNullArea(this.m_afterlifeCrowdNullAreaID);
+    }
+    this.m_afterlifeCrowdNullAreaID = 0ul;
+  }
+
+  // Clears ALL non-quest ambient patrons (crowd OR community bar patrons) inside Kiwi's NE Afterlife booth
+  // (<= 7.5m of (-1425.5, 1022.3, 16.90), |dZ| <= 2.5m), strictly sparing named Afterlife NPCs & mod cast.
   private func ClearAfterlifeBoothCrowd() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
     let rs: ref<ReactionSystem> = GameInstance.GetReactionSystem(gi);
-    if !IsDefined(player) {
+    if !IsDefined(player) || !IsDefined(ts) {
       return;
     }
-    let boothCenter: Vector4 = EdgerunnersConfig.AfterlifeKiwiBoothPosition();
-    let npcs: array<ref<NPCPuppet>> = player.GetNPCsAroundObject(20.0);
+
+    let boothCenter: Vector4;
+    boothCenter.X = -1425.5; boothCenter.Y = 1022.3; boothCenter.Z = 16.90; boothCenter.W = 1.0;
+
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.maxDistance = 45.0;
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = true;
+    query.ignoreInstigator = true;
+
+    let parts: array<TS_TargetPartInfo>;
+    ts.GetTargetParts(player, query, parts);
+
+    let exitDir: Vector3;
+    exitDir.X = 0.0; exitDir.Y = 1.0; exitDir.Z = 0.0;
+
     let i: Int32 = 0;
-    while i < ArraySize(npcs) {
-      let npc: ref<NPCPuppet> = npcs[i];
-      if IsDefined(npc)
-        && !npc.IsPlayer()
-        && npc.IsCrowd()
-        && !npc.IsPrevention()
-        && !npc.IsDead()
-        && Vector4.Distance2D(npc.GetWorldPosition(), boothCenter) <= 5.5 {
-        let isModCast: Bool = IsDefined(castSys) && castSys.GetCastRoleByEntityID(npc.GetEntityID()) != 0;
-        if !isModCast {
-          if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
-            ws.StopNpcInWorkspot(npc);
-          }
-          let crowd: ref<CrowdMemberBaseComponent> = npc.GetCrowdMemberComponent();
-          if IsDefined(crowd) {
-            crowd.AllowWorkspotsUsage(false);
-          }
-          npc.HideIrreversibly();
-          if IsDefined(rs) {
-            rs.MarkDespawnCandidate(npc.GetEntityID());
+    while i < ArraySize(parts) {
+      let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+      if IsDefined(comp) {
+        let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
+        if IsDefined(npc) && !this.IsProtectedAfterlifeNPC(npc, castSys) {
+          let npcPos: Vector4 = npc.GetWorldPosition();
+          if Vector4.Distance2D(npcPos, boothCenter) <= 7.5 && AbsF(npcPos.Z - 16.90) <= 2.5 {
+            if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
+              ws.SendFastExitSignal(npc, exitDir, false, false, true);
+              ws.StopNpcInWorkspot(npc);
+            }
+            let crowd: ref<CrowdMemberBaseComponent> = npc.GetCrowdMemberComponent();
+            if IsDefined(crowd) {
+              crowd.AllowWorkspotsUsage(false);
+            }
+            npc.HideIrreversibly();
+            if IsDefined(rs) {
+              rs.MarkDespawnCandidate(npc.GetEntityID());
+            }
           }
         }
       }
@@ -2972,11 +3059,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let emptyNames: array<CName>;
     let wsRef: EntityReference = CreateEntityReference("$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws", emptyNames);
-    let emptyCtx: GlobalNodeRef;
-    let resolved: GlobalNodeRef = ResolveNodeRef(wsRef.reference, emptyCtx);
+    let rootCtx: GlobalNodeRef = Cast<GlobalNodeRef>(GlobalNodeID.GetRoot());
+    let resolved: GlobalNodeRef = ResolveNodeRef(wsRef.reference, rootCtx);
     let isResolved: Bool = GlobalNodeRef.IsDefined(resolved);
+    if !isResolved {
+      FTLog("[Edgerunners2076] TrySeatAfterlifeKiwiInBooth waiting: nodeRef not yet resolved.");
+      return;
+    }
     this.m_afterlifeKiwiSeatRetries += 1;
-    FTLog(s"[Edgerunners2076] TrySeatAfterlifeKiwiInBooth attempt=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=\(isResolved)");
+    FTLog(s"[Edgerunners2076] TrySeatAfterlifeKiwiInBooth attempt=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=true");
     let cmd: ref<AIUseWorkspotCommand> = new AIUseWorkspotCommand();
     cmd.workspotNode = wsRef.reference;
     cmd.moveToWorkspot = false;
@@ -2984,6 +3075,137 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     cmd.movementType = moveMovementType.Walk;
     AIComponent.SendCommand(kiwi, cmd);
     this.m_afterlifeKiwiSeatSent = true;
+  }
+
+  // On-demand live game state snapshot for CET Dump Live Debug (console + live_debug.txt).
+  public func BuildLiveDebugSnapshot() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(gi);
+    let out: String = "=== Edgerunners 2076 Live Debug Snapshot ===\n";
+
+    // 1. Player, District & Core Facts
+    if IsDefined(player) {
+      let vp: Vector4 = player.GetWorldPosition();
+      let distName: String = "None";
+      let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+      if IsDefined(prevSys) {
+        let d: wref<District> = prevSys.GetCurrentDistrict();
+        if IsDefined(d) && IsDefined(d.GetDistrictRecord()) {
+          distName = d.GetDistrictRecord().EnumName();
+        }
+      }
+      out += s"[Player] pos=(\(vp.X), \(vp.Y), \(vp.Z)) district=\(distName) inAfterlife=\(this.IsPlayerInAfterlife())\n";
+    }
+    if IsDefined(qs) {
+      out += s"[Facts] act1=\(qs.GetFact(EdgerunnersFacts.Act1Path())) honeypot=\(qs.GetFact(EdgerunnersFacts.HoneypotExposed())) kiwiFail=\(qs.GetFact(EdgerunnersFacts.KiwiBreachFailed())) smasherAtt=\(qs.GetFact(EdgerunnersFacts.SmasherAttempted())) nocturneDis=\(qs.GetFact(EdgerunnersFacts.NocturneDisabled()))\n";
+    }
+
+    // 2. Journal & GPS Pin States
+    if IsDefined(jm) {
+      let tracked: wref<JournalEntry> = jm.GetTrackedEntry();
+      let trackedId: String = IsDefined(tracked) ? tracked.GetId() : "None";
+      out += s"[Journal] tracked=\(trackedId)\n";
+      let qEnt: wref<JournalEntry> = jm.GetEntryByString("quests/side_quest/edgerunners_2076", "gameJournalQuest");
+      let qState: String = IsDefined(qEnt) ? s"\(jm.GetEntryState(qEnt))" : "Missing";
+      out += s"  edgerunners_2076=\(qState)\n";
+      let objIds: array<String>;
+      ArrayPush(objIds, "01_talk_kiwi");
+      ArrayPush(objIds, "02_badlands_honeypot");
+      ArrayPush(objIds, "03_badlands_extract");
+      ArrayPush(objIds, "03b_save_kiwi");
+      ArrayPush(objIds, "04_corpo_plaza");
+      ArrayPush(objIds, "05_misty_rooftop");
+      let oi: Int32 = 0;
+      while oi < ArraySize(objIds) {
+        let oid: String = objIds[oi];
+        let oPath: String = s"quests/side_quest/edgerunners_2076/phase_main/\(oid)";
+        let oEnt: wref<JournalEntry> = jm.GetEntryByString(oPath, "gameJournalQuestObjective");
+        let oSt: String = IsDefined(oEnt) ? s"\(jm.GetEntryState(oEnt))" : "Missing";
+        let pid: String = this.GetMapPinIdForObjective(oid);
+        let pEnt: wref<JournalEntry> = jm.GetEntryByString(s"\(oPath)/\(pid)", "gameJournalQuestMapPin");
+        let pSt: String = IsDefined(pEnt) ? s"\(jm.GetEntryState(pEnt))" : "Missing";
+        out += s"  \(oid)=\(oSt) \(pid)=\(pSt)\n";
+        oi += 1;
+      }
+      let q115: wref<JournalEntry> = jm.GetEntryByString("quests/main_quest/q115", "gameJournalQuest");
+      let q115St: String = IsDefined(q115) ? s"\(jm.GetEntryState(q115))" : "Missing";
+      out += s"  q115=\(q115St)\n";
+    }
+
+    // 3. Mappins
+    out += s"[Mappins] actWaypoint=\(this.m_hasActWaypointMappin)(kind=\(this.m_actWaypointKind)) afterlifeKiwiPin=\(this.m_hasAfterlifeKiwiMappin) crowdNullArea=\(this.m_afterlifeCrowdNullAreaID)\n";
+
+    // 4. UIInteractions Blackboard & Dialog State
+    if IsDefined(bbSys) {
+      let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+      let bb: ref<IBlackboard> = bbSys.Get(defs);
+      if IsDefined(bb) {
+        let hubs: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(defs.DialogChoiceHubs));
+        let bbHubId: Int32 = bb.GetInt(defs.ActiveChoiceHubID);
+        let bbSel: Int32 = bb.GetInt(defs.SelectedIndex);
+        let firstTitle: String = ArraySize(hubs.choiceHubs) > 0 ? hubs.choiceHubs[0].title : "None";
+        out += s"[DialogBB] activeHubID=\(bbHubId) sel=\(bbSel) hubsCount=\(ArraySize(hubs.choiceHubs)) firstTitle=\(firstTitle) | modHubID=\(this.m_activeDialogHubID) inputReg=\(this.m_dialogInputRegistered)\n";
+      }
+    }
+
+    // 5. Kiwi & Booth Seat Workspot
+    let emptyNames: array<CName>;
+    let wsRef: EntityReference = CreateEntityReference("$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws", emptyNames);
+    let rootCtx: GlobalNodeRef = Cast<GlobalNodeRef>(GlobalNodeID.GetRoot());
+    let resolved: GlobalNodeRef = ResolveNodeRef(wsRef.reference, rootCtx);
+    let nodeRes: Bool = GlobalNodeRef.IsDefined(resolved);
+    if IsDefined(castSys) {
+      let liveKiwi: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
+      if IsDefined(liveKiwi) {
+        let kp: Vector4 = liveKiwi.GetWorldPosition();
+        let distV: Float = IsDefined(player) ? Vector4.Distance(player.GetWorldPosition(), kp) : -1.0;
+        let inWs: Bool = IsDefined(ws) && ws.IsActorInWorkspot(liveKiwi);
+        out += s"[Kiwi] pos=(\(kp.X), \(kp.Y), \(kp.Z)) distToV=\(distV) inWorkspot=\(inWs) seatRetries=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=\(nodeRes)\n";
+      } else {
+        out += s"[Kiwi] NOT SPAWNED (afterlifeKiwiSpawned=\(this.m_afterlifeKiwiSpawned)) nodeResolved=\(nodeRes)\n";
+      }
+    }
+
+    // 6. Nearby NPCs within 8.5m of Booth Center (-1425.5, 1022.3, 16.90)
+    out += "[BoothNPCs <=8.5m]\n";
+    if IsDefined(player) && IsDefined(ts) {
+      let boothCenter: Vector4;
+      boothCenter.X = -1425.5; boothCenter.Y = 1022.3; boothCenter.Z = 16.90; boothCenter.W = 1.0;
+      let query: TargetSearchQuery = TSQ_ALL();
+      query.testedSet = TargetingSet.Complete;
+      query.maxDistance = 45.0;
+      query.filterObjectByDistance = true;
+      query.includeSecondaryTargets = true;
+      query.ignoreInstigator = true;
+      let parts: array<TS_TargetPartInfo>;
+      ts.GetTargetParts(player, query, parts);
+      let seenIds: array<EntityID>;
+      let ni: Int32 = 0;
+      while ni < ArraySize(parts) {
+        let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[ni]);
+        if IsDefined(comp) {
+          let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
+          if IsDefined(npc) && !ArrayContains(seenIds, npc.GetEntityID()) {
+            let np: Vector4 = npc.GetWorldPosition();
+            let bd: Float = Vector4.Distance2D(np, boothCenter);
+            if bd <= 8.5 && AbsF(np.Z - 16.90) <= 3.0 {
+              ArrayPush(seenIds, npc.GetEntityID());
+              let recDbg: String = TDBID.ToStringDEBUG(npc.GetRecordID());
+              let inW: Bool = IsDefined(ws) && ws.IsActorInWorkspot(npc);
+              out += s"  \(recDbg) dist=\(bd) pos=(\(np.X),\(np.Y),\(np.Z)) crowd=\(npc.IsCrowd()) quest=\(npc.IsQuest()) vendor=\(npc.IsVendor()) ws=\(inW)\n";
+            }
+          }
+        }
+        ni += 1;
+      }
+    }
+    return out;
   }
 
   public const func HasActiveCustomDialogHub() -> Bool {
@@ -3438,21 +3660,27 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   private const func IsPlayerInAfterlife() -> Bool {
     let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(this.GetGameInstance()).Get(n"PreventionSystem") as PreventionSystem;
-    if !IsDefined(prevSys) {
-      return false;
+    if IsDefined(prevSys) {
+      let dist: wref<District> = prevSys.GetCurrentDistrict();
+      if IsDefined(dist) {
+        let rec: wref<District_Record> = dist.GetDistrictRecord();
+        let hop: Int32 = 0;
+        while IsDefined(rec) && hop <= 2 {
+          if Equals(rec.Type(), gamedataDistrict.LittleChina_Afterlife) {
+            return true;
+          }
+          rec = rec.ParentDistrict();
+          hop += 1;
+        }
+      }
     }
-    let dist: wref<District> = prevSys.GetCurrentDistrict();
-    if !IsDefined(dist) {
-      return false;
-    }
-    let rec: wref<District_Record> = dist.GetDistrictRecord();
-    let hop: Int32 = 0;
-    while IsDefined(rec) && hop <= 2 {
-      if Equals(rec.Type(), gamedataDistrict.LittleChina_Afterlife) {
+    // Position/Z fallback inside Afterlife interior so doorway/stair transitions never flicker.
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if IsDefined(player) {
+      let vp: Vector4 = player.GetWorldPosition();
+      if vp.X >= -1466.0 && vp.X <= -1410.0 && vp.Y >= 995.0 && vp.Y <= 1050.0 && vp.Z >= 14.0 && vp.Z <= 22.0 {
         return true;
       }
-      rec = rec.ParentDistrict();
-      hop += 1;
     }
     return false;
   }
@@ -3713,6 +3941,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_afterlifeKiwiSeatSent = false;
     this.m_afterlifeKiwiSeatRetries = 0;
+    this.m_afterlifeCrowdNullAreaID = 0ul;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
     let emptyDialogHubs: DialogChoiceHubs;

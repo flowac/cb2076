@@ -127,6 +127,24 @@ local function printPlayerPosition()
   print(string.format("CET Lua  : Vector4.new(%.2f, %.2f, %.2f, 1.0), yaw=%.1f", pos.x, pos.y, pos.z, yaw))
 end
 
+function EdgerunnersDev.DumpLive()
+  local encSys = getSystem(EdgerunnersDev.encounterSystemName)
+  if not encSys then
+    print("[Edgerunners2076] EncounterSystem not available.")
+    return
+  end
+  local snap = encSys:BuildLiveDebugSnapshot()
+  print(snap)
+  local f, err = io.open("live_debug.txt", "w")
+  if f then
+    f:write(snap)
+    f:close()
+    print("[Edgerunners2076] Saved live debug snapshot -> live_debug.txt")
+  else
+    print("[Edgerunners2076] live_debug.txt write failed: " .. tostring(err))
+  end
+end
+
 function EdgerunnersDev.DumpState()
   local stateSys = getSystem(EdgerunnersDev.stateSystemName)
   local mortSys = getSystem(EdgerunnersDev.mortalitySystemName)
@@ -405,6 +423,10 @@ registerForEvent("onDraw", function()
     ImGui.SameLine()
     if ImGui.Button("Dump State") then
       queueAction(EdgerunnersDev.DumpState)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("Dump Live Debug") then
+      queueAction(EdgerunnersDev.DumpLive)
     end
     ImGui.SameLine()
     if ImGui.Button("Dump V Face") then
