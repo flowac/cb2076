@@ -36,9 +36,20 @@ function Get-DirectorySnapshot {
     }
     $snap["__EXISTS__"] = $true
     $files = Get-ChildItem -LiteralPath $DirPath -File -Recurse -ErrorAction Stop | Sort-Object FullName
-    foreach ($f in $files) {
-        $hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
-        $snap[$f.FullName] = "$($f.Length)|$($f.LastWriteTimeUtc.Ticks)|$hash"
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($f in $files) {
+            $fs = [System.IO.File]::Open($f.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            try {
+                $hashBytes = $sha.ComputeHash($fs)
+            } finally {
+                $fs.Dispose()
+            }
+            $hash = ([System.BitConverter]::ToString($hashBytes)).Replace("-", "")
+            $snap[$f.FullName] = "$($f.Length)|$($f.LastWriteTimeUtc.Ticks)|$hash"
+        }
+    } finally {
+        $sha.Dispose()
     }
     return $snap
 }
