@@ -53,6 +53,9 @@ public final class EdgerunnersFacts {
   public static func KiwiGasStationActive() -> CName { return n"edgerunners_kiwi_gas_station_active"; }
   public static func KiwiSaved() -> CName { return n"edgerunners_kiwi_saved"; }
   public static func KiwiDead() -> CName { return n"edgerunners_kiwi_dead"; }
+  public static func RebeccaDead() -> CName { return n"edgerunners_rebecca_dead"; }
+  public static func LucyDead() -> CName { return n"edgerunners_lucy_dead"; }
+  public static func MaineDead() -> CName { return n"edgerunners_maine_dead"; }
   public static func KiwiTrackerAccepted() -> CName { return n"edgerunners_kiwi_tracker_accepted"; }
   public static func KiwiTrackerDeclined() -> CName { return n"edgerunners_kiwi_tracker_declined"; }
 
@@ -453,6 +456,54 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       encSys.OnKiwiDiedInGasStationAmbush();
     }
     this.DebugLog("Kiwi died during the Badlands gas station ambush.");
+  }
+
+  public const func IsRebeccaDead() -> Bool {
+    return this.GetFact(EdgerunnersFacts.RebeccaDead()) == 1;
+  }
+
+  public const func IsLucyDead() -> Bool {
+    return this.GetFact(EdgerunnersFacts.LucyDead()) == 1;
+  }
+
+  public const func IsMaineDead() -> Bool {
+    return this.GetFact(EdgerunnersFacts.MaineDead()) == 1;
+  }
+
+  public func RecordRebeccaDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.RebeccaDead()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.RebeccaDead(), 1);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(fb) {
+      fb.ShowAllyKiaBanner("REBECCA", false);
+    }
+    this.DebugLog("Rebecca killed in action.");
+  }
+
+  public func RecordLucyDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.LucyDead()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.LucyDead(), 1);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(fb) {
+      fb.ShowAllyKiaBanner("LUCY", false);
+    }
+    this.DebugLog("Lucy killed in action.");
+  }
+
+  public func RecordMaineDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.MaineDead()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.MaineDead(), 1);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(fb) {
+      fb.ShowAllyKiaBanner("MAINE", false);
+    }
+    this.DebugLog("Maine killed in action.");
   }
 
   public func RecordKiwiTrackerDecision(accepted: Bool) -> Void {
@@ -1109,6 +1160,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
     this.SetFact(EdgerunnersFacts.KiwiSaved(), 0);
     this.SetFact(EdgerunnersFacts.KiwiDead(), 0);
+    this.SetFact(EdgerunnersFacts.RebeccaDead(), 0);
+    this.SetFact(EdgerunnersFacts.LucyDead(), 0);
+    this.SetFact(EdgerunnersFacts.MaineDead(), 0);
     this.SetFact(EdgerunnersFacts.KiwiTrackerAccepted(), 0);
     this.SetFact(EdgerunnersFacts.KiwiTrackerDeclined(), 0);
     this.SetFact(EdgerunnersFacts.TriggerStartExtraction(), 0);

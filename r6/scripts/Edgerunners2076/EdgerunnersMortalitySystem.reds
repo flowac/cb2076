@@ -865,10 +865,22 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return;
     }
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
-    let isKiwi: Bool = npc.GetRecordID() == EdgerunnersRecords.Kiwi()
-      || (IsDefined(castSys) && castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Kiwi));
-    if isKiwi {
+    let roleIdx: Int32 = IsDefined(castSys) ? castSys.GetCastRoleByEntityID(npc.GetEntityID()) : 0;
+    let recID: TweakDBID = npc.GetRecordID();
+    if recID == EdgerunnersRecords.Kiwi() || roleIdx == EnumInt(EdgerunnersCastRole.Kiwi) {
       stateSys.RecordKiwiDeath();
+      return;
+    }
+    if recID == EdgerunnersRecords.Rebecca() || roleIdx == EnumInt(EdgerunnersCastRole.Rebecca) {
+      stateSys.RecordRebeccaDeath();
+      return;
+    }
+    if recID == EdgerunnersRecords.Lucy() || roleIdx == EnumInt(EdgerunnersCastRole.Lucy) {
+      stateSys.RecordLucyDeath();
+      return;
+    }
+    if recID == EdgerunnersRecords.Maine() || roleIdx == EnumInt(EdgerunnersCastRole.Maine) {
+      stateSys.RecordMaineDeath();
     }
   }
 

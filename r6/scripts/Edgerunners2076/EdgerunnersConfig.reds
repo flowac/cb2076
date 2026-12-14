@@ -145,6 +145,35 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
+  // Verified Misty's Rooftop terrace spot beside the chair for Johnny Silverhand's epilogue convo.
+  public static func MistyRooftopJohnnyPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1543.2;
+    pos.Y = 1202.4;
+    pos.Z = 57.1;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified NE Afterlife booth standing spot (clear of tables/sofas, facing WSW into main bar hall).
+  public static func AfterlifeKiwiBoothPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1426.8;
+    pos.Y = 1022.3;
+    pos.Z = 16.90;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func AfterlifeKiwiBoothLookTarget() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1433.0;
+    pos.Y = 1020.0;
+    pos.Z = 16.90;
+    pos.W = 1.0;
+    return pos;
+  }
+
   // Verified scouted Embers coordinate.
   public static func EmbersElevatorPosition() -> Vector4 {
     let pos: Vector4;

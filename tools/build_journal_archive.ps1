@@ -143,9 +143,21 @@ try {
     if ($rtQuest.id -ne "edgerunners_2076" -or $rtObjectives.Count -ne $srcObjCount) {
         throw "Round-trip journal mismatch (quest='$($rtQuest.id)', objectives=$($rtObjectives.Count) vs $srcObjCount)."
     }
+    $gpsPins = 0
+    foreach ($objEntry in $rtObjectives) {
+        $pins = @($objEntry.Data.entries)
+        if ($pins.Count -lt 1 -or $pins[0].Data.'$type' -ne "gameJournalQuestMapPin" -or $pins[0].Data.enableGPS -ne 1) {
+            throw "Round-trip objective '$($objEntry.Data.id)' missing gameJournalQuestMapPin with enableGPS=1."
+        }
+        $off = $pins[0].Data.offset
+        if ([math]::Abs([double]$off.X) -lt 1.0 -and [math]::Abs([double]$off.Y) -lt 1.0) {
+            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin has zero offset."
+        }
+        $gpsPins++
+    }
 
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $($rtObjectives.Count) objectives, depot='$expectedDepotPath')." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $($rtObjectives.Count) objectives, $gpsPins GPS mappins, depot='$expectedDepotPath')." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

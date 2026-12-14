@@ -130,9 +130,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_afterlifeKiwiSpawned: Bool;
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
-  private let m_afterlifeKiwiPromptActive: Bool;
   private let m_afterlifeKiwiPromptIs15Int: Bool;
-  private let m_afterlifeKiwiInputRegistered: Bool;
+  private let m_activeDialogHubID: Int32;
+  private let m_dialogChoiceCount: Int32;
+  private let m_dialogSelectedIndex: Int32;
+  private let m_dialogInputRegistered: Bool;
   private let m_spikedBdKnockoutActive: Bool;
   private let m_spikedBdKnockoutDelayID: DelayID;
   private let m_kiwiSosSmsDelayID: DelayID;
@@ -140,8 +142,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_gasStationAmbushActive: Bool;
   private let m_hasGasStationKiwiMappin: Bool;
   private let m_gasStationKiwiMappinID: NewMappinID;
-  private let m_gasStationKiwiPromptActive: Bool;
-  private let m_gasStationKiwiInputRegistered: Bool;
+  private let m_rooftopJohnnySpawned: Bool;
+  private let m_rooftopJohnnyBeat: Int32;
+  private let m_rooftopJohnnyDeclined: Bool;
+  private let m_rooftopJohnnyIntroShown: Bool;
   private let m_missionLocked: Bool;
   private let m_lastHudTrackerSig: String;
 
@@ -194,17 +198,21 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_actWaypointKind = 0;
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
-    this.m_afterlifeKiwiPromptActive = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
-    this.m_afterlifeKiwiInputRegistered = false;
+    this.m_activeDialogHubID = 0;
+    this.m_dialogChoiceCount = 0;
+    this.m_dialogSelectedIndex = 0;
+    this.m_dialogInputRegistered = false;
     this.m_spikedBdKnockoutActive = false;
     this.m_spikedBdKnockoutDelayID = GetInvalidDelayID();
     this.m_kiwiSosSmsDelayID = GetInvalidDelayID();
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
     this.m_hasGasStationKiwiMappin = false;
-    this.m_gasStationKiwiPromptActive = false;
-    this.m_gasStationKiwiInputRegistered = false;
+    this.m_rooftopJohnnySpawned = false;
+    this.m_rooftopJohnnyBeat = 0;
+    this.m_rooftopJohnnyDeclined = false;
+    this.m_rooftopJohnnyIntroShown = false;
     this.m_missionLocked = false;
     this.m_lastHudTrackerSig = "";
     this.m_corpoPlazaActive = false;
@@ -238,6 +246,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
+    this.ClearScrollableDialogHub(0);
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.RemoveLimiterOverrideBuffs();
@@ -931,9 +940,22 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let rogueJoining: Bool = stateSys.IsRogueDeployingToCorpoPlaza()
       && (!IsDefined(qs) || qs.GetFact(EdgerunnersFacts.RogueDead()) == 0);
 
-    // Gate every ally on dead facts; Rogue & Weyland spawn only when Rogue joins Corpo Plaza.
+    // Gate every ally on dead facts; spawn surviving Edgerunners crew (David, Rebecca, Lucy, Maine)
+    // plus optional Rogue & Weyland and optional Panam & Mitch.
     if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
       castSys.SpawnCastMemberAt(EdgerunnersCastRole.David, davidPos, smasherPos, false);
+    }
+    if !stateSys.IsRebeccaDead() {
+      let rebeccaPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 9.5, -7.5);
+      castSys.SpawnCastMemberAt(EdgerunnersCastRole.Rebecca, rebeccaPos, smasherPos, false);
+    }
+    if !stateSys.IsLucyDead() {
+      let lucyPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 8.0, 2.5);
+      castSys.SpawnCastMemberAt(EdgerunnersCastRole.Lucy, lucyPos, smasherPos, false);
+    }
+    if !stateSys.IsMaineDead() {
+      let mainePos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 11.5, -6.5);
+      castSys.SpawnCastMemberAt(EdgerunnersCastRole.Maine, mainePos, smasherPos, false);
     }
     if rogueJoining {
       castSys.SpawnCastMemberAt(EdgerunnersCastRole.Rogue, roguePos, smasherPos, false);
@@ -1003,10 +1025,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private func LaunchMistyRooftopNow() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     this.m_wasOnMistyRooftop = true;
     this.m_rooftopAutoLaunched = true;
+    this.m_rooftopJohnnyBeat = 0;
+    this.m_rooftopJohnnyDeclined = false;
+    this.m_rooftopJohnnyIntroShown = false;
     this.DisableNocturneOp55N1(true);
     if this.m_actWaypointKind == 3 {
       this.UnregisterActWaypointMappin();
@@ -1023,6 +1049,37 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 0 {
         this.RegisterEpilogueMappin();
       }
+
+      // Spawn Johnny Silverhand beside the rooftop chair + surviving Edgerunners crew on the terrace.
+      if !this.m_rooftopJohnnySpawned && IsDefined(castSys) {
+        this.m_rooftopJohnnySpawned = true;
+        let roofCenter: Vector4 = EdgerunnersConfig.MistyRooftopPosition();
+        let johnnyPos: Vector4 = EdgerunnersConfig.MistyRooftopJohnnyPosition();
+        johnnyPos.Z = this.ProbeIndoorGroundZ(johnnyPos.X, johnnyPos.Y, johnnyPos.Z);
+        castSys.SpawnCastMemberAt(EdgerunnersCastRole.Johnny, johnnyPos, roofCenter, false);
+
+        if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
+          let dPos: Vector4;
+          dPos.X = -1541.4; dPos.Y = 1200.6; dPos.Z = this.ProbeIndoorGroundZ(-1541.4, 1200.6, 57.1); dPos.W = 1.0;
+          castSys.SpawnCastMemberAt(EdgerunnersCastRole.David, dPos, johnnyPos, false);
+        }
+        if !stateSys.IsLucyDead() {
+          let lPos: Vector4;
+          lPos.X = -1540.6; lPos.Y = 1202.2; lPos.Z = this.ProbeIndoorGroundZ(-1540.6, 1202.2, 57.1); lPos.W = 1.0;
+          castSys.SpawnCastMemberAt(EdgerunnersCastRole.Lucy, lPos, johnnyPos, false);
+        }
+        if !stateSys.IsRebeccaDead() {
+          let rPos: Vector4;
+          rPos.X = -1542.6; rPos.Y = 1199.9; rPos.Z = this.ProbeIndoorGroundZ(-1542.6, 1199.9, 57.1); rPos.W = 1.0;
+          castSys.SpawnCastMemberAt(EdgerunnersCastRole.Rebecca, rPos, johnnyPos, false);
+        }
+        if !stateSys.IsMaineDead() {
+          let mPos: Vector4;
+          mPos.X = -1540.3; mPos.Y = 1203.8; mPos.Z = this.ProbeIndoorGroundZ(-1540.3, 1203.8, 57.1); mPos.W = 1.0;
+          castSys.SpawnCastMemberAt(EdgerunnersCastRole.Maine, mPos, johnnyPos, false);
+        }
+      }
+
       this.EnsureMonitorRunning();
 
       if IsDefined(fb) {
@@ -1031,7 +1088,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let reaperStr: String = stateSys.CanTriggerDontFearTheReaper() ? "OPEN" : "LOCKED";
         let devilStr: String = stateSys.ShouldArmDevilElevatorTrap() ? "TRAP ARMED" : "VANILLA";
         fb.ShowWarningBanner(
-          s"MISTY'S ROOFTOP (Q115) — STAR: \(panamStr) | SUN: \(rogueStr) | REAPER: \(reaperStr) | DEVIL: \(devilStr)",
+          s"MISTY'S ROOFTOP (Q115) — TALK TO JOHNNY | STAR: \(panamStr) | SUN: \(rogueStr) | REAPER: \(reaperStr) | DEVIL: \(devilStr)",
           6.0,
           SimpleMessageType.Boss,
           true
@@ -1253,6 +1310,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private func ResetTransientEncounterState() -> Void {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
+    this.ClearScrollableDialogHub(0);
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.CancelPendingLaunch();
@@ -1286,6 +1344,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_corpoPlazaActive = false;
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
+    this.m_rooftopJohnnySpawned = false;
+    this.m_rooftopJohnnyBeat = 0;
+    this.m_rooftopJohnnyDeclined = false;
+    this.m_rooftopJohnnyIntroShown = false;
     this.m_engageRefreshTicks = 0;
     this.m_davidStabilizeAttempted = false;
     this.m_kiroshiDetected = false;
@@ -1302,6 +1364,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   public func CleanupAllEncounters() -> Void {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
+    this.ClearScrollableDialogHub(0);
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.CancelPendingLaunch();
@@ -1337,6 +1400,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_corpoPlazaActive = false;
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
+    this.m_rooftopJohnnySpawned = false;
+    this.m_rooftopJohnnyBeat = 0;
+    this.m_rooftopJohnnyDeclined = false;
+    this.m_rooftopJohnnyIntroShown = false;
     this.m_engageRefreshTicks = 0;
     this.m_davidStabilizeAttempted = false;
     this.m_embersWatchActive = false;
@@ -1701,7 +1768,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_engageRefreshTicks = 0;
     }
 
-    // D1. In-World Afterlife Kiwi Interactive 2-Choice [F/R] Prompt (Act 1 15 INT Branch)
+    // D1. In-World Afterlife NE Booth Kiwi Scrollable Conversation (Act 1 15 INT Branch)
     if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0
       && qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 0
       && qs.GetFact(EdgerunnersFacts.SmasherAttempted()) == 0
@@ -1712,8 +1779,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let inAfterlife: Bool = this.IsPlayerInAfterlife();
       if !this.m_afterlifeKiwiSpawned && inAfterlife && IsDefined(castSys) {
         this.m_afterlifeKiwiSpawned = true;
-        let kiwiPos: Vector4 = this.OffsetGroundPos(vPos, player.GetWorldForward(), player.GetWorldRight(), 3.5, 0.0);
-        castSys.SpawnCastMemberAt(EdgerunnersCastRole.Kiwi, kiwiPos, vPos, false);
+        let boothPos: Vector4 = EdgerunnersConfig.AfterlifeKiwiBoothPosition();
+        boothPos.Z = this.ProbeIndoorGroundZ(boothPos.X, boothPos.Y, boothPos.Z);
+        let lookTarget: Vector4 = EdgerunnersConfig.AfterlifeKiwiBoothLookTarget();
+        castSys.SpawnCastMemberAt(EdgerunnersCastRole.Kiwi, boothPos, lookTarget, false);
         this.ActivateEdgerunnersJournalQuest();
         this.SyncEdgerunnersJournalStage();
       }
@@ -1728,7 +1797,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           let distKiwi: Float = Vector4.Distance(vPos, liveKiwi.GetWorldPosition());
           if inAfterlife && !inCombat && distKiwi <= 2.8 {
             this.ShowAfterlifeKiwiPrompt(this.GetPlayerEffectiveIntelligence());
-          } else if !inAfterlife || inCombat || distKiwi > 3.2 {
+          } else if !inAfterlife || inCombat || distKiwi > 3.4 {
             this.ClearAfterlifeKiwiPrompt();
           }
         } else {
@@ -1845,14 +1914,25 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         }
       }
 
-      if this.m_hasEpilogueMappin && qs.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 0 {
-        if Vector4.Distance(vPos, EdgerunnersConfig.MistyRooftopEpiloguePosition()) <= 2.2 {
-          this.UnregisterEpilogueMappin();
-          stateSys.RecordRooftopEpilogueShown();
-          this.ShowCrewEpilogueBanner(qs, stateSys, fb);
+      if this.m_rooftopJohnnySpawned && !this.m_rooftopJohnnyDeclined && !devilTriggered && qs.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 0 && IsDefined(castSys) {
+        let liveJohnny: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Johnny);
+        if IsDefined(liveJohnny) && !liveJohnny.IsDead() {
+          let playerPuppet3: ref<PlayerPuppet> = player as PlayerPuppet;
+          let inCombat3: Bool = IsDefined(playerPuppet3) && playerPuppet3.IsInCombat();
+          let distJohnny: Float = Vector4.Distance(vPos, liveJohnny.GetWorldPosition());
+          if !inCombat3 && distJohnny <= 3.2 {
+            this.ShowRooftopJohnnyPrompt();
+          } else if inCombat3 || distJohnny > 3.6 {
+            this.ClearScrollableDialogHub(207603);
+          }
+        } else {
+          this.ClearScrollableDialogHub(207603);
         }
+      } else {
+        this.ClearScrollableDialogHub(207603);
       }
     } else {
+      this.ClearScrollableDialogHub(207603);
       if this.m_hasRooftopElevatorMappin {
         this.UnregisterRooftopElevatorMappin();
       }
@@ -2072,7 +2152,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(ms) || !IsDefined(kiwi) {
       return;
     }
-    let label: String = "KIWI: TALK [F/R] — TRACKING SHARD";
+    let label: String = "KIWI: TALK [F] — TRACKING SHARD";
     let data: MappinData;
     data.mappinType = t"Mappins.QuestStaticMappinDefinition";
     data.variant = gamedataMappinVariant.MinorActivityVariant;
@@ -2376,10 +2456,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     data.variant = gamedataMappinVariant.MinorActivityVariant;
     data.active = true;
     data.visibleThroughWalls = true;
-    data.debugCaption = "FINAL CHOICE: CREW EPILOGUE";
-    data.scriptData = EdgerunnersWorldPinData.Create("FINAL CHOICE: CREW EPILOGUE", false, true);
+    data.debugCaption = "JOHNNY: TALK [F] — ROOFTOP CHOICE";
+    data.scriptData = EdgerunnersWorldPinData.Create("JOHNNY: TALK [F] — ROOFTOP CHOICE", false, true, true);
 
-    this.m_epilogueMappinID = ms.RegisterMappin(data, EdgerunnersConfig.MistyRooftopEpiloguePosition());
+    this.m_epilogueMappinID = ms.RegisterMappin(data, EdgerunnersConfig.MistyRooftopJohnnyPosition());
     this.m_hasEpilogueMappin = true;
   }
 
@@ -2663,7 +2743,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     let badlandsDone: Bool = extOutcome == 1 || extOutcome == 2;
-    let shouldTrack: Bool = !this.m_missionLocked;
+    let shouldTrack: Bool = true;
 
     // Optional objective 03b_save_kiwi stays synced independently without blocking 04_corpo_plaza.
     let kiwiGasActive: Int32 = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive());
@@ -2782,180 +2862,322 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
   }
 
-  private func ShowAfterlifeKiwiPrompt(effectiveInt: Int32) -> Void {
+  private const func ProbeIndoorGroundZ(x: Float, y: Float, fallbackZ: Float) -> Float {
+    let sqs: ref<SpatialQueriesSystem> = GameInstance.GetSpatialQueriesSystem(this.GetGameInstance());
+    if !IsDefined(sqs) {
+      return fallbackZ + 0.05;
+    }
+    let top: Vector4;
+    top.X = x; top.Y = y; top.Z = fallbackZ + 1.5; top.W = 1.0;
+    let bottom: Vector4;
+    bottom.X = x; bottom.Y = y; bottom.Z = fallbackZ - 3.0; bottom.W = 1.0;
+    let trace: TraceResult;
+    let didHit: Bool = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);
+    if didHit && TraceResult.IsValid(trace) {
+      return trace.position.Z + 0.05;
+    }
+    return fallbackZ + 0.05;
+  }
+
+  private func ShowScrollableDialogHub(hubId: Int32, title: String, choices: array<ListChoiceData>, initialIndex: Int32) -> Bool {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
     let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(gi);
-    if !IsDefined(player) || !IsDefined(bbSys) {
+    if !IsDefined(player) || !IsDefined(bbSys) || ArraySize(choices) == 0 {
+      return false;
+    }
+
+    let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+    let bb: ref<IBlackboard> = bbSys.Get(defs);
+    if !IsDefined(bb) {
+      return false;
+    }
+
+    // Defer cleanly if another vanilla dialog/scene chair hub is currently active.
+    let curHub: Int32 = bb.GetInt(defs.ActiveChoiceHubID);
+    if this.m_activeDialogHubID != hubId && curHub != 0 && curHub != hubId {
+      return false;
+    }
+
+    if !this.m_dialogInputRegistered {
+      player.RegisterInputListener(this, n"ChoiceScrollUp");
+      player.RegisterInputListener(this, n"ChoiceScrollDown");
+      player.RegisterInputListener(this, n"ChoiceApply");
+      this.m_dialogInputRegistered = true;
+    }
+
+    let clampedIdx: Int32 = Clamp(initialIndex, 0, ArraySize(choices) - 1);
+    let hub: ListChoiceHubData;
+    hub.id = hubId;
+    hub.activityState = EVisualizerActivityState.Active;
+    hub.flags = EVisualizerDefinitionFlags.None;
+    hub.isPhoneLockActive = false;
+    hub.title = title;
+    hub.choices = choices;
+
+    let hubs: DialogChoiceHubs;
+    ArrayPush(hubs.choiceHubs, hub);
+
+    bb.SetVariant(defs.DialogChoiceHubs, ToVariant(hubs), true);
+    bb.SetInt(defs.ActiveChoiceHubID, hubId, true);
+    bb.SetInt(defs.SelectedIndex, clampedIdx, true);
+
+    this.m_activeDialogHubID = hubId;
+    this.m_dialogChoiceCount = ArraySize(choices);
+    this.m_dialogSelectedIndex = clampedIdx;
+    return true;
+  }
+
+  public func ClearScrollableDialogHub(expectedHubId: Int32) -> Void {
+    if expectedHubId != 0 && this.m_activeDialogHubID != expectedHubId {
       return;
     }
+    let closingId: Int32 = this.m_activeDialogHubID;
+    if this.m_dialogInputRegistered {
+      let player: ref<GameObject> = this.GetLocalPlayer();
+      if IsDefined(player) {
+        player.UnregisterInputListener(this, n"ChoiceScrollUp");
+        player.UnregisterInputListener(this, n"ChoiceScrollDown");
+        player.UnregisterInputListener(this, n"ChoiceApply");
+      }
+      this.m_dialogInputRegistered = false;
+    }
+    if closingId != 0 {
+      let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(this.GetGameInstance());
+      if IsDefined(bbSys) {
+        let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+        let bb: ref<IBlackboard> = bbSys.Get(defs);
+        if IsDefined(bb) && bb.GetInt(defs.ActiveChoiceHubID) == closingId {
+          let emptyHubs: DialogChoiceHubs;
+          bb.SetVariant(defs.DialogChoiceHubs, ToVariant(emptyHubs), true);
+          bb.SetInt(defs.ActiveChoiceHubID, 0, true);
+          bb.SetInt(defs.SelectedIndex, 0, true);
+        }
+      }
+      this.m_activeDialogHubID = 0;
+      this.m_dialogChoiceCount = 0;
+      this.m_dialogSelectedIndex = 0;
+      this.m_afterlifeKiwiPromptIs15Int = false;
+    }
+  }
 
+  private func ShowAfterlifeKiwiPrompt(effectiveInt: Int32) -> Void {
     let is15Int: Bool = effectiveInt >= 15;
-    if !this.m_afterlifeKiwiInputRegistered {
-      player.RegisterInputListener(this, n"Choice1");
-      player.RegisterInputListener(this, n"Choice2");
-      this.m_afterlifeKiwiInputRegistered = true;
+    if this.m_activeDialogHubID == 207601 && Equals(this.m_afterlifeKiwiPromptIs15Int, is15Int) {
+      return;
+    }
+    let c0: ListChoiceData;
+    c0.inputActionName = n"None";
+    c0.localizedName = is15Int
+      ? s"[15 INT] Inspect Shard (INT \(effectiveInt))"
+      : s"[15 INT] Inspect Shard (Requires 15 INT — Current: \(effectiveInt))";
+    if is15Int {
+      ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
+      ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.Blueline);
+    } else {
+      ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.CheckFailed);
     }
 
-    if !this.m_afterlifeKiwiPromptActive || NotEquals(this.m_afterlifeKiwiPromptIs15Int, is15Int) {
-      let c1: InteractionChoiceData;
-      c1.inputAction = n"Choice1";
-      c1.isHoldAction = false;
-      c1.localizedName = is15Int
-        ? s"[15 INT] Inspect Shard (INT \(effectiveInt))"
-        : s"[15 INT] Inspect Shard (Requires 15 INT — Current: \(effectiveInt))";
-      if is15Int {
-        ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
-        ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.Blueline);
-      } else {
-        ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.CheckFailed);
-      }
+    let c1: ListChoiceData;
+    c1.inputActionName = n"None";
+    c1.localizedName = "Take Shard Without Inspecting";
+    ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
 
-      let c2: InteractionChoiceData;
-      c2.inputAction = n"Choice2";
-      c2.isHoldAction = false;
-      c2.localizedName = "Take Shard Without Inspecting";
-      ChoiceTypeWrapper.SetType(c2.type, gameinteractionsChoiceType.QuestImportant);
+    let choices: array<ListChoiceData>;
+    ArrayPush(choices, c0);
+    ArrayPush(choices, c1);
 
-      let hub: InteractionChoiceHubData;
-      hub.id = 207601;
-      hub.active = true;
-      hub.title = "KIWI — SPIKED BD SHARD";
-      ArrayPush(hub.choices, c1);
-      ArrayPush(hub.choices, c2);
-
-      let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
-      let bb: ref<IBlackboard> = bbSys.Get(defs);
-      if IsDefined(bb) {
-        bb.SetVariant(defs.InteractionChoiceHub, ToVariant(hub), true);
-        bb.SetInt(defs.ActiveChoiceHubID, 207601, true);
-      }
-      this.m_afterlifeKiwiPromptActive = true;
+    let defaultIdx: Int32 = is15Int ? 0 : 1;
+    if this.ShowScrollableDialogHub(207601, "KIWI — SPIKED BD SHARD", choices, defaultIdx) {
       this.m_afterlifeKiwiPromptIs15Int = is15Int;
     }
   }
 
   public func ClearAfterlifeKiwiPrompt() -> Void {
-    if this.m_afterlifeKiwiInputRegistered {
-      let player: ref<GameObject> = this.GetLocalPlayer();
-      if IsDefined(player) {
-        player.UnregisterInputListener(this, n"Choice1");
-        player.UnregisterInputListener(this, n"Choice2");
-      }
-      this.m_afterlifeKiwiInputRegistered = false;
-    }
-    if this.m_afterlifeKiwiPromptActive {
-      let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(this.GetGameInstance());
-      if IsDefined(bbSys) {
-        let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
-        let bb: ref<IBlackboard> = bbSys.Get(defs);
-        if IsDefined(bb) && bb.GetInt(defs.ActiveChoiceHubID) == 207601 {
-          let hub: InteractionChoiceHubData;
-          hub.id = 207601;
-          hub.active = false;
-          bb.SetVariant(defs.InteractionChoiceHub, ToVariant(hub), true);
-          bb.SetInt(defs.ActiveChoiceHubID, 0, true);
-        }
-      }
-      this.m_afterlifeKiwiPromptActive = false;
-      this.m_afterlifeKiwiPromptIs15Int = false;
-    }
+    this.ClearScrollableDialogHub(207601);
   }
 
   private func ShowGasStationKiwiPrompt() -> Void {
-    let gi: GameInstance = this.GetGameInstance();
-    let player: ref<GameObject> = this.GetLocalPlayer();
-    let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(gi);
-    if !IsDefined(player) || !IsDefined(bbSys) {
+    if this.m_activeDialogHubID == 207602 {
       return;
     }
-    if !this.m_gasStationKiwiInputRegistered {
-      player.RegisterInputListener(this, n"Choice1");
-      player.RegisterInputListener(this, n"Choice2");
-      this.m_gasStationKiwiInputRegistered = true;
-    }
-    if !this.m_gasStationKiwiPromptActive {
-      let c1: InteractionChoiceData;
-      c1.inputAction = n"Choice1";
-      c1.isHoldAction = false;
-      c1.localizedName = "Accept Tracking Shard";
-      ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
+    let c0: ListChoiceData;
+    c0.inputActionName = n"None";
+    c0.localizedName = "Accept Tracking Shard";
+    ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
 
-      let c2: InteractionChoiceData;
-      c2.inputAction = n"Choice2";
-      c2.isHoldAction = false;
-      c2.localizedName = "Reject Tracking Shard";
-      ChoiceTypeWrapper.SetType(c2.type, gameinteractionsChoiceType.QuestImportant);
+    let c1: ListChoiceData;
+    c1.inputActionName = n"None";
+    c1.localizedName = "Reject Tracking Shard";
+    ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
 
-      let hub: InteractionChoiceHubData;
-      hub.id = 207602;
-      hub.active = true;
-      hub.title = "KIWI — TRACKING SHARD";
-      ArrayPush(hub.choices, c1);
-      ArrayPush(hub.choices, c2);
+    let choices: array<ListChoiceData>;
+    ArrayPush(choices, c0);
+    ArrayPush(choices, c1);
 
-      let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
-      let bb: ref<IBlackboard> = bbSys.Get(defs);
-      if IsDefined(bb) {
-        bb.SetVariant(defs.InteractionChoiceHub, ToVariant(hub), true);
-        bb.SetInt(defs.ActiveChoiceHubID, 207602, true);
-      }
-      this.m_gasStationKiwiPromptActive = true;
-    }
+    this.ShowScrollableDialogHub(207602, "KIWI — TRACKING SHARD", choices, 0);
   }
 
   public func ClearGasStationKiwiPrompt() -> Void {
-    if this.m_gasStationKiwiInputRegistered {
-      let player: ref<GameObject> = this.GetLocalPlayer();
-      if IsDefined(player) {
-        player.UnregisterInputListener(this, n"Choice1");
-        player.UnregisterInputListener(this, n"Choice2");
-      }
-      this.m_gasStationKiwiInputRegistered = false;
+    this.ClearScrollableDialogHub(207602);
+  }
+
+  private func ShowRooftopJohnnyPrompt() -> Void {
+    if this.m_activeDialogHubID == 207603 {
+      return;
     }
-    if this.m_gasStationKiwiPromptActive {
-      let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(this.GetGameInstance());
-      if IsDefined(bbSys) {
-        let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
-        let bb: ref<IBlackboard> = bbSys.Get(defs);
-        if IsDefined(bb) && bb.GetInt(defs.ActiveChoiceHubID) == 207602 {
-          let hub: InteractionChoiceHubData;
-          hub.id = 207602;
-          hub.active = false;
-          bb.SetVariant(defs.InteractionChoiceHub, ToVariant(hub), true);
-          bb.SetInt(defs.ActiveChoiceHubID, 0, true);
+    let gi: GameInstance = this.GetGameInstance();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if !this.m_rooftopJohnnyIntroShown {
+      this.m_rooftopJohnnyIntroShown = true;
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("[JOHNNY] Smasher's scrap, Hanako's deal stinks like a trap, and half of Maine's crew is still breathing. Your call, V.", 6.0);
+      }
+    }
+
+    let choices: array<ListChoiceData>;
+    if this.m_rooftopJohnnyBeat == 0 {
+      let b0: ListChoiceData;
+      b0.inputActionName = n"None";
+      b0.localizedName = "Hanako's deal was rigged from the start.";
+      ChoiceTypeWrapper.SetType(b0.type, gameinteractionsChoiceType.QuestImportant);
+
+      let b1: ListChoiceData;
+      b1.inputActionName = n"None";
+      b1.localizedName = "David and the crew are still breathing.";
+      ChoiceTypeWrapper.SetType(b1.type, gameinteractionsChoiceType.QuestImportant);
+
+      let b2: ListChoiceData;
+      b2.inputActionName = n"None";
+      b2.localizedName = "Time to make the call, Johnny.";
+      ChoiceTypeWrapper.SetType(b2.type, gameinteractionsChoiceType.QuestImportant);
+
+      ArrayPush(choices, b0);
+      ArrayPush(choices, b1);
+      ArrayPush(choices, b2);
+      this.ShowScrollableDialogHub(207603, "JOHNNY SILVERHAND", choices, 0);
+      return;
+    }
+
+    let f0: ListChoiceData;
+    f0.inputActionName = n"None";
+    f0.localizedName = "Walk away with the crew — screw Arasaka.";
+    ChoiceTypeWrapper.SetType(f0.type, gameinteractionsChoiceType.QuestImportant);
+
+    let f1: ListChoiceData;
+    f1.inputActionName = n"None";
+    f1.localizedName = "I'm taking the Arasaka elevator down.";
+    ChoiceTypeWrapper.SetType(f1.type, gameinteractionsChoiceType.QuestImportant);
+
+    ArrayPush(choices, f0);
+    ArrayPush(choices, f1);
+    this.ShowScrollableDialogHub(207603, "JOHNNY — FINAL CHOICE", choices, 0);
+  }
+
+  private func HandleRooftopJohnnyChoice(selectedIdx: Int32) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+
+    if this.m_rooftopJohnnyBeat == 0 {
+      this.m_rooftopJohnnyBeat = 1;
+      if IsDefined(fb) {
+        if selectedIdx == 0 {
+          fb.ShowOnscreenMessage("[JOHNNY] Damn right it was. Step in that elevator and Arasaka will flatline you before the doors even open.", 5.5);
+        } else if selectedIdx == 1 {
+          fb.ShowOnscreenMessage("[JOHNNY] Kid's got chrome where his spine used to be and he's still standing. Don't throw that away for Hanako.", 5.5);
+        } else {
+          fb.ShowOnscreenMessage("[JOHNNY] Two roads left, V: walk off this roof with the crew, or ride Arasaka's elevator straight into a coffin.", 5.5);
         }
       }
-      this.m_gasStationKiwiPromptActive = false;
+      this.ClearScrollableDialogHub(207603);
+      this.ShowRooftopJohnnyPrompt();
+      return;
+    }
+
+    this.ClearScrollableDialogHub(207603);
+    if selectedIdx == 0 {
+      this.UnregisterEpilogueMappin();
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("[JOHNNY] Now that's the V I know. Let's burn the script and walk out alive.", 5.0);
+      }
+      if IsDefined(stateSys) {
+        stateSys.RecordRooftopEpilogueShown();
+      }
+      if IsDefined(qs) && IsDefined(stateSys) {
+        this.ShowCrewEpilogueBanner(qs, stateSys, fb);
+      }
+    } else {
+      this.m_rooftopJohnnyDeclined = true;
+      if IsDefined(fb) {
+        fb.ShowWarningBanner("[JOHNNY] Your funeral, V. Take the elevator if you really trust Arasaka.", 5.5, SimpleMessageType.Boss, true);
+      }
+      if IsDefined(stateSys) {
+        stateSys.SetRooftopArasakaChosen(true);
+      }
     }
   }
 
   protected cb func OnAction(action: ListenerAction, consumer: ListenerActionConsumer) -> Bool {
-    if this.m_afterlifeKiwiPromptActive {
-      if ListenerAction.IsAction(action, n"Choice1") && ListenerAction.IsButtonJustReleased(action) {
-        if this.GetPlayerEffectiveIntelligence() >= 15 {
-          this.ClearAfterlifeKiwiPrompt();
-          this.ActivateEdgerunnersJournalQuest();
-          this.AttemptKiwiBDBreach();
-          return true;
-        }
-        return false;
+    if this.m_activeDialogHubID == 0 || this.m_dialogChoiceCount <= 0 {
+      return false;
+    }
+
+    if ListenerAction.IsAction(action, n"ChoiceScrollUp") && ListenerAction.IsButtonJustPressed(action) {
+      let nextUp: Int32 = this.m_dialogSelectedIndex - 1;
+      if nextUp < 0 {
+        nextUp = this.m_dialogChoiceCount - 1;
       }
-      if ListenerAction.IsAction(action, n"Choice2") && ListenerAction.IsButtonJustReleased(action) {
+      this.m_dialogSelectedIndex = nextUp;
+      let defsUp: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+      let bbUp: ref<IBlackboard> = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(defsUp);
+      if IsDefined(bbUp) {
+        bbUp.SetInt(defsUp.SelectedIndex, nextUp, true);
+      }
+      return true;
+    }
+
+    if ListenerAction.IsAction(action, n"ChoiceScrollDown") && ListenerAction.IsButtonJustPressed(action) {
+      let nextDown: Int32 = this.m_dialogSelectedIndex + 1;
+      if nextDown >= this.m_dialogChoiceCount {
+        nextDown = 0;
+      }
+      this.m_dialogSelectedIndex = nextDown;
+      let defsDn: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+      let bbDn: ref<IBlackboard> = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(defsDn);
+      if IsDefined(bbDn) {
+        bbDn.SetInt(defsDn.SelectedIndex, nextDown, true);
+      }
+      return true;
+    }
+
+    if ListenerAction.IsAction(action, n"ChoiceApply") && ListenerAction.IsButtonJustPressed(action) {
+      let hubId: Int32 = this.m_activeDialogHubID;
+      let selIdx: Int32 = this.m_dialogSelectedIndex;
+      if hubId == 207601 {
+        if selIdx == 0 {
+          if this.GetPlayerEffectiveIntelligence() >= 15 {
+            this.ClearAfterlifeKiwiPrompt();
+            this.ActivateEdgerunnersJournalQuest();
+            this.AttemptKiwiBDBreach();
+            return true;
+          }
+          return false;
+        }
         this.TakeKiwiShardWithoutInspecting();
         return true;
       }
-    }
-    if this.m_gasStationKiwiPromptActive {
-      if ListenerAction.IsAction(action, n"Choice1") && ListenerAction.IsButtonJustReleased(action) {
-        this.ResolveKiwiTrackerOffer(true);
+      if hubId == 207602 {
+        this.ResolveKiwiTrackerOffer(selIdx == 0);
         return true;
       }
-      if ListenerAction.IsAction(action, n"Choice2") && ListenerAction.IsButtonJustReleased(action) {
-        this.ResolveKiwiTrackerOffer(false);
+      if hubId == 207603 {
+        this.HandleRooftopJohnnyChoice(selIdx);
         return true;
       }
     }
+
     return false;
   }
 
@@ -3095,7 +3317,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(ms) || !IsDefined(kiwi) {
       return;
     }
-    let label: String = "KIWI: TALK [F/R] — SPIKED BD SHARD";
+    let label: String = "KIWI: TALK [F] — SPIKED BD SHARD";
     let data: MappinData;
     data.mappinType = t"Mappins.QuestStaticMappinDefinition";
     data.variant = gamedataMappinVariant.MinorActivityVariant;
@@ -3122,6 +3344,19 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
+  private const func IsEdgerunnersJournalEntry(jm: ref<JournalManager>, entry: wref<JournalEntry>) -> Bool {
+    let cur: wref<JournalEntry> = entry;
+    let hops: Int32 = 0;
+    while IsDefined(cur) && hops < 6 {
+      if Equals(cur.GetId(), "edgerunners_2076") {
+        return true;
+      }
+      cur = jm.GetParentEntry(cur);
+      hops += 1;
+    }
+    return false;
+  }
+
   public func ApplyActiveMissionLock() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
@@ -3136,7 +3371,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
     if IsDefined(qs) && IsDefined(jm) {
       let tracked: wref<JournalEntry> = jm.GetTrackedEntry();
-      if IsDefined(tracked) {
+      if IsDefined(tracked) && !this.IsEdgerunnersJournalEntry(jm, tracked) {
         let trackedHash: Int32 = jm.GetEntryHash(tracked);
         let nocturneHash: Int32 = qs.GetFact(EdgerunnersFacts.NocturneQuestHash());
         let nocturneDisabled: Bool = qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1;
@@ -3331,17 +3566,21 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_actWaypointKind = 0;
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
-    this.m_afterlifeKiwiPromptActive = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
-    this.m_afterlifeKiwiInputRegistered = false;
+    this.m_activeDialogHubID = 0;
+    this.m_dialogChoiceCount = 0;
+    this.m_dialogSelectedIndex = 0;
+    this.m_dialogInputRegistered = false;
     this.m_spikedBdKnockoutActive = false;
     this.m_spikedBdKnockoutDelayID = GetInvalidDelayID();
     this.m_kiwiSosSmsDelayID = GetInvalidDelayID();
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
     this.m_hasGasStationKiwiMappin = false;
-    this.m_gasStationKiwiPromptActive = false;
-    this.m_gasStationKiwiInputRegistered = false;
+    this.m_rooftopJohnnySpawned = false;
+    this.m_rooftopJohnnyBeat = 0;
+    this.m_rooftopJohnnyDeclined = false;
+    this.m_rooftopJohnnyIntroShown = false;
     this.m_missionLocked = false;
     this.m_lastHudTrackerSig = "";
     this.m_corpoPlazaActive = false;
