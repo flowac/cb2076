@@ -959,6 +959,10 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.TeleportToGroundSafeInternal(x, y, approxZ, yaw, false);
   }
 
+  public func TeleportToIndoorSafe(x: Float, y: Float, approxZ: Float, yaw: Float) -> Void {
+    this.TeleportToGroundSafeInternal(x, y, approxZ, yaw, true);
+  }
+
   private func TeleportToGroundSafeInternal(x: Float, y: Float, approxZ: Float, yaw: Float, indoorOnly: Bool) -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
