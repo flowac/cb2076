@@ -130,8 +130,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_afterlifeKiwiSpawned: Bool;
   private let m_afterlifeKiwiSeatSent: Bool;
   private let m_afterlifeKiwiSeatRetries: Int32;
-  private let m_afterlifeCrowdNullAreaID: Uint64;
-  private let m_clearedBoothNpcIds: array<EntityID>;
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
   private let m_afterlifeKiwiPromptIs15Int: Bool;
@@ -204,8 +202,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_afterlifeKiwiSeatSent = false;
     this.m_afterlifeKiwiSeatRetries = 0;
-    this.m_afterlifeCrowdNullAreaID = 0ul;
-    ArrayClear(this.m_clearedBoothNpcIds);
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
     let emptyDialogHubs: DialogChoiceHubs;
@@ -258,7 +254,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
     this.ClearScrollableDialogHub(0);
-    this.DisableAfterlifeBoothCrowdNullArea();
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.RemoveLimiterOverrideBuffs();
@@ -1318,7 +1313,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
     this.ClearScrollableDialogHub(0);
-    this.DisableAfterlifeBoothCrowdNullArea();
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.CancelPendingLaunch();
@@ -1373,7 +1367,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearAfterlifeKiwiPrompt();
     this.ClearGasStationKiwiPrompt();
     this.ClearScrollableDialogHub(0);
-    this.DisableAfterlifeBoothCrowdNullArea();
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.CancelPendingLaunch();
@@ -1791,10 +1784,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           this.UnregisterActWaypointMappin();
           this.SyncEdgerunnersJournalStage();
         }
-        this.EnsureAfterlifeBoothCrowdNullArea();
         this.ClearAfterlifeBoothCrowd();
       } else {
-        this.DisableAfterlifeBoothCrowdNullArea();
         if !this.m_hasActWaypointMappin {
           this.RegisterActWaypointMappin(4, "Afterlife", EdgerunnersConfig.AfterlifeFrontEntrancePosition());
           this.SyncEdgerunnersJournalStage();
@@ -2954,54 +2945,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return false;
   }
 
-  private func EnsureAfterlifeBoothCrowdNullArea() -> Void {
-    if this.m_afterlifeCrowdNullAreaID != 0ul {
-      return;
-    }
-    let cs: ref<CommunitySystem> = GameInstance.GetCommunitySystem(this.GetGameInstance());
-    if !IsDefined(cs) {
-      return;
-    }
-    let bbox: Box;
-    bbox.Min.X = -6.0; bbox.Min.Y = -6.0; bbox.Min.Z = -2.0; bbox.Min.W = 1.0;
-    bbox.Max.X = 6.0; bbox.Max.Y = 6.0; bbox.Max.Z = 3.0; bbox.Max.W = 1.0;
-
-    let boothCenter: Vector4;
-    boothCenter.X = -1425.5; boothCenter.Y = 1022.3; boothCenter.Z = 16.90; boothCenter.W = 1.0;
-    let xform: WorldTransform;
-    WorldTransform.SetPosition(xform, boothCenter);
-    let idQuat: Quaternion;
-    Quaternion.SetIdentity(idQuat);
-    WorldTransform.SetOrientation(xform, idQuat);
-
-    this.m_afterlifeCrowdNullAreaID = cs.EnableDynamicCrowdNullArea(bbox, xform, false, 600.0);
-  }
-
-  private func DisableAfterlifeBoothCrowdNullArea() -> Void {
-    ArrayClear(this.m_clearedBoothNpcIds);
-    if this.m_afterlifeCrowdNullAreaID == 0ul {
-      return;
-    }
-    let cs: ref<CommunitySystem> = GameInstance.GetCommunitySystem(this.GetGameInstance());
-    if IsDefined(cs) {
-      cs.DisableCrowdNullArea(this.m_afterlifeCrowdNullAreaID);
-    }
-    this.m_afterlifeCrowdNullAreaID = 0ul;
-  }
-
-  // Clears non-quest ambient patrons inside Kiwi's NE Afterlife booth (<= 7.5m of (-1425.5, 1022.3, 16.90),
-  // |dZ| <= 2.5m), strictly sparing named Afterlife NPCs & mod cast. Deduplicates per EntityID and NEVER
-  // calls HideIrreversibly()/MarkDespawnCandidate() on !npc.IsCrowd() community NPCs (relocates them safely
-  // via TeleportationFacility instead to avoid worker-thread Entity_Detach crashes).
+  // Relocates non-quest ambient patrons out of Kiwi's NE Afterlife booth (<= 7.5m of (-1425.5, 1022.3, 16.90),
+  // |dZ| <= 2.5m) via pure TeleportationFacility.Teleport (ZERO Entity_Detach / despawn / crowd null area),
+  // strictly sparing named Afterlife NPCs and mod cast.
   private func ClearAfterlifeBoothCrowd() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
     let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
-    let rs: ref<ReactionSystem> = GameInstance.GetReactionSystem(gi);
     let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
-    if !IsDefined(player) || !IsDefined(ts) {
+    if !IsDefined(player) || !IsDefined(ts) || !IsDefined(tp) {
       return;
     }
 
@@ -3018,6 +2972,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let parts: array<TS_TargetPartInfo>;
     ts.GetTargetParts(player, query, parts);
 
+    let seenIds: array<EntityID>;
+    let relocatedCount: Int32 = 0;
     let i: Int32 = 0;
     while i < ArraySize(parts) {
       let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
@@ -3025,42 +2981,31 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
         if IsDefined(npc) && npc.IsAttached() {
           let entID: EntityID = npc.GetEntityID();
-          if !ArrayContains(this.m_clearedBoothNpcIds, entID) && !this.IsProtectedAfterlifeNPC(npc, castSys) {
+          if !ArrayContains(seenIds, entID) && !this.IsProtectedAfterlifeNPC(npc, castSys) {
             let npcPos: Vector4 = npc.GetWorldPosition();
             if Vector4.Distance2D(npcPos, boothCenter) <= 7.5 && AbsF(npcPos.Z - 16.90) <= 2.5 {
-              ArrayPush(this.m_clearedBoothNpcIds, entID);
+              ArrayPush(seenIds, entID);
               if npc.IsCrowd() {
                 let crowd: ref<CrowdMemberBaseComponent> = npc.GetCrowdMemberComponent();
                 if IsDefined(crowd) {
                   crowd.AllowWorkspotsUsage(false);
                 }
-                if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
-                  ws.StopNpcInWorkspot(npc);
-                }
-                npc.HideIrreversibly();
-                if IsDefined(rs) {
-                  rs.MarkDespawnCandidate(entID);
-                }
-              } else {
-                // Non-crowd Afterlife community/bar patron: stop workspot cleanly and relocate
-                // without detaching so the entity stays safely attached (zero Entity_Detach CTD).
-                if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
-                  ws.StopNpcInWorkspot(npc);
-                }
-                if IsDefined(tp) {
-                  let slot: Int32 = (ArraySize(this.m_clearedBoothNpcIds) - 1) % 4;
-                  let farPos: Vector4;
-                  farPos.X = -1458.0 + Cast<Float>(slot) * 1.4;
-                  farPos.Y = 1034.0;
-                  farPos.Z = 16.90;
-                  farPos.W = 1.0;
-                  let rot: EulerAngles;
-                  rot.Roll = 0.0;
-                  rot.Pitch = 0.0;
-                  rot.Yaw = 180.0;
-                  tp.Teleport(npc, farPos, rot);
-                }
               }
+              if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
+                ws.StopNpcInWorkspot(npc);
+              }
+              let slot: Int32 = relocatedCount % 4;
+              let farPos: Vector4;
+              farPos.X = -1458.0 + Cast<Float>(slot) * 1.4;
+              farPos.Y = 1034.0;
+              farPos.Z = 16.90;
+              farPos.W = 1.0;
+              let rot: EulerAngles;
+              rot.Roll = 0.0;
+              rot.Pitch = 0.0;
+              rot.Yaw = 180.0;
+              tp.Teleport(npc, farPos, rot);
+              relocatedCount += 1;
             }
           }
         }
@@ -3166,7 +3111,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     // 3. Mappins
-    out += s"[Mappins] actWaypoint=\(this.m_hasActWaypointMappin)(kind=\(this.m_actWaypointKind)) afterlifeKiwiPin=\(this.m_hasAfterlifeKiwiMappin) crowdNullArea=\(this.m_afterlifeCrowdNullAreaID)\n";
+    out += s"[Mappins] actWaypoint=\(this.m_hasActWaypointMappin)(kind=\(this.m_actWaypointKind)) afterlifeKiwiPin=\(this.m_hasAfterlifeKiwiMappin)\n";
 
     // 4. UIInteractions Blackboard & Dialog State
     if IsDefined(bbSys) {
@@ -3968,8 +3913,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_afterlifeKiwiSeatSent = false;
     this.m_afterlifeKiwiSeatRetries = 0;
-    this.m_afterlifeCrowdNullAreaID = 0ul;
-    ArrayClear(this.m_clearedBoothNpcIds);
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
     let emptyDialogHubs: DialogChoiceHubs;
