@@ -995,17 +995,6 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.TriageSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.TriageChoice(), EnumInt(EdgerunnersTriageChoice.SaveRogueFirst));
 
-    // If the Aldecaldos were brought to Corpo Plaza, their heroic charge buys time
-    // while David clamps at 10% HP, wiping out Panam and Mitch against Smasher's barrage.
-    if Equals(this.GetAldecaldoDeployment(), EdgerunnersAldecaldoDeployment.BadlandsAndCorpoPlaza) {
-      this.SetFact(EdgerunnersFacts.PanamDowned(), 0);
-      this.SetFact(EdgerunnersFacts.MitchDowned(), 0);
-      this.SetFact(EdgerunnersFacts.PanamDead(), 1);
-      this.SetFact(EdgerunnersFacts.MitchDead(), 1);
-      // WOLVENKIT_HOOK: .scene plays Aldecaldo heroic charge sacrifice & clamps David HP at 10%.
-      this.DebugLog("Triage Save Rogue First + Corpo Plaza Aldecaldos -> Aldecaldo charge wipeout.");
-    }
-
     let feedback: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
     if IsDefined(feedback) {
       feedback.ShowTriageResolvedBanner(EdgerunnersTriageChoice.SaveRogueFirst);
@@ -1074,6 +1063,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
   public func RecordRooftopEpilogueShown() -> Void {
     this.SetFact(EdgerunnersFacts.RooftopEpilogueShown(), 1);
+    this.SetFact(EdgerunnersFacts.RooftopArasakaChosen(), 0);
+    this.SyncRooftopAndCreditsFacts();
   }
 
   public const func IsSmasherDefeated() -> Bool {
@@ -1229,7 +1220,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   // WOLVENKIT_HOOK: Called by Misty's Rooftop exit-elevator trigger when V chooses Hanako's deal
   // while edgerunners_devil_trap_armed == 1 (5s cyberware malfunction glitch -> flatline).
   public func TriggerDevilElevatorTrap() -> Bool {
-    if !this.ShouldArmDevilElevatorTrap() {
+    if !this.ShouldArmDevilElevatorTrap() || this.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 1 {
       return false;
     }
     this.SetFact(EdgerunnersFacts.DevilTrapTriggered(), 1);
@@ -1265,9 +1256,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     let hideCallRogue: Bool = rogueDead == 1 || rogueIncap == 1;
     // (Don't Fear) The Reaper: locked out ONLY if Rogue died (stays open if Rogue is incapacitated).
     let lockoutReaper: Bool = rogueDead == 1;
-    // The Devil double-cross: armed iff V engaged Smasher at Corpo Plaza (win, lose, or retreat).
-    // Badlands timeout does NOT arm this because smasherAttempted stays 0.
-    let armDevilTrap: Bool = smasherAttempted == 1;
+    // The Devil double-cross: armed iff V engaged Smasher at Corpo Plaza and has NOT chosen
+    // to walk away with the crew on Misty's rooftop. Badlands timeout keeps smasherAttempted == 0.
+    let armDevilTrap: Bool = smasherAttempted == 1 && this.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 0;
 
     this.SetFact(EdgerunnersFacts.Q115HideCallPanam(), this.BoolToInt(hideCallPanam));
     this.SetFact(EdgerunnersFacts.Q115HideCallRogue(), this.BoolToInt(hideCallRogue));
@@ -1303,7 +1294,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public const func ShouldArmDevilElevatorTrap() -> Bool {
-    return this.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1;
+    return this.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
+      && this.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 0;
   }
 
   public const func ShouldSuppressCreditsVoicemail(ally: EdgerunnersAllyId) -> Bool {

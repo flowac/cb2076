@@ -301,14 +301,6 @@ registerForEvent("onDraw", function()
       queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:AttemptKiwiBDBreach() end end)
     end
 
-    if ImGui.Button("Aldecaldos: Badlands") then
-      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:SelectAldecaldoBadlandsOnly() end end)
-    end
-    ImGui.SameLine()
-    if ImGui.Button("Aldecaldos: Both") then
-      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:SelectAldecaldoBoth() end end)
-    end
-    ImGui.SameLine()
     if ImGui.Button(s.rogueDeploy and "Rogue: Join" or "Rogue: Skip") then
       queueAction(function()
         local e = getSystem(EdgerunnersDev.encounterSystemName)

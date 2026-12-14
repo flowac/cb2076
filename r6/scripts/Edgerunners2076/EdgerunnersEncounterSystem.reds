@@ -436,22 +436,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
-  // Scales Adam Smasher's starting HP by surviving deployed backup:
-  // Rogue + Aldecaldos -> 40%, either -> 60%, neither -> 80%.
+  // Scales Adam Smasher's starting HP by Rogue's deployment to Corpo Plaza:
+  // Rogue joining -> 60%, solo -> 80%.
   public const func ComputeSmasherStartingHealthPercent() -> Float {
     let gi: GameInstance = this.GetGameInstance();
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let hasRogue: Bool = IsDefined(stateSys) && stateSys.IsRogueDeployingToCorpoPlaza()
       && (!IsDefined(qs) || qs.GetFact(EdgerunnersFacts.RogueDead()) == 0);
-    let hasAldecaldos: Bool = IsDefined(qs)
-      && qs.GetFact(EdgerunnersFacts.AldecaldoDeploy()) == 2
-      && qs.GetFact(EdgerunnersFacts.PanamDead()) == 0
-      && qs.GetFact(EdgerunnersFacts.MitchDead()) == 0;
-    if hasRogue && hasAldecaldos {
-      return 40.0;
-    }
-    if hasRogue || hasAldecaldos {
+    if hasRogue {
       return 60.0;
     }
     return 80.0;
@@ -709,10 +702,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ApplyActiveMissionLock();
     this.SyncHudTrackerIfChanged();
 
-    // Optional Aldecaldo Badlands support in shelter flanks beside V (gated on dead facts).
+    // Aldecaldo Badlands support in shelter flanks beside V (always present when alive).
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
-    if IsDefined(qs) && IsDefined(castSys) && qs.GetFact(EdgerunnersFacts.AldecaldoDeploy()) >= 1 {
+    if IsDefined(qs) && IsDefined(castSys) {
       let enemyCenter: Vector4;
       if atSunsetMotel {
         enemyCenter.X = 1649.0; enemyCenter.Y = -759.0; enemyCenter.Z = 50.0; enemyCenter.W = 1.0;
@@ -953,8 +946,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let rogueJoining: Bool = stateSys.IsRogueDeployingToCorpoPlaza()
       && (!IsDefined(qs) || qs.GetFact(EdgerunnersFacts.RogueDead()) == 0);
 
-    // Gate every ally on dead facts; spawn surviving Edgerunners crew (David, Rebecca, Lucy, Maine)
-    // plus optional Rogue & Weyland and optional Panam & Mitch.
+    // Gate every ally on dead facts; spawn surviving Edgerunners crew (David, Rebecca, Lucy)
+    // plus optional Rogue & Weyland (Aldecaldos remain Badlands-only; Maine is already KIA).
     if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
       castSys.SpawnCastMemberAt(EdgerunnersCastRole.David, davidPos, smasherPos, false);
     }
@@ -966,10 +959,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let lucyPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 8.0, 2.5);
       castSys.SpawnCastMemberAt(EdgerunnersCastRole.Lucy, lucyPos, smasherPos, false);
     }
-    if !stateSys.IsMaineDead() {
-      let mainePos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 11.5, -6.5);
-      castSys.SpawnCastMemberAt(EdgerunnersCastRole.Maine, mainePos, smasherPos, false);
-    }
     if rogueJoining {
       castSys.SpawnCastMemberAt(EdgerunnersCastRole.Rogue, roguePos, smasherPos, false);
       castSys.SpawnCastMemberAt(EdgerunnersCastRole.Weyland, weylandPos, smasherPos, false);
@@ -977,16 +966,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     castSys.SetNextSmasherHealthPercent(smasherPct);
     castSys.SpawnCastMemberAt(EdgerunnersCastRole.Smasher, smasherPos, davidPos, true);
     stateSys.RecordSmasherAttempted();
-
-    if IsDefined(qs)
-      && qs.GetFact(EdgerunnersFacts.AldecaldoDeploy()) == 2
-      && qs.GetFact(EdgerunnersFacts.PanamDead()) == 0
-      && qs.GetFact(EdgerunnersFacts.MitchDead()) == 0 {
-      let panamPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, -8.0, 12.0);
-      castSys.SpawnCastMemberAt(EdgerunnersCastRole.Panam, panamPos, smasherPos, false);
-      let mitchPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, -4.0, -9.0);
-      castSys.SpawnCastMemberAt(EdgerunnersCastRole.Mitch, mitchPos, smasherPos, false);
-    }
 
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     let pctInt: Int32 = RoundF(smasherPct);
@@ -1056,7 +1035,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         stateSys.ResetDevilTrapTriggered();
         this.EnsureEmbersTrapWatch();
       }
-      if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.DevilTrapTriggered()) == 0 {
+      if !IsDefined(qs) || (qs.GetFact(EdgerunnersFacts.DevilTrapTriggered()) == 0 && qs.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 0) {
         this.RegisterRooftopElevatorMappin();
       }
       if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 0 {
@@ -1085,11 +1064,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           let rPos: Vector4;
           rPos.X = -1542.6; rPos.Y = 1199.9; rPos.Z = this.ProbeIndoorGroundZ(-1542.6, 1199.9, 57.1); rPos.W = 1.0;
           castSys.SpawnCastMemberAt(EdgerunnersCastRole.Rebecca, rPos, johnnyPos, false);
-        }
-        if !stateSys.IsMaineDead() {
-          let mPos: Vector4;
-          mPos.X = -1540.3; mPos.Y = 1203.8; mPos.Z = this.ProbeIndoorGroundZ(-1540.3, 1203.8, 57.1); mPos.W = 1.0;
-          castSys.SpawnCastMemberAt(EdgerunnersCastRole.Maine, mPos, johnnyPos, false);
         }
       }
 
@@ -1906,8 +1880,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     // E. Misty's Rooftop (q115): Zero-CET Elevator Choice/Trap & Terrace Crew Epilogue
     let devilArmed: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1;
     let devilTriggered: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapTriggered()) == 1;
-    if (devilArmed && !devilTriggered) || this.m_hasRooftopElevatorMappin || this.m_hasEpilogueMappin {
-      this.m_embersWatchActive = devilArmed && !devilTriggered;
+    let epilogueShown: Bool = qs.GetFact(EdgerunnersFacts.RooftopEpilogueShown()) == 1;
+    if (devilArmed && !devilTriggered && !epilogueShown) || this.m_hasRooftopElevatorMappin || this.m_hasEpilogueMappin {
+      this.m_embersWatchActive = devilArmed && !devilTriggered && !epilogueShown;
       keepRunning = true;
 
       let roofPos: Vector4 = EdgerunnersConfig.MistyRooftopPosition();
@@ -1916,7 +1891,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_wasOnMistyRooftop = true;
       }
 
-      if this.m_wasOnMistyRooftop && !devilTriggered {
+      if this.m_wasOnMistyRooftop && !devilTriggered && !epilogueShown {
         let doorPos: Vector4 = EdgerunnersConfig.MistyElevatorDoorPosition();
         let minDropZ: Float = doorPos.Z - EdgerunnersConfig.MistyElevatorMinDropMeters();
         let inShaftDrop: Bool = Vector4.Distance2D(vPos, doorPos) <= 2.5 && vPos.Z <= minDropZ;
@@ -2949,9 +2924,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   // Relocates non-quest ambient patrons out of Kiwi's NE Afterlife booth (<= 5.5m of (-1423.5, 1022.5, 16.90),
-  // |dZ| <= 1.2m) onto verified Afterlife main bar floor navmesh (-1445.0, 1011.5, 16.90). Seated patrons
-  // receive SendFastExitSignal (instant) first and relocate on the next tick via Teleport + guarded
-  // AIMoveToCommand (ignoreNavigation = true) with ZERO Entity_Detach / despawn / crowd null area.
+  // |dZ| <= 1.2m) onto verified Afterlife main bar floor navmesh (-1445.0, 1011.5, 16.90) via StopNpcInWorkspot
+  // + Teleport + guarded AIMoveToCommand (ignoreNavigation = true) with ZERO Entity_Detach / despawn / null area.
   private func ClearAfterlifeBoothCrowd() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
@@ -2996,39 +2970,37 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
                 }
               }
               if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
-                let zeroDir: Vector3;
-                ws.SendFastExitSignal(npc, zeroDir, false, false, true, false);
-              } else {
-                let slot: Int32 = relocatedCount % 4;
-                let barPos: Vector4;
-                barPos.X = -1445.0 + Cast<Float>(slot) * 0.8;
-                barPos.Y = 1011.5;
-                barPos.Z = 16.90;
-                barPos.W = 1.0;
-                let rot: EulerAngles;
-                rot.Roll = 0.0;
-                rot.Pitch = 0.0;
-                rot.Yaw = 180.0;
-                tp.Teleport(npc, barPos, rot);
-                let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
-                if IsDefined(aiComp) && !aiComp.IsCommandActive(n"AIMoveToCommand") {
-                  let wp: WorldPosition;
-                  WorldPosition.SetVector4(wp, barPos);
-                  let posSpec: AIPositionSpec;
-                  AIPositionSpec.SetWorldPosition(posSpec, wp);
-                  let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
-                  moveCmd.movementTarget = posSpec;
-                  moveCmd.movementType = moveMovementType.Walk;
-                  moveCmd.ignoreNavigation = true;
-                  moveCmd.useStart = false;
-                  moveCmd.useStop = false;
-                  moveCmd.desiredDistanceFromTarget = 1.0;
-                  moveCmd.finishWhenDestinationReached = true;
-                  moveCmd.ignoreInCombat = true;
-                  AIComponent.SendCommand(npc, moveCmd);
-                }
-                relocatedCount += 1;
+                ws.StopNpcInWorkspot(npc);
               }
+              let slot: Int32 = relocatedCount % 4;
+              let barPos: Vector4;
+              barPos.X = -1445.0 + Cast<Float>(slot) * 0.8;
+              barPos.Y = 1011.5;
+              barPos.Z = 16.90;
+              barPos.W = 1.0;
+              let rot: EulerAngles;
+              rot.Roll = 0.0;
+              rot.Pitch = 0.0;
+              rot.Yaw = 180.0;
+              tp.Teleport(npc, barPos, rot);
+              let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
+              if IsDefined(aiComp) && !aiComp.IsCommandActive(n"AIMoveToCommand") {
+                let wp: WorldPosition;
+                WorldPosition.SetVector4(wp, barPos);
+                let posSpec: AIPositionSpec;
+                AIPositionSpec.SetWorldPosition(posSpec, wp);
+                let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
+                moveCmd.movementTarget = posSpec;
+                moveCmd.movementType = moveMovementType.Walk;
+                moveCmd.ignoreNavigation = true;
+                moveCmd.useStart = false;
+                moveCmd.useStop = false;
+                moveCmd.desiredDistanceFromTarget = 1.0;
+                moveCmd.finishWhenDestinationReached = true;
+                moveCmd.ignoreInCombat = true;
+                AIComponent.SendCommand(npc, moveCmd);
+              }
+              relocatedCount += 1;
             }
           }
         }
@@ -3472,6 +3444,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearScrollableDialogHub(207603);
     if selectedIdx == 0 {
       this.UnregisterEpilogueMappin();
+      this.UnregisterRooftopElevatorMappin();
+      this.m_embersWatchActive = false;
       if IsDefined(fb) {
         fb.ShowOnscreenMessage("[JOHNNY] Now that's the V I know. Let's burn the script and walk out alive.", 5.0);
       }
