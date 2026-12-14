@@ -4,3 +4,6 @@ localization:
       - edgerunners2076\localization\en-us\onscreens.json
 journal:
   - edgerunners2076\journal\edgerunners2076.journal
+streaming:
+  blocks:
+    - edgerunners2076\world\edgerunners2076_afterlife.streamingblock

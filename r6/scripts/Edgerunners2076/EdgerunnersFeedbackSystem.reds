@@ -449,29 +449,25 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   public func ShowAllyBleedoutBanner(allyName: String, secondsLeft: Int32) -> Void {
     let prefix: String = this.ResolveLocalizedOrFallback(
       n"Edgerunners2076_HUD_AllyBleedout",
-      "ALLY DOWN — BLEED-OUT WINDOW"
+      "Ally critically wounded"
     );
-    this.ShowWarningBanner(s"\(prefix): \(allyName) (\(secondsLeft)s)", 1.5, SimpleMessageType.Negative, true);
+    this.ShowWarningBanner(s"\(allyName) — \(prefix) (\(secondsLeft)s)", 1.5, SimpleMessageType.Negative, true);
   }
 
   public func ShowAllyRescuedBanner(allyName: String) -> Void {
     let prefix: String = this.ResolveLocalizedOrFallback(
       n"Edgerunners2076_HUD_AllyRescued",
-      "ALLY STABILIZED"
+      "Ally stabilized"
     );
-    this.ShowOnscreenMessage(s"\(prefix): \(allyName)", 3.5);
+    this.ShowOnscreenMessage(s"\(allyName) — \(prefix)", 3.5);
   }
 
   public func ShowAllyKiaBanner(allyName: String, locksStar: Bool) -> Void {
     let baseText: String = this.ResolveLocalizedOrFallback(
       n"Edgerunners2076_HUD_AllyKia",
-      "ALLY KIA"
+      "Flatlined"
     );
-    if locksStar {
-      this.ShowWarningBanner(s"\(baseText): \(allyName) — THE STAR ENDING LOCKED OUT", 5.5, SimpleMessageType.Negative, true);
-    } else {
-      this.ShowWarningBanner(s"\(baseText): \(allyName)", 4.5, SimpleMessageType.Negative, true);
-    }
+    this.ShowWarningBanner(s"\(allyName) — \(baseText)", 4.5, SimpleMessageType.Negative, true);
   }
 
   // Raw text banner via UI_Notifications.WarningMessage (always pass pre-resolved string).
@@ -530,8 +526,8 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   }
 
   public func ShowMysteriousStrangerUnlockedPopup() -> Void {
-    this.ShowCustomQuestPopup("MYSTERIOUS STRANGER UNLOCKED", "Kiwi's Tracking Shard synced — backup unlocked.", "EDGERUNNERS 2076", true);
-    this.ShowWarningBanner("MYSTERIOUS STRANGER UNLOCKED", 5.5, SimpleMessageType.Relic, true);
+    this.ShowCustomQuestPopup("Mysterious Stranger", "Kiwi's tracking shard synced.", "Edgerunners 2076", true);
+    this.ShowWarningBanner("Mysterious Stranger unlocked", 5.5, SimpleMessageType.Relic, true);
   }
 
   public func StartSpikedBdKnockoutEffects() -> Void {
@@ -546,7 +542,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     ses.ApplyStatusEffect(pid, t"GameplayRestriction.NoWeapons");
     ses.ApplyStatusEffect(pid, t"GameplayRestriction.NoMovement");
     GameObjectEffectHelper.StartEffectEvent(player, n"hacking_glitch_heavy");
-    this.ShowWarningBanner("SPIKED BD NEURAL FEEDBACK — BLACKING OUT...", 2.5, SimpleMessageType.Negative, true);
+    this.ShowWarningBanner("Spiked braindance — neural feedback spiking...", 2.5, SimpleMessageType.Negative, true);
   }
 
   public func ClearSpikedBdKnockoutEffects() -> Void {

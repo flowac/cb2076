@@ -45,7 +45,7 @@
                                   "$type": "gameJournalQuestDescription",
                                   "description": {
                                     "unk1": "0",
-                                    "value": "LocKey#Edgerunners2076_Journal_QuestDesc"
+                                    "value": "Edgerunners2076_Journal_QuestDesc"
                                   },
                                   "id": "description",
                                   "journalEntryOverrideDataList": []
@@ -63,7 +63,7 @@
                                         "counter": 0,
                                         "description": {
                                           "unk1": "0",
-                                          "value": "LocKey#Edgerunners2076_Journal_Obj_TalkKiwi"
+                                          "value": "Edgerunners2076_Journal_Obj_TalkKiwi"
                                         },
                                         "districtID": "Districts.Watson",
                                         "entries": [
@@ -78,10 +78,10 @@
                                               "mappinData": {
                                                 "$type": "gamemappinsMappinData",
                                                 "active": 1,
-                                                "debugCaption": "LocKey#Edgerunners2076_Journal_Obj_TalkKiwi",
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_TalkKiwi",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": "LocKey#Edgerunners2076_Journal_Obj_TalkKiwi"
+                                                  "value": "Edgerunners2076_Journal_Obj_TalkKiwi"
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -94,34 +94,9 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1426.8,
-                                                "Y": 1022.3,
+                                                "X": -1424.3,
+                                                "Y": 1023.0,
                                                 "Z": 16.9
-                                              },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
-                                                  "$type": "NodeRef",
-                                                  "$storage": "uint64",
-                                                  "$value": "0"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -158,7 +133,7 @@
                                         "counter": 0,
                                         "description": {
                                           "unk1": "0",
-                                          "value": "LocKey#Edgerunners2076_Journal_Obj_BadlandsHoneypot"
+                                          "value": "Edgerunners2076_Journal_Obj_BadlandsHoneypot"
                                         },
                                         "districtID": "Districts.Badlands",
                                         "entries": [
@@ -173,10 +148,10 @@
                                               "mappinData": {
                                                 "$type": "gamemappinsMappinData",
                                                 "active": 1,
-                                                "debugCaption": "LocKey#Edgerunners2076_Journal_Obj_BadlandsHoneypot",
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_BadlandsHoneypot",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": "LocKey#Edgerunners2076_Journal_Obj_BadlandsHoneypot"
+                                                  "value": "Edgerunners2076_Journal_Obj_BadlandsHoneypot"
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -192,31 +167,6 @@
                                                 "X": 1628.26,
                                                 "Y": -775.43,
                                                 "Z": 49.98
-                                              },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
-                                                  "$type": "NodeRef",
-                                                  "$storage": "uint64",
-                                                  "$value": "0"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -253,7 +203,7 @@
                                         "counter": 0,
                                         "description": {
                                           "unk1": "0",
-                                          "value": "LocKey#Edgerunners2076_Journal_Obj_BadlandsExtract"
+                                          "value": "Edgerunners2076_Journal_Obj_BadlandsExtract"
                                         },
                                         "districtID": "Districts.Badlands",
                                         "entries": [
@@ -268,10 +218,10 @@
                                               "mappinData": {
                                                 "$type": "gamemappinsMappinData",
                                                 "active": 1,
-                                                "debugCaption": "LocKey#Edgerunners2076_Journal_Obj_BadlandsExtract",
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_BadlandsExtract",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": "LocKey#Edgerunners2076_Journal_Obj_BadlandsExtract"
+                                                  "value": "Edgerunners2076_Journal_Obj_BadlandsExtract"
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -287,31 +237,6 @@
                                                 "X": 1557.94,
                                                 "Y": -761.49,
                                                 "Z": 49.95
-                                              },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
-                                                  "$type": "NodeRef",
-                                                  "$storage": "uint64",
-                                                  "$value": "0"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -348,7 +273,7 @@
                                         "counter": 0,
                                         "description": {
                                           "unk1": "0",
-                                          "value": "LocKey#Edgerunners2076_Journal_Obj_SaveKiwi"
+                                          "value": "Edgerunners2076_Journal_Obj_SaveKiwi"
                                         },
                                         "districtID": "Districts.Badlands",
                                         "entries": [
@@ -363,10 +288,10 @@
                                               "mappinData": {
                                                 "$type": "gamemappinsMappinData",
                                                 "active": 1,
-                                                "debugCaption": "LocKey#Edgerunners2076_Journal_Obj_SaveKiwi",
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_SaveKiwi",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": "LocKey#Edgerunners2076_Journal_Obj_SaveKiwi"
+                                                  "value": "Edgerunners2076_Journal_Obj_SaveKiwi"
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -382,31 +307,6 @@
                                                 "X": 1476.99,
                                                 "Y": -1399.96,
                                                 "Z": 51.24
-                                              },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
-                                                  "$type": "NodeRef",
-                                                  "$storage": "uint64",
-                                                  "$value": "0"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -443,7 +343,7 @@
                                         "counter": 0,
                                         "description": {
                                           "unk1": "0",
-                                          "value": "LocKey#Edgerunners2076_Journal_Obj_CorpoPlaza"
+                                          "value": "Edgerunners2076_Journal_Obj_CorpoPlaza"
                                         },
                                         "districtID": "Districts.CityCenter",
                                         "entries": [
@@ -458,10 +358,10 @@
                                               "mappinData": {
                                                 "$type": "gamemappinsMappinData",
                                                 "active": 1,
-                                                "debugCaption": "LocKey#Edgerunners2076_Journal_Obj_CorpoPlaza",
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_CorpoPlaza",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": "LocKey#Edgerunners2076_Journal_Obj_CorpoPlaza"
+                                                  "value": "Edgerunners2076_Journal_Obj_CorpoPlaza"
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -477,31 +377,6 @@
                                                 "X": -1564.0,
                                                 "Y": 280.4,
                                                 "Z": 9.8
-                                              },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
-                                                  "$type": "NodeRef",
-                                                  "$storage": "uint64",
-                                                  "$value": "0"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -538,7 +413,7 @@
                                         "counter": 0,
                                         "description": {
                                           "unk1": "0",
-                                          "value": "LocKey#Edgerunners2076_Journal_Obj_MistyRooftop"
+                                          "value": "Edgerunners2076_Journal_Obj_MistyRooftop"
                                         },
                                         "districtID": "Districts.Watson",
                                         "entries": [
@@ -553,10 +428,10 @@
                                               "mappinData": {
                                                 "$type": "gamemappinsMappinData",
                                                 "active": 1,
-                                                "debugCaption": "LocKey#Edgerunners2076_Journal_Obj_MistyRooftop",
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_MistyRooftop",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": "LocKey#Edgerunners2076_Journal_Obj_MistyRooftop"
+                                                  "value": "Edgerunners2076_Journal_Obj_MistyRooftop"
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -572,31 +447,6 @@
                                                 "X": -1545.8,
                                                 "Y": 1204.1,
                                                 "Z": 57.1
-                                              },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
-                                                  "$type": "NodeRef",
-                                                  "$storage": "uint64",
-                                                  "$value": "0"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -646,7 +496,7 @@
                             },
                             "title": {
                               "unk1": "0",
-                              "value": "LocKey#Edgerunners2076_Journal_QuestTitle"
+                              "value": "Edgerunners2076_Journal_QuestTitle"
                             },
                             "type": "SideQuest"
                           }

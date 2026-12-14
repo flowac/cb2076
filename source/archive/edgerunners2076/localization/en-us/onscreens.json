@@ -152,154 +152,154 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "RELIC MALFUNCTION — JOHNNY RAGE SEIZURE: WEAPONS LOCKED",
+            "femaleVariant": "Relic malfunction detected — weapons offline",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_RelicSeizure"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "ARASAKA LOCKDOWN — EMBERS ELEVATOR NEURAL-KILL PROTOCOL ACTIVE",
+            "femaleVariant": "Arasaka lockdown — neural override detected",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_EmbersTrap"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "BADLANDS EXTRACTION: REACH EXIT VEHICLE BEFORE 0:00 (UNMARKED CACHE NEARBY)",
+            "femaleVariant": "Reach the highway exit before Arasaka closes the perimeter",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_ExtractionStart"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "BADLANDS EXTRACTION TIME REMAINING",
+            "femaleVariant": "Perimeter lockdown in",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_ExtractionCountdown"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "EXTRACTED WITH CYBERSKELETON LIMITER OVERRIDE & APEX COUNTER-ICE",
+            "femaleVariant": "Limiter Override and Apex Counter-ICE secured",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_ExtractionLooted"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "EXTRACTED WITHOUT OVERRIDE — BADLANDS CACHE SEALED",
+            "femaleVariant": "Cleared the Badlands without the Limiter Override",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_ExtractionNoLoot"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "TIME EXPIRED (0:00) — LUCY FLATLINE SIGNAL RECEIVED, RESCUE FAILED",
+            "femaleVariant": "Flatline signal from Arasaka Tower — too late to save David",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_ExtractionTimeout"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "STABILIZATION FAILED: OVERRIDE MISSING — LAST KNOWN CACHE 5.0 KM (BADLANDS)",
+            "femaleVariant": "Stabilization failed — Limiter Override missing",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_GhostPingAlert"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "AV DOWN — WEYLAND KIA! TRIAGE: SAVE DAVID OR BREACH ROGUE'S HATCH",
+            "femaleVariant": "AV down — save David or breach Rogue's hatch",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_TriageStart"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "INTERCEPTING SMASHER — ROGUE CRAWLING CLEAR OF WRECKAGE",
+            "femaleVariant": "Intercepting Adam Smasher — Rogue is pulling clear",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_TriageSaveDavid"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "BREACHING ROGUE'S AV HATCH — DAVID HOLDING AT 10% INTEGRITY",
+            "femaleVariant": "Breaching Rogue's AV hatch — David is barely holding on",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_TriageSaveRogue"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "ALLY DOWN — BLEED-OUT WINDOW",
+            "femaleVariant": "Ally critically wounded",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_AllyBleedout"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "ALLY STABILIZED",
+            "femaleVariant": "Ally stabilized",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_AllyRescued"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "ALLY KIA",
+            "femaleVariant": "Flatlined",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_AllyKia"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Edgerunners 2076: Parallel Timeline",
+            "femaleVariant": "Edgerunners 2076",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_QuestTitle"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Intercept Kiwi's spiked braindance at the Afterlife, expose Arasaka's Badlands honeypot, and ride into Corpo Plaza before Adam Smasher tears David Martinez apart. Every ally you call in can bleed out—and every choice locks or opens Misty's Rooftop.",
+            "femaleVariant": "Meet Kiwi in the Afterlife, uncover Arasaka's Badlands trap, and make it to Corpo Plaza before Adam Smasher tears David Martinez apart.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_QuestDesc"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Talk to Kiwi at the Afterlife about the spiked BD shard",
+            "femaleVariant": "Talk to Kiwi at the Afterlife",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_TalkKiwi"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Travel to Sunset Motel in the Badlands to spring Arasaka's honeypot",
+            "femaleVariant": "Go to Sunset Motel in the Badlands",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_BadlandsHoneypot"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Extract from the Badlands highway before time expires (Optional: loot Limiter Override)",
+            "femaleVariant": "Reach the highway exit",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_BadlandsExtract"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Proceed to Corpo Plaza to intercept Adam Smasher and stabilize David",
+            "femaleVariant": "Go to Corpo Plaza to intercept Adam Smasher",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_CorpoPlaza"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Meet at Misty's Rooftop for the final choice",
+            "femaleVariant": "Meet Johnny on Misty's rooftop",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_MistyRooftop"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "[Optional] Help Kiwi near the Badlands gas station dumpster",
+            "femaleVariant": "Help Kiwi at the Badlands gas station",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_SaveKiwi"
