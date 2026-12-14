@@ -75,7 +75,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "SHARD: HONEYPOT BREACH DOSSIER (KIWI BD / 20 INT DECRYPT)\\n\\nTwo-layer spiked braindance routed through Arasaka Counterintel. The Badlands convoy is bait designed to draw Maine's crew into a back-to-back Arasaka hit squad and MaxTac drop. Secondary manifest lists an unmarked prototype container anchored off-road: Cyberskeleton Limiter Override + Apex Counter-ICE.",
+            "femaleVariant": "SHARD: HONEYPOT BREACH DOSSIER (KIWI BD / 15 INT DECRYPT)\\n\\nTwo-layer spiked braindance routed through Arasaka Counterintel. The Badlands convoy is bait designed to draw Maine's crew into a back-to-back Arasaka hit squad and MaxTac drop. Secondary manifest lists an unmarked prototype container anchored off-road: Cyberskeleton Limiter Override + Apex Counter-ICE.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Shard_HoneypotDossier"
@@ -296,6 +296,27 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_MistyRooftop"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "[Optional] Help Kiwi near the Badlands gas station dumpster",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_SaveKiwi"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Kiwi's Tracking Shard",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_KiwiTrackingShard_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Encrypted telemetry shard handed over by Kiwi behind the Badlands gas station dumpster. Unlocks Mysterious Stranger backup.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_KiwiTrackingShard_Desc"
           }
         ]
       }

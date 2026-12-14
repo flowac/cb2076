@@ -115,6 +115,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   private let m_groundSnapApproxZ: Float;
   private let m_groundSnapYaw: Float;
   private let m_groundSnapAttemptsLeft: Int32;
+  private let m_groundSnapIndoorOnly: Bool;
   private let m_isKillingPuppet: Bool;
 
   // Smasher starting HP scaling & 3-step post-init settle state (transient only).
@@ -141,6 +142,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   public func OnAttach() -> Void {
     this.m_groundSnapDelayID = GetInvalidDelayID();
     this.m_groundSnapActive = false;
+    this.m_groundSnapIndoorOnly = false;
     this.m_isKillingPuppet = false;
     this.m_pendingSmasherHealthPercent = 100.0;
     this.m_smasherSettleDelayID = GetInvalidDelayID();
@@ -941,7 +943,23 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.TeleportToGroundSafe(pos.X, pos.Y, pos.Z, EdgerunnersConfig.BadlandsSpawnYaw());
   }
 
+  // Teleports V safely into Viktor Vektor's basement clinic beside his ripperdoc chair
+  // with strict indoor headroom (+2.0m, no +40m sky fallback) so V never snaps up to Misty's floor.
+  public func TeleportToVikClinic() -> Void {
+    let pos: Vector4 = EdgerunnersConfig.VikClinicWakeupPosition();
+    this.TeleportToGroundSafeInternal(pos.X, pos.Y, pos.Z, EdgerunnersConfig.VikClinicWakeupYaw(), true);
+  }
+
+  // Teleports V to the Badlands Gas Station dataterm (~8m SW of the dumpster) for Save Kiwi.
+  public func TeleportToBadlandsGasStation() -> Void {
+    this.TeleportToGroundSafe(1475.89, -1406.01, 51.26, -20.0);
+  }
+
   public func TeleportToGroundSafe(x: Float, y: Float, approxZ: Float, yaw: Float) -> Void {
+    this.TeleportToGroundSafeInternal(x, y, approxZ, yaw, false);
+  }
+
+  private func TeleportToGroundSafeInternal(x: Float, y: Float, approxZ: Float, yaw: Float, indoorOnly: Bool) -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
     let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
@@ -975,6 +993,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_groundSnapApproxZ = approxZ;
     this.m_groundSnapYaw = yaw;
     this.m_groundSnapAttemptsLeft = 12;
+    this.m_groundSnapIndoorOnly = indoorOnly;
 
     // Quiet 1.0s initial settle before first PhysX static raycast probe.
     this.ScheduleGroundSnapTick(1.0);
@@ -997,23 +1016,23 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return;
     }
 
-    // Two-pass World Static probe: headroom (+4m) first so V never snaps onto a roof,
-    // widening to +40m only if the first pass misses.
+    // Two-pass World Static probe: indoor headroom (+2.0m, no sky fallback) when indoorOnly=true
+    // so basement teleports (e.g. Vik's clinic) never snap up to street floors; outdoor uses +4m -> +40m.
     let top: Vector4;
     top.X = this.m_groundSnapX;
     top.Y = this.m_groundSnapY;
-    top.Z = this.m_groundSnapApproxZ + 4.0;
+    top.Z = this.m_groundSnapApproxZ + (this.m_groundSnapIndoorOnly ? 2.0 : 4.0);
     top.W = 1.0;
 
     let bottom: Vector4;
     bottom.X = this.m_groundSnapX;
     bottom.Y = this.m_groundSnapY;
-    bottom.Z = this.m_groundSnapApproxZ - 12.0;
+    bottom.Z = this.m_groundSnapApproxZ - (this.m_groundSnapIndoorOnly ? 3.0 : 12.0);
     bottom.W = 1.0;
 
     let trace: TraceResult;
     let didHit: Bool = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);
-    if !didHit || !TraceResult.IsValid(trace) {
+    if !this.m_groundSnapIndoorOnly && (!didHit || !TraceResult.IsValid(trace)) {
       top.Z = this.m_groundSnapApproxZ + 40.0;
       bottom.Z = -50.0;
       didHit = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);

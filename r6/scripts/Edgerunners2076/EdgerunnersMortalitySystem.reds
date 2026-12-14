@@ -862,6 +862,13 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     if this.IsSmasherPuppet(npc) {
       stateSys.RecordSmasherDefeated();
+      return;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let isKiwi: Bool = npc.GetRecordID() == EdgerunnersRecords.Kiwi()
+      || (IsDefined(castSys) && castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Kiwi));
+    if isKiwi {
+      stateSys.RecordKiwiDeath();
     }
   }
 

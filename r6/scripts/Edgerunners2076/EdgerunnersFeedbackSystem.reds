@@ -119,6 +119,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     }
     if this.m_devilFlatlineDelayID == GetInvalidDelayID() {
       this.RemoveEmbersTrapStatusEffects();
+      this.ClearSpikedBdKnockoutEffects();
     }
   }
 
@@ -488,7 +489,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     bb.SetVariant(GetAllBlackboardDefs().UI_Notifications.WarningMessage, ToVariant(msg), true);
   }
 
-  // Cinematic onscreen text banner via UI_Notifications.OnscreenMessage.
+    // Cinematic onscreen text banner via UI_Notifications.OnscreenMessage.
   public func ShowOnscreenMessage(text: String, duration: Float) -> Void {
     let bb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_Notifications);
     if !IsDefined(bb) {
@@ -501,6 +502,65 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     msg.isInstant = true;
     msg.type = SimpleMessageType.Neutral;
     bb.SetVariant(GetAllBlackboardDefs().UI_Notifications.OnscreenMessage, ToVariant(msg), true);
+  }
+
+  // Native left-HUD notification card via UI_CustomQuestNotification (zero Codeware).
+  public func ShowCustomQuestPopup(header: String, desc: String, fluffHeader: String, opt playSmsSound: Bool) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let defs: ref<UI_CustomQuestNotificationDef> = GetAllBlackboardDefs().UI_CustomQuestNotification;
+    let bb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(gi).Get(defs);
+    if IsDefined(bb) {
+      let data: CustomQuestNotificationData;
+      data.header = header;
+      data.desc = desc;
+      data.fluffHeader = fluffHeader;
+      bb.SetVariant(defs.data, ToVariant(data), true);
+    }
+    if playSmsSound {
+      let player: ref<GameObject> = this.GetLocalPlayer();
+      if IsDefined(player) {
+        GameObject.PlaySoundEvent(player, n"ui_phone_sms");
+      }
+    }
+  }
+
+  public func ShowSmsNotification(sender: String, body: String) -> Void {
+    this.ShowCustomQuestPopup(s"SMS // \(sender)", body, "INCOMING MESSAGE", true);
+    this.ShowOnscreenMessage(s"[\(sender)] \(body)", 6.5);
+  }
+
+  public func ShowMysteriousStrangerUnlockedPopup() -> Void {
+    this.ShowCustomQuestPopup("MYSTERIOUS STRANGER UNLOCKED", "Kiwi's Tracking Shard synced — backup unlocked.", "EDGERUNNERS 2076", true);
+    this.ShowWarningBanner("MYSTERIOUS STRANGER UNLOCKED", 5.5, SimpleMessageType.Relic, true);
+  }
+
+  public func StartSpikedBdKnockoutEffects() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if !IsDefined(player) || !IsDefined(ses) {
+      return;
+    }
+    let pid: EntityID = player.GetEntityID();
+    ses.ApplyStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessHeavy");
+    ses.ApplyStatusEffect(pid, t"GameplayRestriction.NoWeapons");
+    ses.ApplyStatusEffect(pid, t"GameplayRestriction.NoMovement");
+    GameObjectEffectHelper.StartEffectEvent(player, n"hacking_glitch_heavy");
+    this.ShowWarningBanner("SPIKED BD NEURAL FEEDBACK — BLACKING OUT...", 2.5, SimpleMessageType.Negative, true);
+  }
+
+  public func ClearSpikedBdKnockoutEffects() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if !IsDefined(player) || !IsDefined(ses) {
+      return;
+    }
+    let pid: EntityID = player.GetEntityID();
+    ses.RemoveStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessHeavy");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoWeapons");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoMovement");
+    GameObjectEffectHelper.StopEffectEvent(player, n"hacking_glitch_heavy");
   }
 
   // Resolves ArchiveXL secondaryKey via GetLocalizedTextByKey; falls back to English

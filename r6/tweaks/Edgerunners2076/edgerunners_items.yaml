@@ -26,3 +26,15 @@ Items.Edgerunners2076_ApexCounterICEDaemon:
   buyPrice: []
   tags:
     - Quest
+
+Items.Edgerunners2076_KiwiTrackingShard:
+  $base: Items.QuestItem
+  entityName: base_junk_item
+  itemCategory: ItemCategory.General
+  displayName: LocKey#Edgerunners2076_Item_KiwiTrackingShard_Name
+  localizedDescription: LocKey#Edgerunners2076_Item_KiwiTrackingShard_Desc
+  quality: Quality.Epic
+  iconPath: q003_chip_cracked
+  buyPrice: []
+  tags:
+    - Quest

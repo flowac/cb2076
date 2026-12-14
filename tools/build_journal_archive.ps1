@@ -61,8 +61,8 @@ try {
     }
     $phaseNode = $questNode.entries[1].Data
     $srcObjCount = @($phaseNode.entries).Count
-    if ($srcObjCount -ne 5) {
-        throw "Expected 5 quest objectives under '$($phaseNode.id)', found $srcObjCount."
+    if ($srcObjCount -ne 6) {
+        throw "Expected 6 quest objectives under '$($phaseNode.id)', found $srcObjCount."
     }
     Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', phase='$($phaseNode.id)', $srcObjCount objectives)."
 
