@@ -1,0 +1,132 @@
+================================================================================
+EDGERUNNERS 2076 — CUSTOM CAST ASSETS BUILD NOTES (100% ORIGINAL FROM-SCRATCH)
+================================================================================
+Builder Script : tools/build_cast_archive.ps1
+Output Archive : archive/pc/mod/Edgerunners2076.archive (47 CR2W files)
+Tooling        : tools/WolvenKit.Console/WolvenKit.CLI.exe (read-only game dir;
+                 all extraction, baking, painting, serialization & round-trip
+                 validation performed strictly in %TEMP%\cb2076_cast_build)
+
+IP & ORIGINALITY GUARANTEE
+--------------------------
+Every custom mesh, hair profile (.hp), procedural texture (.xbm), multilayer
+setup (.mlsetup), appearance (.app), and entity (.ent) in Edgerunners2076.archive
+is constructed programmatically from scratch by tools/build_cast_archive.ps1 using
+only Cyberpunk 2077 basegame templates and original color palettes, morph recipes,
+and procedural 2D drawing routines. Zero third-party mod assets are copied.
+
+================================================================================
+1. ENTITY TEMPLATES (.ent — 6 FILES)
+================================================================================
+- Vanilla-preserving patched .ent files (all original appearances preserved):
+  1. base\quest\minor_quests\mq025\characters\mq025_cesar.ent (+ david_martinez)
+  2. ep1\quest\primary_characters\songbird.ent (+ lucy_edgerunner)
+  3. base\quest\main_quests\part1\q112\characters\q112_arasaka_netrunner.ent (+ kiwi_edgerunner)
+  4. base\quest\tertiary_characters\placide.ent (+ maine_edgerunner)
+  5. ep1\characters\entities\gang\gang__ep1_tyger_wa.ent (+ rebecca_edgerunner fallback)
+- Dedicated native woman_small combat entity (loaded via TweakXL):
+  6. base\characters\appearances\edgerunners2076\rebecca.ent
+     Cloned from gang__ep1_tyger_wa.ent with defaultAppearance="rebecca_edgerunner",
+     retaining the real animated "root" (controlBinding="AnimationControllerComponent")
+     repointed to woman_small.rig, and "deformations" repointed to
+     woman_small_deformations.rig + woman_small_deformations.animgraph.
+
+================================================================================
+2. STANDALONE CHARACTER APPEARANCES (.app — 5 FILES)
+================================================================================
+All 5 appearances bind every root-level component directly to the .ent's real
+animated "root" (zero fake .app *_root components, zero T-pose/hover), strip
+AppearanceProxyMesh, clear parametersBuffer.parameterBuffers, zero meshProxy,
+and rebuild CruidDict, resolvedDependencies, and AppearanceVisualController.
+Female dangle hair meshes (Lucy, Kiwi, Rebecca) bind to an appearance-scoped
+"hair_dangle" entAnimatedComponent with autoHideDistance=50, LODMode=AlwaysVisible,
+and forceLODLevel=0 so hair never disappears at < 3m.
+
+  7.  david_martinez.app      — Short spiked black hair, Edgerunners jacket, black shirt/pants/boots
+  8.  lucy_edgerunner.app     — Western pwa face, pastel hair, anime eyes/under-eye liner, white bolero/top, black briefs/stockings/boots
+  9.  kiwi_edgerunner.app     — Ripperdoc pwa face, golden-blonde Evelyn hair, pink samurai mask, red bodysuit/coat/boots
+  10. maine_edgerunner.app    — Blonde flat-top, gold faceplate, full-length chrome arms, pure black Crystaljock jacket
+  11. rebecca_edgerunner.app  — Cute petite pwa face, neon-mint ponytails, cyber-accented pale body, clean teal/crimson heavy jacket
+
+================================================================================
+3. STATIC PWA MORPH-BAKED HEAD STACKS (18 .mesh FILES)
+================================================================================
+Baked via inline C# Cb2076PwaMorphBaker directly onto Int16-quantized vertex
+buffers of h0/he/heb/ht/hx_000_pwa_c__basehead.mesh using CDPR's basegame
+.morphtarget blobs (verified maxDeltaMm bounds):
+- Kiwi (6 meshes):    h041, h172, h073, h154, h105 (kiwi_eyes: h041 + eyelashes__ginger_copper)
+- Lucy (6 meshes):    h081 (Western deep-set eyes), h072 (straight high-bridge nose),
+                      h073, h154, h105 (lucy_eyes: h081 + eyelashes__ginger_copper;
+                      lucy_teeth: h073)
+- Rebecca (6 meshes): h041, h052, h043, h054, h105 (rebecca_eyes: h041 + rebecca_baby_pink
+                      + eyelashes__black_carbon; rebecca_teeth: h043)
+
+================================================================================
+4. MATCHED PORCELAIN-PALE SKIN MESHES (3 HEADS + 3 SHARED/BODY MESHES)
+================================================================================
+Warm-neutral porcelain tint (TintColor = RGB(255,242,236), TintScale = -0.72;
+zero blue-grey albino cast, zero neck seam):
+- lucy_head.mesh, kiwi_head.mesh, rebecca_head.mesh:
+  meshAppearance="01_ca_pale" with localMaterialBuffer.materials[1] patched.
+- edgerunners_wa_body_pale.mesh (shared by Lucy & Kiwi):
+  Cloned from t0_000_wa_base__full.mesh; localMaterialBuffer 01_ca_pale patched.
+- edgerunners_wa_seamfix_pale.mesh (shared by Lucy, Kiwi & Rebecca):
+  Cloned from t0_000_pwa_base__full_seamfix.mesh; preloadLocalMaterialInstances[0..1]
+  retargeted from engine\materials\metal_base.remt -> female_01_ca_pale.mi with
+  matching TintColor & TintScale.
+- rebecca_body.mesh (Rebecca only):
+  Cloned from t0_000_wa_base__full.mesh with matching porcelain TintColor/TintScale
+  plus Albedo -> rebecca_body_d01.xbm.
+
+================================================================================
+5. ORIGINAL BRIGHTER HAIR PROFILES & HAIR MESHES (4 FILES)
+================================================================================
+- lucy_hair_pastel.hp (CHairProfile, sampleCount=127):
+  Root-to-tip: 0.00 (245,248,255) pearl-white -> 0.38 (238,242,252) ->
+  0.72 (255,196,226) cotton-candy pink -> 1.00 (168,250,242) pastel-aqua tips.
+- lucy_hair.mesh:
+  Cloned from hh_011_wa__demo.mesh (keeps hair_dangle); silver_rose_cards converted
+  to a local CMaterialInstance on _master__long_bright.mi -> lucy_hair_pastel.hp.
+- rebecca_hair_mint.hp (CHairProfile, sampleCount=127):
+  Root-to-tip: 0.00 (72,190,172) -> 0.25 (110,235,212) -> 0.65 (120,255,228) ->
+  1.00 (165,255,238) bright luminous neon mint.
+- rebecca_hair.mesh:
+  Cloned from hh_106_wa__ponytails.mesh (keeps hair_dangle); teal_ombre_cards
+  converted to a local CMaterialInstance on _master__long_bright.mi -> rebecca_hair_mint.hp.
+
+================================================================================
+6. ORIGINAL PROCEDURAL TEXTURES (.xbm — 3 FILES)
+================================================================================
+Exported from basegame .xbm to PNG via WolvenKit.CLI, painted procedurally via
+System.Drawing.Bitmap/Graphics, and re-imported via WolvenKit.CLI import -k:
+- lucy_eyes_d01.xbm (512x512, from he_000_base_d02.xbm):
+  Paints ONLY r <= 172 around (255,255) so corner eyelash cards stay intact.
+  Crisp white sclera (248,248,252), luminous cyan-to-lavender-pink iris gradient
+  with deep indigo limbal ring, dark pupil, and dual white specular catchlights.
+  Bound on lucy_eyes.mesh (gradient_grey material repointed to direct-Albedo
+  circle_pink_eye.mi -> eye.mt so grey gradient shader never desaturates iris).
+- lucy_makeup_eyes_d01.xbm (256x256, from hx_eyes_makeup_01_d05.xbm):
+  Clean crimson-magenta RGB(220,28,62) anime lower-lid/under-eye liner curve
+  inside X=[76..204], Y=[126..166] on transparent alpha (zero black cat-eye wing).
+  Bound on lucy_makeup_eyes.mesh (red_05 DiffuseTexture).
+- rebecca_body_d01.xbm (1024x1024, from t0_000_wa__c_base_d02.xbm):
+  High-saturation neon-pink RGB(235,20,125) minimalist geometric cyber-circuit
+  lines + nodes painted inside verified collarbone, forearm, and outer-thigh UV
+  zones (survives -0.72 porcelain skin tint cleanly).
+
+================================================================================
+7. ORIGINAL CUSTOM GARMENT MESHES & MLSETUPS (8 FILES)
+================================================================================
+- maine_jacket.mesh + maine_jacket.mlsetup:
+  Pure black Crystaljock bomber jacket (camo replaced with clean denim, dust/dirt
+  layers zeroed, all active layers set to 3eaf77_null).
+- lucy_bolero.mesh + lucy_bolero_white.mlsetup:
+  Plain solid white bolero (layer 0 cotton_shirt_clean_02_30 + 2898f2_null; all
+  overlay/stripe/logo/dirt layers zeroed).
+- lucy_top.mesh + lucy_top_white.mlsetup:
+  Plain solid white torso-only top (same clean white mlsetup recipe).
+- rebecca_jacket.mesh + rebecca_jacket.mlsetup:
+  Cloned from t2_064_pwa_jacket__t2_player_heavy.mesh (material[9]) + green_blue
+  mlsetup; grime/wear layers (L3, L16, L18, L19) zeroed; charcoal trim (3eaf77_null),
+  bright teal-cyan outer shell (fcf1b4_null / 4f3b25_null), and vivid crimson
+  accent panels (c2162c_null on L1, L11).

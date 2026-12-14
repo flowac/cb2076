@@ -187,3 +187,23 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
   - `StartBadlandsDoubleGauntlet()`, `StartCorpoPlazaEncounter()`, and `StartEmbersTrapEncounter()` run non-destructive `ResetTransientEncounterState()` (cancelling stale pending launches/waves/cast while preserving `QuestsSystem` story facts and the `5.0 km` Ghost Ping mappin).
   - Location detection uses `IsPlayerInBadlands()` (`District.IsBadlands()` + up to 2 `ParentDistrict()` hops for `Badlands` / `NorthBadlands` / `SouthBadlands`), `IsPlayerNearCorpoPlaza()` (`<= 65m`), and `IsPlayerNearEmbers()` (`<= 45m`).
   - When V is outside the target zone, the encounter calls `TeleportToBadlands()` / `TeleportToCorpoPlaza()` / `TeleportToEmbers()` and polls via `EdgerunnersLaunchPollRequest` (`0.25s`, max `20` attempts) until `!castSys.IsGroundSnapActive()` and static terrain raycasts hit + `2` settle ticks (`0.5s`), ensuring NPCs spawn on streamed ground and the 10s Corpo Plaza triage clock never ticks during cross-map loading.
+
+---
+
+## 7. Phase 5 Native ArchiveXL `.journal` & Interactive Afterlife `[F]` Prompt
+
+- **Native ArchiveXL Quest Resource (`archive/pc/mod/Edgerunners2076_Journal.archive`)**:
+  - Authored in `source/archive/edgerunners2076/journal/edgerunners2076.journal.json`, cooked and packed via `tools/build_journal_archive.ps1`, and registered under `journal:` in `archive/pc/mod/edgerunners2076.xl` (`edgerunners2076\journal\edgerunners2076.journal`).
+  - Quest path: `quests/side_quest/edgerunners_2076` (`SideQuest`, `LocKey#Edgerunners2076_Journal_QuestTitle` / `LocKey#Edgerunners2076_Journal_QuestDesc`), with `phase_main` objectives:
+    - `01_talk_kiwi` (`LocKey#Edgerunners2076_Journal_Obj_TalkKiwi`)
+    - `02_badlands_honeypot` (`LocKey#Edgerunners2076_Journal_Obj_BadlandsHoneypot`)
+    - `03_badlands_extract` (`LocKey#Edgerunners2076_Journal_Obj_BadlandsExtract`)
+    - `04_corpo_plaza` (`LocKey#Edgerunners2076_Journal_Obj_CorpoPlaza`)
+    - `05_misty_rooftop` (`LocKey#Edgerunners2076_Journal_Obj_MistyRooftop`)
+  - `EdgerunnersEncounterSystem` (`ActivateEdgerunnersJournalQuest()`, `SyncEdgerunnersJournalStage()`, `ResetEdgerunnersJournalQuest()`) drives `JournalManager.ChangeEntryState` + `TrackEntry` across all in-world transitions and CET shortcuts, and resets all entries to `Inactive` inside `EdgerunnersStateSystem.ResetAllStoryFacts()`.
+  - **HUD Coordination**: When `IsNativeJournalLoaded()` is true, static travel/Afterlife/rooftop objectives render natively via `JournalManager`, while `QuestTrackerGameController`'s live override remains active for real-time combat and countdown tickers (Wave 1/2 remaining enemies, 120s extraction timer, 10s AV triage timer, Smasher live HP %).
+- **Interactive Afterlife `[F]` Talk-to-Kiwi Trigger**:
+  - Entering `LittleChina_Afterlife` before the quest starts spawns Kiwi (`3.5m` ahead) with a pulsing pin (`"KIWI: TALK [F] — SPIKED BD SHARD"`).
+  - Approaching within `<= 2.8m` while out of combat publishes a native `UIInteractions.InteractionChoiceHub` (`id = 207601`, `Choice1` `[F]`, showing `[20 INT] Decrypt Spiked BD` or `Take Spiked BD (INT < 20)`) and registers `player.RegisterInputListener(this, n"Choice1")`.
+  - Pressing `[F]` (`OnAction` `JustReleased`) runs `ClearAfterlifeKiwiPrompt()`, `ActivateEdgerunnersJournalQuest()`, and `AttemptKiwiBDBreach()`.
+  - `ClearAfterlifeKiwiPrompt()` unconditionally clears the hub and unregisters `Choice1` on `Distance > 3.2m`, leaving Afterlife, entering combat, triggering the choice, `ResetTransientEncounterState()`, `CleanupAllEncounters()`, `OnDetach()`, and `OnRestored()`.

@@ -1083,6 +1083,10 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 
     this.SyncRooftopAndCreditsFacts();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.ResetEdgerunnersJournalQuest();
+    }
     this.DebugLog("Reset all Edgerunners 2076 story facts (preserved Friendly Fire config).");
   }
 

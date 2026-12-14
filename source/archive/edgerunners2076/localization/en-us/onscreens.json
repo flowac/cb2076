@@ -247,6 +247,55 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_AllyKia"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Edgerunners 2076: Parallel Timeline",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_QuestTitle"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Intercept Kiwi's spiked braindance at the Afterlife, expose Arasaka's Badlands honeypot, and ride into Corpo Plaza before Adam Smasher tears David Martinez apart. Every ally you call in can bleed out—and every choice locks or opens Misty's Rooftop.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_QuestDesc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Talk to Kiwi at the Afterlife about the spiked BD shard",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_TalkKiwi"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Travel to Sunset Motel in the Badlands to spring Arasaka's honeypot",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_BadlandsHoneypot"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Extract from the Badlands highway before time expires (Optional: loot Limiter Override)",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_BadlandsExtract"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Proceed to Corpo Plaza to intercept Adam Smasher and stabilize David",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_CorpoPlaza"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Meet at Misty's Rooftop for the final choice",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_MistyRooftop"
           }
         ]
       }

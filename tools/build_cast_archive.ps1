@@ -850,6 +850,384 @@ function Build-PatchedMlsetupMeshJson {
     [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
 }
 
+function Set-PorcelainSkinTintValues {
+    param(
+        $MaterialObj,
+        [int]$Red = 255,
+        [int]$Green = 242,
+        [int]$Blue = 236,
+        [int]$Alpha = 255,
+        [double]$TintScale = -0.72
+    )
+    $vals = New-Object System.Collections.ArrayList
+    if ($null -ne $MaterialObj.PSObject.Properties["values"] -and $null -ne $MaterialObj.values) {
+        foreach ($v in @($MaterialObj.values)) {
+            if ($null -ne $v.PSObject.Properties["TintColor"] -or $null -ne $v.PSObject.Properties["TintScale"]) {
+                continue
+            }
+            $vals.Add($v) | Out-Null
+        }
+    }
+    $vals.Add([ordered]@{
+        '$type' = "Color"
+        TintColor = [ordered]@{
+            '$type' = "Color"
+            Alpha = $Alpha
+            Blue = $Blue
+            Green = $Green
+            Red = $Red
+        }
+    }) | Out-Null
+    $vals.Add([ordered]@{
+        '$type' = "Float"
+        TintScale = $TintScale
+    }) | Out-Null
+    Set-JsonProp -Obj $MaterialObj -Name "values" -Value @($vals)
+}
+
+function Build-PaleBodyMeshJson {
+    param(
+        [string]$SourceMeshJsonPath,
+        [string]$OutMeshJsonPath,
+        [string]$AlbedoDepotPath = ""
+    )
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
+    $me = @($rc.materialEntries) | Where-Object { [string]$_.name.'$value' -eq "01_ca_pale" -and [int]$_.isLocalInstance -eq 1 } | Select-Object -First 1
+    if ($null -eq $me) { throw "Could not find local materialEntry '01_ca_pale' in '$SourceMeshJsonPath'." }
+    $mat = $rc.localMaterialBuffer.materials[[int]$me.index]
+    Set-PorcelainSkinTintValues -MaterialObj $mat
+    if (-not [string]::IsNullOrWhiteSpace($AlbedoDepotPath)) {
+        $vals = New-Object System.Collections.ArrayList
+        foreach ($v in @($mat.values)) {
+            if ($null -ne $v.PSObject.Properties["Albedo"]) { continue }
+            $vals.Add($v) | Out-Null
+        }
+        $vals.Add([ordered]@{
+            '$type' = "rRef:ITexture"
+            Albedo = [ordered]@{
+                DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $AlbedoDepotPath }
+                Flags = "Default"
+            }
+        }) | Out-Null
+        Set-JsonProp -Obj $mat -Name "values" -Value @($vals)
+    }
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-HairProfileJson {
+    param(
+        [string]$SourceHpJsonPath,
+        [string]$OutHpJsonPath,
+        [array]$RootToTipStops,
+        [array]$IdStops
+    )
+    $hpObj = Get-Content -LiteralPath $SourceHpJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $hpObj.Data.RootChunk
+    $rc.sampleCount = 127
+
+    $rtt = New-Object System.Collections.ArrayList
+    foreach ($s in $RootToTipStops) {
+        $rtt.Add([ordered]@{
+            '$type' = "rendGradientEntry"
+            color = [ordered]@{ '$type' = "Color"; Alpha = 255; Blue = [int]$s.B; Green = [int]$s.G; Red = [int]$s.R }
+            value = [double]$s.V
+        }) | Out-Null
+    }
+    $ids = New-Object System.Collections.ArrayList
+    foreach ($s in $IdStops) {
+        $ids.Add([ordered]@{
+            '$type' = "rendGradientEntry"
+            color = [ordered]@{ '$type' = "Color"; Alpha = 255; Blue = [int]$s.B; Green = [int]$s.G; Red = [int]$s.R }
+            value = [double]$s.V
+        }) | Out-Null
+    }
+    Set-JsonProp -Obj $rc -Name "gradientEntriesRootToTip" -Value @($rtt)
+    Set-JsonProp -Obj $rc -Name "gradientEntriesID" -Value @($ids)
+
+    $jsonOut = $hpObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutHpJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-CustomHairMeshJson {
+    param(
+        [string]$SourceMeshJsonPath,
+        [string]$OutMeshJsonPath,
+        [string]$MaterialEntryName,
+        [string]$HairProfileDepotPath
+    )
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
+    $me = @($rc.materialEntries) | Where-Object { [string]$_.name.'$value' -eq $MaterialEntryName } | Select-Object -First 1
+    if ($null -eq $me) { throw "Could not find materialEntry '$MaterialEntryName' in '$SourceMeshJsonPath'." }
+
+    $mats = New-Object System.Collections.ArrayList
+    foreach ($m in @($rc.localMaterialBuffer.materials)) { $mats.Add($m) | Out-Null }
+    $newIdx = $mats.Count
+    $mats.Add([ordered]@{
+        '$type' = "CMaterialInstance"
+        audioTag = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+        baseMaterial = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "base\characters\common\hair\textures\hair_profiles\_master__long_bright.mi" }
+            Flags = "Default"
+        }
+        cookingPlatform = "PLATFORM_None"
+        enableMask = 0
+        metadata = $null
+        resourceVersion = 4
+        values = @(
+            [ordered]@{
+                '$type' = "rRef:CHairProfile"
+                HairProfile = [ordered]@{
+                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $HairProfileDepotPath }
+                    Flags = "Default"
+                }
+            }
+        )
+    }) | Out-Null
+
+    $rc.localMaterialBuffer.materials = @($mats)
+    $me.isLocalInstance = 1
+    $me.index = $newIdx
+
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-RebeccaJacketMlsetupJson {
+    param([string]$SourceMlsetupJsonPath, [string]$OutMlsetupJsonPath)
+    $mlObj = Get-Content -LiteralPath $SourceMlsetupJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $layers = @($mlObj.Data.RootChunk.layers)
+    if ($layers.Count -lt 20) { throw "Expected 20 layers in '$SourceMlsetupJsonPath', got $($layers.Count)." }
+
+    # Zero grime, scratches, edgewear & dirt (L3, L16, L18, L19).
+    foreach ($zi in @(3, 16, 18, 19)) {
+        $layers[$zi].opacity = 0
+    }
+    # Clean charcoal trim & padding (L0, L2, L4, L13).
+    foreach ($ci in @(0, 2, 4, 13)) {
+        $layers[$ci].opacity = 1
+        $layers[$ci].colorScale.'$value' = "3eaf77_null"
+    }
+    # Bright clean teal-cyan outer jacket shell (L5, L6, L7, L8, L9, L15, L17).
+    foreach ($ti in @(5, 7, 9, 15)) {
+        $layers[$ti].opacity = 1
+        $layers[$ti].colorScale.'$value' = "fcf1b4_null"
+    }
+    foreach ($ti in @(6, 8, 17)) {
+        $layers[$ti].opacity = 1
+        $layers[$ti].colorScale.'$value' = "4f3b25_null"
+    }
+    # Vivid crimson accent panels/straps (L1, L11).
+    foreach ($ai in @(1, 11)) {
+        $layers[$ai].opacity = 1
+        $layers[$ai].colorScale.'$value' = "c2162c_null"
+    }
+
+    $jsonOut = $mlObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMlsetupJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-LucyEyesTextureXbm {
+    param(
+        [string]$SourceXbmPath,
+        [string]$TexWorkDir,
+        [string]$OutXbmPath
+    )
+    if (-not (Test-Path -LiteralPath $TexWorkDir)) { New-Item -ItemType Directory -Path $TexWorkDir -Force | Out-Null }
+    $workXbm = Join-Path $TexWorkDir "lucy_eyes_d01.xbm"
+    $workPng = Join-Path $TexWorkDir "lucy_eyes_d01.png"
+    Copy-Item -LiteralPath $SourceXbmPath -Destination $workXbm -Force
+
+    Invoke-Wkit -Arguments @("export", $workXbm, "-o", $TexWorkDir, "--uext", "png", "--gamepath", $GameDir) | Out-Null
+    if (-not (Test-Path -LiteralPath $workPng)) { throw "Failed to export '$workXbm' to PNG." }
+
+    Add-Type -AssemblyName System.Drawing
+    $bmp = [System.Drawing.Bitmap]::new($workPng)
+    try {
+        $cx = 255.0; $cy = 255.0
+        for ($y = 0; $y -lt $bmp.Height; $y++) {
+            for ($x = 0; $x -lt $bmp.Width; $x++) {
+                $dx = $x - $cx; $dy = $y - $cy
+                $r = [Math]::Sqrt($dx * $dx + $dy * $dy)
+                if ($r -gt 172.0) { continue }
+                if ($r -le 28.0) {
+                    $bmp.SetPixel($x, $y, [System.Drawing.Color]::FromArgb(255, 16, 12, 28))
+                } elseif ($r -le 88.0) {
+                    # Original bright anime gradient: luminous cyan upper/inner -> pastel lavender mid -> bright rose-pink lower/outer + deep limbal ring.
+                    $tRad = ($r - 28.0) / 60.0
+                    $tVert = [Math]::Max(0.0, [Math]::Min(1.0, ($dy + 88.0) / 176.0))
+                    $mix = 0.55 * $tVert + 0.45 * $tRad
+                    if ($mix -lt 0.5) {
+                        $u = $mix * 2.0
+                        $rr = [int][Math]::Round(96 + (192 - 96) * $u)
+                        $gg = [int][Math]::Round(240 + (158 - 240) * $u)
+                        $bb = [int][Math]::Round(255 + (255 - 255) * $u)
+                    } else {
+                        $u = ($mix - 0.5) * 2.0
+                        $rr = [int][Math]::Round(192 + (255 - 192) * $u)
+                        $gg = [int][Math]::Round(158 + (154 - 158) * $u)
+                        $bb = [int][Math]::Round(255 + (218 - 255) * $u)
+                    }
+                    if ($r -gt 81.0) {
+                        $lim = ($r - 81.0) / 7.0
+                        $rr = [int][Math]::Round($rr * (1.0 - 0.55 * $lim) + 52 * 0.55 * $lim)
+                        $gg = [int][Math]::Round($gg * (1.0 - 0.55 * $lim) + 36 * 0.55 * $lim)
+                        $bb = [int][Math]::Round($bb * (1.0 - 0.55 * $lim) + 92 * 0.55 * $lim)
+                    }
+                    $bmp.SetPixel($x, $y, [System.Drawing.Color]::FromArgb(255, $rr, $gg, $bb))
+                } else {
+                    # Crisp bright clean white sclera with soft outer edge shading.
+                    $sFade = [Math]::Max(0.0, ($r - 150.0) / 22.0)
+                    $sv = [int][Math]::Round(248 - 18 * $sFade)
+                    $bmp.SetPixel($x, $y, [System.Drawing.Color]::FromArgb(255, $sv, $sv, [Math]::Min(255, $sv + 4)))
+                }
+            }
+        }
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $wBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(245, 255, 255, 255))
+        $g.FillEllipse($wBrush, 236, 234, 15, 15)
+        $g.FillEllipse($wBrush, 263, 261, 7, 7)
+        $wBrush.Dispose()
+        $g.Dispose()
+
+        $tmpPng = Join-Path $TexWorkDir "lucy_eyes_d01_painted.png"
+        $bmp.Save($tmpPng, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $bmp.Dispose()
+    }
+    Move-Item -LiteralPath (Join-Path $TexWorkDir "lucy_eyes_d01_painted.png") -Destination $workPng -Force
+    Invoke-Wkit -Arguments @("import", $workPng, "-o", $TexWorkDir, "-k") | Out-Null
+    Copy-Item -LiteralPath $workXbm -Destination $OutXbmPath -Force
+    Write-Host "  - Built lucy_eyes_d01.xbm (512x512 luminous cyan-lavender-pink iris + crisp white sclera, r<=172)"
+}
+
+function Build-LucyMakeupEyesTextureXbm {
+    param(
+        [string]$SourceXbmPath,
+        [string]$TexWorkDir,
+        [string]$OutXbmPath
+    )
+    if (-not (Test-Path -LiteralPath $TexWorkDir)) { New-Item -ItemType Directory -Path $TexWorkDir -Force | Out-Null }
+    $workXbm = Join-Path $TexWorkDir "lucy_makeup_eyes_d01.xbm"
+    $workPng = Join-Path $TexWorkDir "lucy_makeup_eyes_d01.png"
+    Copy-Item -LiteralPath $SourceXbmPath -Destination $workXbm -Force
+
+    Invoke-Wkit -Arguments @("export", $workXbm, "-o", $TexWorkDir, "--uext", "png", "--gamepath", $GameDir) | Out-Null
+    if (-not (Test-Path -LiteralPath $workPng)) { throw "Failed to export '$workXbm' to PNG." }
+
+    Add-Type -AssemblyName System.Drawing
+    $bmp = [System.Drawing.Bitmap]::new(256, 256, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        # Paint crisp bright crimson-magenta anime under-eye/lower-lid curve inside X=[76..204], Y=[126..166] (zero black upper cat-eye wing).
+        for ($y = 126; $y -le 166; $y++) {
+            for ($x = 76; $x -le 204; $x++) {
+                $u = ($x - 140.0) / 64.0
+                $curveY = 152.0 - 14.0 * ($u * $u)
+                $dist = [Math]::Abs($y - $curveY)
+                $halfW = 7.5 * (1.0 - 0.55 * ($u * $u))
+                if ($dist -lt $halfW) {
+                    $alphaF = [Math]::Pow(1.0 - ($dist / $halfW), 0.75) * (1.0 - 0.35 * ($u * $u))
+                    $a = [Math]::Max(0, [Math]::Min(255, [int][Math]::Round($alphaF * 235.0)))
+                    $bmp.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($a, 220, 28, 62))
+                }
+            }
+        }
+        $bmp.Save($workPng, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $bmp.Dispose()
+    }
+    Invoke-Wkit -Arguments @("import", $workPng, "-o", $TexWorkDir, "-k") | Out-Null
+    Copy-Item -LiteralPath $workXbm -Destination $OutXbmPath -Force
+    Write-Host "  - Built lucy_makeup_eyes_d01.xbm (256x256 crimson-magenta RGB(220,28,62) under-eye liner, zero black wing)"
+}
+
+function Build-RebeccaBodyTextureXbm {
+    param(
+        [string]$SourceXbmPath,
+        [string]$TexWorkDir,
+        [string]$OutXbmPath
+    )
+    if (-not (Test-Path -LiteralPath $TexWorkDir)) { New-Item -ItemType Directory -Path $TexWorkDir -Force | Out-Null }
+    $workXbm = Join-Path $TexWorkDir "rebecca_body_d01.xbm"
+    $workPng = Join-Path $TexWorkDir "rebecca_body_d01.png"
+    Copy-Item -LiteralPath $SourceXbmPath -Destination $workXbm -Force
+
+    Invoke-Wkit -Arguments @("export", $workXbm, "-o", $TexWorkDir, "--uext", "png", "--gamepath", $GameDir) | Out-Null
+    if (-not (Test-Path -LiteralPath $workPng)) { throw "Failed to export '$workXbm' to PNG." }
+
+    Add-Type -AssemblyName System.Drawing
+    $bmp = [System.Drawing.Bitmap]::new($workPng)
+    try {
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $neonPink = [System.Drawing.Color]::FromArgb(245, 235, 20, 125)
+        $penThin = [System.Drawing.Pen]::new($neonPink, 3.0)
+        $penBold = [System.Drawing.Pen]::new($neonPink, 4.0)
+        $brush = [System.Drawing.SolidBrush]::new($neonPink)
+
+        # Front collarbone minimalist cyber-circuit accents (verified UV X=[320..491], Y=[108..158]).
+        $g.DrawLine($penBold, 342, 126, 384, 134)
+        $g.DrawLine($penBold, 468, 126, 426, 134)
+        $g.DrawLine($penThin, 355, 138, 392, 145)
+        $g.DrawLine($penThin, 455, 138, 418, 145)
+        $g.FillEllipse($brush, 382, 131, 6, 6)
+        $g.FillEllipse($brush, 422, 131, 6, 6)
+
+        # Right forearm minimalist cyber-circuit stripes (verified UV X=[37..216], Y=[178..371]).
+        $g.DrawLine($penBold, 78, 236, 174, 248)
+        $g.DrawLine($penThin, 82, 252, 166, 262)
+        $g.DrawLine($penThin, 118, 256, 118, 294)
+        $g.FillEllipse($brush, 115, 292, 7, 7)
+
+        # Left forearm minimalist cyber-circuit stripes (verified UV X=[39..218], Y=[690..882]).
+        $g.DrawLine($penBold, 80, 748, 176, 760)
+        $g.DrawLine($penThin, 84, 764, 168, 774)
+        $g.DrawLine($penThin, 120, 768, 120, 806)
+        $g.FillEllipse($brush, 117, 804, 7, 7)
+
+        # Right outer thigh minimalist cyber-circuit chevron (verified UV X=[811..875], Y=[93..189]).
+        $g.DrawLine($penBold, 824, 116, 862, 134)
+        $g.DrawLine($penBold, 862, 134, 828, 166)
+        $g.DrawLine($penThin, 834, 112, 864, 126)
+        $g.FillEllipse($brush, 825, 163, 7, 7)
+
+        # Left outer thigh minimalist cyber-circuit chevron (verified UV X=[721..785], Y=[605..701]).
+        $g.DrawLine($penBold, 734, 628, 772, 646)
+        $g.DrawLine($penBold, 772, 646, 738, 678)
+        $g.DrawLine($penThin, 744, 624, 774, 638)
+        $g.FillEllipse($brush, 735, 675, 7, 7)
+
+        $penThin.Dispose(); $penBold.Dispose(); $brush.Dispose(); $g.Dispose()
+        $tmpPng = Join-Path $TexWorkDir "rebecca_body_d01_painted.png"
+        $bmp.Save($tmpPng, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $bmp.Dispose()
+    }
+    Move-Item -LiteralPath (Join-Path $TexWorkDir "rebecca_body_d01_painted.png") -Destination $workPng -Force
+    Invoke-Wkit -Arguments @("import", $workPng, "-o", $TexWorkDir, "-k") | Out-Null
+    Copy-Item -LiteralPath $workXbm -Destination $OutXbmPath -Force
+    Write-Host "  - Built rebecca_body_d01.xbm (1024x1024 neon-pink RGB(235,20,125) minimalist cyber-circuit accents)"
+}
+
+function Build-PaleSeamfixMeshJson {
+    param([string]$SourceMeshJsonPath, [string]$OutMeshJsonPath)
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
+    $preloads = @($rc.preloadLocalMaterialInstances)
+    if ($preloads.Count -lt 2) { throw "Expected at least 2 preloadLocalMaterialInstances in '$SourceMeshJsonPath', got $($preloads.Count)." }
+    for ($i = 0; $i -lt $preloads.Count; $i++) {
+        $d = $preloads[$i].Data
+        $d.baseMaterial.DepotPath.'$value' = "base\characters\common\skin\character_mat_instance\female\body\female_01_ca_pale.mi"
+        $d.baseMaterial.DepotPath.'$storage' = "string"
+        Set-PorcelainSkinTintValues -MaterialObj $d
+    }
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function Build-KiwiEyeTextureXbm {
     param(
         [string]$SourceXbmPath,
@@ -953,7 +1331,7 @@ function Build-LucyAppJson {
         if ($cname -eq "AppearanceProxyMesh" -or $cname -eq "cyberdeck_setup" -or $cname -eq "Slot0008") { continue }
         if ($meshPath -match "(proxy\\|q108_cyberdeck|i1_121_|h1_048_|h1_015_|s1_068_|g1_014_|t0_005_wa_body__t_bug)") { continue }
 
-        # Swap face_rig + head/eyes/teeth/brows to Ripperdoc pwa head stack (h041, h052, h073, h154, h105).
+        # Swap face_rig + head/eyes/teeth/brows to Western/European pwa head stack (h081, h072, h073, h154, h105).
         if ($cname -eq "face_rig") {
             foreach ($o in @($comp, $chunk)) {
                 $o.rig.DepotPath.'$value' = "base\characters\head\player_base_heads\player_female_average\h0_000_pwa_c__basehead\h0_000_pwa_c__basehead_skeleton.rig"
@@ -967,7 +1345,7 @@ function Build-LucyAppJson {
                 $o.name.'$value' = "lucy_head"
                 $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\lucy_head.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
-                $o.meshAppearance.'$value' = "01_ca_pale_d04"
+                $o.meshAppearance.'$value' = "01_ca_pale"
             }
         }
         if ($meshPath -match "he_096_wa_a__young\.mesh") {
@@ -996,7 +1374,7 @@ function Build-LucyAppJson {
         }
         if ($meshPath -match "t0_000_wa_base__full\.mesh") {
             foreach ($o in @($comp, $chunk)) {
-                $o.mesh.DepotPath.'$value' = "base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"
+                $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\edgerunners_wa_body_pale.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
                 $o.meshAppearance.'$value' = "01_ca_pale"
                 # Standard body with chest (0) + lower legs/feet (5,6,7) hidden; neck, arms, midriff, hips & exposed upper thighs (4) solid.
@@ -1022,7 +1400,7 @@ function Build-LucyAppJson {
 
     $hairPair = New-ClonedGarmentPair -TemplateComp $faceSkinnedTemplateComp -TemplateChunk $faceSkinnedTemplateChunk `
         -CompName "lucy_hair_demo" `
-        -MeshPath "base\characters\common\hair\hh_011_wa__demo\hh_011_wa__demo.mesh" `
+        -MeshPath "base\characters\appearances\edgerunners2076\lucy_hair.mesh" `
         -MeshApp "silver_rose" -ChunkMask "18446744073709551615" -Cruid "920760000000000201" `
         -NextHandleId ([ref]$nextHandleId) -BindToRoot $false -BindNameOverride "hair_dangle"
     Set-MeshVisibilityProps -Comp $hairPair[0] -Chunk $hairPair[1] -AutoHideDistance 50 -LODMode "AlwaysVisible" -ForceLODLevel 0
@@ -1030,7 +1408,7 @@ function Build-LucyAppJson {
     $keptChunks.Add($hairPair[1]) | Out-Null
 
     $faceMakeups = @(
-        @{ Name = "lucy_makeup_eyes"; Mesh = "base\characters\appearances\edgerunners2076\lucy_makeup_eyes.mesh"; App = "red_27";  Mask = "18446744073709551615"; Cruid = "920760000000000206" },
+        @{ Name = "lucy_makeup_eyes"; Mesh = "base\characters\appearances\edgerunners2076\lucy_makeup_eyes.mesh"; App = "red_05";  Mask = "18446744073709551615"; Cruid = "920760000000000206" },
         @{ Name = "lucy_makeup_lips"; Mesh = "base\characters\appearances\edgerunners2076\lucy_makeup_lips.mesh"; App = "pink_01"; Mask = "18446744073709551615"; Cruid = "920760000000000207" }
     )
     foreach ($mk in $faceMakeups) {
@@ -1044,7 +1422,7 @@ function Build-LucyAppJson {
 
     $seamPair = New-ClonedGarmentPair -TemplateComp $faceSkinnedTemplateComp -TemplateChunk $faceSkinnedTemplateChunk `
         -CompName "lucy_neck_seamfix" `
-        -MeshPath "base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full_seamfix.mesh" `
+        -MeshPath "base\characters\appearances\edgerunners2076\edgerunners_wa_seamfix_pale.mesh" `
         -MeshApp "default" -ChunkMask "18446744073709551615" -Cruid "920760000000000209" `
         -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
     Set-MeshVisibilityProps -Comp $seamPair[0] -Chunk $seamPair[1] -AutoHideDistance 0
@@ -1272,7 +1650,7 @@ function Build-KiwiAppJson {
                 $o.name.'$value' = "kiwi_head"
                 $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\kiwi_head.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
-                $o.meshAppearance.'$value' = "01_ca_pale_d04"
+                $o.meshAppearance.'$value' = "01_ca_pale"
             }
         }
         if ($meshPath -match "he_023_wa_a__middle\.mesh") {
@@ -1313,10 +1691,10 @@ function Build-KiwiAppJson {
             Set-MeshVisibilityProps -Comp $comp -Chunk $chunk -AutoHideDistance 50 -LODMode "AlwaysVisible" -ForceLODLevel 0
         }
 
-        # Standard woman_average body + 01_ca_pale skin; hide chest/torso/legs under t1_091 catsuit (keep neck + ankle seam + hands).
+        # Standard woman_average body + porcelain-pale skin; hide chest/torso/legs under t1_091 catsuit (keep neck + ankle seam + hands).
         if ($meshPath -match "t0_000_wa_base__full\.mesh") {
             foreach ($o in @($comp, $chunk)) {
-                $o.mesh.DepotPath.'$value' = "base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"
+                $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\edgerunners_wa_body_pale.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
                 $o.meshAppearance.'$value' = "01_ca_pale"
                 $o.chunkMask = "18446735849126237250"
@@ -1345,10 +1723,10 @@ function Build-KiwiAppJson {
         $keptChunks.Add($pair[1]) | Out-Null
     }
 
-    # Neck seamfix for pwa basehead -> wa_base body (bound to real animated root).
+    # Neck seamfix for pwa basehead -> porcelain-pale body (bound to real animated root).
     $seamPair = New-ClonedGarmentPair -TemplateComp $faceSkinnedTemplateComp -TemplateChunk $faceSkinnedTemplateChunk `
         -CompName "kiwi_neck_seamfix" `
-        -MeshPath "base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full_seamfix.mesh" `
+        -MeshPath "base\characters\appearances\edgerunners2076\edgerunners_wa_seamfix_pale.mesh" `
         -MeshApp "default" -ChunkMask "18446744073709551615" -Cruid "920760000000000307" `
         -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
     Set-MeshVisibilityProps -Comp $seamPair[0] -Chunk $seamPair[1] -AutoHideDistance 0
@@ -1533,7 +1911,7 @@ function Build-RebeccaAppJson {
                 $o.name.'$value' = "rebecca_head"
                 $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\rebecca_head.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
-                $o.meshAppearance.'$value' = "01_ca_pale_d04"
+                $o.meshAppearance.'$value' = "01_ca_pale"
             }
         }
         if ($meshPath -match "he_096_wa_a__young\.mesh") {
@@ -1560,10 +1938,10 @@ function Build-RebeccaAppJson {
                 $o.meshAppearance.'$value' = "teal_ash__03"
             }
         }
-        # Matched 01_ca_pale skin (seamless with 01_ca_pale_d04 head, fixing cool-blue albino mismatch) + standard body hiding feet (7) under chunky shoes.
+        # Matched porcelain-pale skin + minimalist neon-pink cyber-circuit accents (seamless with 01_ca_pale head) + standard body hiding feet (7) under chunky shoes.
         if ($meshPath -match "t0_000_wa_base__full\.mesh") {
             foreach ($o in @($comp, $chunk)) {
-                $o.mesh.DepotPath.'$value' = "base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"
+                $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\rebecca_body.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
                 $o.meshAppearance.'$value' = "01_ca_pale"
                 $o.chunkMask = "18446742973660790655"
@@ -1586,10 +1964,10 @@ function Build-RebeccaAppJson {
     $keptComponents.Add($hdPair[0]) | Out-Null
     $keptChunks.Add($hdPair[1]) | Out-Null
 
-    # Rebecca twin high pigtails (teal_ombre, bound to hair_dangle) + hair bands & neck seamfix (bound to real animated root).
+    # Rebecca twin high pigtails (bright neon-mint custom hair, bound to hair_dangle) + hair bands & neck seamfix (bound to real animated root).
     $ponyPair = New-ClonedGarmentPair -TemplateComp $faceSkinnedTemplateComp -TemplateChunk $faceSkinnedTemplateChunk `
         -CompName "rebecca_hair_ponytails" `
-        -MeshPath "base\characters\common\hair\hh_106_wa__ponytails\hh_106_wa__ponytails.mesh" `
+        -MeshPath "base\characters\appearances\edgerunners2076\rebecca_hair.mesh" `
         -MeshApp "teal_ombre" -ChunkMask "18446744073709551615" -Cruid "920760000000000501" `
         -NextHandleId ([ref]$nextHandleId) -BindToRoot $false -BindNameOverride "hair_dangle"
     Set-MeshVisibilityProps -Comp $ponyPair[0] -Chunk $ponyPair[1] -AutoHideDistance 50 -LODMode "AlwaysVisible" -ForceLODLevel 0
@@ -1607,7 +1985,7 @@ function Build-RebeccaAppJson {
 
     $seamPair = New-ClonedGarmentPair -TemplateComp $faceSkinnedTemplateComp -TemplateChunk $faceSkinnedTemplateChunk `
         -CompName "rebecca_neck_seamfix" `
-        -MeshPath "base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full_seamfix.mesh" `
+        -MeshPath "base\characters\appearances\edgerunners2076\edgerunners_wa_seamfix_pale.mesh" `
         -MeshApp "default" -ChunkMask "18446744073709551615" -Cruid "920760000000000503" `
         -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
     Set-MeshVisibilityProps -Comp $seamPair[0] -Chunk $seamPair[1] -AutoHideDistance 0
@@ -1628,12 +2006,12 @@ function Build-RebeccaAppJson {
         $keptChunks.Add($pair[1]) | Out-Null
     }
 
-    # Rebecca iconic outfit: oversized teal/blue heavy bomber jacket + black cropped bra top + black shorts + chunky black/gold shoes (bound to real animated root).
+    # Rebecca iconic outfit: clean bright teal/charcoal/crimson oversized bomber jacket + black cropped bra top + black shorts + chunky black/gold shoes (bound to real animated root).
     $garments = @(
-        @{ Name = "rebecca_jacket";  Mesh = "base\characters\garment\player_equipment\torso\t2_064_jacket__t2_player_heavy\t2_064_pwa_jacket__t2_player_heavy.mesh"; App = "green_blue"; Mask = "18446744073709551615"; Cruid = "920760000000000506" },
-        @{ Name = "rebecca_bra_top"; Mesh = "base\characters\garment\citizen_prostitute\torso\t1_098_tank__bra_doll\t1_098_wa_tank__bra_doll.mesh";                 App = "black";      Mask = "18446744073709551615"; Cruid = "920760000000000507" },
-        @{ Name = "rebecca_shorts";  Mesh = "base\characters\garment\citizen_casual\legs\l1_019_shorts__teen\l1_019_wa_shorts__teen.mesh";                           App = "black";      Mask = "18446744073709551615"; Cruid = "920760000000000508" },
-        @{ Name = "rebecca_shoes";   Mesh = "base\characters\garment\citizen_casual\feet\s1_038_shoe__thick_sole\s1_038_wa_shoe__thick_sole.mesh";                   App = "black_gold"; Mask = "18446744073709551615"; Cruid = "920760000000000509" }
+        @{ Name = "rebecca_jacket";  Mesh = "base\characters\appearances\edgerunners2076\rebecca_jacket.mesh";                                             App = "green_blue"; Mask = "18446744073709551615"; Cruid = "920760000000000506" },
+        @{ Name = "rebecca_bra_top"; Mesh = "base\characters\garment\citizen_prostitute\torso\t1_098_tank__bra_doll\t1_098_wa_tank__bra_doll.mesh";        App = "black";      Mask = "18446744073709551615"; Cruid = "920760000000000507" },
+        @{ Name = "rebecca_shorts";  Mesh = "base\characters\garment\citizen_casual\legs\l1_019_shorts__teen\l1_019_wa_shorts__teen.mesh";                  App = "black";      Mask = "18446744073709551615"; Cruid = "920760000000000508" },
+        @{ Name = "rebecca_shoes";   Mesh = "base\characters\garment\citizen_casual\feet\s1_038_shoe__thick_sole\s1_038_wa_shoe__thick_sole.mesh";          App = "black_gold"; Mask = "18446744073709551615"; Cruid = "920760000000000509" }
     )
     foreach ($g in $garments) {
         $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
@@ -1670,8 +2048,8 @@ try {
 
     New-Item -ItemType Directory -Path $ExtractDir, $JsonDir, $StageCesarDir, $StageSongbirdDir, $StageKiwiDir, $StagePlacideDir, $StageRebeccaDir, $StageAppDir, $RoundTripExtractDir, $RoundTripJsonDir -Force | Out-Null
 
-    Write-Host "[1/6] Extracting 5 base .ent files, 3 template .app files, shared pwa morph assets & custom garment templates (read-only)..."
-    $appExtractRegex = "((gang__valentinos_ma|corpo__arasaka_wa|corpo__generic_mb)\.app|(h0_000_pwa_c__basehead|he_000_pwa_c__basehead|heb_000_pwa_c__basehead|ht_000_pwa_c__basehead|hx_000_pwa_c__basehead_makeup_eyes_01|hx_000_pwa_c__basehead_makeup_lips_01|t2_064_mb_jacket__t2_player_heavy|t2_139_wa_jacket__bolero|t1_082_wa_tank__casual)\.mesh|(h0_000_pwa__morphs|he_000_pwa__morphs|heb_000_pwa__morphs|ht_000_pwa__morphs|hx_000_pwa__morphs_makeup_eyes_01|hx_000_pwa__morphs_makeup_lips_01)\.morphtarget|(ml_t2_064_pma_jacket__t2_player_heavy|ml_t2_139_wa_jacket__white|ml_t1_082_wa_tank__casual)\.mlsetup)$"
+    Write-Host "[1/6] Extracting 5 base .ent files, 3 template .app files, shared pwa morph/skin/hair/texture/garment templates (read-only)..."
+    $appExtractRegex = "((gang__valentinos_ma|corpo__arasaka_wa|corpo__generic_mb)\.app|(woman_average\\t0_000_wa_base__full|player_female_average\\t0_000_pwa_base__full_seamfix|h0_000_pwa_c__basehead|he_000_pwa_c__basehead|heb_000_pwa_c__basehead|ht_000_pwa_c__basehead|hx_000_pwa_c__basehead_makeup_eyes_01|hx_000_pwa_c__basehead_makeup_lips_01|hh_011_wa__demo|hh_106_wa__ponytails|t2_064_mb_jacket__t2_player_heavy|t2_064_pwa_jacket__t2_player_heavy|t2_139_wa_jacket__bolero|t1_082_wa_tank__casual)\.mesh|(h0_000_pwa__morphs|he_000_pwa__morphs|heb_000_pwa__morphs|ht_000_pwa__morphs|hx_000_pwa__morphs_makeup_eyes_01|hx_000_pwa__morphs_makeup_lips_01)\.morphtarget|(silver_rose|teal_ombre)\.hp|(ml_t2_064_pma_jacket__t2_player_heavy|ml_t2_064_pma_jacket__t2_player_heavy_green_blue|ml_t2_139_wa_jacket__white|ml_t1_082_wa_tank__casual)\.mlsetup|(he_000_base_d02|hx_eyes_makeup_01_d05|t0_000_wa__c_base_d02)\.xbm)$"
     Invoke-Wkit -Arguments @("unbundle", $BaseAppArchive, "-o", $ExtractDir, "-r", $appExtractRegex) | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $BaseGameDataArchive, "-o", $ExtractDir, "-r", "(mq025_cesar|q112_arasaka_netrunner|tertiary_characters\\placide)\.ent$") | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $Ep1GameDataArchive, "-o", $ExtractDir, "-r", "(ep1\\quest\\primary_characters\\songbird|ep1\\characters\\entities\\gang\\gang__ep1_tyger_wa)\.ent$") | Out-Null
@@ -1706,6 +2084,17 @@ try {
     $LucyBoleroMlPath = Join-Path $ExtractDir "base\characters\garment\citizen_formal\torso\t2_139_jacket__bolero\textures\ml_t2_139_wa_jacket__white.mlsetup"
     $LucyTopMeshPath = Join-Path $ExtractDir "base\characters\garment\citizen_casual\torso\t1_082_tank__casual\t1_082_wa_tank__casual.mesh"
     $LucyTopMlPath = Join-Path $ExtractDir "base\characters\garment\citizen_casual\torso\t1_082_tank__casual\textures\ml_t1_082_wa_tank__casual.mlsetup"
+    $WaBodyMeshPath = Join-Path $ExtractDir "base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"
+    $PwaSeamfixMeshPath = Join-Path $ExtractDir "base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full_seamfix.mesh"
+    $LucyHairMeshPath = Join-Path $ExtractDir "base\characters\common\hair\hh_011_wa__demo\hh_011_wa__demo.mesh"
+    $LucyHairHpPath = Join-Path $ExtractDir "base\characters\common\hair\textures\hair_profiles\silver_rose.hp"
+    $RebeccaHairMeshPath = Join-Path $ExtractDir "base\characters\common\hair\hh_106_wa__ponytails\hh_106_wa__ponytails.mesh"
+    $RebeccaHairHpPath = Join-Path $ExtractDir "base\characters\common\hair\textures\hair_profiles\teal_ombre.hp"
+    $RebeccaJacketMeshPath = Join-Path $ExtractDir "base\characters\garment\player_equipment\torso\t2_064_jacket__t2_player_heavy\t2_064_pwa_jacket__t2_player_heavy.mesh"
+    $RebeccaJacketMlPath = Join-Path $ExtractDir "base\characters\garment\player_equipment\torso\t2_064_jacket__t2_player_heavy\textures\ml_t2_064_pma_jacket__t2_player_heavy_green_blue.mlsetup"
+    $BaseEyeXbmPath = Join-Path $ExtractDir "base\characters\common\eyes\textures\he_000_base_d02.xbm"
+    $BaseEyeMakeupXbmPath = Join-Path $ExtractDir "base\characters\common\character_customisation_items\makeup\eyes\textures\hx_eyes_makeup_01_d05.xbm"
+    $BaseWaBodyXbmPath = Join-Path $ExtractDir "base\characters\common\base_bodies\woman_average\textures\t0_000_wa__c_base_d02.xbm"
 
     if (-not (Test-Path -LiteralPath $CesarEntPath)) {
         Invoke-Wkit -Arguments @("unbundle", $ContentArchiveDir, "-o", $ExtractDir, "-r", "mq025_cesar\.ent$") | Out-Null
@@ -1714,13 +2103,17 @@ try {
     $requiredExtracted = @(
         $CesarEntPath, $SongbirdEntPath, $KiwiEntPath, $PlacideEntPath, $RebeccaEntPath,
         $ValAppPath, $ArasakaWaAppPath, $GenericMbAppPath,
+        $WaBodyMeshPath, $PwaSeamfixMeshPath,
+        $LucyHairMeshPath, $LucyHairHpPath, $RebeccaHairMeshPath, $RebeccaHairHpPath,
+        $RebeccaJacketMeshPath, $RebeccaJacketMlPath,
         $PwaHeadMeshPath, $PwaEyesMeshPath, $PwaBrowsMeshPath, $PwaTeethMeshPath, $PwaMakeupEyesMeshPath, $PwaMakeupLipsMeshPath,
         $PwaHeadMorphPath, $PwaEyesMorphPath, $PwaBrowsMorphPath, $PwaTeethMorphPath, $PwaMakeupEyesMorphPath, $PwaMakeupLipsMorphPath,
         $MaineJacketMeshPath, $MaineJacketMlPath,
         $LucyBoleroMeshPath, $LucyBoleroMlPath,
         $LucyTopMeshPath, $LucyTopMlPath
     )
-    foreach ($req in $requiredExtracted) {
+    $requiredXbmExtracted = @($BaseEyeXbmPath, $BaseEyeMakeupXbmPath, $BaseWaBodyXbmPath)
+    foreach ($req in ($requiredExtracted + $requiredXbmExtracted)) {
         if (-not (Test-Path -LiteralPath $req)) {
             throw "Failed to extract required basegame file '$req'."
         }
@@ -1782,6 +2175,15 @@ try {
     $LucyBoleroMeshJson = Join-Path $JsonDir "lucy_bolero.mesh.json"
     $LucyTopMlJson = Join-Path $JsonDir "lucy_top_white.mlsetup.json"
     $LucyTopMeshJson = Join-Path $JsonDir "lucy_top.mesh.json"
+    $PaleBodyMeshJson = Join-Path $JsonDir "edgerunners_wa_body_pale.mesh.json"
+    $PaleSeamfixMeshJson = Join-Path $JsonDir "edgerunners_wa_seamfix_pale.mesh.json"
+    $LucyHairHpJson = Join-Path $JsonDir "lucy_hair_pastel.hp.json"
+    $LucyHairMeshJson = Join-Path $JsonDir "lucy_hair.mesh.json"
+    $RebeccaHairHpJson = Join-Path $JsonDir "rebecca_hair_mint.hp.json"
+    $RebeccaHairMeshJson = Join-Path $JsonDir "rebecca_hair.mesh.json"
+    $RebeccaBodyMeshJson = Join-Path $JsonDir "rebecca_body.mesh.json"
+    $RebeccaJacketMlJson = Join-Path $JsonDir "rebecca_jacket.mlsetup.json"
+    $RebeccaJacketMeshJson = Join-Path $JsonDir "rebecca_jacket.mesh.json"
 
     $hairDangleTemplate = Get-HairDangleTemplateFromArasakaApp -ArasakaWaAppJsonPath (Join-Path $JsonDir "corpo__arasaka_wa.app.json")
     Build-DavidAppJson   -ValAppJsonPath (Join-Path $JsonDir "gang__valentinos_ma.app.json") -OutAppJsonPath $DavidAppJson
@@ -1790,10 +2192,18 @@ try {
     Build-MaineAppJson   -GenericMbAppJsonPath (Join-Path $JsonDir "corpo__generic_mb.app.json") -OutAppJsonPath $MaineAppJson
     Build-RebeccaAppJson -ArasakaWaAppJsonPath (Join-Path $JsonDir "corpo__arasaka_wa.app.json") -OutAppJsonPath $RebeccaAppJson -HairDangleTemplate $hairDangleTemplate
 
+    $patchPorcelainHeadSkin = {
+        param($mObj)
+        $rc = $mObj.Data.RootChunk
+        $me = @($rc.materialEntries) | Where-Object { [string]$_.name.'$value' -eq "01_ca_pale" -and [int]$_.isLocalInstance -eq 1 } | Select-Object -First 1
+        if ($null -eq $me) { throw "Could not find local materialEntry '01_ca_pale' on head mesh." }
+        Set-PorcelainSkinTintValues -MaterialObj $rc.localMaterialBuffer.materials[[int]$me.index]
+    }
+
     $kiwiAllTargets = @("h041", "h172", "h073", "h154", "h105")
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "h0_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "h0_000_pwa__morphs.morphtarget.json") `
-        -OutMeshJsonPath $KiwiHeadMeshJson -TargetNames $kiwiAllTargets
+        -OutMeshJsonPath $KiwiHeadMeshJson -TargetNames $kiwiAllTargets -PostPatchMeshObj $patchPorcelainHeadSkin
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "he_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "he_000_pwa__morphs.morphtarget.json") `
@@ -1827,18 +2237,19 @@ try {
         -MorphTargetJsonPath (Join-Path $JsonDir "hx_000_pwa__morphs_makeup_lips_01.morphtarget.json") `
         -OutMeshJsonPath $KiwiMakeupLipsMeshJson -TargetNames $kiwiAllTargets -MinExpectedDeltaMm 0.1
 
-    # Reuse the already-extracted pwa basehead meshes & morphtargets in TEMP for Lucy's Ripperdoc preset.
-    $lucyAllTargets = @("h041", "h052", "h073", "h154", "h105")
+    # Reuse the already-extracted pwa basehead meshes & morphtargets in TEMP for Lucy's Western/European face (h081 deep-set eyes + h072 straight high-bridge nose).
+    $lucyAllTargets = @("h081", "h072", "h073", "h154", "h105")
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "h0_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "h0_000_pwa__morphs.morphtarget.json") `
-        -OutMeshJsonPath $LucyHeadMeshJson -TargetNames $lucyAllTargets
+        -OutMeshJsonPath $LucyHeadMeshJson -TargetNames $lucyAllTargets -PostPatchMeshObj $patchPorcelainHeadSkin
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "he_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "he_000_pwa__morphs.morphtarget.json") `
-        -OutMeshJsonPath $LucyEyesMeshJson -TargetNames @("h041") -MinExpectedDeltaMm 0.1 `
+        -OutMeshJsonPath $LucyEyesMeshJson -TargetNames @("h081") -MinExpectedDeltaMm 0.1 `
         -PostPatchMeshObj {
             param($mObj)
-            foreach ($a in @($mObj.Data.RootChunk.appearances)) {
+            $rc = $mObj.Data.RootChunk
+            foreach ($a in @($rc.appearances)) {
                 if ([string]$a.Data.name.'$value' -eq "gradient_grey") {
                     foreach ($cm in @($a.Data.chunkMaterials)) {
                         if ([string]$cm.'$value' -eq "eyelashes_MAT") {
@@ -1847,6 +2258,21 @@ try {
                     }
                 }
             }
+            # Override gradient_grey material to direct-Albedo eye.mt (circle_pink_eye.mi) using lucy_eyes_d01.xbm (prevents grey gradient desaturation).
+            $eyeMe = @($rc.materialEntries) | Where-Object { [string]$_.name.'$value' -eq "gradient_grey" -and [int]$_.isLocalInstance -eq 1 } | Select-Object -First 1
+            if ($null -eq $eyeMe) { throw "Could not find local materialEntry 'gradient_grey' in lucy_eyes.mesh." }
+            $eyeMat = $rc.localMaterialBuffer.materials[[int]$eyeMe.index]
+            $eyeMat.baseMaterial.DepotPath.'$value' = "base\characters\common\eyes\circle_pink_eye.mi"
+            $eyeMat.baseMaterial.DepotPath.'$storage' = "string"
+            Set-JsonProp -Obj $eyeMat -Name "values" -Value @(
+                [ordered]@{
+                    '$type' = "rRef:ITexture"
+                    Albedo = [ordered]@{
+                        DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "base\characters\appearances\edgerunners2076\lucy_eyes_d01.xbm" }
+                        Flags = "Default"
+                    }
+                }
+            )
         }
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "heb_000_pwa_c__basehead.mesh.json") `
@@ -1855,11 +2281,27 @@ try {
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "ht_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "ht_000_pwa__morphs.morphtarget.json") `
-        -OutMeshJsonPath $LucyTeethMeshJson -TargetNames $lucyAllTargets -MinExpectedDeltaMm 0.1
+        -OutMeshJsonPath $LucyTeethMeshJson -TargetNames @("h073") -MinExpectedDeltaMm 0.1
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "hx_000_pwa_c__basehead_makeup_eyes_01.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "hx_000_pwa__morphs_makeup_eyes_01.morphtarget.json") `
-        -OutMeshJsonPath $LucyMakeupEyesMeshJson -TargetNames $lucyAllTargets -MinExpectedDeltaMm 0.1
+        -OutMeshJsonPath $LucyMakeupEyesMeshJson -TargetNames $lucyAllTargets -MinExpectedDeltaMm 0.1 `
+        -PostPatchMeshObj {
+            param($mObj)
+            $rc = $mObj.Data.RootChunk
+            $mkMe = @($rc.materialEntries) | Where-Object { [string]$_.name.'$value' -eq "red_05" -and [int]$_.isLocalInstance -eq 1 } | Select-Object -First 1
+            if ($null -eq $mkMe) { throw "Could not find local materialEntry 'red_05' in lucy_makeup_eyes.mesh." }
+            $mkMat = $rc.localMaterialBuffer.materials[[int]$mkMe.index]
+            Set-JsonProp -Obj $mkMat -Name "values" -Value @(
+                [ordered]@{
+                    '$type' = "rRef:ITexture"
+                    DiffuseTexture = [ordered]@{
+                        DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "base\characters\appearances\edgerunners2076\lucy_makeup_eyes_d01.xbm" }
+                        Flags = "Default"
+                    }
+                }
+            )
+        }
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "hx_000_pwa_c__basehead_makeup_lips_01.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "hx_000_pwa__morphs_makeup_lips_01.morphtarget.json") `
@@ -1869,7 +2311,7 @@ try {
     $rebeccaAllTargets = @("h041", "h052", "h043", "h054", "h105")
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "h0_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "h0_000_pwa__morphs.morphtarget.json") `
-        -OutMeshJsonPath $RebeccaHeadMeshJson -TargetNames $rebeccaAllTargets
+        -OutMeshJsonPath $RebeccaHeadMeshJson -TargetNames $rebeccaAllTargets -PostPatchMeshObj $patchPorcelainHeadSkin
 
     Bake-PwaMorphMesh -MeshJsonPath (Join-Path $JsonDir "he_000_pwa_c__basehead.mesh.json") `
         -MorphTargetJsonPath (Join-Path $JsonDir "he_000_pwa__morphs.morphtarget.json") `
@@ -1921,7 +2363,55 @@ try {
         -OutMeshJsonPath $LucyTopMeshJson -MaterialIndex 0 `
         -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_top_white.mlsetup"
 
-    Write-Host "[5/6] Deserializing all CR2W files & packing 35 files into archive/pc/mod/Edgerunners2076.archive..."
+    Build-PaleBodyMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t0_000_wa_base__full.mesh.json") -OutMeshJsonPath $PaleBodyMeshJson
+    Build-PaleSeamfixMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t0_000_pwa_base__full_seamfix.mesh.json") -OutMeshJsonPath $PaleSeamfixMeshJson
+
+    # Original brighter Lucy & Rebecca hair profiles (.hp) + custom hair meshes (keeping hair_dangle!).
+    Build-HairProfileJson -SourceHpJsonPath (Join-Path $JsonDir "silver_rose.hp.json") -OutHpJsonPath $LucyHairHpJson `
+        -RootToTipStops @(
+            @{ V = 0.00; R = 245; G = 248; B = 255 },
+            @{ V = 0.38; R = 238; G = 242; B = 252 },
+            @{ V = 0.72; R = 255; G = 196; B = 226 },
+            @{ V = 1.00; R = 168; G = 250; B = 242 }
+        ) `
+        -IdStops @(
+            @{ V = 0.00; R = 248; G = 250; B = 255 },
+            @{ V = 0.35; R = 255; G = 212; B = 235 },
+            @{ V = 0.70; R = 185; G = 252; B = 244 },
+            @{ V = 1.00; R = 255; G = 180; B = 220 }
+        )
+    Build-CustomHairMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "hh_011_wa__demo.mesh.json") -OutMeshJsonPath $LucyHairMeshJson `
+        -MaterialEntryName "silver_rose_cards" -HairProfileDepotPath "base\characters\appearances\edgerunners2076\lucy_hair_pastel.hp"
+
+    Build-HairProfileJson -SourceHpJsonPath (Join-Path $JsonDir "teal_ombre.hp.json") -OutHpJsonPath $RebeccaHairHpJson `
+        -RootToTipStops @(
+            @{ V = 0.00; R = 72;  G = 190; B = 172 },
+            @{ V = 0.25; R = 110; G = 235; B = 212 },
+            @{ V = 0.65; R = 120; G = 255; B = 228 },
+            @{ V = 1.00; R = 165; G = 255; B = 238 }
+        ) `
+        -IdStops @(
+            @{ V = 0.00; R = 120; G = 255; B = 228 },
+            @{ V = 0.50; R = 145; G = 255; B = 234 },
+            @{ V = 1.00; R = 170; G = 255; B = 242 }
+        )
+    Build-CustomHairMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "hh_106_wa__ponytails.mesh.json") -OutMeshJsonPath $RebeccaHairMeshJson `
+        -MaterialEntryName "teal_ombre_cards" -HairProfileDepotPath "base\characters\appearances\edgerunners2076\rebecca_hair_mint.hp"
+
+    # Original Rebecca porcelain body + neon-pink cyber-circuit accents + clean bright oversized jacket.
+    Build-PaleBodyMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t0_000_wa_base__full.mesh.json") -OutMeshJsonPath $RebeccaBodyMeshJson `
+        -AlbedoDepotPath "base\characters\appearances\edgerunners2076\rebecca_body_d01.xbm"
+    Build-RebeccaJacketMlsetupJson -SourceMlsetupJsonPath (Join-Path $JsonDir "ml_t2_064_pma_jacket__t2_player_heavy_green_blue.mlsetup.json") -OutMlsetupJsonPath $RebeccaJacketMlJson
+    Build-PatchedMlsetupMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t2_064_pwa_jacket__t2_player_heavy.mesh.json") -OutMeshJsonPath $RebeccaJacketMeshJson `
+        -MaterialIndex 9 -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\rebecca_jacket.mlsetup"
+
+    # Procedural original .xbm textures staged directly into $StageAppDir.
+    $TexWorkRoot = Join-Path $WorkDir "tex_work"
+    Build-LucyEyesTextureXbm -SourceXbmPath $BaseEyeXbmPath -TexWorkDir (Join-Path $TexWorkRoot "lucy_eyes") -OutXbmPath (Join-Path $StageAppDir "lucy_eyes_d01.xbm")
+    Build-LucyMakeupEyesTextureXbm -SourceXbmPath $BaseEyeMakeupXbmPath -TexWorkDir (Join-Path $TexWorkRoot "lucy_makeup") -OutXbmPath (Join-Path $StageAppDir "lucy_makeup_eyes_d01.xbm")
+    Build-RebeccaBodyTextureXbm -SourceXbmPath $BaseWaBodyXbmPath -TexWorkDir (Join-Path $TexWorkRoot "rebecca_body") -OutXbmPath (Join-Path $StageAppDir "rebecca_body_d01.xbm")
+
+    Write-Host "[5/6] Deserializing all CR2W files & packing 47 files into archive/pc/mod/Edgerunners2076.archive..."
     foreach ($spec in $entSpecs) {
         Invoke-Wkit -Arguments @("convert", "deserialize", $spec.Out, "-o", $spec.StageDir) | Out-Null
         $patchedName = [System.IO.Path]::GetFileNameWithoutExtension($spec.Out)
@@ -1937,6 +2427,11 @@ try {
         $KiwiHeadMeshJson, $KiwiEyesMeshJson, $KiwiBrowsMeshJson, $KiwiTeethMeshJson, $KiwiMakeupEyesMeshJson, $KiwiMakeupLipsMeshJson,
         $LucyHeadMeshJson, $LucyEyesMeshJson, $LucyBrowsMeshJson, $LucyTeethMeshJson, $LucyMakeupEyesMeshJson, $LucyMakeupLipsMeshJson,
         $RebeccaHeadMeshJson, $RebeccaEyesMeshJson, $RebeccaBrowsMeshJson, $RebeccaTeethMeshJson, $RebeccaMakeupEyesMeshJson, $RebeccaMakeupLipsMeshJson,
+        $PaleBodyMeshJson, $PaleSeamfixMeshJson,
+        $LucyHairHpJson, $LucyHairMeshJson,
+        $RebeccaHairHpJson, $RebeccaHairMeshJson,
+        $RebeccaBodyMeshJson,
+        $RebeccaJacketMlJson, $RebeccaJacketMeshJson,
         $MaineJacketMlJson, $MaineJacketMeshJson,
         $LucyBoleroMlJson, $LucyBoleroMeshJson,
         $LucyTopMlJson, $LucyTopMeshJson
@@ -1957,7 +2452,7 @@ try {
         throw "Expected packed archive not found at '$OutArchivePath'."
     }
 
-    Write-Host "[6/6] Running built-in archiveinfo & CR2W serialize round-trip check on all 35 packed files..."
+    Write-Host "[6/6] Running built-in archiveinfo & CR2W serialize round-trip check on all 47 packed files..."
     $archiveListOut = Invoke-Wkit -Arguments @("archiveinfo", $OutArchivePath, "-l")
     $expectedDepotPaths = @(
         "base\quest\minor_quests\mq025\characters\mq025_cesar.ent",
@@ -1989,6 +2484,18 @@ try {
         "base\characters\appearances\edgerunners2076\rebecca_teeth.mesh",
         "base\characters\appearances\edgerunners2076\rebecca_makeup_eyes.mesh",
         "base\characters\appearances\edgerunners2076\rebecca_makeup_lips.mesh",
+        "base\characters\appearances\edgerunners2076\edgerunners_wa_body_pale.mesh",
+        "base\characters\appearances\edgerunners2076\edgerunners_wa_seamfix_pale.mesh",
+        "base\characters\appearances\edgerunners2076\lucy_hair.mesh",
+        "base\characters\appearances\edgerunners2076\lucy_hair_pastel.hp",
+        "base\characters\appearances\edgerunners2076\lucy_eyes_d01.xbm",
+        "base\characters\appearances\edgerunners2076\lucy_makeup_eyes_d01.xbm",
+        "base\characters\appearances\edgerunners2076\rebecca_hair.mesh",
+        "base\characters\appearances\edgerunners2076\rebecca_hair_mint.hp",
+        "base\characters\appearances\edgerunners2076\rebecca_body.mesh",
+        "base\characters\appearances\edgerunners2076\rebecca_body_d01.xbm",
+        "base\characters\appearances\edgerunners2076\rebecca_jacket.mesh",
+        "base\characters\appearances\edgerunners2076\rebecca_jacket.mlsetup",
         "base\characters\appearances\edgerunners2076\maine_jacket.mesh",
         "base\characters\appearances\edgerunners2076\maine_jacket.mlsetup",
         "base\characters\appearances\edgerunners2076\lucy_bolero.mesh",
@@ -2004,8 +2511,8 @@ try {
 
     Invoke-Wkit -Arguments @("unbundle", $OutArchivePath, "-o", $RoundTripExtractDir) | Out-Null
     $extractedFiles = @(Get-ChildItem -Path $RoundTripExtractDir -Recurse -File)
-    if ($extractedFiles.Count -ne 35) {
-        throw "Round-trip check failed: expected 35 extracted files, got $($extractedFiles.Count)."
+    if ($extractedFiles.Count -ne 47) {
+        throw "Round-trip check failed: expected 47 extracted files, got $($extractedFiles.Count)."
     }
 
     foreach ($ef in $extractedFiles) {
@@ -2074,14 +2581,14 @@ try {
                 }
             }
             if ($ef.Name -eq "lucy_edgerunner.app") {
-                foreach ($req in @("hh_011_wa__demo_dangle_skeleton.rig", "hh_011_wa__demo_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "lucy_head.mesh", "01_ca_pale_d04", "lucy_eyes.mesh", "gradient_grey", "lucy_brows.mesh", "blue_sapphire__03", "lucy_teeth.mesh", "teeth_001", "lucy_makeup_eyes.mesh", "red_27", "lucy_makeup_lips.mesh", "pink_01", "t0_000_pwa_base__full_seamfix.mesh", "t0_000_wa_base__full.mesh", "18446742140030088990", "hh_011_wa__demo.mesh", "silver_rose", "lucy_top.mesh", "lucy_bolero.mesh", "l1_047_wa_shorts__panties.mesh", "l0_001_wa_tights__stockings.mesh", "black_TC")) {
+                foreach ($req in @("hh_011_wa__demo_dangle_skeleton.rig", "hh_011_wa__demo_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "lucy_head.mesh", "01_ca_pale", "lucy_eyes.mesh", "gradient_grey", "lucy_brows.mesh", "blue_sapphire__03", "lucy_teeth.mesh", "teeth_001", "lucy_makeup_eyes.mesh", "red_05", "lucy_makeup_lips.mesh", "pink_01", "edgerunners_wa_seamfix_pale.mesh", "edgerunners_wa_body_pale.mesh", "18446742140030088990", "lucy_hair.mesh", "silver_rose", "lucy_top.mesh", "lucy_bolero.mesh", "l1_047_wa_shorts__panties.mesh", "l0_001_wa_tights__stockings.mesh", "black_TC")) {
                     if ($rtRaw -notmatch [regex]::Escape($req)) { throw "Round-trip lucy_edgerunner.app missing expected token '$req'." }
                 }
                 if ($rtRaw -match [regex]::Escape("t0_000_wa_base__full_breast_big.mesh")) {
                     throw "Round-trip lucy_edgerunner.app still references breast_big mesh."
                 }
             } elseif ($ef.Name -eq "kiwi_edgerunner.app") {
-                foreach ($req in @("hh_078_wa__evelyn_dangle_skeleton.rig", "hh_078_wa__evelyn_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "kiwi_head.mesh", "01_ca_pale_d04", "kiwi_eyes.mesh", "gradient_red", "kiwi_brows.mesh", "ginger_copper__03", "kiwi_teeth.mesh", "teeth_001", "kiwi_makeup_eyes.mesh", "black_19", "kiwi_makeup_lips.mesh", "violet_01", "t0_000_pwa_base__full_seamfix.mesh", "t0_000_wa_base__full.mesh", "18446735849126237250", "blonde_golden", "t2_127_wa_jacket__evelyn.mesh", "red_leather", "t1_091_wa_full__jumpsuit.mesh", "red2", "h1_056_wa_mask__samurai.mesh")) {
+                foreach ($req in @("hh_078_wa__evelyn_dangle_skeleton.rig", "hh_078_wa__evelyn_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "kiwi_head.mesh", "01_ca_pale", "kiwi_eyes.mesh", "gradient_red", "kiwi_brows.mesh", "ginger_copper__03", "kiwi_teeth.mesh", "teeth_001", "kiwi_makeup_eyes.mesh", "black_19", "kiwi_makeup_lips.mesh", "violet_01", "edgerunners_wa_seamfix_pale.mesh", "edgerunners_wa_body_pale.mesh", "18446735849126237250", "blonde_golden", "t2_127_wa_jacket__evelyn.mesh", "red_leather", "t1_091_wa_full__jumpsuit.mesh", "red2", "h1_056_wa_mask__samurai.mesh")) {
                     if ($rtRaw -notmatch [regex]::Escape($req)) { throw "Round-trip kiwi_edgerunner.app missing expected token '$req'." }
                 }
                 if ($rtRaw -match [regex]::Escape("t0_000_wa_base__full_breast_big.mesh")) {
@@ -2092,7 +2599,7 @@ try {
                     throw "Round-trip kiwi_edgerunner.app still contains Arasaka cyberware mesh component."
                 }
             } elseif ($ef.Name -eq "rebecca_edgerunner.app") {
-                foreach ($req in @("hh_106_wa__ponytails_dangle_skeleton.rig", "hh_106_wa__ponytails_dangle_skeleton.animgraph", "rebecca_head.mesh", "01_ca_pale_d04", "rebecca_eyes.mesh", "rebecca_baby_pink", "rebecca_brows.mesh", "teal_ash__03", "rebecca_teeth.mesh", "rebecca_makeup_eyes.mesh", "black_01", "rebecca_makeup_lips.mesh", "pink_03", "t0_000_wa_base__full.mesh", "01_ca_pale", "18446742973660790655", "hh_106_wa__ponytails.mesh", "teal_ombre", "t2_064_pwa_jacket__t2_player_heavy.mesh", "green_blue", "t1_098_wa_tank__bra_doll.mesh", "l1_019_wa_shorts__teen.mesh", "s1_038_wa_shoe__thick_sole.mesh")) {
+                foreach ($req in @("hh_106_wa__ponytails_dangle_skeleton.rig", "hh_106_wa__ponytails_dangle_skeleton.animgraph", "rebecca_head.mesh", "01_ca_pale", "rebecca_eyes.mesh", "rebecca_baby_pink", "rebecca_brows.mesh", "teal_ash__03", "rebecca_teeth.mesh", "rebecca_makeup_eyes.mesh", "black_01", "rebecca_makeup_lips.mesh", "pink_03", "edgerunners_wa_seamfix_pale.mesh", "rebecca_body.mesh", "18446742973660790655", "rebecca_hair.mesh", "teal_ombre", "rebecca_jacket.mesh", "green_blue", "t1_098_wa_tank__bra_doll.mesh", "l1_019_wa_shorts__teen.mesh", "s1_038_wa_shoe__thick_sole.mesh")) {
                     if ($rtRaw -notmatch [regex]::Escape($req)) { throw "Round-trip rebecca_edgerunner.app missing expected token '$req'." }
                 }
             } elseif ($ef.Name -eq "maine_edgerunner.app") {
@@ -2102,11 +2609,37 @@ try {
             }
         } elseif ($ef.Extension -eq ".mesh") {
             $rtRaw = Get-Content -LiteralPath $rtJsonPath -Raw -Encoding UTF8
+            if ($ef.Name -in @("lucy_head.mesh", "kiwi_head.mesh", "rebecca_head.mesh", "edgerunners_wa_body_pale.mesh", "edgerunners_wa_seamfix_pale.mesh", "rebecca_body.mesh")) {
+                if ($rtRaw -notmatch '"TintScale"\s*:\s*-0\.72' -or $rtRaw -notmatch '"Blue"\s*:\s*236') {
+                    throw "Round-trip $($ef.Name) missing porcelain TintScale=-0.72 or TintColor(255,242,236)."
+                }
+                if ($ef.Name -eq "edgerunners_wa_seamfix_pale.mesh" -and $rtRaw -notmatch [regex]::Escape("female_01_ca_pale.mi")) {
+                    throw "Round-trip edgerunners_wa_seamfix_pale.mesh missing female_01_ca_pale.mi baseMaterial."
+                }
+                if ($ef.Name -eq "rebecca_body.mesh" -and $rtRaw -notmatch [regex]::Escape("rebecca_body_d01.xbm")) {
+                    throw "Round-trip rebecca_body.mesh missing rebecca_body_d01.xbm."
+                }
+            }
+            if ($ef.Name -eq "lucy_hair.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_hair_pastel.hp") -or $rtRaw -notmatch [regex]::Escape("_master__long_bright.mi"))) {
+                throw "Round-trip lucy_hair.mesh missing lucy_hair_pastel.hp or _master__long_bright.mi."
+            }
+            if ($ef.Name -eq "rebecca_hair.mesh" -and ($rtRaw -notmatch [regex]::Escape("rebecca_hair_mint.hp") -or $rtRaw -notmatch [regex]::Escape("_master__long_bright.mi"))) {
+                throw "Round-trip rebecca_hair.mesh missing rebecca_hair_mint.hp or _master__long_bright.mi."
+            }
+            if ($ef.Name -eq "lucy_eyes.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_eyes_d01.xbm") -or $rtRaw -notmatch [regex]::Escape("circle_pink_eye.mi"))) {
+                throw "Round-trip lucy_eyes.mesh missing lucy_eyes_d01.xbm or circle_pink_eye.mi."
+            }
+            if ($ef.Name -eq "lucy_makeup_eyes.mesh" -and $rtRaw -notmatch [regex]::Escape("lucy_makeup_eyes_d01.xbm")) {
+                throw "Round-trip lucy_makeup_eyes.mesh missing lucy_makeup_eyes_d01.xbm."
+            }
             if (($ef.Name -eq "kiwi_eyes.mesh" -or $ef.Name -eq "lucy_eyes.mesh") -and $rtRaw -notmatch [regex]::Escape("eyelashes__ginger_copper")) {
                 throw "Round-trip $($ef.Name) missing eyelashes__ginger_copper."
             }
             if ($ef.Name -eq "rebecca_eyes.mesh" -and ($rtRaw -notmatch [regex]::Escape("rebecca_baby_pink") -or $rtRaw -notmatch [regex]::Escape("eyelashes__black_carbon"))) {
                 throw "Round-trip rebecca_eyes.mesh missing rebecca_baby_pink or eyelashes__black_carbon."
+            }
+            if ($ef.Name -eq "rebecca_jacket.mesh" -and $rtRaw -notmatch [regex]::Escape("rebecca_jacket.mlsetup")) {
+                throw "Round-trip rebecca_jacket.mesh missing rebecca_jacket.mlsetup."
             }
             if ($ef.Name -eq "maine_jacket.mesh" -and $rtRaw -notmatch [regex]::Escape("maine_jacket.mlsetup")) {
                 throw "Round-trip maine_jacket.mesh missing maine_jacket.mlsetup."
@@ -2125,11 +2658,22 @@ try {
             if ($ef.Name -eq "maine_jacket.mlsetup" -and $rtRaw -notmatch [regex]::Escape("3eaf77_null")) {
                 throw "Round-trip maine_jacket.mlsetup missing pure black colorScale 3eaf77_null."
             }
+            if ($ef.Name -eq "rebecca_jacket.mlsetup" -and ($rtRaw -notmatch [regex]::Escape("fcf1b4_null") -or $rtRaw -notmatch [regex]::Escape("c2162c_null"))) {
+                throw "Round-trip rebecca_jacket.mlsetup missing teal/crimson colorScales."
+            }
+        } elseif ($ef.Extension -eq ".hp") {
+            if ([string]$rtObj.Data.RootChunk.'$type' -ne "CHairProfile" -or @($rtObj.Data.RootChunk.gradientEntriesRootToTip).Count -lt 3) {
+                throw "Round-trip $($ef.Name) invalid CHairProfile."
+            }
+        } elseif ($ef.Extension -eq ".xbm") {
+            if ([string]$rtObj.Data.RootChunk.'$type' -ne "CBitmapTexture") {
+                throw "Round-trip $($ef.Name) invalid CBitmapTexture."
+            }
         }
     }
 
     $len = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "[PASS] Built & round-trip verified '$OutArchivePath' ($len bytes, 35/35 CR2W files valid)." -ForegroundColor Green
+    Write-Host "[PASS] Built & round-trip verified '$OutArchivePath' ($len bytes, 47/47 CR2W files valid)." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

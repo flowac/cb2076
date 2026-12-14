@@ -268,7 +268,7 @@ if (-not (Test-Path -LiteralPath $OnscreensPath)) {
     }
 }
 
-# LocKey# parity across ALL r6/tweaks/Edgerunners2076/*.yaml and HUD keys in EdgerunnersFeedbackSystem.reds
+# LocKey# parity across ALL r6/tweaks/Edgerunners2076/*.yaml, source/archive/**/*.journal.json, and HUD keys
 $yamlFiles = @(Get-ChildItem -LiteralPath $TweaksDir -Filter "*.yaml" -File -ErrorAction SilentlyContinue)
 if ($yamlFiles.Count -eq 0) {
     Add-Failure "No .yaml tweak files found in '$TweaksDir'."
@@ -292,6 +292,33 @@ if ($yamlFiles.Count -eq 0) {
         Add-Failure "LocKey# missing from onscreens.json: $($missingLocKeys -join ', ')."
     } else {
         Write-Pass "All $totalLocRefs LocKey# references across $($yamlFiles.Count) YAML file(s) exist in onscreens.json."
+    }
+}
+
+$SourceArchiveDir = Join-Path $RepoRoot "source\archive"
+$journalJsonFiles = @(Get-ChildItem -LiteralPath $SourceArchiveDir -Filter "*.journal.json" -File -Recurse -ErrorAction SilentlyContinue)
+if ($journalJsonFiles.Count -eq 0) {
+    Add-Failure "No .journal.json files found under '$SourceArchiveDir'."
+} else {
+    $totalJournalLocRefs = 0
+    $missingJournalLocKeys = New-Object System.Collections.Generic.List[string]
+    foreach ($jf in $journalJsonFiles) {
+        $jText = Get-Content -LiteralPath $jf.FullName -Raw
+        $jMatches = [regex]::Matches($jText, 'LocKey#([A-Za-z0-9_]+)')
+        foreach ($m in $jMatches) {
+            $totalJournalLocRefs++
+            $k = $m.Groups[1].Value
+            if (-not $secondaryKeys.Contains($k)) {
+                $missingJournalLocKeys.Add("$($jf.Name):$k") | Out-Null
+            }
+        }
+    }
+    if ($totalJournalLocRefs -eq 0) {
+        Add-Failure "No LocKey# references found in .journal.json files under '$SourceArchiveDir'."
+    } elseif ($missingJournalLocKeys.Count -gt 0) {
+        Add-Failure "Journal LocKey# missing from onscreens.json: $($missingJournalLocKeys -join ', ')."
+    } else {
+        Write-Pass "All $totalJournalLocRefs LocKey# references across $($journalJsonFiles.Count) .journal.json file(s) exist in onscreens.json."
     }
 }
 
@@ -322,10 +349,24 @@ if (-not (Test-Path -LiteralPath $XlPath)) {
 } else {
     $xlText = Get-Content -LiteralPath $XlPath -Raw
     $expectedRel = "edgerunners2076\localization\en-us\onscreens.json"
+    $expectedJournalRel = "edgerunners2076\journal\edgerunners2076.journal"
     if ($xlText -notmatch [regex]::Escape($expectedRel)) {
         Add-Failure "edgerunners2076.xl does not reference '$expectedRel'."
     } else {
         Write-Pass "archive/pc/mod/edgerunners2076.xl matches source/archive/$expectedRel."
+    }
+    if ($xlText -notmatch [regex]::Escape($expectedJournalRel)) {
+        Add-Failure "edgerunners2076.xl does not reference '$expectedJournalRel'."
+    } else {
+        Write-Pass "archive/pc/mod/edgerunners2076.xl registers journal '$expectedJournalRel'."
+    }
+    $journalArchivePath = Join-Path $ArchiveModDir "Edgerunners2076_Journal.archive"
+    if (-not (Test-Path -LiteralPath $journalArchivePath)) {
+        Add-Failure "Missing packed ArchiveXL journal archive '$journalArchivePath'."
+    } elseif ((Get-Item -LiteralPath $journalArchivePath).Length -le 0) {
+        Add-Failure "Packed journal archive '$journalArchivePath' is empty."
+    } else {
+        Write-Pass "archive/pc/mod/Edgerunners2076_Journal.archive present ($((Get-Item -LiteralPath $journalArchivePath).Length) bytes)."
     }
     $looseJsons = @(Get-ChildItem -LiteralPath $ArchiveModDir -Filter "*.json" -Recurse -ErrorAction SilentlyContinue)
     if ($looseJsons.Count -gt 0) {
