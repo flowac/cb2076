@@ -131,6 +131,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_afterlifeKiwiSeatSent: Bool;
   private let m_afterlifeKiwiSeatRetries: Int32;
   private let m_afterlifeCrowdNullAreaID: Uint64;
+  private let m_clearedBoothNpcIds: array<EntityID>;
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
   private let m_afterlifeKiwiPromptIs15Int: Bool;
@@ -204,6 +205,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSeatSent = false;
     this.m_afterlifeKiwiSeatRetries = 0;
     this.m_afterlifeCrowdNullAreaID = 0ul;
+    ArrayClear(this.m_clearedBoothNpcIds);
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
     let emptyDialogHubs: DialogChoiceHubs;
@@ -2976,6 +2978,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func DisableAfterlifeBoothCrowdNullArea() -> Void {
+    ArrayClear(this.m_clearedBoothNpcIds);
     if this.m_afterlifeCrowdNullAreaID == 0ul {
       return;
     }
@@ -2986,8 +2989,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeCrowdNullAreaID = 0ul;
   }
 
-  // Clears ALL non-quest ambient patrons (crowd OR community bar patrons) inside Kiwi's NE Afterlife booth
-  // (<= 7.5m of (-1425.5, 1022.3, 16.90), |dZ| <= 2.5m), strictly sparing named Afterlife NPCs & mod cast.
+  // Clears non-quest ambient patrons inside Kiwi's NE Afterlife booth (<= 7.5m of (-1425.5, 1022.3, 16.90),
+  // |dZ| <= 2.5m), strictly sparing named Afterlife NPCs & mod cast. Deduplicates per EntityID and NEVER
+  // calls HideIrreversibly()/MarkDespawnCandidate() on !npc.IsCrowd() community NPCs (relocates them safely
+  // via TeleportationFacility instead to avoid worker-thread Entity_Detach crashes).
   private func ClearAfterlifeBoothCrowd() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
@@ -2995,6 +3000,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
     let rs: ref<ReactionSystem> = GameInstance.GetReactionSystem(gi);
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
     if !IsDefined(player) || !IsDefined(ts) {
       return;
     }
@@ -3012,28 +3018,49 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let parts: array<TS_TargetPartInfo>;
     ts.GetTargetParts(player, query, parts);
 
-    let exitDir: Vector3;
-    exitDir.X = 0.0; exitDir.Y = 1.0; exitDir.Z = 0.0;
-
     let i: Int32 = 0;
     while i < ArraySize(parts) {
       let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
       if IsDefined(comp) {
         let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
-        if IsDefined(npc) && !this.IsProtectedAfterlifeNPC(npc, castSys) {
-          let npcPos: Vector4 = npc.GetWorldPosition();
-          if Vector4.Distance2D(npcPos, boothCenter) <= 7.5 && AbsF(npcPos.Z - 16.90) <= 2.5 {
-            if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
-              ws.SendFastExitSignal(npc, exitDir, false, false, true);
-              ws.StopNpcInWorkspot(npc);
-            }
-            let crowd: ref<CrowdMemberBaseComponent> = npc.GetCrowdMemberComponent();
-            if IsDefined(crowd) {
-              crowd.AllowWorkspotsUsage(false);
-            }
-            npc.HideIrreversibly();
-            if IsDefined(rs) {
-              rs.MarkDespawnCandidate(npc.GetEntityID());
+        if IsDefined(npc) && npc.IsAttached() {
+          let entID: EntityID = npc.GetEntityID();
+          if !ArrayContains(this.m_clearedBoothNpcIds, entID) && !this.IsProtectedAfterlifeNPC(npc, castSys) {
+            let npcPos: Vector4 = npc.GetWorldPosition();
+            if Vector4.Distance2D(npcPos, boothCenter) <= 7.5 && AbsF(npcPos.Z - 16.90) <= 2.5 {
+              ArrayPush(this.m_clearedBoothNpcIds, entID);
+              if npc.IsCrowd() {
+                let crowd: ref<CrowdMemberBaseComponent> = npc.GetCrowdMemberComponent();
+                if IsDefined(crowd) {
+                  crowd.AllowWorkspotsUsage(false);
+                }
+                if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
+                  ws.StopNpcInWorkspot(npc);
+                }
+                npc.HideIrreversibly();
+                if IsDefined(rs) {
+                  rs.MarkDespawnCandidate(entID);
+                }
+              } else {
+                // Non-crowd Afterlife community/bar patron: stop workspot cleanly and relocate
+                // without detaching so the entity stays safely attached (zero Entity_Detach CTD).
+                if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
+                  ws.StopNpcInWorkspot(npc);
+                }
+                if IsDefined(tp) {
+                  let slot: Int32 = (ArraySize(this.m_clearedBoothNpcIds) - 1) % 4;
+                  let farPos: Vector4;
+                  farPos.X = -1458.0 + Cast<Float>(slot) * 1.4;
+                  farPos.Y = 1034.0;
+                  farPos.Z = 16.90;
+                  farPos.W = 1.0;
+                  let rot: EulerAngles;
+                  rot.Roll = 0.0;
+                  rot.Pitch = 0.0;
+                  rot.Yaw = 180.0;
+                  tp.Teleport(npc, farPos, rot);
+                }
+              }
             }
           }
         }
@@ -3942,6 +3969,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSeatSent = false;
     this.m_afterlifeKiwiSeatRetries = 0;
     this.m_afterlifeCrowdNullAreaID = 0ul;
+    ArrayClear(this.m_clearedBoothNpcIds);
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
     let emptyDialogHubs: DialogChoiceHubs;
