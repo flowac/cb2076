@@ -16,7 +16,8 @@ public enum EdgerunnersCastRole {
   Rogue = 7,
   Weyland = 8,
   Smasher = 9,
-  Rebecca = 10
+  Rebecca = 10,
+  Johnny = 11
 }
 
 public class EdgerunnersCastMappinData extends MappinScriptData {
@@ -448,7 +449,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if idx < 0 || !IsDefined(this.m_spawnedCast[idx]) {
       return false;
     }
-    return !this.m_spawnedCast[idx].isHostile && !Equals(this.m_spawnedCast[idx].role, EdgerunnersCastRole.Smasher);
+    return !this.m_spawnedCast[idx].isHostile
+      && !Equals(this.m_spawnedCast[idx].role, EdgerunnersCastRole.Smasher)
+      && !Equals(this.m_spawnedCast[idx].role, EdgerunnersCastRole.Johnny);
   }
 
   public const func GetLiveFriendlyCastPuppets() -> array<ref<NPCPuppet>> {
@@ -456,7 +459,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     let i: Int32 = 0;
     while i < ArraySize(this.m_spawnedCast) {
       let member: ref<EdgerunnersSpawnedMember> = this.m_spawnedCast[i];
-      if IsDefined(member) && !member.isHostile && !Equals(member.role, EdgerunnersCastRole.Smasher)
+      if IsDefined(member) && !member.isHostile
+        && !Equals(member.role, EdgerunnersCastRole.Smasher)
+        && !Equals(member.role, EdgerunnersCastRole.Johnny)
         && IsDefined(member.puppet) && !member.puppet.IsDead() {
         ArrayPush(result, member.puppet);
       }
@@ -597,6 +602,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if Equals(role, EdgerunnersCastRole.Rogue) { return "Rogue Amendiares"; }
     if Equals(role, EdgerunnersCastRole.Weyland) { return "Crispin Weyland"; }
     if Equals(role, EdgerunnersCastRole.Smasher) { return "Adam Smasher"; }
+    if Equals(role, EdgerunnersCastRole.Johnny) { return "Johnny Silverhand"; }
     return "";
   }
 
@@ -802,8 +808,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         ArrayPush(this.m_spawnedCast, member);
 
         // Strip GodMode, normalize stats, and force aggressive combat reaction + FollowerCombat senses
-        // on ALL spawned friendly cast puppets (vanilla fallbacks ship with ReactionPresets.NoReaction).
-        if !Equals(pending.role, EdgerunnersCastRole.Smasher) {
+        // on ALL spawned combat-eligible friendly cast puppets (exclude Smasher & non-combat Johnny construct).
+        if !Equals(pending.role, EdgerunnersCastRole.Smasher) && !Equals(pending.role, EdgerunnersCastRole.Johnny) {
           if IsDefined(mortSys) {
             mortSys.StripGodMode(npc);
             mortSys.ApplyMortalCastStats(npc, pending.role);
@@ -815,7 +821,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
             }
           }
           SenseComponent.RequestMainPresetChange(npc, "FollowerCombat");
-        } else {
+        } else if Equals(pending.role, EdgerunnersCastRole.Smasher) {
           let targetPct: Float = this.m_pendingSmasherHealthPercent;
           this.m_pendingSmasherHealthPercent = 100.0;
           if targetPct < 99.5 {
@@ -1214,6 +1220,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     } else if Equals(role, EdgerunnersCastRole.Smasher) {
       customID = t"Character.q113_boss_smasher";
       fallbackID = t"Character.Smasher";
+    } else if Equals(role, EdgerunnersCastRole.Johnny) {
+      customID = t"Character.Silverhand";
+      fallbackID = t"Character.johnny_mirror";
     } else {
       return t"";
     }
@@ -1248,6 +1257,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if Equals(role, EdgerunnersCastRole.Rogue) { return "ROGUE [MORTAL]"; }
     if Equals(role, EdgerunnersCastRole.Weyland) { return "WEYLAND [MORTAL]"; }
     if Equals(role, EdgerunnersCastRole.Smasher) { return "ADAM SMASHER"; }
+    if Equals(role, EdgerunnersCastRole.Johnny) { return "JOHNNY SILVERHAND"; }
     return "";
   }
 
