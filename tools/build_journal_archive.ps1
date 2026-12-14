@@ -49,9 +49,13 @@ function Invoke-Wkit {
 }
 
 try {
-    Write-Host "=== Building ArchiveXL Journal Pack: Edgerunners2076_Journal.archive ==="
+    Write-Host "=== Building ArchiveXL Journal + Afterlife Seat Pack: Edgerunners2076_Journal.archive ==="
 
-    $srcObj = Get-Content -LiteralPath $SourceJournal -Raw -Encoding UTF8 | ConvertFrom-Json
+    $srcRaw = Get-Content -LiteralPath $SourceJournal -Raw -Encoding UTF8
+    if ($srcRaw -match 'LocKey#') {
+        throw "Source edgerunners2076.journal.json must use bare secondaryKeys (no 'LocKey#' prefix so ArchiveXL hashes them)."
+    }
+    $srcObj = $srcRaw | ConvertFrom-Json
     if ($srcObj.Data.RootChunk.'$type' -ne "gameJournalResource") {
         throw "Source journal JSON RootChunk.`$type must be 'gameJournalResource'."
     }
@@ -64,7 +68,7 @@ try {
     if ($srcObjCount -ne 6) {
         throw "Expected 6 quest objectives under '$($phaseNode.id)', found $srcObjCount."
     }
-    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', phase='$($phaseNode.id)', $srcObjCount objectives)."
+    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, zero LocKey# prefixes)."
 
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force
@@ -72,25 +76,183 @@ try {
     $InDir = Join-Path $WorkDir "in"
     $StageRoot = Join-Path $WorkDir "Edgerunners2076_Journal"
     $StageJournalDir = Join-Path $StageRoot "edgerunners2076\journal"
+    $StageWorldDir = Join-Path $StageRoot "edgerunners2076\world"
     $VerifyDir = Join-Path $WorkDir "verify"
-    New-Item -ItemType Directory -Path $InDir, $StageJournalDir, $VerifyDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $InDir, $StageJournalDir, $StageWorldDir, $VerifyDir -Force | Out-Null
 
-    # Copy source CR2W JSON into temp input as edgerunners2076.journal.json -> cooked binary edgerunners2076.journal
+    # 1. Stage source journal JSON
     $inJournalJson = Join-Path $InDir "edgerunners2076.journal.json"
     Copy-Item -LiteralPath $SourceJournal -Destination $inJournalJson -Force
 
-    Write-Host "[2/4] Cooking CR2W gameJournalResource via WolvenKit CLI..."
-    $deserOut = Invoke-Wkit -Arguments @("convert", "deserialize", $inJournalJson, "-o", $StageJournalDir)
-    if ($deserOut -match "\[\s*\d+:\s*Error") {
-        throw "WolvenKit CLI convert deserialize reported an error:`n$deserOut"
+    # 2. Emit ArchiveXL streamingsector + streamingblock containing NE Afterlife booth seat workspot (#edgerunners_kiwi_booth_ws)
+    $sectorDepot = "edgerunners2076\world\edgerunners2076_afterlife.streamingsector"
+    $blockDepot = "edgerunners2076\world\edgerunners2076_afterlife.streamingblock"
+    $seatWorkspot = "base\workspots\main_characters\rogue\rogue__sit_couch_lean_back__sit_around__01.workspot"
+
+    # Seat position (-1422.7, 1022.3, 16.90), yaw = 83 deg -> quaternion (0, 0, sin(41.5 deg), cos(41.5 deg))
+    $sectorJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingSector"
+                category = "Exterior"
+                cookingPlatform = "PLATFORM_PC"
+                externInplaceResource = [ordered]@{
+                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+                    Flags = "Default"
+                }
+                level = 0
+                localInplaceResource = @()
+                nodeData = [ordered]@{
+                    BufferId = "0"
+                    Flags = 7471104
+                    Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
+                    Data = @(
+                        [ordered]@{
+                            '$type' = "worldCompiledNodeInstanceSetupInfo"
+                            dataGroup = "Base"
+                            externalInplaceResourceHash = [ordered]@{
+                                DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+                                Flags = "Default"
+                            }
+                            globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+                            instanceIndex = 4294967295
+                            nodeFlags = "FLAG_AllowForceStreamIn"
+                            nodeIdx = "0"
+                            patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                            preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
+                            proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+                            scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+                            secondaryRefPointDistance = 0.0
+                            secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
+                            streamingDistance = 80.0
+                            streamingPriority = "1"
+                            streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1422.7; Y = 1022.3; Z = 16.9 }
+                            todvisMask = "0"
+                            transform = [ordered]@{
+                                '$type' = "Transform"
+                                orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.6626200; r = 0.7489557 }
+                                position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1422.7; Y = 1022.3; Z = 16.9 }
+                            }
+                        }
+                    )
+                }
+                nodeRefs = @(
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = "#edgerunners_kiwi_booth_ws" }
+                )
+                nodes = @(
+                    [ordered]@{
+                        HandleId = "0"
+                        Data = [ordered]@{
+                            '$type' = "worldAISpotNode"
+                            crowdBlacklist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            crowdWhitelist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_kiwi_booth_ws" }
+                            disableBumps = 0
+                            isHostOnly = 0
+                            isVisibleInGame = 1
+                            isWorkspotInfinite = 1
+                            isWorkspotStatic = 0
+                            lookAtTarget = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                            markings = @()
+                            proxyScale = $null
+                            sourcePrefabHash = "0"
+                            spot = [ordered]@{
+                                HandleId = "1"
+                                Data = [ordered]@{
+                                    '$type' = "AIActionSpot"
+                                    ActorBodytypeE3 = "Undefined"
+                                    clippingSpaceOrientation = 180
+                                    clippingSpaceRange = 120
+                                    enabledWhenMasterOccupied = 0
+                                    masterNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                                    resource = [ordered]@{
+                                        DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $seatWorkspot }
+                                        Flags = "Soft"
+                                    }
+                                    useClippingSpace = 0
+                                }
+                            }
+                            useCrowdBlacklist = 0
+                            useCrowdWhitelist = 0
+                        }
+                    }
+                )
+                persistentNodeIndex = 0
+                persistentNodes = @()
+                variantIndices = @(0)
+                variantNodes = @()
+                version = 68
+            }
+            EmbeddedFiles = @()
+        }
     }
 
-    $cookedPath = Join-Path $StageJournalDir "edgerunners2076.journal"
-    if (-not (Test-Path -LiteralPath $cookedPath)) {
-        throw "Cooked CR2W journal file not found at '$cookedPath'."
+    $blockJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingBlock"
+                cookingPlatform = "PLATFORM_PC"
+                descriptors = @(
+                    [ordered]@{
+                        '$type' = "worldStreamingSectorDescriptor"
+                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "EP1"; rldGridCell = 0 }
+                        category = "Exterior"
+                        data = [ordered]@{
+                            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $sectorDepot }
+                            Flags = "Soft"
+                        }
+                        level = 0
+                        numNodeRanges = 1
+                        questPrefabNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                        streamingBox = [ordered]@{
+                            '$type' = "Box"
+                            Max = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1380.0; Y = 1070.0; Z = 30.0 }
+                            Min = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1470.0; Y = 980.0; Z = 10.0 }
+                        }
+                        variants = @()
+                    }
+                )
+            }
+            EmbeddedFiles = @()
+        }
     }
-    $cookedBytes = (Get-Item -LiteralPath $cookedPath).Length
-    Write-Host "      Cooked '$cookedPath' ($cookedBytes bytes)."
+
+    $inSectorJson = Join-Path $InDir "edgerunners2076_afterlife.streamingsector.json"
+    $inBlockJson = Join-Path $InDir "edgerunners2076_afterlife.streamingblock.json"
+    [System.IO.File]::WriteAllText($inSectorJson, ($sectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($inBlockJson, ($blockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+
+    Write-Host "[2/4] Cooking CR2W journal + Afterlife booth seat streamingsector/streamingblock via WolvenKit CLI..."
+    $deserOut1 = Invoke-Wkit -Arguments @("convert", "deserialize", $inJournalJson, "-o", $StageJournalDir)
+    if ($deserOut1 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI journal deserialize error:`n$deserOut1" }
+
+    $deserOut2 = Invoke-Wkit -Arguments @("convert", "deserialize", $inSectorJson, "-o", $StageWorldDir)
+    if ($deserOut2 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI streamingsector deserialize error:`n$deserOut2" }
+
+    $deserOut3 = Invoke-Wkit -Arguments @("convert", "deserialize", $inBlockJson, "-o", $StageWorldDir)
+    if ($deserOut3 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI streamingblock deserialize error:`n$deserOut3" }
+
+    $cookedJournal = Join-Path $StageJournalDir "edgerunners2076.journal"
+    $cookedSector = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingsector"
+    $cookedBlock = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingblock"
+    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock)) {
+        if (-not (Test-Path -LiteralPath $p)) { throw "Cooked CR2W file missing at '$p'." }
+    }
+    Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), sector ($((Get-Item -LiteralPath $cookedSector).Length)B), block ($((Get-Item -LiteralPath $cookedBlock).Length)B)."
 
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
         New-Item -ItemType Directory -Path $OutArchiveDir -Force | Out-Null
@@ -112,14 +274,19 @@ try {
 
     Write-Host "[4/4] Running archiveinfo + extract & CR2W round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
-    $expectedDepotPath = "edgerunners2076\journal\edgerunners2076.journal"
-    if ($infoOut -notmatch [regex]::Escape($expectedDepotPath)) {
-        throw "archiveinfo -l did not list expected depot path '$expectedDepotPath':`n$infoOut"
+    $expectedJournalDepot = "edgerunners2076\journal\edgerunners2076.journal"
+    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot)) {
+        if ($infoOut -notmatch [regex]::Escape($dep)) {
+            throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
+        }
     }
 
     $xlRaw = Get-Content -LiteralPath $XlManifest -Raw -Encoding UTF8
-    if ($xlRaw -notmatch [regex]::Escape($expectedDepotPath)) {
-        throw "edgerunners2076.xl does not reference '$expectedDepotPath'."
+    if ($xlRaw -notmatch [regex]::Escape($expectedJournalDepot)) {
+        throw "edgerunners2076.xl does not reference '$expectedJournalDepot'."
+    }
+    if ($xlRaw -notmatch [regex]::Escape($blockDepot)) {
+        throw "edgerunners2076.xl does not reference '$blockDepot'."
     }
 
     $unbundleDir = Join-Path $VerifyDir "unbundled"
@@ -127,17 +294,18 @@ try {
     New-Item -ItemType Directory -Path $unbundleDir, $rtDir -Force | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $OutArchivePath, "-o", $unbundleDir) | Out-Null
 
-    $extractedPath = Join-Path $unbundleDir $expectedDepotPath
-    if (-not (Test-Path -LiteralPath $extractedPath)) {
-        throw "Extracted journal CR2W not found at '$extractedPath'."
-    }
-    Invoke-Wkit -Arguments @("convert", "serialize", $extractedPath, "-o", $rtDir) | Out-Null
+    $extractedJournal = Join-Path $unbundleDir $expectedJournalDepot
+    $extractedSector = Join-Path $unbundleDir $sectorDepot
+    $extractedBlock = Join-Path $unbundleDir $blockDepot
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedJournal, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedSector, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedBlock, "-o", $rtDir) | Out-Null
 
-    $rtJsonPath = Join-Path $rtDir "edgerunners2076.journal.json"
-    if (-not (Test-Path -LiteralPath $rtJsonPath)) {
-        throw "Round-trip serialized journal JSON not found at '$rtJsonPath'."
+    $rtJournalRaw = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076.journal.json") -Raw -Encoding UTF8
+    if ($rtJournalRaw -match 'LocKey#') {
+        throw "Round-trip journal JSON unexpectedly contains 'LocKey#' prefix."
     }
-    $rtObj = Get-Content -LiteralPath $rtJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtObj = $rtJournalRaw | ConvertFrom-Json
     $rtQuest = $rtObj.Data.RootChunk.entry.Data.entries[0].Data.entries[0].Data.entries[0].Data
     $rtObjectives = @($rtQuest.entries[1].Data.entries)
     if ($rtQuest.id -ne "edgerunners_2076" -or $rtObjectives.Count -ne $srcObjCount) {
@@ -149,6 +317,9 @@ try {
         if ($pins.Count -lt 1 -or $pins[0].Data.'$type' -ne "gameJournalQuestMapPin" -or $pins[0].Data.enableGPS -ne 1) {
             throw "Round-trip objective '$($objEntry.Data.id)' missing gameJournalQuestMapPin with enableGPS=1."
         }
+        if ($null -ne $pins[0].Data.reference -and $pins[0].Data.reference.reference.'$value' -ne "0") {
+            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
+        }
         $off = $pins[0].Data.offset
         if ([math]::Abs([double]$off.X) -lt 1.0 -and [math]::Abs([double]$off.Y) -lt 1.0) {
             throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin has zero offset."
@@ -156,8 +327,22 @@ try {
         $gpsPins++
     }
 
+    $rtSectorObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_afterlife.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtNode = $rtSectorObj.Data.RootChunk.nodes[0].Data
+    $rtRef = $rtSectorObj.Data.RootChunk.nodeRefs[0].'$value'
+    $rtWsPath = $rtNode.spot.Data.resource.DepotPath.'$value'
+    if ($rtNode.'$type' -ne "worldAISpotNode" -or $rtRef -ne "#edgerunners_kiwi_booth_ws" -or $rtWsPath -ne $seatWorkspot) {
+        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ws='$rtWsPath')."
+    }
+
+    $rtBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_afterlife.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtDescDepot = $rtBlockObj.Data.RootChunk.descriptors[0].data.DepotPath.'$value'
+    if ($rtDescDepot -ne $sectorDepot) {
+        throw "Round-trip streamingblock descriptor mismatch ('$rtDescDepot' vs '$sectorDepot')."
+    }
+
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $($rtObjectives.Count) objectives, $gpsPins GPS mappins, depot='$expectedDepotPath')." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat workspot '#edgerunners_kiwi_booth_ws')." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

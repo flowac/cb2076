@@ -302,9 +302,14 @@ if ($journalJsonFiles.Count -eq 0) {
 } else {
     $totalJournalLocRefs = 0
     $missingJournalLocKeys = New-Object System.Collections.Generic.List[string]
+    $badLocKeyPrefixes = New-Object System.Collections.Generic.List[string]
     foreach ($jf in $journalJsonFiles) {
         $jText = Get-Content -LiteralPath $jf.FullName -Raw
-        $jMatches = [regex]::Matches($jText, 'LocKey#([A-Za-z0-9_]+)')
+        $prefixMatches = [regex]::Matches($jText, 'LocKey#[A-Za-z0-9_]+')
+        foreach ($pm in $prefixMatches) {
+            $badLocKeyPrefixes.Add("$($jf.Name):$($pm.Value)") | Out-Null
+        }
+        $jMatches = [regex]::Matches($jText, '"(Edgerunners2076_Journal_[A-Za-z0-9_]+)"')
         foreach ($m in $jMatches) {
             $totalJournalLocRefs++
             $k = $m.Groups[1].Value
@@ -313,12 +318,14 @@ if ($journalJsonFiles.Count -eq 0) {
             }
         }
     }
-    if ($totalJournalLocRefs -eq 0) {
-        Add-Failure "No LocKey# references found in .journal.json files under '$SourceArchiveDir'."
+    if ($badLocKeyPrefixes.Count -gt 0) {
+        Add-Failure "Journal JSON must use bare secondaryKeys (no LocKey# prefix so ArchiveXL hashes them): $($badLocKeyPrefixes -join ', ')."
+    } elseif ($totalJournalLocRefs -eq 0) {
+        Add-Failure "No bare Edgerunners2076_Journal_* keys found in .journal.json files under '$SourceArchiveDir'."
     } elseif ($missingJournalLocKeys.Count -gt 0) {
-        Add-Failure "Journal LocKey# missing from onscreens.json: $($missingJournalLocKeys -join ', ')."
+        Add-Failure "Journal keys missing from onscreens.json: $($missingJournalLocKeys -join ', ')."
     } else {
-        Write-Pass "All $totalJournalLocRefs LocKey# references across $($journalJsonFiles.Count) .journal.json file(s) exist in onscreens.json."
+        Write-Pass "All $totalJournalLocRefs bare journal localization keys across $($journalJsonFiles.Count) .journal.json file(s) exist in onscreens.json (zero LocKey# prefixes)."
     }
 }
 
