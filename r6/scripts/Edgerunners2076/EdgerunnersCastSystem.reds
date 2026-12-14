@@ -55,6 +55,7 @@ public class EdgerunnersPendingSpawn {
   public let role: EdgerunnersCastRole;
   public let isHostile: Bool;
   public let usedVanillaPanamFallback: Bool;
+  public let isPassiveSocial: Bool;
 }
 
 public class EdgerunnersSpawnedMember {
@@ -808,19 +809,21 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         ArrayPush(this.m_spawnedCast, member);
 
         // Strip GodMode, normalize stats, and force aggressive combat reaction + FollowerCombat senses
-        // on ALL spawned combat-eligible friendly cast puppets (exclude Smasher & non-combat Johnny construct).
+        // on combat-eligible friendly cast puppets (exclude Smasher, Johnny construct, and passive social NPCs).
         if !Equals(pending.role, EdgerunnersCastRole.Smasher) && !Equals(pending.role, EdgerunnersCastRole.Johnny) {
           if IsDefined(mortSys) {
             mortSys.StripGodMode(npc);
             mortSys.ApplyMortalCastStats(npc, pending.role);
           }
-          if !npc.IsAggressive() {
-            let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
-            if IsDefined(rmc) {
-              rmc.EdgerunnersForceAggressivePreset();
+          if !pending.isPassiveSocial {
+            if !npc.IsAggressive() {
+              let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
+              if IsDefined(rmc) {
+                rmc.EdgerunnersForceAggressivePreset();
+              }
             }
+            SenseComponent.RequestMainPresetChange(npc, "FollowerCombat");
           }
-          SenseComponent.RequestMainPresetChange(npc, "FollowerCombat");
         } else if Equals(pending.role, EdgerunnersCastRole.Smasher) {
           let targetPct: Float = this.m_pendingSmasherHealthPercent;
           this.m_pendingSmasherHealthPercent = 100.0;
@@ -1086,7 +1089,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   // ---------------------------------------------------------------------------
 
   // Spawns a cast member at an explicit world coordinate facing facePos (used by Phase 3 encounters).
-  public func SpawnCastMemberAt(role: EdgerunnersCastRole, spawnPos: Vector4, facePos: Vector4, isHostile: Bool) -> Void {
+  public func SpawnCastMemberAt(role: EdgerunnersCastRole, spawnPos: Vector4, facePos: Vector4, isHostile: Bool, opt isPassiveSocial: Bool) -> Void {
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
     if !IsDefined(pss) {
       return;
@@ -1116,6 +1119,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.role = role;
       pending.isHostile = isHostile;
       pending.usedVanillaPanamFallback = usedVanillaPanam;
+      pending.isPassiveSocial = isPassiveSocial;
       ArrayPush(this.m_pendingSpawns, pending);
     }
   }
@@ -1182,6 +1186,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.role = role;
       pending.isHostile = isHostile;
       pending.usedVanillaPanamFallback = usedVanillaPanam;
+      pending.isPassiveSocial = false;
       ArrayPush(this.m_pendingSpawns, pending);
     }
   }

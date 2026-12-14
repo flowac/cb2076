@@ -134,6 +134,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_afterlifeKiwiMappinID: NewMappinID;
   private let m_afterlifeKiwiPromptIs15Int: Bool;
   private let m_activeDialogHubID: Int32;
+  private let m_activeDialogHubs: DialogChoiceHubs;
   private let m_dialogChoiceCount: Int32;
   private let m_dialogSelectedIndex: Int32;
   private let m_dialogInputRegistered: Bool;
@@ -203,7 +204,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSeatRetries = 0;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
+    let emptyDialogHubs: DialogChoiceHubs;
     this.m_activeDialogHubID = 0;
+    this.m_activeDialogHubs = emptyDialogHubs;
     this.m_dialogChoiceCount = 0;
     this.m_dialogSelectedIndex = 0;
     this.m_dialogInputRegistered = false;
@@ -311,7 +314,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let epilogueShown: Int32 = qs.GetFact(EdgerunnersFacts.RooftopEpilogueShown());
     let devilTriggered: Int32 = qs.GetFact(EdgerunnersFacts.DevilTrapTriggered());
 
-    if honeypot == 1 && gauntletCleared == 0 && extOutcome == 0 && extActive == 0 && questFailed == 0 && this.m_badlandsWave == 0 {
+    if honeypot == 0 && kiwiFailed == 0 && smasherAttempted == 0 && epilogueShown == 0 && questFailed == 0 && !this.IsPlayerInAfterlife() {
+      desiredKind = 4;
+    } else if honeypot == 1 && gauntletCleared == 0 && extOutcome == 0 && extActive == 0 && questFailed == 0 && this.m_badlandsWave == 0 {
       desiredKind = 1;
     } else if (extOutcome == 1 || extOutcome == 2 || kiwiFailed == 1) && smasherAttempted == 0 && smasherDefeated == 0 && !this.m_corpoPlazaActive {
       desiredKind = 2;
@@ -336,6 +341,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.RegisterActWaypointMappin(2, "Corpo Plaza", EdgerunnersConfig.CorpoPlazaCenterPosition());
       } else if desiredKind == 3 {
         this.RegisterActWaypointMappin(3, "Misty's Rooftop", EdgerunnersConfig.MistyRooftopPosition());
+      } else if desiredKind == 4 {
+        this.RegisterActWaypointMappin(4, "Afterlife", EdgerunnersConfig.AfterlifeFrontEntrancePosition());
       }
     }
     this.EnsureMonitorRunning();
@@ -1773,7 +1780,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       keepRunning = true;
       let inAfterlife: Bool = this.IsPlayerInAfterlife();
       if inAfterlife {
+        if this.m_actWaypointKind == 4 {
+          this.UnregisterActWaypointMappin();
+        }
         this.ClearAfterlifeBoothCrowd();
+      } else if !this.m_hasActWaypointMappin {
+        this.RegisterActWaypointMappin(4, "Afterlife", EdgerunnersConfig.AfterlifeFrontEntrancePosition());
       }
       if !this.m_afterlifeKiwiSpawned && inAfterlife && IsDefined(castSys) {
         this.m_afterlifeKiwiSpawned = true;
@@ -1782,7 +1794,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let boothPos: Vector4 = EdgerunnersConfig.AfterlifeKiwiBoothPosition();
         boothPos.Z = this.ProbeIndoorGroundZ(boothPos.X, boothPos.Y, boothPos.Z);
         let lookTarget: Vector4 = EdgerunnersConfig.AfterlifeKiwiBoothLookTarget();
-        castSys.SpawnCastMemberAt(EdgerunnersCastRole.Kiwi, boothPos, lookTarget, false);
+        castSys.SpawnCastMemberAt(EdgerunnersCastRole.Kiwi, boothPos, lookTarget, false, true);
         this.ActivateEdgerunnersJournalQuest();
         this.SyncEdgerunnersJournalStage();
       }
@@ -2759,7 +2771,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       || plazaResolved == 1
       || this.m_badlandsWave > 0
       || this.m_corpoPlazaActive
-      || this.m_afterlifeKiwiSpawned;
+      || this.m_afterlifeKiwiSpawned
+      || (epilogueShown == 0 && devilTriggered == 0 && questFailed == 0);
     if !started {
       return;
     }
@@ -2948,14 +2961,22 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(this.GetGameInstance());
     if IsDefined(ws) && ws.IsActorInWorkspot(kiwi) {
+      if !this.m_afterlifeKiwiSeatSent {
+        FTLog("[Edgerunners2076] Afterlife Kiwi is seated in booth workspot.");
+      }
       this.m_afterlifeKiwiSeatSent = true;
       return;
     }
-    if this.m_afterlifeKiwiSeatSent && this.m_afterlifeKiwiSeatRetries >= 4 {
+    if this.m_afterlifeKiwiSeatRetries >= 8 {
       return;
     }
     let emptyNames: array<CName>;
-    let wsRef: EntityReference = CreateEntityReference("#edgerunners_kiwi_booth_ws", emptyNames);
+    let wsRef: EntityReference = CreateEntityReference("$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws", emptyNames);
+    let emptyCtx: GlobalNodeRef;
+    let resolved: GlobalNodeRef = ResolveNodeRef(wsRef.reference, emptyCtx);
+    let isResolved: Bool = GlobalNodeRef.IsDefined(resolved);
+    this.m_afterlifeKiwiSeatRetries += 1;
+    FTLog(s"[Edgerunners2076] TrySeatAfterlifeKiwiInBooth attempt=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=\(isResolved)");
     let cmd: ref<AIUseWorkspotCommand> = new AIUseWorkspotCommand();
     cmd.workspotNode = wsRef.reference;
     cmd.moveToWorkspot = false;
@@ -2963,7 +2984,39 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     cmd.movementType = moveMovementType.Walk;
     AIComponent.SendCommand(kiwi, cmd);
     this.m_afterlifeKiwiSeatSent = true;
-    this.m_afterlifeKiwiSeatRetries += 1;
+  }
+
+  public const func HasActiveCustomDialogHub() -> Bool {
+    return this.m_activeDialogHubID != 0 && ArraySize(this.m_activeDialogHubs.choiceHubs) > 0;
+  }
+
+  public const func GetActiveDialogHubID() -> Int32 {
+    return this.m_activeDialogHubID;
+  }
+
+  public const func GetActiveDialogSelectedIndex() -> Int32 {
+    return this.m_dialogSelectedIndex;
+  }
+
+  public const func GetActiveCustomDialogHubs() -> DialogChoiceHubs {
+    return this.m_activeDialogHubs;
+  }
+
+  private const func IsCustomDialogLiveOnBlackboard(hubId: Int32) -> Bool {
+    if this.m_activeDialogHubID != hubId {
+      return false;
+    }
+    let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(this.GetGameInstance());
+    if !IsDefined(bbSys) {
+      return false;
+    }
+    let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
+    let bb: ref<IBlackboard> = bbSys.Get(defs);
+    if !IsDefined(bb) {
+      return false;
+    }
+    let existing: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(defs.DialogChoiceHubs));
+    return bb.GetInt(defs.ActiveChoiceHubID) == hubId && ArraySize(existing.choiceHubs) > 0;
   }
 
   private func ShowScrollableDialogHub(hubId: Int32, title: String, choices: array<ListChoiceData>, initialIndex: Int32) -> Bool {
@@ -2980,10 +3033,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return false;
     }
 
-    // Idle ActiveChoiceHubID in 2.51 is -1 (NOT 0). Check whether a vanilla dialog hub is open
-    // via DialogChoiceHubs.choiceHubs size so we never block ourselves when idle or clobber vanilla dialogs.
+    // Defer ONLY if a non-mod vanilla dialog hub is currently open.
     let existing: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(bb.GetVariant(defs.DialogChoiceHubs));
-    if this.m_activeDialogHubID != hubId && ArraySize(existing.choiceHubs) > 0 {
+    if this.m_activeDialogHubID != hubId && ArraySize(existing.choiceHubs) > 0 && existing.choiceHubs[0].id != hubId {
       return false;
     }
 
@@ -3006,15 +3058,25 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let hubs: DialogChoiceHubs;
     ArrayPush(hubs.choiceHubs, hub);
 
+    let wasAlreadyThisHub: Bool = this.m_activeDialogHubID == hubId;
+    this.m_activeDialogHubID = hubId;
+    this.m_activeDialogHubs = hubs;
+    this.m_dialogChoiceCount = ArraySize(choices);
+    if !wasAlreadyThisHub {
+      this.m_dialogSelectedIndex = clampedIdx;
+    } else {
+      this.m_dialogSelectedIndex = Clamp(this.m_dialogSelectedIndex, 0, ArraySize(choices) - 1);
+    }
+
     // Write ActiveChoiceHubID & SelectedIndex BEFORE DialogChoiceHubs so OnInteractionsChanged
     // immediately matches hubData.id == m_activeHubID on frame 1.
     bb.SetInt(defs.ActiveChoiceHubID, hubId, true);
-    bb.SetInt(defs.SelectedIndex, clampedIdx, true);
+    bb.SetInt(defs.SelectedIndex, this.m_dialogSelectedIndex, true);
     bb.SetVariant(defs.DialogChoiceHubs, ToVariant(hubs), true);
 
-    this.m_activeDialogHubID = hubId;
-    this.m_dialogChoiceCount = ArraySize(choices);
-    this.m_dialogSelectedIndex = clampedIdx;
+    if !wasAlreadyThisHub {
+      FTLog(s"[Edgerunners2076] ShowScrollableDialogHub opened hubId=\(hubId) title=\(title) choices=\(ArraySize(choices)) sel=\(this.m_dialogSelectedIndex)");
+    }
     return true;
   }
 
@@ -3033,27 +3095,30 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_dialogInputRegistered = false;
     }
     if closingId != 0 {
+      let emptyHubs: DialogChoiceHubs;
+      this.m_activeDialogHubID = 0;
+      this.m_activeDialogHubs = emptyHubs;
+      this.m_dialogChoiceCount = 0;
+      this.m_dialogSelectedIndex = 0;
+      this.m_afterlifeKiwiPromptIs15Int = false;
+
       let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(this.GetGameInstance());
       if IsDefined(bbSys) {
         let defs: ref<UIInteractionsDef> = GetAllBlackboardDefs().UIInteractions;
         let bb: ref<IBlackboard> = bbSys.Get(defs);
         if IsDefined(bb) && bb.GetInt(defs.ActiveChoiceHubID) == closingId {
-          let emptyHubs: DialogChoiceHubs;
           bb.SetVariant(defs.DialogChoiceHubs, ToVariant(emptyHubs), true);
           bb.SetInt(defs.ActiveChoiceHubID, -1, true);
           bb.SetInt(defs.SelectedIndex, 0, true);
         }
       }
-      this.m_activeDialogHubID = 0;
-      this.m_dialogChoiceCount = 0;
-      this.m_dialogSelectedIndex = 0;
-      this.m_afterlifeKiwiPromptIs15Int = false;
+      FTLog(s"[Edgerunners2076] ClearScrollableDialogHub closed hubId=\(closingId)");
     }
   }
 
   private func ShowAfterlifeKiwiPrompt(effectiveInt: Int32) -> Void {
     let is15Int: Bool = effectiveInt >= 15;
-    if this.m_activeDialogHubID == 207601 && Equals(this.m_afterlifeKiwiPromptIs15Int, is15Int) {
+    if this.IsCustomDialogLiveOnBlackboard(207601) && Equals(this.m_afterlifeKiwiPromptIs15Int, is15Int) {
       return;
     }
     let c0: ListChoiceData;
@@ -3088,7 +3153,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func ShowGasStationKiwiPrompt() -> Void {
-    if this.m_activeDialogHubID == 207602 {
+    if this.IsCustomDialogLiveOnBlackboard(207602) {
       return;
     }
     let c0: ListChoiceData;
@@ -3113,7 +3178,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func ShowRooftopJohnnyPrompt() -> Void {
-    if this.m_activeDialogHubID == 207603 {
+    if this.IsCustomDialogLiveOnBlackboard(207603) {
       return;
     }
     let gi: GameInstance = this.GetGameInstance();
@@ -3245,6 +3310,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if ListenerAction.IsAction(action, n"ChoiceApply") && ListenerAction.IsButtonJustPressed(action) {
       let hubId: Int32 = this.m_activeDialogHubID;
       let selIdx: Int32 = this.m_dialogSelectedIndex;
+      FTLog(s"[Edgerunners2076] OnAction ChoiceApply hubId=\(hubId) selIdx=\(selIdx)");
       if hubId == 207601 {
         if selIdx == 0 {
           if this.GetPlayerEffectiveIntelligence() >= 15 {
@@ -3342,6 +3408,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if this.m_actWaypointKind == 1 { return "Go to Sunset Motel in the Badlands"; }
       if this.m_actWaypointKind == 2 { return "Go to Corpo Plaza to intercept Adam Smasher"; }
       if this.m_actWaypointKind == 3 { return "Meet Johnny on Misty's rooftop"; }
+      if this.m_actWaypointKind == 4 { return "Talk to Kiwi at the Afterlife"; }
     }
     if this.m_hasAfterlifeKiwiMappin {
       return "Talk to Kiwi at the Afterlife";
@@ -3648,7 +3715,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSeatRetries = 0;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
+    let emptyDialogHubs: DialogChoiceHubs;
     this.m_activeDialogHubID = 0;
+    this.m_activeDialogHubs = emptyDialogHubs;
     this.m_dialogChoiceCount = 0;
     this.m_dialogSelectedIndex = 0;
     this.m_dialogInputRegistered = false;
@@ -3878,4 +3947,62 @@ protected cb func OnTrackedEntryChanges(hash: Uint32, className: CName, notifyOp
     return true;
   }
   return wrappedMethod(hash, className, notifyOption, changeType);
+}
+
+// =============================================================================
+// Bulletproof Native DialogChoiceHubs Injection (InteractionUIBase / dialogWidgetGameController)
+// Prevents C++ DialogVisualizerLogic (0x01CCE8D0) from wiping active custom dialog hubs
+// to empty/-1 while always deferring 100% to any real vanilla .scene dialog or chair prompt.
+// =============================================================================
+
+@wrapMethod(InteractionUIBase)
+protected cb func OnDialogsData(value: Variant) -> Bool {
+  let playerObj: ref<GameObject> = this.GetPlayerControlledObject();
+  if IsDefined(playerObj) {
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(playerObj.GetGame());
+    if IsDefined(encSys) && encSys.HasActiveCustomDialogHub() {
+      let incoming: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(value);
+      if ArraySize(incoming.choiceHubs) == 0 {
+        let customHubs: DialogChoiceHubs = encSys.GetActiveCustomDialogHubs();
+        value = ToVariant(customHubs);
+      }
+    }
+  }
+  return wrappedMethod(value);
+}
+
+@wrapMethod(dialogWidgetGameController)
+protected cb func OnDialogsActivateHub(activeHubId: Int32) -> Bool {
+  if activeHubId <= 0 {
+    let playerObj: ref<GameObject> = this.GetPlayerControlledObject();
+    if IsDefined(playerObj) {
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(playerObj.GetGame());
+      if IsDefined(encSys) && encSys.HasActiveCustomDialogHub() {
+        let customId: Int32 = encSys.GetActiveDialogHubID();
+        let hubCount: Int32 = ArraySize(this.m_data.choiceHubs);
+        if hubCount == 0 || (hubCount == 1 && this.m_data.choiceHubs[0].id == customId) {
+          activeHubId = customId;
+        }
+      }
+    }
+  }
+  return wrappedMethod(activeHubId);
+}
+
+@wrapMethod(dialogWidgetGameController)
+protected cb func OnDialogsSelectIndex(index: Int32) -> Bool {
+  if index < 0 {
+    let playerObj: ref<GameObject> = this.GetPlayerControlledObject();
+    if IsDefined(playerObj) {
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(playerObj.GetGame());
+      if IsDefined(encSys) && encSys.HasActiveCustomDialogHub() {
+        let customId: Int32 = encSys.GetActiveDialogHubID();
+        let hubCount: Int32 = ArraySize(this.m_data.choiceHubs);
+        if hubCount == 0 || (hubCount == 1 && this.m_data.choiceHubs[0].id == customId) {
+          index = encSys.GetActiveDialogSelectedIndex();
+        }
+      }
+    }
+  }
+  return wrappedMethod(index);
 }

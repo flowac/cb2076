@@ -155,10 +155,10 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified NE Afterlife booth standing spot (clear of tables/sofas, facing WSW into main bar hall).
+  // Verified NE Afterlife booth east bench (seated spot facing west into the booth/bar hall).
   public static func AfterlifeKiwiBoothPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1426.8;
+    pos.X = -1422.7;
     pos.Y = 1022.3;
     pos.Z = 16.90;
     pos.W = 1.0;
@@ -167,9 +167,19 @@ public abstract class EdgerunnersConfig {
 
   public static func AfterlifeKiwiBoothLookTarget() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1433.0;
-    pos.Y = 1020.0;
+    pos.X = -1428.0;
+    pos.Y = 1022.3;
     pos.Z = 16.90;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Street-level Afterlife front entrance marker (used before V enters Afterlife).
+  public static func AfterlifeFrontEntrancePosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1479.0;
+    pos.Y = 1048.0;
+    pos.Z = 23.66;
     pos.W = 1.0;
     return pos;
   }
