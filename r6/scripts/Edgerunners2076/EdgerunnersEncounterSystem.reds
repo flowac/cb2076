@@ -130,6 +130,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_afterlifeKiwiSpawned: Bool;
   private let m_afterlifeKiwiSeatSent: Bool;
   private let m_afterlifeKiwiSeatRetries: Int32;
+  private let m_afterlifeKiwiSeatNextRetryTime: Float;
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
   private let m_afterlifeKiwiPromptIs15Int: Bool;
@@ -202,6 +203,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_afterlifeKiwiSeatSent = false;
     this.m_afterlifeKiwiSeatRetries = 0;
+    this.m_afterlifeKiwiSeatNextRetryTime = 0.0;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
     let emptyDialogHubs: DialogChoiceHubs;
@@ -1795,6 +1797,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_afterlifeKiwiSpawned = true;
         this.m_afterlifeKiwiSeatSent = false;
         this.m_afterlifeKiwiSeatRetries = 0;
+        this.m_afterlifeKiwiSeatNextRetryTime = 0.0;
         let boothPos: Vector4 = EdgerunnersConfig.AfterlifeKiwiBoothPosition();
         boothPos.Z = this.ProbeIndoorGroundZ(boothPos.X, boothPos.Y, boothPos.Z);
         let lookTarget: Vector4 = EdgerunnersConfig.AfterlifeKiwiBoothLookTarget();
@@ -2945,9 +2948,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return false;
   }
 
-  // Relocates non-quest ambient patrons out of Kiwi's NE Afterlife booth (<= 7.5m of (-1425.5, 1022.3, 16.90),
-  // |dZ| <= 2.5m) via pure TeleportationFacility.Teleport (ZERO Entity_Detach / despawn / crowd null area),
-  // strictly sparing named Afterlife NPCs and mod cast.
+  // Relocates non-quest ambient patrons out of Kiwi's NE Afterlife booth (<= 5.5m of (-1425.0, 1022.5, 16.90),
+  // |dZ| <= 1.2m) onto verified Afterlife main bar floor navmesh (-1445.0, 1011.5, 16.90) via Teleport +
+  // guarded AIMoveToCommand (ZERO Entity_Detach / despawn / crowd null area), sparing named NPCs & mod cast.
   private func ClearAfterlifeBoothCrowd() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
@@ -2960,7 +2963,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     let boothCenter: Vector4;
-    boothCenter.X = -1425.5; boothCenter.Y = 1022.3; boothCenter.Z = 16.90; boothCenter.W = 1.0;
+    boothCenter.X = -1425.0; boothCenter.Y = 1022.5; boothCenter.Z = 16.90; boothCenter.W = 1.0;
 
     let query: TargetSearchQuery = TSQ_ALL();
     query.testedSet = TargetingSet.Complete;
@@ -2983,7 +2986,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           let entID: EntityID = npc.GetEntityID();
           if !ArrayContains(seenIds, entID) && !this.IsProtectedAfterlifeNPC(npc, castSys) {
             let npcPos: Vector4 = npc.GetWorldPosition();
-            if Vector4.Distance2D(npcPos, boothCenter) <= 7.5 && AbsF(npcPos.Z - 16.90) <= 2.5 {
+            if Vector4.Distance2D(npcPos, boothCenter) <= 5.5 && AbsF(npcPos.Z - 16.90) <= 1.2 {
               ArrayPush(seenIds, entID);
               if npc.IsCrowd() {
                 let crowd: ref<CrowdMemberBaseComponent> = npc.GetCrowdMemberComponent();
@@ -2995,16 +2998,33 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
                 ws.StopNpcInWorkspot(npc);
               }
               let slot: Int32 = relocatedCount % 4;
-              let farPos: Vector4;
-              farPos.X = -1458.0 + Cast<Float>(slot) * 1.4;
-              farPos.Y = 1034.0;
-              farPos.Z = 16.90;
-              farPos.W = 1.0;
+              let barPos: Vector4;
+              barPos.X = -1445.0 + Cast<Float>(slot) * 0.8;
+              barPos.Y = 1011.5;
+              barPos.Z = 16.90;
+              barPos.W = 1.0;
               let rot: EulerAngles;
               rot.Roll = 0.0;
               rot.Pitch = 0.0;
               rot.Yaw = 180.0;
-              tp.Teleport(npc, farPos, rot);
+              tp.Teleport(npc, barPos, rot);
+              let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
+              if IsDefined(aiComp) && !aiComp.IsCommandActive(n"AIMoveToCommand") {
+                let wp: WorldPosition;
+                WorldPosition.SetVector4(wp, barPos);
+                let posSpec: AIPositionSpec;
+                AIPositionSpec.SetWorldPosition(posSpec, wp);
+                let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
+                moveCmd.movementTarget = posSpec;
+                moveCmd.movementType = moveMovementType.Walk;
+                moveCmd.ignoreNavigation = false;
+                moveCmd.useStart = false;
+                moveCmd.useStop = false;
+                moveCmd.desiredDistanceFromTarget = 1.0;
+                moveCmd.finishWhenDestinationReached = true;
+                moveCmd.ignoreInCombat = true;
+                AIComponent.SendCommand(npc, moveCmd);
+              }
               relocatedCount += 1;
             }
           }
@@ -3018,12 +3038,20 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(kiwi) || kiwi.IsDead() {
       return;
     }
-    let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(this.GetGameInstance());
+    let gi: GameInstance = this.GetGameInstance();
+    let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
     if IsDefined(ws) && ws.IsActorInWorkspot(kiwi) {
       if !this.m_afterlifeKiwiSeatSent {
         FTLog("[Edgerunners2076] Afterlife Kiwi is seated in booth workspot.");
       }
       this.m_afterlifeKiwiSeatSent = true;
+      return;
+    }
+    if AIActionHelper.HasWorkspotAICommand(kiwi) {
+      return;
+    }
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    if now < this.m_afterlifeKiwiSeatNextRetryTime {
       return;
     }
     if this.m_afterlifeKiwiSeatRetries >= 8 {
@@ -3040,12 +3068,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.m_afterlifeKiwiSeatRetries += 1;
     FTLog(s"[Edgerunners2076] TrySeatAfterlifeKiwiInBooth attempt=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=true");
+    let eid: WorkEntryId;
+    eid.id = 1u;
     let cmd: ref<AIUseWorkspotCommand> = new AIUseWorkspotCommand();
     cmd.workspotNode = wsRef.reference;
-    cmd.moveToWorkspot = false;
-    cmd.jumpToEntry = true;
+    cmd.entryId = eid;
+    cmd.moveToWorkspot = true;
+    cmd.jumpToEntry = false;
     cmd.movementType = moveMovementType.Walk;
     AIComponent.SendCommand(kiwi, cmd);
+    this.m_afterlifeKiwiSeatNextRetryTime = now + 2.0;
     this.m_afterlifeKiwiSeatSent = true;
   }
 
@@ -3138,7 +3170,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let kp: Vector4 = liveKiwi.GetWorldPosition();
         let distV: Float = IsDefined(player) ? Vector4.Distance(player.GetWorldPosition(), kp) : -1.0;
         let inWs: Bool = IsDefined(ws) && ws.IsActorInWorkspot(liveKiwi);
-        out += s"[Kiwi] pos=(\(kp.X), \(kp.Y), \(kp.Z)) distToV=\(distV) inWorkspot=\(inWs) seatRetries=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=\(nodeRes)\n";
+        let hasWsCmd: Bool = AIActionHelper.HasWorkspotAICommand(liveKiwi);
+        out += s"[Kiwi] pos=(\(kp.X), \(kp.Y), \(kp.Z)) distToV=\(distV) inWorkspot=\(inWs) hasWsCmd=\(hasWsCmd) seatRetries=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=\(nodeRes)\n";
       } else {
         out += s"[Kiwi] NOT SPAWNED (afterlifeKiwiSpawned=\(this.m_afterlifeKiwiSpawned)) nodeResolved=\(nodeRes)\n";
       }
@@ -3317,9 +3350,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let c0: ListChoiceData;
     c0.inputActionName = n"None";
-    c0.localizedName = is15Int
-      ? s"[15 INT] Inspect Shard (INT \(effectiveInt))"
-      : s"[15 INT] Inspect Shard (Requires 15 INT — Current: \(effectiveInt))";
+    c0.localizedName = "[15 INT] Inspect Shard";
     if is15Int {
       ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
       ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.Blueline);
@@ -3913,6 +3944,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_afterlifeKiwiSeatSent = false;
     this.m_afterlifeKiwiSeatRetries = 0;
+    this.m_afterlifeKiwiSeatNextRetryTime = 0.0;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
     let emptyDialogHubs: DialogChoiceHubs;

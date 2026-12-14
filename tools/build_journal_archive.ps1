@@ -89,7 +89,27 @@ try {
     $blockDepot = "edgerunners2076\world\edgerunners2076_afterlife.streamingblock"
     $seatWorkspot = "base\workspots\master\master_generic__sit_chair__sit_around__01.workspot"
     $seatNodeRef = '$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws'
-    $seatGlobalNodeHash = "9000207600000001"
+    if (-not ("EdgerunnersFnv1a64" -as [type])) {
+        Add-Type -TypeDefinition @"
+using System.Text;
+public static class EdgerunnersFnv1a64 {
+    public static string Compute(string text) {
+        unchecked {
+            ulong hash = 14695981039346656037UL;
+            foreach (byte b in Encoding.UTF8.GetBytes(text)) {
+                hash ^= b;
+                hash *= 1099511628211UL;
+            }
+            return hash.ToString();
+        }
+    }
+}
+"@
+    }
+    $seatGlobalNodeHash = [EdgerunnersFnv1a64]::Compute($seatNodeRef)
+    if ($seatGlobalNodeHash -ne "4752560078286223889") {
+        throw "Unexpected FNV1a-64 hash for '$seatNodeRef': got '$seatGlobalNodeHash', expected '4752560078286223889'."
+    }
 
     # Seat position (-1422.7, 1022.3, 16.90), yaw = 83 deg -> quaternion (0, 0, sin(41.5 deg), cos(41.5 deg))
     $nodeDataEntry = [ordered]@{
@@ -335,9 +355,11 @@ try {
     $rtRef = $rtSectorObj.Data.RootChunk.nodeRefs[0].'$value'
     $rtWsPath = $rtNode.spot.Data.resource.DepotPath.'$value'
     $rtGlobalHash = $rtSectorObj.Data.RootChunk.nodeData.Data[0].globalNodeId.hash
-    $rtPersistentCount = @($rtSectorObj.Data.RootChunk.persistentNodes).Count
-    if ($rtNode.'$type' -ne "worldAISpotNode" -or $rtRef -ne $seatNodeRef -or $rtWsPath -ne $seatWorkspot -or $rtGlobalHash -ne $seatGlobalNodeHash -or $rtPersistentCount -lt 1) {
-        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ws='$rtWsPath', globalHash='$rtGlobalHash', persistentNodes=$rtPersistentCount)."
+    $rtPersistentNodes = @($rtSectorObj.Data.RootChunk.persistentNodes)
+    $rtPersistentCount = $rtPersistentNodes.Count
+    $rtPersistentHash = if ($rtPersistentCount -ge 1) { $rtPersistentNodes[0].globalNodeId.hash } else { "" }
+    if ($rtNode.'$type' -ne "worldAISpotNode" -or $rtRef -ne $seatNodeRef -or $rtWsPath -ne $seatWorkspot -or $rtGlobalHash -ne $seatGlobalNodeHash -or $rtPersistentCount -lt 1 -or $rtPersistentHash -ne $seatGlobalNodeHash) {
+        throw "Round-trip streamingsector mismatch (type='$($rtNode.'$type')', nodeRef='$rtRef', ws='$rtWsPath', globalHash='$rtGlobalHash', persistentNodes=$rtPersistentCount, persistentHash='$rtPersistentHash', expected='$seatGlobalNodeHash')."
     }
 
     $rtBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_afterlife.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
