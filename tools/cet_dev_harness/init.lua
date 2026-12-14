@@ -305,24 +305,42 @@ registerForEvent("onDraw", function()
       end)
     end
 
-    if ImGui.Button("Start Badlands Gauntlet") then
-      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:StartBadlandsDoubleGauntlet() end end)
-    end
-    ImGui.SameLine()
-    if ImGui.Button("Start Corpo Plaza Battle") then
-      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:StartCorpoPlazaEncounter() end end)
-    end
-    ImGui.SameLine()
-    if ImGui.Button("Misty's Rooftop") then
-      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:StartMistyRooftopStage() end end)
-    end
-    ImGui.SameLine()
     if ImGui.Button("Side With Arasaka") then
       queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:ChooseArasakaOnRooftop() end end)
     end
     ImGui.SameLine()
     if ImGui.Button("Cleanup Encounters") then
       queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:CleanupAllEncounters() end end)
+    end
+
+    ImGui.Separator()
+    ImGui.Text("Map Teleports (Safe Offset Outside Triggers)")
+    if ImGui.Button("TP: Afterlife") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1479.0, 1048.0, 23.66, -105.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Vik's Clinic") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToIndoorSafe(-1544.5, 1231.0, 11.65, 45.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Sunset Motel") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(1576.0, -764.0, 49.95, -78.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Gas Station") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(1523.74, -1365.36, 51.50, 143.0) end end)
+    end
+
+    if ImGui.Button("TP: Corpo Plaza") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToIndoorSafe(-1601.04, 339.51, 6.73, -148.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Misty's Rooftop") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToIndoorSafe(-1550.06, 1204.86, 17.20, 0.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Embers") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToIndoorSafe(-1794.0, -536.5, 11.4, -75.0) end end)
     end
 
     ImGui.Separator()
@@ -391,14 +409,6 @@ registerForEvent("onDraw", function()
     ImGui.SameLine()
     if ImGui.Button("Dump V Face") then
       queueAction(dumpPlayerFacePreset)
-    end
-    ImGui.SameLine()
-    if ImGui.Button("TP: Vik's Clinic") then
-      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToVikClinic() end end)
-    end
-    ImGui.SameLine()
-    if ImGui.Button("Start Save Kiwi") then
-      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:StartSaveKiwiTestEncounter() end end)
     end
     ImGui.SameLine()
     if ImGui.Button("Reset Story") then
