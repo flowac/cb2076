@@ -599,16 +599,13 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   // WOLVENKIT_HOOK: Triggered via edgerunners_trigger_override_looted when V loots the
   // persistent Badlands LootContainer holding Cyberskeleton Limiter Override & Apex Counter-ICE.
   public func NotifyOverrideLooted() -> Void {
-    if this.GetFact(EdgerunnersFacts.ExtractionOutcome()) != EnumInt(EdgerunnersExtractionOutcome.Pending) {
-      return;
-    }
-    if this.GetFact(EdgerunnersFacts.BadlandsContainerLocked()) == 1 {
+    if this.GetFact(EdgerunnersFacts.OverridePickedUp()) == 1 || this.GetFact(EdgerunnersFacts.BadlandsContainerLocked()) == 1 {
       return;
     }
 
     this.SetFact(EdgerunnersFacts.OverridePickedUp(), 1);
     this.GrantOverrideQuestItemsIfLoaded();
-    this.DebugLog("Cyberskeleton Limiter Override & Apex Counter-ICE looted.");
+    this.DebugLog("Prototype Immunoblocker & Apex Counter-ICE looted.");
   }
 
   private func GrantOverrideQuestItemsIfLoaded() -> Void {

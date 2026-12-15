@@ -12,14 +12,14 @@
         "entries": [
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Cyberskeleton Limiter Override",
+            "femaleVariant": "Prototype Immunoblocker",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Item_LimiterOverride_Name"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Arasaka prototype neural-load governor recovered from the Badlands honeypot cache. Throttles runaway anti-grav and synaptic feedback on the Cyberskeleton long enough to stabilize its pilot under fire.",
+            "femaleVariant": "Arasaka prototype Cyberskeleton immunoblocker and limiter override stashed in Sunset Motel Room 101. Throttles runaway neural load long enough to stabilize David under fire.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Item_LimiterOverride_Desc"
@@ -180,7 +180,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Limiter Override and Apex Counter-ICE secured",
+            "femaleVariant": "Prototype Immunoblocker and Apex Counter-ICE secured",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_ExtractionLooted"
@@ -278,14 +278,14 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Reach the highway exit",
+            "femaleVariant": "Find prototype immunoblocker",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_BadlandsExtract"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Go to Corpo Plaza to intercept Adam Smasher",
+            "femaleVariant": "Save David",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_CorpoPlaza"
@@ -299,7 +299,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Help Kiwi at the Badlands gas station",
+            "femaleVariant": "Save Kiwi",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_SaveKiwi"

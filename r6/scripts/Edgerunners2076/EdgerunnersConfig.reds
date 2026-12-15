@@ -76,14 +76,19 @@ public abstract class EdgerunnersConfig {
     return -53.0;
   }
 
-  // WOLVENKIT_HOOK: Sunset Motel open courtyard asphalt drop bag anchor (14.9m ENE of spawn).
+  // Verified open/enterable Sunset Motel Room 101 desk anchor (#q112_shotgun_room_door AUTOMATIC/unlocked).
   public static func BadlandsContainerPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1640.0;
-    pos.Y = -766.0;
-    pos.Z = 50.0;
+    pos.X = 1658.85;
+    pos.Y = -788.15;
+    pos.Z = 50.66;
     pos.W = 1.0;
     return pos;
+  }
+
+  // TEMP_IMMUNOBLOCKER_PIN — flip to false later to remove the temporary immunoblocker marker.
+  public static func ShowTempImmunoblockerMarker() -> Bool {
+    return true;
   }
 
   // Verified closer Westbound (Night City side) Badlands highway exit (~72m WSW from Sunset Motel).
