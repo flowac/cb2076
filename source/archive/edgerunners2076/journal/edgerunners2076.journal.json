@@ -234,9 +234,9 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 1557.94,
-                                                "Y": -761.49,
-                                                "Z": 49.95
+                                                "X": 1658.85,
+                                                "Y": -788.15,
+                                                "Z": 50.62
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -263,7 +263,7 @@
                                           "$storage": "uint64",
                                           "$value": "0"
                                         },
-                                        "optional": 0
+                                        "optional": 1
                                       }
                                     },
                                     {
@@ -403,7 +403,7 @@
                                           "$storage": "uint64",
                                           "$value": "0"
                                         },
-                                        "optional": 0
+                                        "optional": 1
                                       }
                                     },
                                     {

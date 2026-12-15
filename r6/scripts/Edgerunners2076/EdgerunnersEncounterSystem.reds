@@ -320,10 +320,27 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       desiredKind = 4;
     } else if honeypot == 1 && gauntletCleared == 0 && extOutcome == 0 && extActive == 0 && questFailed == 0 && this.m_badlandsWave == 0 {
       desiredKind = 1;
-    } else if (extOutcome == 1 || extOutcome == 2 || kiwiFailed == 1) && smasherAttempted == 0 && smasherDefeated == 0 && !this.m_corpoPlazaActive {
+    } else if (gauntletCleared == 1 || extOutcome == 1 || extOutcome == 2 || kiwiFailed == 1) && smasherAttempted == 0 && smasherDefeated == 0 && !this.m_corpoPlazaActive {
       desiredKind = 2;
     } else if (plazaResolved == 1 || smasherDefeated == 1 || questFailed == 1) && epilogueShown == 0 && devilTriggered == 0 && !this.m_rooftopAutoLaunched {
       desiredKind = 3;
+    }
+
+    // Re-sync optional pins for Save Kiwi and Sunset Motel Room 101 Prototype Immunoblocker if still open.
+    if qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1
+      && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
+      && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0
+      && !this.m_hasGasStationKiwiMappin {
+      this.RegisterGasStationDumpsterMappin();
+    }
+    if EdgerunnersConfig.ShowTempImmunoblockerMarker()
+      && gauntletCleared == 1
+      && qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0
+      && smasherAttempted == 0
+      && !this.m_hasOptionalLootMappin {
+      this.m_containerPos = EdgerunnersConfig.BadlandsContainerPosition();
+      this.m_hasContainerPos = true;
+      this.RegisterOptionalLootMappin();
     }
 
     if desiredKind == 0 {
@@ -647,9 +664,61 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.QueuePendingLaunch(EdgerunnersPendingLaunchKind.BadlandsGauntlet);
   }
 
+  private func SpawnRoom101ImmunoblockerStash() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(player) {
+      return;
+    }
+
+    // Direct interior desk anchor in verified open Sunset Motel Room 101 (never run outdoor ProbeGroundZ).
+    this.m_containerPos = EdgerunnersConfig.BadlandsContainerPosition();
+    this.m_hasContainerPos = true;
+
+    let overrideTdbid: TweakDBID = t"Items.Edgerunners2076_CyberskeletonLimiterOverride";
+    let daemonTdbid: TweakDBID = t"Items.Edgerunners2076_ApexCounterICEDaemon";
+    let fallbackTdbid: TweakDBID = t"Items.q000_abernathy_data_shard";
+
+    let drops: array<DropInstruction>;
+    let trackedTdbid: TweakDBID = fallbackTdbid;
+    if IsDefined(TweakDBInterface.GetItemRecord(overrideTdbid)) {
+      trackedTdbid = overrideTdbid;
+      ArrayPush(drops, DropInstruction.Create(ItemID.FromTDBID(overrideTdbid), 1));
+      if IsDefined(TweakDBInterface.GetItemRecord(daemonTdbid)) {
+        ArrayPush(drops, DropInstruction.Create(ItemID.FromTDBID(daemonTdbid), 1));
+      }
+    } else {
+      ArrayPush(drops, DropInstruction.Create(ItemID.FromTDBID(fallbackTdbid), 1));
+    }
+
+    let lm: ref<LootManager> = GameInstance.GetLootManager(gi);
+    if IsDefined(lm) {
+      let rot: Quaternion;
+      Quaternion.SetIdentity(rot);
+      lm.SpawnItemDropOfManyItems(player, drops, n"arasakaDropBag", this.m_containerPos, rot);
+    }
+
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if IsDefined(ts) {
+      this.m_trackedLootItemID = ItemID.FromTDBID(trackedTdbid);
+      this.m_baselineLootQty = ts.GetItemQuantity(player, this.m_trackedLootItemID);
+      this.m_hasTrackedLoot = true;
+    }
+
+    // TEMP_IMMUNOBLOCKER_PIN — temporary marker for Room 101 Prototype Immunoblocker stash.
+    if EdgerunnersConfig.ShowTempImmunoblockerMarker()
+      && (!IsDefined(qs) || qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0) {
+      this.RegisterOptionalLootMappin();
+    }
+  }
+
   private func LaunchBadlandsDoubleGauntletNow() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if !IsDefined(player) {
       return;
@@ -665,46 +734,47 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let motelAnchor: Vector4 = EdgerunnersConfig.BadlandsSpawnPosition();
     let atSunsetMotel: Bool = Vector4.Distance2D(vPos, motelAnchor) <= 80.0;
 
-    if atSunsetMotel {
-      // Static Sunset Motel open courtyard & 4-lane highway centerline anchors (never in backyard).
-      let cfgCache: Vector4 = EdgerunnersConfig.BadlandsContainerPosition();
-      cfgCache.Z = this.ProbeGroundZ(cfgCache.X, cfgCache.Y, cfgCache.Z);
-      this.m_containerPos = cfgCache;
-      this.m_hasContainerPos = true;
+    // Room 101 desk anchor (direct interior Z — never outdoor ProbeGroundZ).
+    this.m_containerPos = EdgerunnersConfig.BadlandsContainerPosition();
+    this.m_hasContainerPos = true;
 
-      let cfgExit: Vector4 = EdgerunnersConfig.BadlandsExitRoadPosition();
-      cfgExit.Z = this.ProbeGroundZ(cfgExit.X, cfgExit.Y, cfgExit.Z);
-      this.m_exitZonePos = cfgExit;
-      this.m_hasExitPos = true;
-    } else {
-      let cachePos: Vector4;
-      cachePos.X = vPos.X + vForward.X * 16.0 + vRight.X * 14.0;
-      cachePos.Y = vPos.Y + vForward.Y * 16.0 + vRight.Y * 14.0;
-      cachePos.Z = this.ProbeGroundZ(cachePos.X, cachePos.Y, vPos.Z);
-      cachePos.W = 1.0;
-      this.m_containerPos = cachePos;
-      this.m_hasContainerPos = true;
-
-      let exitPos: Vector4;
-      exitPos.X = vPos.X + vForward.X * 58.0 - vRight.X * 10.0;
-      exitPos.Y = vPos.Y + vForward.Y * 58.0 - vRight.Y * 10.0;
-      exitPos.Z = this.ProbeGroundZ(exitPos.X, exitPos.Y, vPos.Z);
-      exitPos.W = 1.0;
-      this.m_exitZonePos = exitPos;
-      this.m_hasExitPos = true;
-    }
+    let cfgExit: Vector4 = EdgerunnersConfig.BadlandsExitRoadPosition();
+    cfgExit.Z = this.ProbeGroundZ(cfgExit.X, cfgExit.Y, cfgExit.Z);
+    this.m_exitZonePos = cfgExit;
+    this.m_hasExitPos = true;
 
     this.m_kiroshiDetected = false;
     this.m_kiroshiNotified = false;
     this.m_hasTrackedLoot = false;
     this.m_badlandsWave = 1;
     this.DisableNocturneOp55N1(true);
-    this.ApplyActiveMissionLock();
+    // Do NOT apply mission lock: Arasaka assassins & MaxTac are optional combat pressure.
+
+    // Unlock all 3 simultaneous [Optional] objectives immediately on Badlands arrival:
+    // (1) Find prototype immunoblocker (Room 101), (2) Save Kiwi (Gas Station), (3) Save David (Corpo Plaza).
+    if IsDefined(stateSys) {
+      stateSys.RecordBadlandsGauntletCleared();
+    }
+    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0 {
+      this.SpawnRoom101ImmunoblockerStash();
+    }
+    if IsDefined(qs) && IsDefined(stateSys)
+      && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0
+      && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
+      && qs.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 0
+      && qs.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 0 {
+      let alreadyGasActive: Bool = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1;
+      stateSys.RecordKiwiGasStationActive();
+      this.RegisterGasStationDumpsterMappin();
+      if !alreadyGasActive && IsDefined(fb) {
+        fb.ShowSmsNotification("KIWI", "V! I got double-crossed—Wraiths have me cornered by a dumpster at the Badlands gas station south of Sunset Motel. Help me!");
+      }
+    }
+    this.RegisterActWaypointMappin(2, "Corpo Plaza", EdgerunnersConfig.CorpoPlazaCenterPosition());
+    this.SyncEdgerunnersJournalStage();
     this.SyncHudTrackerIfChanged();
 
     // Aldecaldo Badlands support in shelter flanks beside V (always present when alive).
-    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     if IsDefined(qs) && IsDefined(castSys) {
       let enemyCenter: Vector4;
       if atSunsetMotel {
@@ -847,8 +917,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.UnregisterOptionalLootMappin();
     stateSys.NotifyOverrideLooted();
+    this.SyncEdgerunnersJournalStage();
     if IsDefined(fb) {
-      fb.ShowOnscreenMessage("LOOTED: CYBERSKELETON LIMITER OVERRIDE & APEX COUNTER-ICE", 4.0);
+      fb.ShowOnscreenMessage("LOOTED: PROTOTYPE IMMUNOBLOCKER & APEX COUNTER-ICE", 4.0);
     }
     return true;
   }
@@ -1599,40 +1670,58 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let vPos: Vector4 = player.GetWorldPosition();
     let keepRunning: Bool = false;
 
-    // A. Badlands Wave 1 & Wave 2 progression
+    // A. Optional Badlands Wave 1 (Arasaka) & Wave 2 (MaxTac) combat pressure — NOT required
     if this.m_badlandsWave == 1 || this.m_badlandsWave == 2 {
       keepRunning = true;
-      let aliveCount: Int32 = this.CountAliveWaveEnemies();
-      if aliveCount == 0 && ArraySize(this.m_pendingWaveRequests) == 0 {
-        if this.m_badlandsWave == 1 {
-          this.SpawnMaxTacWave2();
-        } else {
-          this.BeginUnmarkedExtractionPhase();
+      if Vector4.Distance2D(vPos, EdgerunnersConfig.BadlandsSpawnPosition()) > 120.0 {
+        this.DespawnWaveEnemies();
+        if IsDefined(castSys) {
+          castSys.DespawnAllCast();
+        }
+        this.ReleaseActiveMissionLock();
+        this.m_badlandsWave = 0;
+      } else {
+        let aliveCount: Int32 = this.CountAliveWaveEnemies();
+        if aliveCount == 0 && ArraySize(this.m_pendingWaveRequests) == 0 {
+          if this.m_badlandsWave == 1 {
+            this.SpawnMaxTacWave2();
+          } else {
+            this.m_badlandsWave = 0;
+            if IsDefined(fb) {
+              fb.ShowOnscreenMessage("Arasaka & MaxTac neutralized", 4.0);
+            }
+          }
         }
       }
     }
 
-    // B. Badlands 2-Minute Unmarked Extraction (Kiroshi scan, loot detection, exit zone)
-    if qs.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 {
+    // B. Sunset Motel Room 101 Prototype Immunoblocker Stash (save/reload recovery & strict 3D pickup)
+    if qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0
+      && qs.GetFact(EdgerunnersFacts.SmasherAttempted()) == 0
+      && (this.m_hasContainerPos || qs.GetFact(EdgerunnersFacts.BadlandsGauntletCleared()) == 1) {
       keepRunning = true;
-
-      if this.m_hasContainerPos && qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0 {
+      if qs.GetFact(EdgerunnersFacts.BadlandsGauntletCleared()) == 1
+        && !this.m_hasTrackedLoot
+        && Vector4.Distance2D(vPos, EdgerunnersConfig.BadlandsContainerPosition()) <= 60.0 {
+        this.SpawnRoom101ImmunoblockerStash();
+      }
+      if this.m_hasContainerPos {
         let distCache: Float = Vector4.Distance(vPos, this.m_containerPos);
         let scannerOn: Bool = this.IsKiroshiScannerActive(player);
         if scannerOn && distCache <= EdgerunnersConfig.BadlandsContainerScanRadius() {
           this.m_kiroshiDetected = true;
           if !this.m_kiroshiNotified && IsDefined(fb) {
             this.m_kiroshiNotified = true;
-            fb.ShowOnscreenMessage("[KIROSHI] UNMARKED ARASAKA CACHE DETECTED NEARBY", 3.5);
+            fb.ShowOnscreenMessage("[KIROSHI] PROTOTYPE IMMUNOBLOCKER STASH DETECTED IN ROOM 101", 3.5);
           }
         }
-        // Detect real loot pickup via TransactionSystem quantity delta OR close-proximity auto-collect (<= 2.5m).
+        // Detect real loot pickup via TransactionSystem quantity delta OR strict 3D Room 101 desk proximity.
         if this.m_hasTrackedLoot {
           let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
           if IsDefined(ts) {
             if ts.GetItemQuantity(player, this.m_trackedLootItemID) > this.m_baselineLootQty {
               this.LootUnmarkedCache();
-            } else if Vector4.Distance2D(vPos, this.m_containerPos) <= 2.5 {
+            } else if Vector4.Distance(vPos, this.m_containerPos) <= 1.6 && AbsF(vPos.Z - this.m_containerPos.Z) <= 1.2 {
               ts.GiveItem(player, this.m_trackedLootItemID, 1);
               let daemonTdbid: TweakDBID = t"Items.Edgerunners2076_ApexCounterICEDaemon";
               if IsDefined(TweakDBInterface.GetItemRecord(daemonTdbid)) {
@@ -1643,13 +1732,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           }
         }
       }
+    } else if this.m_hasOptionalLootMappin {
+      this.UnregisterOptionalLootMappin();
+    }
 
+    if qs.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 {
+      keepRunning = true;
       if this.m_hasExitPos && Vector4.Distance(vPos, this.m_exitZonePos) <= 9.0 {
         stateSys.CompleteBadlandsExtraction();
       }
-    } else if this.m_hasExitMappin || this.m_hasOptionalLootMappin {
+    } else if this.m_hasExitMappin {
       this.UnregisterExitMappin();
-      this.UnregisterOptionalLootMappin();
       if this.m_badlandsWave == 3 {
         this.m_badlandsWave = 0;
       }
@@ -1815,7 +1908,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let kiwiDead: Bool = qs.GetFact(EdgerunnersFacts.KiwiDead()) == 1;
     let kiwiDecided: Bool = qs.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 1 || qs.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 1;
 
-    if kiwiGasActive && !kiwiDead && !kiwiSaved && this.m_badlandsWave == 0 && !this.m_corpoPlazaActive {
+    if kiwiGasActive && !kiwiDead && !kiwiSaved && !this.m_corpoPlazaActive {
       keepRunning = true;
       if !this.m_gasStationAmbushSpawned && IsDefined(castSys) {
         let dumpsterPos: Vector4 = EdgerunnersConfig.BadlandsGasStationDumpsterPosition();
@@ -1859,7 +1952,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     // D2. Seamless Zero-CET Act-to-Act World Proximity Auto-Launches
-    if this.m_hasActWaypointMappin {
+    if (qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 1 || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 1)
+      && qs.GetFact(EdgerunnersFacts.BadlandsGauntletCleared()) == 0
+      && qs.GetFact(EdgerunnersFacts.SmasherAttempted()) == 0
+      && this.m_badlandsWave == 0
+      && !this.m_corpoPlazaActive
+      && Equals(this.m_pendingLaunchKind, EdgerunnersPendingLaunchKind.None)
+      && Vector4.Distance2D(vPos, EdgerunnersConfig.BadlandsSpawnPosition()) <= 45.0 {
+      this.UnregisterActWaypointMappin();
+      this.StartBadlandsDoubleGauntlet();
+    } else if this.m_hasActWaypointMappin {
       keepRunning = true;
       if this.m_actWaypointKind == 1 && this.m_badlandsWave == 0 && Equals(this.m_pendingLaunchKind, EdgerunnersPendingLaunchKind.None) {
         if Vector4.Distance2D(vPos, EdgerunnersConfig.BadlandsSpawnPosition()) <= 45.0 {
@@ -2050,7 +2152,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) || !IsDefined(stateSys) {
       return;
     }
-    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0
+    if (qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0 && qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 0)
       || qs.GetFact(EdgerunnersFacts.KiwiDead()) == 1
       || qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 1 {
       return;
@@ -2383,9 +2485,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
+  // TEMP_IMMUNOBLOCKER_PIN — temporary Room 101 Prototype Immunoblocker marker.
   private func RegisterOptionalLootMappin() -> Void {
     this.UnregisterOptionalLootMappin();
-    if !this.m_hasContainerPos {
+    if !this.m_hasContainerPos || !EdgerunnersConfig.ShowTempImmunoblockerMarker() {
       return;
     }
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
@@ -2397,8 +2500,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     data.variant = gamedataMappinVariant.MinorActivityVariant;
     data.active = true;
     data.visibleThroughWalls = true;
-    data.debugCaption = "Limiter Override";
-    data.scriptData = EdgerunnersWorldPinData.Create("Limiter Override", false, true);
+    data.debugCaption = "Prototype Immunoblocker";
+    data.scriptData = EdgerunnersWorldPinData.Create("Prototype Immunoblocker", false, true);
 
     this.m_optionalLootMappinID = ms.RegisterMappin(data, this.m_containerPos);
     this.m_hasOptionalLootMappin = true;
@@ -2829,8 +2932,30 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
 
-    if this.m_corpoPlazaActive || badlandsDone || kiwiFailed == 1 {
+    let badlandsReached: Bool = gauntletCleared == 1 || kiwiGasActive == 1 || extOutcome > 0 || this.m_badlandsWave > 0;
+    if badlandsReached {
       let plazaPinMode: Int32 = this.m_corpoPlazaActive ? -1 : 0;
+      let immunoPinMode: Int32 = EdgerunnersConfig.ShowTempImmunoblockerMarker() ? 0 : -1;
+      let immunoState: gameJournalEntryState = qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 1
+        ? gameJournalEntryState.Succeeded
+        : gameJournalEntryState.Active;
+      this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
+      this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Succeeded, false);
+      if kiwiDead == 1 {
+        this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Failed, false);
+      } else if kiwiDecided {
+        this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Succeeded, false);
+      } else {
+        this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Active, false);
+      }
+      this.SetJournalObjectiveState(jm, "03_badlands_extract", immunoState, false, immunoPinMode);
+      this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack, plazaPinMode);
+      this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Inactive, false);
+      return;
+    }
+
+    if this.m_corpoPlazaActive || badlandsDone || kiwiFailed == 1 {
+      let plazaPinMode2: Int32 = this.m_corpoPlazaActive ? -1 : 0;
       this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
       if honeypot == 1 {
         this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Succeeded, false);
@@ -2838,24 +2963,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if badlandsDone {
         this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Succeeded, false);
       }
-      this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack, plazaPinMode);
+      this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack, plazaPinMode2);
       this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Inactive, false);
       return;
     }
 
-    if extActive == 1 || gauntletCleared == 1 {
+    if honeypot == 1 {
       this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
-      this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Succeeded, false);
-      this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Active, shouldTrack);
-      this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
-      this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Inactive, false);
-      return;
-    }
-
-    if honeypot == 1 || this.m_badlandsWave > 0 {
-      let badlandsPinMode: Int32 = this.m_badlandsWave > 0 ? -1 : 0;
-      this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
-      this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Active, shouldTrack, badlandsPinMode);
+      this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Active, shouldTrack);
       this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "05_misty_rooftop", gameJournalEntryState.Inactive, false);
@@ -2924,8 +3039,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   // Relocates non-quest ambient patrons out of Kiwi's NE Afterlife booth (<= 5.5m of (-1423.5, 1022.5, 16.90),
-  // |dZ| <= 1.2m) onto verified Afterlife main bar floor navmesh (-1445.0, 1011.5, 16.90) via StopNpcInWorkspot
-  // + Teleport + guarded AIMoveToCommand (ignoreNavigation = true) with ZERO Entity_Detach / despawn / null area.
+  // |dZ| <= 1.2m) onto verified Afterlife main bar floor navmesh (-1445.0, 1011.5) in two phases:
+  // Phase A cancels AIBaseUseWorkspotCommand + StopNpcInWorkspot (no same-tick Teleport);
+  // Phase B teleports to bar floor + pins with AIHoldPositionCommand (3600s). ZERO Entity_Detach calls.
   private func ClearAfterlifeBoothCrowd() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
@@ -2969,44 +3085,78 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
                   crowd.AllowWorkspotsUsage(false);
                 }
               }
-              if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
-                ws.StopNpcInWorkspot(npc);
-              }
-              let slot: Int32 = relocatedCount % 4;
-              let barPos: Vector4;
-              barPos.X = -1445.0 + Cast<Float>(slot) * 0.8;
-              barPos.Y = 1011.5;
-              barPos.Z = 16.90;
-              barPos.W = 1.0;
-              let rot: EulerAngles;
-              rot.Roll = 0.0;
-              rot.Pitch = 0.0;
-              rot.Yaw = 180.0;
-              tp.Teleport(npc, barPos, rot);
               let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
-              if IsDefined(aiComp) && !aiComp.IsCommandActive(n"AIMoveToCommand") {
-                let wp: WorldPosition;
-                WorldPosition.SetVector4(wp, barPos);
-                let posSpec: AIPositionSpec;
-                AIPositionSpec.SetWorldPosition(posSpec, wp);
-                let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
-                moveCmd.movementTarget = posSpec;
-                moveCmd.movementType = moveMovementType.Walk;
-                moveCmd.ignoreNavigation = true;
-                moveCmd.useStart = false;
-                moveCmd.useStop = false;
-                moveCmd.desiredDistanceFromTarget = 1.0;
-                moveCmd.finishWhenDestinationReached = true;
-                moveCmd.ignoreInCombat = true;
-                AIComponent.SendCommand(npc, moveCmd);
+              if IsDefined(ws) && ws.IsActorInWorkspot(npc) {
+                // Phase A: cancel workspot AI command + stop playback; wait until next tick to teleport.
+                AIActionHelper.ClearWorkspotCommand(npc, true);
+                if IsDefined(aiComp) {
+                  aiComp.CancelOrInterruptCommand(n"AIBaseUseWorkspotCommand", true, true);
+                }
+                ws.StopNpcInWorkspot(npc);
+              } else {
+                // Phase B: relocate cleanly to bar floor and pin with AIHoldPositionCommand.
+                AIActionHelper.ClearWorkspotCommand(npc, true);
+                let slot: Int32 = relocatedCount % 4;
+                let barX: Float = -1445.0 + Cast<Float>(slot) * 0.8;
+                let barPos: Vector4;
+                barPos.X = barX;
+                barPos.Y = 1011.5;
+                barPos.Z = this.ProbeIndoorGroundZ(barX, 1011.5, 16.70);
+                barPos.W = 1.0;
+                let rot: EulerAngles;
+                rot.Roll = 0.0;
+                rot.Pitch = 0.0;
+                rot.Yaw = 180.0;
+                tp.Teleport(npc, barPos, rot);
+                if IsDefined(aiComp) && !aiComp.IsCommandActive(n"AIHoldPositionCommand") {
+                  let holdCmd: ref<AIHoldPositionCommand> = new AIHoldPositionCommand();
+                  holdCmd.duration = 3600.0;
+                  holdCmd.ignoreInCombat = true;
+                  AIComponent.SendCommand(npc, holdCmd);
+                }
+                relocatedCount += 1;
               }
-              relocatedCount += 1;
             }
           }
         }
       }
       i += 1;
     }
+  }
+
+  private const func IsAfterlifeBoothSeatOccupied() -> Bool {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if !IsDefined(player) || !IsDefined(ts) {
+      return false;
+    }
+    let seatPos: Vector4;
+    seatPos.X = -1423.36; seatPos.Y = 1023.35; seatPos.Z = 16.91; seatPos.W = 1.0;
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.maxDistance = 45.0;
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = true;
+    query.ignoreInstigator = true;
+    let parts: array<TS_TargetPartInfo>;
+    ts.GetTargetParts(player, query, parts);
+    let i: Int32 = 0;
+    while i < ArraySize(parts) {
+      let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+      if IsDefined(comp) {
+        let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
+        if IsDefined(npc) && npc.IsAttached() && !this.IsProtectedAfterlifeNPC(npc, castSys) {
+          let p: Vector4 = npc.GetWorldPosition();
+          if Vector4.Distance2D(p, seatPos) <= 1.6 && AbsF(p.Z - 16.91) <= 1.2 {
+            return true;
+          }
+        }
+      }
+      i += 1;
+    }
+    return false;
   }
 
   private func TrySeatAfterlifeKiwiInBooth(kiwi: ref<NPCPuppet>) -> Void {
@@ -3025,6 +3175,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_afterlifeKiwiSeatSent = true;
       return;
     }
+    if AIActionHelper.HasWorkspotAICommand(kiwi) {
+      return;
+    }
     let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
     if now < this.m_afterlifeKiwiSeatNextRetryTime {
       return;
@@ -3032,22 +3185,50 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if this.m_afterlifeKiwiSeatRetries >= 8 {
       return;
     }
+    if this.IsAfterlifeBoothSeatOccupied() {
+      return;
+    }
+
     let emptyNames: array<CName>;
-    let wsRef: EntityReference = CreateEntityReference("$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws", emptyNames);
     let rootCtx: GlobalNodeRef = Cast<GlobalNodeRef>(GlobalNodeID.GetRoot());
-    let resolved: GlobalNodeRef = ResolveNodeRef(wsRef.reference, rootCtx);
-    let isResolved: Bool = GlobalNodeRef.IsDefined(resolved);
-    if !isResolved {
-      return;
+    let mercRef: EntityReference = CreateEntityReference("#q005_ws_afterlife_merc_02_sit", emptyNames);
+    let mercResolved: Bool = GlobalNodeRef.IsDefined(ResolveNodeRef(mercRef.reference, rootCtx));
+    let customRef: EntityReference = CreateEntityReference("$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws", emptyNames);
+    let customResolved: Bool = GlobalNodeRef.IsDefined(ResolveNodeRef(customRef.reference, rootCtx));
+
+    let useMerc: Bool = false;
+    if this.m_afterlifeKiwiSeatRetries < 4 {
+      if mercResolved {
+        useMerc = true;
+      } else if !customResolved {
+        return;
+      }
+    } else {
+      if customResolved {
+        useMerc = false;
+      } else if mercResolved {
+        useMerc = true;
+      } else {
+        return;
+      }
     }
-    let seatObj: ref<GameObject> = GameInstance.FindEntityByID(gi, Cast<EntityID>(resolved)) as GameObject;
-    if !IsDefined(seatObj) {
-      return;
-    }
+
     this.m_afterlifeKiwiSeatRetries += 1;
     this.m_afterlifeKiwiSeatNextRetryTime = now + 2.0;
-    FTLog(s"[Edgerunners2076] TrySeatAfterlifeKiwiInBooth attempt=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=true seatObjFound=true");
-    ws.PlayInDeviceSimple(seatObj, kiwi, false, n"kiwiSeatWorkspot", n"", n"", 0.25, WorkspotSlidingBehaviour.PlayAtResourcePosition);
+    let cmd: ref<AIUseWorkspotCommand> = new AIUseWorkspotCommand();
+    cmd.workspotNode = useMerc ? mercRef.reference : customRef.reference;
+    cmd.moveToWorkspot = false;
+    cmd.movementType = moveMovementType.Walk;
+    if this.m_afterlifeKiwiSeatRetries % 2 == 1 {
+      let eid: WorkEntryId;
+      eid.id = 1u;
+      cmd.entryId = eid;
+      cmd.jumpToEntry = true;
+    } else {
+      cmd.jumpToEntry = false;
+    }
+    FTLog(s"[Edgerunners2076] TrySeatAfterlifeKiwiInBooth attempt=\(this.m_afterlifeKiwiSeatRetries) useMerc=\(useMerc) mercResolved=\(mercResolved) customResolved=\(customResolved) jump=\(cmd.jumpToEntry)");
+    AIComponent.SendCommand(kiwi, cmd);
     this.m_afterlifeKiwiSeatSent = true;
   }
 
@@ -3130,21 +3311,21 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     // 5. Kiwi & Booth Seat Workspot
     let emptyNames: array<CName>;
-    let wsRef: EntityReference = CreateEntityReference("$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws", emptyNames);
     let rootCtx: GlobalNodeRef = Cast<GlobalNodeRef>(GlobalNodeID.GetRoot());
-    let resolved: GlobalNodeRef = ResolveNodeRef(wsRef.reference, rootCtx);
-    let nodeRes: Bool = GlobalNodeRef.IsDefined(resolved);
-    let seatObj: ref<GameObject> = nodeRes ? (GameInstance.FindEntityByID(gi, Cast<EntityID>(resolved)) as GameObject) : null;
-    let seatObjFound: Bool = IsDefined(seatObj);
+    let mercRef: EntityReference = CreateEntityReference("#q005_ws_afterlife_merc_02_sit", emptyNames);
+    let mercResolved: Bool = GlobalNodeRef.IsDefined(ResolveNodeRef(mercRef.reference, rootCtx));
+    let customRef: EntityReference = CreateEntityReference("$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws", emptyNames);
+    let customResolved: Bool = GlobalNodeRef.IsDefined(ResolveNodeRef(customRef.reference, rootCtx));
     if IsDefined(castSys) {
       let liveKiwi: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
       if IsDefined(liveKiwi) {
         let kp: Vector4 = liveKiwi.GetWorldPosition();
         let distV: Float = IsDefined(player) ? Vector4.Distance(player.GetWorldPosition(), kp) : -1.0;
         let inWs: Bool = IsDefined(ws) && ws.IsActorInWorkspot(liveKiwi);
-        out += s"[Kiwi] pos=(\(kp.X), \(kp.Y), \(kp.Z)) distToV=\(distV) inWorkspot=\(inWs) seatRetries=\(this.m_afterlifeKiwiSeatRetries) nodeResolved=\(nodeRes) seatObjFound=\(seatObjFound)\n";
+        let hasWsCmd: Bool = AIActionHelper.HasWorkspotAICommand(liveKiwi);
+        out += s"[Kiwi] pos=(\(kp.X), \(kp.Y), \(kp.Z)) distToV=\(distV) inWorkspot=\(inWs) hasWsCmd=\(hasWsCmd) seatRetries=\(this.m_afterlifeKiwiSeatRetries) mercResolved=\(mercResolved) customResolved=\(customResolved)\n";
       } else {
-        out += s"[Kiwi] NOT SPAWNED (afterlifeKiwiSpawned=\(this.m_afterlifeKiwiSpawned)) nodeResolved=\(nodeRes) seatObjFound=\(seatObjFound)\n";
+        out += s"[Kiwi] NOT SPAWNED (afterlifeKiwiSpawned=\(this.m_afterlifeKiwiSpawned)) mercResolved=\(mercResolved) customResolved=\(customResolved)\n";
       }
     }
 
@@ -3545,11 +3726,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return "";
     }
+    if this.IsNativeJournalLoaded() && !this.m_corpoPlazaActive {
+      return "";
+    }
     if this.m_badlandsWave == 1 || this.m_badlandsWave == 2 || qs.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 || this.m_corpoPlazaActive {
       return "Edgerunners 2076";
-    }
-    if this.IsNativeJournalLoaded() {
-      return "";
     }
     if this.m_hasRooftopElevatorMappin || this.m_hasEpilogueMappin || this.m_hasActWaypointMappin || this.m_hasAfterlifeKiwiMappin {
       return "Edgerunners 2076";
