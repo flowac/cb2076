@@ -88,7 +88,11 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
 | `edgerunners_rogue_dead` | State | `0` / `1` | REDscript | `1` if Rogue died at Corpo Plaza |
 | `edgerunners_relic_seizure_active` | State | `0` / `1` | REDscript | `1` immediately on Rogue's death (drops V to knee, locks weapons) |
 | `edgerunners_david_stabilized` | State | `0` / `1` | REDscript | `1` if `RequestDavidStabilization()` succeeded with override |
-| `edgerunners_david_dead` | State | `0` / `1` | REDscript | `1` if David died at Corpo Plaza |
+| `edgerunners_david_dead` | State | `0` / `1` | REDscript | `1` if David died at Corpo Plaza or pre-Plaza 4-minute countdown expired |
+| `edgerunners_david_countdown_active` | State | `0` / `1` | REDscript | `1` while 4-minute (`240s`) pre-Corpo-Plaza David HP drain (`60% -> 0%`) is ticking |
+| `edgerunners_david_countdown_started` | State | `0` / `1` | REDscript | One-shot sentinel (`1`) once David's pre-Corpo-Plaza countdown has started |
+| `edgerunners_david_seconds_left` | State | `0..240` | REDscript | Remaining seconds in David's 4-minute pre-Corpo-Plaza HP drain |
+| `edgerunners_david_starting_hp_pct` | State | `0..60` | REDscript | Exact readout HP percentage (`1..60%`) transferred to David on Corpo Plaza spawn |
 | `edgerunners_smasher_attempted` | State | `0` / `1` | REDscript | `1` iff V engaged Adam Smasher at Corpo Plaza |
 | `edgerunners_smasher_retreated` | State | `0` / `1` | REDscript | `1` if V retreated/escaped from Smasher at Corpo Plaza |
 | `edgerunners_smasher_defeated` | State | `0` / `1` | REDscript | `1` once Adam Smasher is defeated at Corpo Plaza |
@@ -101,10 +105,12 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
 | `edgerunners_q115_hide_call_panam` | **Derived** | `0` show, `1` hide | `SyncRooftopAndCreditsFacts()` | `panam_dead == 1 \|\| mitch_dead == 1` |
 | `edgerunners_q115_hide_call_rogue` | **Derived** | `0` show, `1` hide | `SyncRooftopAndCreditsFacts()` | `rogue_dead == 1 \|\| rogue_incapacitated == 1` |
 | `edgerunners_q115_lockout_reaper` | **Derived** | `0` open, `1` locked | `SyncRooftopAndCreditsFacts()` | `rogue_dead == 1` |
-| `edgerunners_devil_trap_armed` | **Derived** | `0` vanilla, `1` armed | `SyncRooftopAndCreditsFacts()` | `smasher_attempted == 1` |
-| `edgerunners_devil_trap_triggered` | State | `0` / `1` | `TriggerDevilElevatorTrap()` | `1` once Misty's Rooftop elevator triggers Arasaka 5s cyberware glitch -> flatline |
-| `edgerunners_rooftop_arasaka_chosen` | State | `0` / `1` | `SetRooftopArasakaChosen()` | `1` once V sides with Hanako/Arasaka on Misty's Rooftop (`q115`) |
-| `edgerunners_rooftop_epilogue_shown` | State | `0` / `1` | `RecordRooftopEpilogueShown()` | `1` once V activates the Misty's Rooftop terrace Crew Epilogue summary pin |
+| `edgerunners_faraday_sms_sent` | State | `0` / `1` | `RecordFaradaySmsSent()` | `1` once Faraday's blackmail SMS has been sent |
+| `edgerunners_faraday_sms_timer_active` | State | `0` / `1` | `StartFaradaySmsCountdown()` | `1` while the 30-second Faraday SMS timer is ticking after Badlands arrival or Vik's Clinic wakeup |
+| `edgerunners_faraday_sms_timer_started` | State | `0` / `1` | `StartFaradaySmsCountdown()` | One-shot sentinel (`1`) once the 30-second Faraday SMS timer has been armed |
+| `edgerunners_faraday_sms_seconds_left` | State | `0..30` | `OnFaradaySmsCountdownTick()` | Remaining seconds before Faraday's blackmail SMS fires (`0..30`) |
+| `edgerunners_faraday_reply_choice` | State | `0` none, `1` think, `2` no choice, `3` block | `RecordFaradayReply()` | Player's reply to Faraday's blackmail SMS (`3` = `BLOCK NUMBER`, safe; `1`/`2` -> 3s netrunner trace) |
+| `edgerunners_faraday_trace_killed` | State | `0` / `1` | `RecordFaradayTraceKilled()` | `1` once Faraday's 3s netrunner trace executes lethal Synapse Burnout on V |
 | `edgerunners_saved_tracked_quest_hash` | State | `Int32` hash | `ApplyActiveMissionLock()` | Saved vanilla tracked journal entry hash restored when active-mission lock releases |
 | `edgerunners_nocturne_disabled` | State | `0` / `1` | `DisableNocturneOp55N1()` | `1` once `Nocturne Op55N1` (`q115*`) is suppressed across the Edgerunners chain (reversible via `Reset Story`) |
 | `edgerunners_nocturne_hash` | State | `Int32` hash | `DisableNocturneOp55N1()` | Saved `q115` journal entry hash for clean restoration on `Reset Story` |
@@ -208,7 +214,6 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
     - `03_badlands_extract` (`LocKey#Edgerunners2076_Journal_Obj_BadlandsExtract`)
     - `03b_save_kiwi` (`optional: 1`, `LocKey#Edgerunners2076_Journal_Obj_SaveKiwi`)
     - `04_corpo_plaza` (`LocKey#Edgerunners2076_Journal_Obj_CorpoPlaza`)
-    - `05_misty_rooftop` (`LocKey#Edgerunners2076_Journal_Obj_MistyRooftop`)
   - Every objective owns a child `gameJournalQuestMapPin` (`enableGPS: 1`, `Mappins.QuestStaticMappinDefinition`, `DefaultQuestVariant`, `offset: Vector3`) so Cyberpunk 2077 draws the native yellow dotted minimap GPS route automatically; `ApplyActiveMissionLock()` only untracks non-Edgerunners vanilla quests so `edgerunners_2076` GPS routing stays active during Badlands extraction and act travel.
   - `EdgerunnersEncounterSystem` (`ActivateEdgerunnersJournalQuest()`, `SyncEdgerunnersJournalStage()`, `ResetEdgerunnersJournalQuest()`) drives `JournalManager.ChangeEntryState` + `TrackEntry` across all in-world transitions and CET shortcuts, and resets all entries to `Inactive` inside `EdgerunnersStateSystem.ResetAllStoryFacts()`.
   - **HUD Coordination & Re-Entrancy Safety**: When `IsNativeJournalLoaded()` is true, static travel/Afterlife/rooftop objectives render natively via `JournalManager`, while `QuestTrackerGameController`'s live override remains active for real-time combat and countdown tickers (Wave 1/2 remaining enemies, 120s extraction timer, 10s AV triage timer, Smasher live HP %). `QuestTrackerGameController` hooks NEVER call `UntrackEntry()`/`TrackEntry()`/`ChangeEntryState()` synchronously (preventing native `JournalManager` mutex deadlock near Misty's rooftop chair).

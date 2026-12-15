@@ -423,7 +423,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
 
   // Normalizes runtime Max HP, Armor, subdermal tanking, and quickhack immunities on spawned cast
   // puppets (overrides vanilla NPCRarity.Elite / VeryHighHealth / HasSubdermalArmor* curves).
-  public func ApplyMortalCastStats(npc: ref<NPCPuppet>, role: EdgerunnersCastRole) -> Void {
+  public func ApplyMortalCastStats(npc: ref<NPCPuppet>, role: EdgerunnersCastRole, opt initialHpPct: Float) -> Void {
     if !IsDefined(npc) || Equals(role, EdgerunnersCastRole.Smasher) {
       return;
     }
@@ -443,9 +443,12 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     else if Equals(role, EdgerunnersCastRole.Kiwi) { targetHP = EdgerunnersConfig.KiwiMaxHealth(); }
     else if Equals(role, EdgerunnersCastRole.Rebecca) { targetHP = EdgerunnersConfig.RebeccaMaxHealth(); }
 
-    let targetArmor: Float = Equals(role, EdgerunnersCastRole.David)
-      ? EdgerunnersConfig.DavidCyberskeletonArmor()
-      : EdgerunnersConfig.MortalCastArmor();
+    let targetArmor: Float = EdgerunnersConfig.MortalCastArmor();
+    if Equals(role, EdgerunnersCastRole.David) {
+      targetArmor = EdgerunnersConfig.DavidCyberskeletonArmor();
+    } else if Equals(role, EdgerunnersCastRole.Kiwi) {
+      targetArmor = EdgerunnersConfig.KiwiArmor();
+    }
     let targetExpRed: Float = Equals(role, EdgerunnersCastRole.David)
       ? EdgerunnersConfig.DavidExplosionResistance()
       : 0.0;
@@ -462,9 +465,10 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.SystemCollapseImmunity, gameStatModifierType.Additive, 0.0));
     }
 
+    let startPct: Float = (initialHpPct > 0.0 && initialHpPct <= 100.0) ? initialHpPct : 100.0;
     let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
     if IsDefined(sps) {
-      sps.RequestSettingStatPoolValue(statsID, gamedataStatPoolType.Health, 100.0, null, true);
+      sps.RequestSettingStatPoolValue(statsID, gamedataStatPoolType.Health, startPct, null, true, true);
     }
 
     // Rogue and Weyland die cleanly without a bleed-out window; disable 0.1% defeat clamp.
@@ -636,13 +640,17 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
 
     let enemyPos: Vector4 = puppet.GetWorldPosition();
     let simTime: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    let gasStationAmbush: Bool = EdgerunnersEncounterSystem.IsGasStationAmbushActive(gi);
 
     let j: Int32 = 0;
     while j < ArraySize(allThreats) {
       let threatObj: ref<GameObject> = allThreats[j].entity as GameObject;
       if IsDefined(threatObj) {
         if threatObj.IsPlayerControlled() {
-          if allyFocused {
+          if gasStationAmbush {
+            let distToVGas: Float = Vector4.Distance(enemyPos, threatObj.GetWorldPosition());
+            ttc.SetThreatBaseMul(threatObj, distToVGas <= 25.0 ? 8.0 : 4.0);
+          } else if allyFocused {
             let isMelee: Bool = false;
             let lastHitTime: Float = puppet.GetLastDamageTimeFrom(threatObj, isMelee);
             let recentlyDamagedByV: Bool = lastHitTime >= 0.0 && (simTime - lastHitTime) <= 3.0;
@@ -656,7 +664,9 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
           let threatNpc2: ref<NPCPuppet> = threatObj as NPCPuppet;
           if IsDefined(threatNpc2) && !threatNpc2.IsDead() && !ScriptedPuppet.IsDefeated(threatNpc2)
             && castSys.IsTrackedFriendlyCastPuppet(threatNpc2) {
-            if allyFocused {
+            if gasStationAmbush && castSys.GetCastRoleByEntityID(threatNpc2.GetEntityID()) == EnumInt(EdgerunnersCastRole.Kiwi) {
+              ttc.SetThreatBaseMul(threatObj, 0.8);
+            } else if allyFocused {
               ttc.SetThreatBaseMul(threatObj, j == focusThreatIdx ? 4.0 : 2.5);
             } else {
               ttc.SetThreatBaseMul(threatObj, 1.5);

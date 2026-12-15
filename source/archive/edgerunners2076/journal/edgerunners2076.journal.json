@@ -405,76 +405,6 @@
                                         },
                                         "optional": 1
                                       }
-                                    },
-                                    {
-                                      "HandleId": "10",
-                                      "Data": {
-                                        "$type": "gameJournalQuestObjective",
-                                        "counter": 0,
-                                        "description": {
-                                          "unk1": "0",
-                                          "value": "Edgerunners2076_Journal_Obj_MistyRooftop"
-                                        },
-                                        "districtID": "Districts.Watson",
-                                        "entries": [
-                                          {
-                                            "HandleId": "17",
-                                            "Data": {
-                                              "$type": "gameJournalQuestMapPin",
-                                              "enableGPS": 1,
-                                              "entries": [],
-                                              "id": "pin_misty_rooftop",
-                                              "journalEntryOverrideDataList": [],
-                                              "mappinData": {
-                                                "$type": "gamemappinsMappinData",
-                                                "active": 1,
-                                                "debugCaption": "Edgerunners2076_Journal_Obj_MistyRooftop",
-                                                "localizedCaption": {
-                                                  "unk1": "0",
-                                                  "value": "Edgerunners2076_Journal_Obj_MistyRooftop"
-                                                },
-                                                "mappinType": {
-                                                  "$type": "TweakDBID",
-                                                  "$storage": "string",
-                                                  "$value": "Mappins.QuestStaticMappinDefinition"
-                                                },
-                                                "scriptData": null,
-                                                "variant": "DefaultQuestVariant",
-                                                "visibleThroughWalls": 1
-                                              },
-                                              "offset": {
-                                                "$type": "Vector3",
-                                                "X": -1545.8,
-                                                "Y": 1204.1,
-                                                "Z": 57.1
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "None"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
-                                            }
-                                          }
-                                        ],
-                                        "id": "05_misty_rooftop",
-                                        "itemID": {
-                                          "$type": "TweakDBID",
-                                          "$storage": "uint64",
-                                          "$value": "0"
-                                        },
-                                        "journalEntryOverrideDataList": [],
-                                        "locationPrefabRef": {
-                                          "$type": "NodeRef",
-                                          "$storage": "uint64",
-                                          "$value": "0"
-                                        },
-                                        "optional": 0
-                                      }
                                     }
                                   ],
                                   "id": "phase_main",
@@ -508,6 +438,182 @@
                   }
                 ],
                 "id": "quests",
+                "journalEntryOverrideDataList": []
+              }
+            },
+            {
+              "HandleId": "20",
+              "Data": {
+                "$type": "gameJournalPrimaryFolderEntry",
+                "entries": [
+                  {
+                    "HandleId": "21",
+                    "Data": {
+                      "$type": "gameJournalContact",
+                      "avatarID": {
+                        "$type": "TweakDBID",
+                        "$storage": "string",
+                        "$value": "PhoneAvatars.Avatar_Restricted"
+                      },
+                      "entries": [
+                        {
+                          "HandleId": "22",
+                          "Data": {
+                            "$type": "gameJournalPhoneConversation",
+                            "entries": [
+                              {
+                                "HandleId": "23",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_faraday_threat",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_FaradayThreat"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "24",
+                                "Data": {
+                                  "$type": "gameJournalPhoneChoiceGroup",
+                                  "entries": [
+                                    {
+                                      "HandleId": "25",
+                                      "Data": {
+                                        "$type": "gameJournalPhoneChoiceEntry",
+                                        "id": "reply_think",
+                                        "isQuestImportant": 1,
+                                        "journalEntryOverrideDataList": [],
+                                        "questCondition": null,
+                                        "text": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Reply_FaradayThink"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "HandleId": "26",
+                                      "Data": {
+                                        "$type": "gameJournalPhoneChoiceEntry",
+                                        "id": "reply_no_choice",
+                                        "isQuestImportant": 1,
+                                        "journalEntryOverrideDataList": [],
+                                        "questCondition": null,
+                                        "text": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Reply_FaradayNoChoice"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "HandleId": "27",
+                                      "Data": {
+                                        "$type": "gameJournalPhoneChoiceEntry",
+                                        "id": "reply_block",
+                                        "isQuestImportant": 1,
+                                        "journalEntryOverrideDataList": [],
+                                        "questCondition": null,
+                                        "text": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Reply_FaradayBlock"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "id": "ch_faraday_reply",
+                                  "journalEntryOverrideDataList": []
+                                }
+                              }
+                            ],
+                            "id": "faraday_blackmail",
+                            "journalEntryOverrideDataList": [],
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_Conv_FaradayBlackmail"
+                            }
+                          }
+                        }
+                      ],
+                      "id": "edgerunners_faraday",
+                      "isCallableDefault": 0,
+                      "journalEntryOverrideDataList": [],
+                      "name": {
+                        "unk1": "0",
+                        "value": "Edgerunners2076_Journal_Contact_Faraday"
+                      },
+                      "type": "Texter",
+                      "useFlatMessageLayout": 1
+                    }
+                  },
+                  {
+                    "HandleId": "30",
+                    "Data": {
+                      "$type": "gameJournalContact",
+                      "avatarID": {
+                        "$type": "TweakDBID",
+                        "$storage": "string",
+                        "$value": "PhoneAvatars.Avatar_Unknown"
+                      },
+                      "entries": [
+                        {
+                          "HandleId": "31",
+                          "Data": {
+                            "$type": "gameJournalPhoneConversation",
+                            "entries": [
+                              {
+                                "HandleId": "32",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_falco_david_lost",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_FalcoDavidLost"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "falco_loose_ends",
+                            "journalEntryOverrideDataList": [],
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_Conv_FalcoLooseEnds"
+                            }
+                          }
+                        }
+                      ],
+                      "id": "edgerunners_falco",
+                      "isCallableDefault": 0,
+                      "journalEntryOverrideDataList": [],
+                      "name": {
+                        "unk1": "0",
+                        "value": "Edgerunners2076_Journal_Contact_Falco"
+                      },
+                      "type": "Texter",
+                      "useFlatMessageLayout": 1
+                    }
+                  }
+                ],
+                "id": "contacts",
                 "journalEntryOverrideDataList": []
               }
             }

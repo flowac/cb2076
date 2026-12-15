@@ -59,16 +59,39 @@ try {
     if ($srcObj.Data.RootChunk.'$type' -ne "gameJournalResource") {
         throw "Source journal JSON RootChunk.`$type must be 'gameJournalResource'."
     }
-    $questNode = $srcObj.Data.RootChunk.entry.Data.entries[0].Data.entries[0].Data.entries[0].Data
+    $rootEntries = @($srcObj.Data.RootChunk.entry.Data.entries)
+    $questsFolder = $rootEntries | Where-Object { $_.Data.id -eq "quests" } | Select-Object -First 1
+    $contactsFolder = $rootEntries | Where-Object { $_.Data.id -eq "contacts" } | Select-Object -First 1
+    if ($null -eq $questsFolder -or $null -eq $contactsFolder) {
+        throw "Source edgerunners2076.journal.json must contain both 'quests' and 'contacts' primary folders."
+    }
+    $questNode = $questsFolder.Data.entries[0].Data.entries[0].Data
     if ($questNode.id -ne "edgerunners_2076") {
         throw "Expected quest id 'edgerunners_2076', found '$($questNode.id)'."
     }
     $phaseNode = $questNode.entries[1].Data
     $srcObjCount = @($phaseNode.entries).Count
-    if ($srcObjCount -ne 6) {
-        throw "Expected 6 quest objectives under '$($phaseNode.id)', found $srcObjCount."
+    if ($srcObjCount -ne 5) {
+        throw "Expected 5 quest objectives under '$($phaseNode.id)', found $srcObjCount."
     }
-    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, zero LocKey# prefixes)."
+    $faradayContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_faraday" } | Select-Object -First 1
+    if ($null -eq $faradayContact) {
+        throw "Source edgerunners2076.journal.json missing contact 'edgerunners_faraday'."
+    }
+    $faradayConv = $faradayContact.Data.entries | Where-Object { $_.Data.id -eq "faraday_blackmail" } | Select-Object -First 1
+    $faradayMsg = if ($null -ne $faradayConv) { $faradayConv.Data.entries | Where-Object { $_.Data.id -eq "msg_faraday_threat" } | Select-Object -First 1 } else { $null }
+    $faradayGroup = if ($null -ne $faradayConv) { $faradayConv.Data.entries | Where-Object { $_.Data.id -eq "ch_faraday_reply" } | Select-Object -First 1 } else { $null }
+    $faradayReplyIds = if ($null -ne $faradayGroup) { @($faradayGroup.Data.entries | ForEach-Object { $_.Data.id }) } else { @() }
+    if ($null -eq $faradayMsg -or $faradayReplyIds.Count -ne 3 -or ($faradayReplyIds -join ',') -ne "reply_think,reply_no_choice,reply_block") {
+        throw "Source Faraday SMS structure mismatch (replies='$($faradayReplyIds -join ',')')."
+    }
+    $falcoContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_falco" } | Select-Object -First 1
+    $falcoConv = if ($null -ne $falcoContact) { $falcoContact.Data.entries | Where-Object { $_.Data.id -eq "falco_loose_ends" } | Select-Object -First 1 } else { $null }
+    $falcoMsg = if ($null -ne $falcoConv) { $falcoConv.Data.entries | Where-Object { $_.Data.id -eq "msg_falco_david_lost" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $falcoMsg) {
+        throw "Source edgerunners2076.journal.json missing Falco contact 'edgerunners_falco/falco_loose_ends/msg_falco_david_lost'."
+    }
+    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, contacts='edgerunners_faraday' + 'edgerunners_falco', zero LocKey# prefixes)."
 
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force
@@ -329,10 +352,30 @@ public static class EdgerunnersFnv1a64 {
         throw "Round-trip journal JSON unexpectedly contains 'LocKey#' prefix."
     }
     $rtObj = $rtJournalRaw | ConvertFrom-Json
-    $rtQuest = $rtObj.Data.RootChunk.entry.Data.entries[0].Data.entries[0].Data.entries[0].Data
+    $rtRootEntries = @($rtObj.Data.RootChunk.entry.Data.entries)
+    $rtQuestsFolder = $rtRootEntries | Where-Object { $_.Data.id -eq "quests" } | Select-Object -First 1
+    $rtContactsFolder = $rtRootEntries | Where-Object { $_.Data.id -eq "contacts" } | Select-Object -First 1
+    if ($null -eq $rtQuestsFolder -or $null -eq $rtContactsFolder) {
+        throw "Round-trip journal missing 'quests' or 'contacts' primary folder."
+    }
+    $rtQuest = $rtQuestsFolder.Data.entries[0].Data.entries[0].Data
     $rtObjectives = @($rtQuest.entries[1].Data.entries)
     if ($rtQuest.id -ne "edgerunners_2076" -or $rtObjectives.Count -ne $srcObjCount) {
         throw "Round-trip journal mismatch (quest='$($rtQuest.id)', objectives=$($rtObjectives.Count) vs $srcObjCount)."
+    }
+    $rtContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_faraday" } | Select-Object -First 1
+    $rtConv = if ($null -ne $rtContact) { $rtContact.Data.entries | Where-Object { $_.Data.id -eq "faraday_blackmail" } | Select-Object -First 1 } else { $null }
+    $rtMsg = if ($null -ne $rtConv) { $rtConv.Data.entries | Where-Object { $_.Data.id -eq "msg_faraday_threat" } | Select-Object -First 1 } else { $null }
+    $rtGroup = if ($null -ne $rtConv) { $rtConv.Data.entries | Where-Object { $_.Data.id -eq "ch_faraday_reply" } | Select-Object -First 1 } else { $null }
+    $rtReplyIds = if ($null -ne $rtGroup) { @($rtGroup.Data.entries | ForEach-Object { $_.Data.id }) } else { @() }
+    if ($null -eq $rtMsg -or $rtReplyIds.Count -ne 3 -or ($rtReplyIds -join ',') -ne "reply_think,reply_no_choice,reply_block") {
+        throw "Round-trip Faraday SMS contact mismatch (replies='$($rtReplyIds -join ',')')."
+    }
+    $rtFalcoContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_falco" } | Select-Object -First 1
+    $rtFalcoConv = if ($null -ne $rtFalcoContact) { $rtFalcoContact.Data.entries | Where-Object { $_.Data.id -eq "falco_loose_ends" } | Select-Object -First 1 } else { $null }
+    $rtFalcoMsg = if ($null -ne $rtFalcoConv) { $rtFalcoConv.Data.entries | Where-Object { $_.Data.id -eq "msg_falco_david_lost" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtFalcoMsg) {
+        throw "Round-trip Falco SMS contact mismatch (missing 'edgerunners_falco/falco_loose_ends/msg_falco_david_lost')."
     }
     $gpsPins = 0
     foreach ($objEntry in $rtObjectives) {
