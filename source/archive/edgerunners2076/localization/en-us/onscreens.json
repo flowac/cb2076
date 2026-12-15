@@ -159,7 +159,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Arasaka lockdown — neural override detected",
+            "femaleVariant": "ENEMY NETRUNNER TRACE — SYNAPSE BURNOUT",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_EmbersTrap"
@@ -292,13 +292,6 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Meet Johnny on Misty's rooftop",
-            "maleVariant": "",
-            "primaryKey": 0,
-            "secondaryKey": "Edgerunners2076_Journal_Obj_MistyRooftop"
-          },
-          {
-            "$type": "localizationPersistenceOnScreenEntry",
             "femaleVariant": "Save Kiwi",
             "maleVariant": "",
             "primaryKey": 0,
@@ -317,6 +310,69 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Item_KiwiTrackingShard_Desc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Faraday (Unknown Number)",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Contact_Faraday"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Arasaka Ultimatum",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Conv_FaradayBlackmail"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Listen carefully, V. Counterintel already tagged your bio-sig at Corpo Plaza. Hunting you—and every survivor from that little crew—is now Arasaka's #1 priority. Play hero and they'll sweep everyone you care about off the board. Cooperate with Arasaka now—it's the only way anyone walks out of Night City alive.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_FaradayThreat"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "I'll think about it",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Reply_FaradayThink"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "I hate to do this, but what choice do I have left?",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Reply_FaradayNoChoice"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "BLOCK NUMBER",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Reply_FaradayBlock"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Falco",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Contact_Falco"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Loose Ends",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Conv_FalcoLooseEnds"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V... it's over. David didn't make it at Corpo Plaza—Smasher tore through him before anyone could pull him out. Still got loose ends to tie up with whoever's left standing—finish what's left out there and keep your head down.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_FalcoDavidLost"
           }
         ]
       }

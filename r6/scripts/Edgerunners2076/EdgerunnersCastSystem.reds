@@ -104,6 +104,22 @@ public class EdgerunnersSmasherHealthSettleCallback extends DelayCallback {
 // Live Cast Spawner, Floating Overhead Nametags & Ground-Safe Teleport System
 // =============================================================================
 
+public class EdgerunnersDavidHealthSettleCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersCastSystem>;
+
+  public static func Create(system: ref<EdgerunnersCastSystem>) -> ref<EdgerunnersDavidHealthSettleCallback> {
+    let cb: ref<EdgerunnersDavidHealthSettleCallback> = new EdgerunnersDavidHealthSettleCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnDavidHealthSettleTick();
+    }
+  }
+}
+
 public class EdgerunnersCastSystem extends ScriptableSystem {
 
   private let m_pendingSpawns: array<ref<EdgerunnersPendingSpawn>>;
@@ -120,12 +136,17 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   private let m_groundSnapIndoorOnly: Bool;
   private let m_isKillingPuppet: Bool;
 
-  // Smasher starting HP scaling & 3-step post-init settle state (transient only).
+  // Smasher & David starting HP scaling & 3-step post-init settle state (transient only).
   private let m_pendingSmasherHealthPercent: Float;
   private let m_smasherSettleDelayID: DelayID;
   private let m_smasherSettleEntityID: EntityID;
   private let m_smasherSettleTargetPercent: Float;
   private let m_smasherSettleStep: Int32;
+  private let m_nextDavidHealthPercent: Float;
+  private let m_davidSettleDelayID: DelayID;
+  private let m_davidSettleEntityID: EntityID;
+  private let m_davidSettleTargetPercent: Float;
+  private let m_davidSettleStep: Int32;
 
   // Transient cache of V's Ripperdoc/Mirror CharacterCustomization preset dump (never persistent).
   private let m_cachedFacePresetDump: String;
@@ -150,12 +171,17 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_smasherSettleDelayID = GetInvalidDelayID();
     this.m_smasherSettleTargetPercent = 100.0;
     this.m_smasherSettleStep = 0;
+    this.m_nextDavidHealthPercent = 100.0;
+    this.m_davidSettleDelayID = GetInvalidDelayID();
+    this.m_davidSettleTargetPercent = 100.0;
+    this.m_davidSettleStep = 0;
     this.m_cachedFacePresetDump = "";
   }
 
   public func OnDetach() -> Void {
     this.CancelGroundSnap();
     this.CancelSmasherHealthSettle();
+    this.CancelDavidHealthSettle();
     this.m_cachedFacePresetDump = "";
     this.DespawnAllCast();
   }
@@ -163,6 +189,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
     this.CancelGroundSnap();
     this.CancelSmasherHealthSettle();
+    this.CancelDavidHealthSettle();
     this.m_cachedFacePresetDump = "";
     this.ClearAllTrackingWithoutDespawn();
   }
@@ -225,9 +252,21 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_pendingSmasherHealthPercent = clamped;
   }
 
+  public func SetNextDavidHealthPercent(percent: Float) -> Void {
+    let clamped: Float = percent;
+    if clamped < 1.0 {
+      clamped = 1.0;
+    } else if clamped > 100.0 {
+      clamped = 100.0;
+    }
+    this.m_nextDavidHealthPercent = clamped;
+  }
+
   public func DespawnAllCast() -> Void {
     this.CancelSmasherHealthSettle();
+    this.CancelDavidHealthSettle();
     this.m_pendingSmasherHealthPercent = 100.0;
+    this.m_nextDavidHealthPercent = 100.0;
     let gi: GameInstance = this.GetGameInstance();
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
@@ -811,9 +850,17 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         // Strip GodMode, normalize stats, and force aggressive combat reaction + FollowerCombat senses
         // on combat-eligible friendly cast puppets (exclude Smasher, Johnny construct, and passive social NPCs).
         if !Equals(pending.role, EdgerunnersCastRole.Smasher) && !Equals(pending.role, EdgerunnersCastRole.Johnny) {
+          let targetDavidPct: Float = 100.0;
+          if Equals(pending.role, EdgerunnersCastRole.David) {
+            targetDavidPct = this.m_nextDavidHealthPercent;
+            this.m_nextDavidHealthPercent = 100.0;
+          }
           if IsDefined(mortSys) {
             mortSys.StripGodMode(npc);
-            mortSys.ApplyMortalCastStats(npc, pending.role);
+            mortSys.ApplyMortalCastStats(npc, pending.role, targetDavidPct);
+          }
+          if Equals(pending.role, EdgerunnersCastRole.David) && targetDavidPct < 99.5 {
+            this.ApplyDavidStartingHealth(entID, targetDavidPct);
           }
           if !pending.isPassiveSocial {
             if !npc.IsAggressive() {
@@ -934,16 +981,6 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   public func TeleportToCorpoPlaza() -> Void {
     let pos: Vector4 = EdgerunnersConfig.CorpoPlazaCenterPosition();
     this.TeleportToGroundSafe(pos.X, pos.Y, pos.Z, 90.0);
-  }
-
-  public func TeleportToMistyRooftop() -> Void {
-    let pos: Vector4 = EdgerunnersConfig.MistyRooftopPosition();
-    this.TeleportToGroundSafe(pos.X, pos.Y, pos.Z, 180.0);
-  }
-
-  public func TeleportToEmbers() -> Void {
-    let pos: Vector4 = EdgerunnersConfig.EmbersElevatorPosition();
-    this.TeleportToGroundSafe(pos.X, pos.Y, pos.Z, 0.0);
   }
 
   // Teleports directly to Sunset Motel (NorthBadlands) facing ENE toward open courtyard & highway.
@@ -1450,10 +1487,91 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_smasherSettleStep = 0;
   }
 
+  private func ApplyDavidStartingHealth(entID: EntityID, targetPct: Float) -> Void {
+    this.CancelDavidHealthSettle();
+    this.m_davidSettleEntityID = entID;
+    this.m_davidSettleTargetPercent = targetPct;
+    this.m_davidSettleStep = 0;
+
+    this.ApplyDavidHealthPercentNow(entID, targetPct, "spawn");
+    this.ScheduleDavidHealthSettle(0.15);
+    this.DebugLog(s"Applied David starting HP \(targetPct)% (3-step settle armed: 0.15s, 0.50s, 1.00s).");
+  }
+
+  private func ApplyDavidHealthPercentNow(entID: EntityID, targetPct: Float, tag: String) -> Void {
+    if !EntityID.IsDefined(entID) || targetPct >= 99.5 {
+      return;
+    }
+    let idx: Int32 = this.FindSpawnedIndex(entID);
+    if idx < 0 || !IsDefined(this.m_spawnedCast[idx]) || !IsDefined(this.m_spawnedCast[idx].puppet) {
+      return;
+    }
+    let david: ref<NPCPuppet> = this.m_spawnedCast[idx].puppet;
+    if david.IsDead() {
+      return;
+    }
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(this.GetGameInstance());
+    if !IsDefined(sps) {
+      return;
+    }
+    let statsID: StatsObjectID = Cast<StatsObjectID>(entID);
+    let currentPct: Float = sps.GetStatPoolValue(statsID, gamedataStatPoolType.Health, true);
+    if currentPct > targetPct + 0.5 {
+      sps.RequestSettingStatPoolValueIgnoreChangeMode(statsID, gamedataStatPoolType.Health, targetPct, null, true);
+      sps.RequestSettingStatPoolValue(statsID, gamedataStatPoolType.Health, targetPct, null, true, true);
+      this.DebugLog(s"David HP (\(tag)): \(currentPct)% -> \(targetPct)%.");
+    }
+  }
+
+  private func ScheduleDavidHealthSettle(delaySeconds: Float) -> Void {
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_davidSettleDelayID = ds.DelayCallback(
+      EdgerunnersDavidHealthSettleCallback.Create(this),
+      delaySeconds,
+      false
+    );
+  }
+
+  public func OnDavidHealthSettleTick() -> Void {
+    this.m_davidSettleDelayID = GetInvalidDelayID();
+    if !EntityID.IsDefined(this.m_davidSettleEntityID) || this.m_davidSettleTargetPercent >= 99.5 {
+      return;
+    }
+
+    this.m_davidSettleStep += 1;
+    if this.m_davidSettleStep == 1 {
+      this.ApplyDavidHealthPercentNow(this.m_davidSettleEntityID, this.m_davidSettleTargetPercent, "0.15s");
+      this.ScheduleDavidHealthSettle(0.35);
+    } else if this.m_davidSettleStep == 2 {
+      this.ApplyDavidHealthPercentNow(this.m_davidSettleEntityID, this.m_davidSettleTargetPercent, "0.50s");
+      this.ScheduleDavidHealthSettle(0.50);
+    } else {
+      this.ApplyDavidHealthPercentNow(this.m_davidSettleEntityID, this.m_davidSettleTargetPercent, "1.00s");
+    }
+  }
+
+  private func CancelDavidHealthSettle() -> Void {
+    if this.m_davidSettleDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_davidSettleDelayID);
+      }
+      this.m_davidSettleDelayID = GetInvalidDelayID();
+    }
+    let emptyID: EntityID;
+    this.m_davidSettleEntityID = emptyID;
+    this.m_davidSettleTargetPercent = 100.0;
+    this.m_davidSettleStep = 0;
+  }
+
   private func ClearAllTrackingWithoutDespawn() -> Void {
     ArrayClear(this.m_pendingSpawns);
     ArrayClear(this.m_spawnedCast);
     this.m_pendingSmasherHealthPercent = 100.0;
+    this.m_nextDavidHealthPercent = 100.0;
   }
 
   private const func FindPendingSpawnIndex(requestID: Uint32) -> Int32 {

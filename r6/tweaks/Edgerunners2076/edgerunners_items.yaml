@@ -5,7 +5,8 @@
 
 Items.Edgerunners2076_CyberskeletonLimiterOverride:
   $base: Items.QuestItem
-  entityName: base_junk_item
+  entityName: base_injector_item
+  appearanceName: injector___6
   itemCategory: ItemCategory.General
   displayName: LocKey#Edgerunners2076_Item_LimiterOverride_Name
   localizedDescription: LocKey#Edgerunners2076_Item_LimiterOverride_Desc
@@ -14,6 +15,7 @@ Items.Edgerunners2076_CyberskeletonLimiterOverride:
   buyPrice: []
   tags:
     - Quest
+    - Iconic
 
 Items.Edgerunners2076_ApexCounterICEDaemon:
   $base: Items.QuestItem

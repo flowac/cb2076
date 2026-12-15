@@ -47,6 +47,20 @@ public abstract class EdgerunnersConfig {
     return 8.0;
   }
 
+  // Pre-Corpo-Plaza David survival drain duration (4 minutes: 60% -> 0%).
+  public static func DavidCountdownSeconds() -> Int32 {
+    return 240;
+  }
+
+  public static func DavidCountdownStartPercent() -> Float {
+    return 60.0;
+  }
+
+  // Delay (seconds) before Faraday sends his blackmail SMS after Badlands arrival or Vik's Clinic wakeup.
+  public static func FaradaySmsDelaySeconds() -> Int32 {
+    return 30;
+  }
+
   // ---------------------------------------------------------------------------
   // Spatial & Quest-Anchor Constants
   // ---------------------------------------------------------------------------
@@ -111,55 +125,6 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified scouted Misty's Rooftop (q115) coordinate.
-  public static func MistyRooftopPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1545.8;
-    pos.Y = 1204.1;
-    pos.Z = 57.1;
-    pos.W = 1.0;
-    return pos;
-  }
-
-  // User-verified Misty's Rooftop elevator shaft/door anchor.
-  public static func MistyElevatorDoorPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1551.1;
-    pos.Y = 1205.4;
-    pos.Z = 52.9;
-    pos.W = 1.0;
-    return pos;
-  }
-
-  public static func MistyElevatorTriggerRadiusMeters() -> Float {
-    return 2.0;
-  }
-
-  // Minimum vertical descent (one floor below 52.9m -> Z <= 49.4m) inside the shaft before firing trap.
-  public static func MistyElevatorMinDropMeters() -> Float {
-    return 3.5;
-  }
-
-  // Misty's Rooftop terrace anchor (~5m from arrival) for the in-world Crew Epilogue summary pin.
-  public static func MistyRooftopEpiloguePosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1541.5;
-    pos.Y = 1201.5;
-    pos.Z = 57.1;
-    pos.W = 1.0;
-    return pos;
-  }
-
-  // Verified Misty's Rooftop terrace spot beside the chair for Johnny Silverhand's epilogue convo.
-  public static func MistyRooftopJohnnyPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1543.2;
-    pos.Y = 1202.4;
-    pos.Z = 57.1;
-    pos.W = 1.0;
-    return pos;
-  }
-
   // Verified NE Afterlife booth east bench (seated spot facing west into the booth/bar hall).
   public static func AfterlifeKiwiBoothPosition() -> Vector4 {
     let pos: Vector4;
@@ -185,16 +150,6 @@ public abstract class EdgerunnersConfig {
     pos.X = -1479.0;
     pos.Y = 1048.0;
     pos.Z = 23.66;
-    pos.W = 1.0;
-    return pos;
-  }
-
-  // Verified scouted Embers coordinate.
-  public static func EmbersElevatorPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1784.7;
-    pos.Y = -534.3;
-    pos.Z = 10.2;
     pos.W = 1.0;
     return pos;
   }
@@ -233,10 +188,15 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
+  // Close-range trigger radius (meters) so Kiwi & Wraiths only spawn once V reaches the gas station.
+  public static func GasStationKiwiTriggerRadius() -> Float {
+    return 18.0;
+  }
+
   public static func BadlandsGasStationWraithPos1() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1483.8;
-    pos.Y = -1396.5;
+    pos.X = 1488.5;
+    pos.Y = -1394.5;
     pos.Z = 51.3;
     pos.W = 1.0;
     return pos;
@@ -244,8 +204,8 @@ public abstract class EdgerunnersConfig {
 
   public static func BadlandsGasStationWraithPos2() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1484.8;
-    pos.Y = -1401.8;
+    pos.X = 1489.5;
+    pos.Y = -1403.5;
     pos.Z = 51.3;
     pos.W = 1.0;
     return pos;
@@ -300,7 +260,11 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func KiwiMaxHealth() -> Float {
-    return 500.0;
+    return 2800.0;
+  }
+
+  public static func KiwiArmor() -> Float {
+    return 280.0;
   }
 
   public static func RebeccaMaxHealth() -> Float {

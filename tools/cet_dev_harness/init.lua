@@ -22,7 +22,6 @@ local EdgerunnersDev = {
     cacheDist = -1,
     kiroshiFound = false,
     exitDist = -1,
-    embersWatch = false,
     extSec = 0,
     extOutcome = 0,
     ghostPing = 0,
@@ -33,7 +32,6 @@ local EdgerunnersDev = {
     canPanam = true,
     canRogue = true,
     canReaper = true,
-    devilTrap = false,
     rogueDeploy = true,
     friendlyFire = true,
     aldecDeploy = 0,
@@ -41,9 +39,12 @@ local EdgerunnersDev = {
     mitchDead = 0,
     rogueDead = 0,
     davidDead = 0,
-    trapArmed = 0,
-    arasakaChosen = 0,
-    trapTriggered = 0,
+    faradaySms = 0,
+    faradayReply = 0,
+    faradayKill = 0,
+    davidCdActive = 0,
+    davidSecLeft = 0,
+    davidStartPct = 0,
     smasherTargetPct = 80,
     smasherLivePct = -1.0,
     overrideBuff = false,
@@ -167,14 +168,13 @@ function EdgerunnersDev.DumpState()
     .. " smasher_retreated=" .. tostring(getFact("edgerunners_smasher_retreated"))
     .. " david_stabilized=" .. tostring(getFact("edgerunners_david_stabilized"))
     .. " david_dead=" .. tostring(getFact("edgerunners_david_dead")))
-  print("devil_trap_armed=" .. tostring(getFact("edgerunners_devil_trap_armed"))
-    .. " rooftop_arasaka_chosen=" .. tostring(getFact("edgerunners_rooftop_arasaka_chosen"))
-    .. " devil_trap_triggered=" .. tostring(getFact("edgerunners_devil_trap_triggered")))
+  print("faraday_sms_sent=" .. tostring(getFact("edgerunners_faraday_sms_sent"))
+    .. " faraday_reply_choice=" .. tostring(getFact("edgerunners_faraday_reply_choice"))
+    .. " faraday_trace_killed=" .. tostring(getFact("edgerunners_faraday_trace_killed")))
   if stateSys then
     print("q115 Panam=" .. tostring(stateSys:CanCallPanamOnRooftop())
       .. " Rogue=" .. tostring(stateSys:CanCallRogueOnRooftop())
-      .. " Reaper=" .. tostring(stateSys:CanTriggerDontFearTheReaper())
-      .. " DevilTrap=" .. tostring(stateSys:ShouldArmDevilElevatorTrap()))
+      .. " Reaper=" .. tostring(stateSys:CanTriggerDontFearTheReaper()))
   end
   if mortSys then
     print("mortality DavidClamp=" .. tostring(mortSys:IsDavidClampActive())
@@ -204,7 +204,6 @@ local function refreshUiState()
   s.cacheDist = encSys:GetDistanceToCacheMeters()
   s.kiroshiFound = encSys:IsKiroshiCacheDetected()
   s.exitDist = encSys:GetDistanceToExitMeters()
-  s.embersWatch = encSys:IsEmbersWatchActive()
   s.extSec = stateSys:GetExtractionTimeRemaining()
   s.extOutcome = getFact("edgerunners_extraction_outcome")
   s.ghostPing = getFact("edgerunners_ghost_ping_active")
@@ -215,7 +214,6 @@ local function refreshUiState()
   s.canPanam = stateSys:CanCallPanamOnRooftop()
   s.canRogue = stateSys:CanCallRogueOnRooftop()
   s.canReaper = stateSys:CanTriggerDontFearTheReaper()
-  s.devilTrap = stateSys:ShouldArmDevilElevatorTrap()
   s.rogueDeploy = stateSys:IsRogueDeployingToCorpoPlaza()
   s.friendlyFire = stateSys:IsAllyFriendlyFireEnabled()
   s.aldecDeploy = getFact("edgerunners_aldec_deploy")
@@ -223,9 +221,12 @@ local function refreshUiState()
   s.mitchDead = getFact("edgerunners_mitch_dead")
   s.rogueDead = getFact("edgerunners_rogue_dead")
   s.davidDead = getFact("edgerunners_david_dead")
-  s.trapArmed = getFact("edgerunners_devil_trap_armed")
-  s.arasakaChosen = getFact("edgerunners_rooftop_arasaka_chosen")
-  s.trapTriggered = getFact("edgerunners_devil_trap_triggered")
+  s.faradaySms = getFact("edgerunners_faraday_sms_sent")
+  s.faradayReply = getFact("edgerunners_faraday_reply_choice")
+  s.faradayKill = getFact("edgerunners_faraday_trace_killed")
+  s.davidCdActive = getFact("edgerunners_david_countdown_active")
+  s.davidSecLeft = getFact("edgerunners_david_seconds_left")
+  s.davidStartPct = getFact("edgerunners_david_starting_hp_pct")
   s.smasherTargetPct = math.floor(encSys:ComputeSmasherStartingHealthPercent() + 0.5)
   s.smasherLivePct = castSys:GetLiveSmasherHealthPercent()
   s.overrideBuff = encSys:IsOverrideBuffActive()
@@ -315,8 +316,12 @@ registerForEvent("onDraw", function()
       end)
     end
 
-    if ImGui.Button("Side With Arasaka") then
-      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:ChooseArasakaOnRooftop() end end)
+    if ImGui.Button("Send Faraday SMS") then
+      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:TriggerFaradayBlackmailSmsNow() end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("David Timer -> 10s") then
+      queueAction(function() local st = getSystem(EdgerunnersDev.stateSystemName); if st then st:FastForwardDavidCountdown(10) end end)
     end
     ImGui.SameLine()
     if ImGui.Button("Cleanup Encounters") then
@@ -343,14 +348,6 @@ registerForEvent("onDraw", function()
 
     if ImGui.Button("TP: Corpo Plaza") then
       queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToIndoorSafe(-1601.04, 339.51, 6.73, -148.0) end end)
-    end
-    ImGui.SameLine()
-    if ImGui.Button("TP: Misty's Rooftop") then
-      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToIndoorSafe(-1550.06, 1204.86, 17.20, 0.0) end end)
-    end
-    ImGui.SameLine()
-    if ImGui.Button("TP: Embers") then
-      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToIndoorSafe(-1794.0, -536.5, 11.4, -75.0) end end)
     end
 
     ImGui.Separator()
@@ -379,7 +376,7 @@ registerForEvent("onDraw", function()
         local fb = getSystem(EdgerunnersDev.feedbackSystemName)
         if fb then
           fb:ClearRelicSeizureEffects()
-          fb:ClearDevilElevatorTrapEffects()
+          fb:ClearFaradayTraceEffects()
           fb:ClearSpikedBdKnockoutEffects()
         end
       end)
@@ -439,7 +436,7 @@ registerForEvent("onDraw", function()
         if m then m:CancelAllBleedoutTimers() end
         if fb then
           fb:ClearRelicSeizureEffects()
-          fb:ClearDevilElevatorTrapEffects()
+          fb:ClearFaradayTraceEffects()
           fb:ClearSpikedBdKnockoutEffects()
         end
         if st then st:ResetAllStoryFacts() end
@@ -451,8 +448,8 @@ registerForEvent("onDraw", function()
       ImGui.Text("Streaming: " .. s.pendingName .. "...")
     else
       ImGui.Text(string.format(
-        "Wave: %d (%d left) | Cache: %dm (Kiroshi:%s) | Exit: %dm | Embers:%s",
-        s.waveIdx, s.waveEnemies, s.cacheDist, tostring(s.kiroshiFound), s.exitDist, tostring(s.embersWatch)
+        "Wave: %d (%d left) | Cache: %dm (Kiroshi:%s) | Exit: %dm",
+        s.waveIdx, s.waveEnemies, s.cacheDist, tostring(s.kiroshiFound), s.exitDist
       ))
     end
     ImGui.Text(string.format(
@@ -460,15 +457,16 @@ registerForEvent("onDraw", function()
       s.posX, s.posY, s.posZ, s.extSec, s.extOutcome, s.ghostPing, s.questFailed, s.panamBleed, s.mitchBleed
     ))
     ImGui.Text(string.format(
-      "q115 Panam:%s Rogue:%s Reaper:%s DevilTrap:%s | RogueJoin:%s | FF:%s",
-      tostring(s.canPanam), tostring(s.canRogue), tostring(s.canReaper), tostring(s.devilTrap),
+      "q115 Panam:%s Rogue:%s Reaper:%s | RogueJoin:%s | FF:%s",
+      tostring(s.canPanam), tostring(s.canRogue), tostring(s.canReaper),
       tostring(s.rogueDeploy), tostring(s.friendlyFire)
     ))
     local liveStr = s.smasherLivePct >= 0.0 and string.format("%d%%", math.ceil(s.smasherLivePct)) or "--"
     ImGui.Text(string.format(
-      "Aldec:%d | Dead P:%d M:%d R:%d D:%d | Trap Arm:%d Ara:%d Trig:%d | Smasher Target:%d%% Live:%s | OvBuff:%s Dead:%d",
+      "Aldec:%d | Dead P:%d M:%d R:%d D:%d | David HP:%d%% (%ds) | Faraday SMS:%d Reply:%d Kill:%d | Smasher Target:%d%% Live:%s | OvBuff:%s Dead:%d",
       s.aldecDeploy, s.panamDead, s.mitchDead, s.rogueDead, s.davidDead,
-      s.trapArmed, s.arasakaChosen, s.trapTriggered, s.smasherTargetPct, liveStr,
+      s.davidStartPct, s.davidSecLeft,
+      s.faradaySms, s.faradayReply, s.faradayKill, s.smasherTargetPct, liveStr,
       tostring(s.overrideBuff), s.smasherDefeated
     ))
     if s.faceDumpStatus ~= "" then
