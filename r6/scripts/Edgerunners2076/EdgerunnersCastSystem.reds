@@ -56,6 +56,8 @@ public class EdgerunnersPendingSpawn {
   public let isHostile: Bool;
   public let usedVanillaPanamFallback: Bool;
   public let isPassiveSocial: Bool;
+  public let isIsolatedNeutral: Bool;
+  public let customAttitudeGroup: CName;
 }
 
 public class EdgerunnersSpawnedMember {
@@ -63,6 +65,7 @@ public class EdgerunnersSpawnedMember {
   public let role: EdgerunnersCastRole;
   public let label: String;
   public let isHostile: Bool;
+  public let isIsolatedNeutral: Bool;
   public let hasMappin: Bool;
   public let mappinID: NewMappinID;
   public let puppet: wref<NPCPuppet>;
@@ -297,6 +300,51 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.DebugLog("Despawned all tracked Edgerunners 2076 cast members.");
   }
 
+  // Targeted despawn for a single cast role (leaves other cast like Afterlife Kiwi untouched).
+  public func DespawnCastRole(role: EdgerunnersCastRole) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+
+    let i: Int32 = ArraySize(this.m_pendingSpawns) - 1;
+    while i >= 0 {
+      if IsDefined(this.m_pendingSpawns[i]) && Equals(this.m_pendingSpawns[i].role, role) {
+        if IsDefined(pss) {
+          pss.CancelSpawnRequest(this.m_pendingSpawns[i].requestID);
+        }
+        ArrayErase(this.m_pendingSpawns, i);
+      }
+      i -= 1;
+    }
+
+    let j: Int32 = ArraySize(this.m_spawnedCast) - 1;
+    while j >= 0 {
+      let member: ref<EdgerunnersSpawnedMember> = this.m_spawnedCast[j];
+      if IsDefined(member) && Equals(member.role, role) {
+        if IsDefined(ms) && member.hasMappin {
+          ms.UnregisterMappin(member.mappinID);
+        }
+        if IsDefined(pss) && EntityID.IsDefined(member.entityID) {
+          pss.RequestDespawn(member.entityID);
+        }
+        ArrayErase(this.m_spawnedCast, j);
+      }
+      j -= 1;
+    }
+  }
+
+  // Dynamically flips a spawned cast member's hostile flag (overhead nametag switches cyan <-> red).
+  public func SetCastRoleHostile(role: EdgerunnersCastRole, hostile: Bool) -> Void {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_spawnedCast) {
+      let member: ref<EdgerunnersSpawnedMember> = this.m_spawnedCast[i];
+      if IsDefined(member) && Equals(member.role, role) {
+        member.isHostile = hostile;
+      }
+      i += 1;
+    }
+  }
+
   public const func GetSpawnedCastCount() -> Int32 {
     return ArraySize(this.m_spawnedCast);
   }
@@ -490,6 +538,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return false;
     }
     return !this.m_spawnedCast[idx].isHostile
+      && !this.m_spawnedCast[idx].isIsolatedNeutral
       && !Equals(this.m_spawnedCast[idx].role, EdgerunnersCastRole.Smasher)
       && !Equals(this.m_spawnedCast[idx].role, EdgerunnersCastRole.Johnny);
   }
@@ -499,7 +548,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     let i: Int32 = 0;
     while i < ArraySize(this.m_spawnedCast) {
       let member: ref<EdgerunnersSpawnedMember> = this.m_spawnedCast[i];
-      if IsDefined(member) && !member.isHostile
+      if IsDefined(member) && !member.isHostile && !member.isIsolatedNeutral
         && !Equals(member.role, EdgerunnersCastRole.Smasher)
         && !Equals(member.role, EdgerunnersCastRole.Johnny)
         && IsDefined(member.puppet) && !member.puppet.IsDead() {
@@ -813,11 +862,34 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         let entID: EntityID = npc.GetEntityID();
         let label: String = this.GetDisplayLabelForRole(pending.role);
 
-        // Configure attitude cleanly: follower <-> enemyHostile natively fights while staying friendly to V.
+        // Configure attitude cleanly: isolated neutral spawns get distinct unsavable groups,
+        // leave all squads, and stay mutually AIA_Neutral with V and peers (zero HelpAlly aggro bleed).
         let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
         if IsDefined(agent) && IsDefined(player) {
           let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
-          if pending.isHostile {
+          if pending.isIsolatedNeutral {
+            let isoGroup: CName = NotEquals(pending.customAttitudeGroup, n"None")
+              ? pending.customAttitudeGroup
+              : n"er2076_cs_neutral";
+            agent.SetAttitudeGroupUnsavable(isoGroup);
+            AISquadHelper.LeaveAllSquads(npc);
+            if IsDefined(playerAgent) {
+              agent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
+              playerAgent.SetAttitudeTowards(agent, EAIAttitude.AIA_Neutral);
+            }
+            let pi: Int32 = 0;
+            while pi < ArraySize(this.m_spawnedCast) {
+              let peer: ref<EdgerunnersSpawnedMember> = this.m_spawnedCast[pi];
+              if IsDefined(peer) && peer.isIsolatedNeutral && IsDefined(peer.puppet) {
+                let peerAgent: ref<AttitudeAgent> = peer.puppet.GetAttitudeAgent();
+                if IsDefined(peerAgent) {
+                  agent.SetAttitudeTowards(peerAgent, EAIAttitude.AIA_Neutral);
+                  peerAgent.SetAttitudeTowards(agent, EAIAttitude.AIA_Neutral);
+                }
+              }
+              pi += 1;
+            }
+          } else if pending.isHostile {
             agent.SetAttitudeGroup(n"enemyHostile");
             if IsDefined(playerAgent) {
               agent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Hostile);
@@ -843,12 +915,13 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         member.role = pending.role;
         member.label = label;
         member.isHostile = pending.isHostile;
+        member.isIsolatedNeutral = pending.isIsolatedNeutral;
         member.hasMappin = false;
         member.puppet = npc;
         ArrayPush(this.m_spawnedCast, member);
 
         // Strip GodMode, normalize stats, and force aggressive combat reaction + FollowerCombat senses
-        // on combat-eligible friendly cast puppets (exclude Smasher, Johnny construct, and passive social NPCs).
+        // on combat-eligible friendly cast puppets (exclude Smasher, Johnny construct, passive social, and isolated neutral NPCs).
         if !Equals(pending.role, EdgerunnersCastRole.Smasher) && !Equals(pending.role, EdgerunnersCastRole.Johnny) {
           let targetDavidPct: Float = 100.0;
           if Equals(pending.role, EdgerunnersCastRole.David) {
@@ -862,7 +935,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
           if Equals(pending.role, EdgerunnersCastRole.David) && targetDavidPct < 99.5 {
             this.ApplyDavidStartingHealth(entID, targetDavidPct);
           }
-          if !pending.isPassiveSocial {
+          if !pending.isPassiveSocial && !pending.isIsolatedNeutral {
             if !npc.IsAggressive() {
               let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
               if IsDefined(rmc) {
@@ -878,11 +951,13 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
             this.ApplySmasherStartingHealth(entID, targetPct);
           }
         }
-        // Apply tactical cover anchoring & cross-engage active enemies <-> allies.
-        let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-        if IsDefined(encSys) {
-          encSys.ApplyTacticalCoverPreset(npc, pending.role);
-          encSys.CrossEngageEnemiesAndAllies();
+        // Apply tactical cover anchoring & cross-engage active enemies <-> allies (skipped for isolated neutral spawns).
+        if !pending.isIsolatedNeutral {
+          let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+          if IsDefined(encSys) {
+            encSys.ApplyTacticalCoverPreset(npc, pending.role);
+            encSys.CrossEngageEnemiesAndAllies();
+          }
         }
         // Undo vanilla Character.Panam 25x VeryHighHealth when spawned via fallback record.
         if pending.usedVanillaPanamFallback && IsDefined(ses) {
@@ -1157,6 +1232,44 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.isHostile = isHostile;
       pending.usedVanillaPanamFallback = usedVanillaPanam;
       pending.isPassiveSocial = isPassiveSocial;
+      pending.isIsolatedNeutral = false;
+      pending.customAttitudeGroup = n"None";
+      ArrayPush(this.m_pendingSpawns, pending);
+    }
+  }
+
+  // Spawns a cast member in an isolated custom unsavable neutral attitude group (zero squad/ally aggro bleed).
+  public func SpawnIsolatedNeutralCastMemberAt(role: EdgerunnersCastRole, spawnPos: Vector4, facePos: Vector4, customAttitudeGroup: CName) -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    if !IsDefined(pss) {
+      return;
+    }
+
+    let recordID: TweakDBID = this.ResolveSpawnRecordID(role);
+    if !TDBID.IsValid(recordID) {
+      return;
+    }
+
+    let faceDir: Vector4;
+    faceDir.X = facePos.X - spawnPos.X;
+    faceDir.Y = facePos.Y - spawnPos.Y;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+
+    let xform: WorldTransform;
+    WorldTransform.SetPosition(xform, spawnPos);
+    WorldTransform.SetOrientationFromDir(xform, Vector4.Normalize2D(faceDir));
+
+    let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
+    if reqID != 0u {
+      let pending: ref<EdgerunnersPendingSpawn> = new EdgerunnersPendingSpawn();
+      pending.requestID = reqID;
+      pending.role = role;
+      pending.isHostile = false;
+      pending.usedVanillaPanamFallback = false;
+      pending.isPassiveSocial = false;
+      pending.isIsolatedNeutral = true;
+      pending.customAttitudeGroup = customAttitudeGroup;
       ArrayPush(this.m_pendingSpawns, pending);
     }
   }

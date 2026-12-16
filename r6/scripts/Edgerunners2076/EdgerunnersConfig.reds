@@ -216,6 +216,67 @@ public abstract class EdgerunnersConfig {
     return EdgerunnersConfig.BadlandsContainerPosition();
   }
 
+  // Verified Kabuki Construction / Salvage Lot (Watson, ce_wat_kab_02 lot; flat concrete Z=11.98,
+  // 5.94m clear center, zero vanilla NCPD POI overlap) for pre-Afterlife NCPD Scanner Hustle.
+  public static func ConstructionSiteAnchorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1134.0;
+    pos.Y = 2026.0;
+    pos.Z = 11.98;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Flat lot apron ~23m SW of anchor facing NNE (inside 65m spawn radius, safely outside 12m aggro).
+  public static func ConstructionSiteSafeApproachPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1145.0;
+    pos.Y = 2005.0;
+    pos.Z = 12.10;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func ConstructionSiteSafeApproachYaw() -> Float {
+    return -25.0;
+  }
+
+  public static func ConstructionSiteSpawnRadius() -> Float {
+    return 65.0;
+  }
+
+  public static func ConstructionSiteDespawnRadius() -> Float {
+    return 110.0;
+  }
+
+  public static func ConstructionSiteRebeccaAggroRadius() -> Float {
+    return 12.0;
+  }
+
+  public static func ConstructionSiteRewardEddies() -> Int32 {
+    return 2076;
+  }
+
+  public static func ConstructionSiteLucyHackIntervalSec() -> Float {
+    return 6.5;
+  }
+
+  public static func ConstructionSiteLucyHackMaxRange() -> Float {
+    return 45.0;
+  }
+
+  public static func ConstructionSiteDavidSandyDurationSec() -> Float {
+    return 7.0;
+  }
+
+  public static func ConstructionSiteDavidSandyCooldownSec() -> Float {
+    return 6.0;
+  }
+
+  public static func ConstructionSiteDavidSandyDilation() -> Float {
+    return 2.8;
+  }
+
   // ---------------------------------------------------------------------------
   // Mortal Ally Health Pools & Combat Clamps (Phase 2 Stat/Damage Integration)
   // ---------------------------------------------------------------------------

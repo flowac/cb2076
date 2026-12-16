@@ -868,6 +868,10 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     if this.IsDavidPuppet(npc) {
       stateSys.RecordDavidDeath();
+      let encSysD: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(encSysD) {
+        encSysD.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.David);
+      }
       return;
     }
     if this.IsSmasherPuppet(npc) {
@@ -883,10 +887,18 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     if recID == EdgerunnersRecords.Rebecca() || roleIdx == EnumInt(EdgerunnersCastRole.Rebecca) {
       stateSys.RecordRebeccaDeath();
+      let encSysR: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(encSysR) {
+        encSysR.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.Rebecca);
+      }
       return;
     }
     if recID == EdgerunnersRecords.Lucy() || roleIdx == EnumInt(EdgerunnersCastRole.Lucy) {
       stateSys.RecordLucyDeath();
+      let encSysL: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(encSysL) {
+        encSysL.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.Lucy);
+      }
       return;
     }
     if recID == EdgerunnersRecords.Maine() || roleIdx == EnumInt(EdgerunnersCastRole.Maine) {
@@ -1147,6 +1159,10 @@ private func SendDamageEvents(hitEvent: ref<gameHitEvent>, const resourcesLost: 
     let targetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
     if IsDefined(instigator) && instigator.IsPlayer() && IsDefined(targetPuppet) {
       EdgerunnersMortalitySystem.TryRecordSmasherEngagement(targetPuppet);
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(targetPuppet.GetGame());
+      if IsDefined(encSys) {
+        encSys.OnConstructionSiteMemberDamagedByPlayer(targetPuppet);
+      }
     }
   }
 }

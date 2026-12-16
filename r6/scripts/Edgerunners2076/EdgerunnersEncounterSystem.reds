@@ -194,6 +194,22 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_pendingLaunchAttemptsLeft: Int32;
   private let m_pendingLaunchSettleTicks: Int32;
 
+  // Pre-Afterlife Kabuki Construction Site NCPD Scanner Hustle state (transient only).
+  private let m_hasConstructionNcpdMappin: Bool;
+  private let m_constructionNcpdMappinID: NewMappinID;
+  private let m_constructionSiteSpawned: Bool;
+  private let m_rebeccaAggroed: Bool;
+  private let m_crewEscalated: Bool;
+  private let m_davidHostile: Bool;
+  private let m_lucyHostile: Bool;
+  private let m_lucyNextHackTime: Float;
+  private let m_lucyHackIndex: Int32;
+  private let m_davidSandyActive: Bool;
+  private let m_davidSandyNextToggleTime: Float;
+  private let m_constructionCleanTicks: Int32;
+  private let m_pendingCorpseRequests: array<Uint32>;
+  private let m_constructionCorpses: array<EntityID>;
+
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersEncounterSystem";
   }
@@ -249,6 +265,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_pendingLaunchDelayID = GetInvalidDelayID();
     this.m_pendingLaunchAttemptsLeft = 0;
     this.m_pendingLaunchSettleTicks = 0;
+    this.m_hasConstructionNcpdMappin = false;
+    this.m_constructionSiteSpawned = false;
+    this.m_rebeccaAggroed = false;
+    this.m_crewEscalated = false;
+    this.m_davidHostile = false;
+    this.m_lucyHostile = false;
+    this.m_lucyNextHackTime = 0.0;
+    this.m_lucyHackIndex = 0;
+    this.m_davidSandyActive = false;
+    this.m_davidSandyNextToggleTime = 0.0;
+    this.m_constructionCleanTicks = 0;
 
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if IsDefined(ps) {
@@ -353,9 +380,26 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.RegisterOptionalLootMappin();
     }
 
+    // Sync pre-Afterlife Kabuki Construction Site NCPD Scanner pin & cleanup on eligibility exit.
+    let csEligible: Bool = this.IsConstructionSiteEligible();
+    if csEligible {
+      if !this.m_hasConstructionNcpdMappin {
+        this.RegisterConstructionSiteNcpdMappin();
+      }
+    } else {
+      if this.m_hasConstructionNcpdMappin {
+        this.UnregisterConstructionSiteNcpdMappin();
+      }
+      if this.m_constructionSiteSpawned && qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) == 0 {
+        this.CleanupConstructionSiteEncounter();
+      }
+    }
+
     if desiredKind == 0 {
       this.UnregisterActWaypointMappin();
-      if honeypot == 0 && kiwiFailed == 0 && davidDead == 0 && smasherAttempted == 0 {
+      if (honeypot == 0 && kiwiFailed == 0 && davidDead == 0 && smasherAttempted == 0)
+        || csEligible
+        || this.m_constructionSiteSpawned {
         this.EnsureMonitorRunning();
       }
       this.SyncEdgerunnersJournalStage();
@@ -500,6 +544,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let effectiveInt: Int32 = this.GetPlayerEffectiveIntelligence();
     let via15Int: Bool = effectiveInt >= 15;
+    this.CleanupConstructionSiteEncounter();
     this.ClearAfterlifeKiwiPrompt();
     this.UnregisterAfterlifeKiwiMappin();
     this.DisableNocturneOp55N1(true);
@@ -529,6 +574,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let gi: GameInstance = this.GetGameInstance();
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    this.CleanupConstructionSiteEncounter();
     this.ClearAfterlifeKiwiPrompt();
     this.UnregisterAfterlifeKiwiMappin();
     this.DisableNocturneOp55N1(true);
@@ -752,6 +798,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     this.DespawnWaveEnemies();
+    this.CleanupConstructionSiteEncounter();
     this.UnregisterExitMappin();
     this.UnregisterOptionalLootMappin();
 
@@ -1259,6 +1306,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.RemoveLimiterOverrideBuffs();
     this.ReleaseActiveMissionLock();
     this.DespawnWaveEnemies();
+    this.CleanupConstructionSiteEncounter();
     this.UnregisterExitMappin();
     this.UnregisterOptionalLootMappin();
     this.UnregisterTriageMappins();
@@ -1304,6 +1352,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.RemoveLimiterOverrideBuffs();
     this.ReleaseActiveMissionLock();
     this.DespawnWaveEnemies();
+    this.CleanupConstructionSiteEncounter();
     this.UnregisterExitMappin();
     this.UnregisterOptionalLootMappin();
     this.UnregisterTriageMappins();
@@ -1346,7 +1395,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   public func TryHandleWaveSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
     let idx: Int32 = this.FindPendingWaveIndex(requestResult.requestID);
     if idx < 0 {
-      return false;
+      return this.TryHandleConstructionCorpseSpawnFinished(requestResult);
     }
     ArrayErase(this.m_pendingWaveRequests, idx);
 
@@ -1518,6 +1567,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         return true;
       }
       i += 1;
+    }
+    let ci: Int32 = 0;
+    while ci < ArraySize(this.m_constructionCorpses) {
+      if Equals(this.m_constructionCorpses[ci], entityID) {
+        ArrayErase(this.m_constructionCorpses, ci);
+        return true;
+      }
+      ci += 1;
     }
     return false;
   }
@@ -1714,9 +1771,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_engageRefreshTicks = 0;
     }
 
+    // D0. Pre-Afterlife Kabuki Construction Site NCPD Scanner Hustle (David, Rebecca & Lucy)
+    if this.TickConstructionSiteEncounter(vPos, player, qs, stateSys, castSys, fb) {
+      keepRunning = true;
+    }
+
     // D1. In-World Afterlife NE Booth Kiwi Scrollable Conversation (Act 1 15 INT Branch)
     if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0
       && qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 0
+      && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0
       && qs.GetFact(EdgerunnersFacts.SmasherAttempted()) == 0
       && !this.m_spikedBdKnockoutActive
       && this.m_badlandsWave == 0
@@ -1875,7 +1938,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   public func OnDavidDied() -> Void {
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
-    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FaradaySmsSent()) == 0 {
+    if IsDefined(qs)
+      && (qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 1 || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 1)
+      && qs.GetFact(EdgerunnersFacts.FaradaySmsSent()) == 0 {
       this.TriggerFaradayBlackmailSmsNow();
     }
   }
@@ -2808,6 +2873,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     if davidDead == 1 && smasherAttempted == 0 {
+      if honeypot == 0 && kiwiFailed == 0 {
+        this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Failed, false, -1);
+        this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Inactive, false);
+        this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
+        this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Failed, false, -1);
+        if !Equals(jm.GetEntryState(quest), gameJournalEntryState.Failed) {
+          jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Failed, JournalNotifyOption.Notify);
+        }
+        this.RestoreNocturneOp55N1();
+        return;
+      }
       let immunoPinMode2: Int32 = EdgerunnersConfig.ShowTempImmunoblockerMarker() ? 0 : -1;
       this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
       if honeypot == 1 || gauntletCleared == 1 {
@@ -3932,6 +4008,653 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_pendingLaunchDelayID = GetInvalidDelayID();
     this.m_pendingLaunchAttemptsLeft = 0;
     this.m_pendingLaunchSettleTicks = 0;
+    this.m_hasConstructionNcpdMappin = false;
+    this.m_constructionSiteSpawned = false;
+    this.m_rebeccaAggroed = false;
+    this.m_crewEscalated = false;
+    this.m_davidHostile = false;
+    this.m_lucyHostile = false;
+    this.m_lucyNextHackTime = 0.0;
+    this.m_lucyHackIndex = 0;
+    this.m_davidSandyActive = false;
+    this.m_davidSandyNextToggleTime = 0.0;
+    this.m_constructionCleanTicks = 0;
+    ArrayClear(this.m_pendingCorpseRequests);
+    ArrayClear(this.m_constructionCorpses);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. Pre-Afterlife Kabuki Construction Site NCPD Scanner Hustle
+  // ---------------------------------------------------------------------------
+
+  // Eligible pre-Afterlife until all 3 crew members are dead or V resolves Kiwi in Afterlife.
+  // Intentionally NOT gated on DavidDead == 0 so killing David first keeps the fight & NCPD job live.
+  private const func IsConstructionSiteEligible() -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if !IsDefined(qs) {
+      return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0
+      || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0
+      || qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
+      || qs.GetFact(EdgerunnersFacts.QuestFailed()) != 0
+      || qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) != 0 {
+      return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.DavidDead()) == 1
+      && qs.GetFact(EdgerunnersFacts.RebeccaDead()) == 1
+      && qs.GetFact(EdgerunnersFacts.LucyDead()) == 1 {
+      return false;
+    }
+    if this.m_spikedBdKnockoutActive || this.m_badlandsWave != 0 || this.m_corpoPlazaActive {
+      return false;
+    }
+    return true;
+  }
+
+  // Native NCPD Scanner Hustle map pin (GangWatchVariant, NO EdgerunnersWorldPinData so vanilla blue NCPD UI renders).
+  private func RegisterConstructionSiteNcpdMappin() -> Void {
+    this.UnregisterConstructionSiteNcpdMappin();
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+    if !IsDefined(ms) {
+      return;
+    }
+    let data: MappinData;
+    data.mappinType = t"Mappins.StaticPointOfInterestMappinDefinition";
+    data.variant = gamedataMappinVariant.GangWatchVariant;
+    data.active = true;
+    data.visibleThroughWalls = false;
+    this.m_constructionNcpdMappinID = ms.RegisterMappin(data, EdgerunnersConfig.ConstructionSiteAnchorPosition());
+    this.m_hasConstructionNcpdMappin = true;
+    this.DebugLog("Registered Kabuki Construction Site native NCPD Scanner map pin.");
+  }
+
+  private func UnregisterConstructionSiteNcpdMappin() -> Void {
+    if this.m_hasConstructionNcpdMappin {
+      let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+      if IsDefined(ms) {
+        ms.UnregisterMappin(this.m_constructionNcpdMappinID);
+      }
+      this.m_hasConstructionNcpdMappin = false;
+    }
+  }
+
+  public func CleanupConstructionSiteEncounter() -> Void {
+    this.UnregisterConstructionSiteNcpdMappin();
+    this.DespawnConstructionSiteActors();
+  }
+
+  private func DespawnConstructionSiteActors() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if IsDefined(castSys) {
+      let liveDavid: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.David);
+      if IsDefined(liveDavid) {
+        this.DeactivateDavidSandevistan(liveDavid);
+      }
+      if this.m_constructionSiteSpawned {
+        castSys.DespawnCastRole(EdgerunnersCastRole.David);
+        castSys.DespawnCastRole(EdgerunnersCastRole.Rebecca);
+        castSys.DespawnCastRole(EdgerunnersCastRole.Lucy);
+      }
+    }
+    this.DespawnConstructionCorpses();
+    this.m_constructionSiteSpawned = false;
+    this.m_rebeccaAggroed = false;
+    this.m_crewEscalated = false;
+    this.m_davidHostile = false;
+    this.m_lucyHostile = false;
+    this.m_lucyNextHackTime = 0.0;
+    this.m_lucyHackIndex = 0;
+    this.m_davidSandyActive = false;
+    this.m_davidSandyNextToggleTime = 0.0;
+    this.m_constructionCleanTicks = 0;
+  }
+
+  private func DespawnConstructionCorpses() -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingCorpseRequests) {
+      if IsDefined(pss) {
+        pss.CancelSpawnRequest(this.m_pendingCorpseRequests[i]);
+      }
+      i += 1;
+    }
+    ArrayClear(this.m_pendingCorpseRequests);
+
+    let j: Int32 = 0;
+    while j < ArraySize(this.m_constructionCorpses) {
+      if IsDefined(pss) && EntityID.IsDefined(this.m_constructionCorpses[j]) {
+        pss.RequestDespawn(this.m_constructionCorpses[j]);
+      }
+      j += 1;
+    }
+    ArrayClear(this.m_constructionCorpses);
+  }
+
+  private func SpawnConstructionCorpseAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(recordID)) {
+      return;
+    }
+    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
+    let faceDir: Vector4;
+    faceDir.X = faceTarget.X - spawnPos.X;
+    faceDir.Y = faceTarget.Y - spawnPos.Y;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+
+    let xform: WorldTransform;
+    WorldTransform.SetPosition(xform, spawnPos);
+    WorldTransform.SetOrientationFromDir(xform, Vector4.Normalize2D(faceDir));
+
+    let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
+    if reqID != 0u {
+      ArrayPush(this.m_pendingCorpseRequests, reqID);
+    }
+  }
+
+  private func TryHandleConstructionCorpseSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
+    let idx: Int32 = this.FindPendingCorpseIndex(requestResult.requestID);
+    if idx < 0 {
+      return false;
+    }
+    ArrayErase(this.m_pendingCorpseRequests, idx);
+    if !requestResult.success {
+      return true;
+    }
+
+    let i: Int32 = 0;
+    while i < ArraySize(requestResult.spawnedObjects) {
+      let npc: ref<NPCPuppet> = requestResult.spawnedObjects[i] as NPCPuppet;
+      if IsDefined(npc) {
+        ArrayPush(this.m_constructionCorpses, npc.GetEntityID());
+        npc.DisableKillReward(true);
+        npc.SetIsDefeatMechanicActive(false);
+        npc.Kill(null, true, false);
+        let vis: ref<VisibleObjectComponent> = npc.GetVisibleObjectComponent();
+        if IsDefined(vis) {
+          vis.Toggle(false);
+        }
+      }
+      i += 1;
+    }
+    return true;
+  }
+
+  private const func FindPendingCorpseIndex(requestID: Uint32) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingCorpseRequests) {
+      if this.m_pendingCorpseRequests[i] == requestID {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  private const func IsTrackedConstructionCorpse(entityID: EntityID) -> Bool {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_constructionCorpses) {
+      if Equals(this.m_constructionCorpses[i], entityID) {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  // Quietly neutralizes random vanilla ce_wat_kab_02 Tyger Claws within 32m of the lot
+  // with zero player attribution or corpse panic so they never interfere with the chill tableau.
+  private func ClearRandomKabukiTygerClaws() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if !IsDefined(player) || !IsDefined(ts) {
+      return;
+    }
+
+    let anchor: Vector4 = EdgerunnersConfig.ConstructionSiteAnchorPosition();
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.maxDistance = 50.0;
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = true;
+    query.ignoreInstigator = true;
+
+    let parts: array<TS_TargetPartInfo>;
+    ts.GetTargetParts(player, query, parts);
+
+    let seenIds: array<EntityID>;
+    let i: Int32 = 0;
+    while i < ArraySize(parts) {
+      let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+      if IsDefined(comp) {
+        let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
+        if IsDefined(npc) && npc.IsAttached() && !npc.IsDead() && !npc.IsQuest() {
+          let entID: EntityID = npc.GetEntityID();
+          if !ArrayContains(seenIds, entID)
+            && !this.IsTrackedConstructionCorpse(entID)
+            && (!IsDefined(castSys) || !castSys.IsCastMappinEntity(entID))
+            && !EdgerunnersRecords.IsAnyEdgerunnersRecord(npc.GetRecordID()) {
+            let npcPos: Vector4 = npc.GetWorldPosition();
+            if Vector4.Distance2D(npcPos, anchor) <= 32.0 {
+              let isTyger: Bool = false;
+              let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+              if IsDefined(agent) && Equals(agent.GetAttitudeGroup(), n"tygerClaws") {
+                isTyger = true;
+              } else {
+                let recStr: String = TDBID.ToStringDEBUG(npc.GetRecordID());
+                if StrContains(recStr, "tyger_claws") || StrContains(recStr, "tygerclaw") {
+                  isTyger = true;
+                }
+              }
+              if isTyger {
+                ArrayPush(seenIds, entID);
+                if IsDefined(pss) {
+                  pss.RequestDespawn(entID);
+                }
+                npc.DisableKillReward(true);
+                npc.SetIsDefeatMechanicActive(false);
+                npc.Kill(null, true, false);
+                let vis: ref<VisibleObjectComponent> = npc.GetVisibleObjectComponent();
+                if IsDefined(vis) {
+                  vis.Toggle(false);
+                }
+              }
+            }
+          }
+        }
+      }
+      i += 1;
+    }
+  }
+
+  private func SpawnConstructionSiteScene(qs: ref<QuestsSystem>, castSys: ref<EdgerunnersCastSystem>) -> Void {
+    let anchor: Vector4 = EdgerunnersConfig.ConstructionSiteAnchorPosition();
+    this.ClearRandomKabukiTygerClaws();
+
+    this.m_constructionSiteSpawned = true;
+    this.m_rebeccaAggroed = false;
+    this.m_crewEscalated = false;
+    this.m_davidHostile = false;
+    this.m_lucyHostile = false;
+    this.m_lucyNextHackTime = 0.0;
+    this.m_lucyHackIndex = 0;
+    this.m_davidSandyActive = false;
+    this.m_davidSandyNextToggleTime = 0.0;
+    this.m_constructionCleanTicks = 0;
+
+    // Natural chill triangle facing inward toward the Tyger Claw aftermath; Rebecca positioned slightly SW toward entrance.
+    if qs.GetFact(EdgerunnersFacts.RebeccaDead()) == 0 {
+      let rebPos: Vector4 = this.MakeGroundPos(anchor.X - 1.8, anchor.Y - 2.6, anchor.Z);
+      castSys.SpawnIsolatedNeutralCastMemberAt(EdgerunnersCastRole.Rebecca, rebPos, anchor, n"er2076_cs_rebecca");
+    }
+    if qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
+      let davPos: Vector4 = this.MakeGroundPos(anchor.X + 1.6, anchor.Y + 1.4, anchor.Z);
+      castSys.SpawnIsolatedNeutralCastMemberAt(EdgerunnersCastRole.David, davPos, anchor, n"er2076_cs_david");
+    }
+    if qs.GetFact(EdgerunnersFacts.LucyDead()) == 0 {
+      let lucPos: Vector4 = this.MakeGroundPos(anchor.X - 1.2, anchor.Y + 1.8, anchor.Z);
+      castSys.SpawnIsolatedNeutralCastMemberAt(EdgerunnersCastRole.Lucy, lucPos, anchor, n"er2076_cs_lucy");
+    }
+
+    // 4 scattered dead Tyger Claws (2.0-4.5m beside the trio).
+    this.SpawnConstructionCorpseAt(t"Character.tyger_claws_biker1_ranged1_nue_ma", anchor.X + 2.4, anchor.Y - 1.8, anchor.Z, anchor);
+    this.SpawnConstructionCorpseAt(t"Character.tyger_claws_gangster1_ranged1_copperhead_ma", anchor.X - 2.6, anchor.Y - 0.2, anchor.Z, anchor);
+    this.SpawnConstructionCorpseAt(t"Character.tyger_claws_gangster1_ranged1_nue_wa", anchor.X + 0.6, anchor.Y + 3.6, anchor.Z, anchor);
+    this.SpawnConstructionCorpseAt(t"Character.tyger_claws_gangster1_melee1_knife_ma", anchor.X + 3.2, anchor.Y + 0.8, anchor.Z, anchor);
+
+    this.DebugLog("Spawned Kabuki Construction Site pre-Afterlife scene (David, Rebecca, Lucy + 4 dead Tyger Claws).");
+  }
+
+  private func TickConstructionSiteEncounter(
+    vPos: Vector4,
+    player: ref<GameObject>,
+    qs: ref<QuestsSystem>,
+    stateSys: ref<EdgerunnersStateSystem>,
+    castSys: ref<EdgerunnersCastSystem>,
+    fb: ref<EdgerunnersFeedbackSystem>
+  ) -> Bool {
+    let eligible: Bool = this.IsConstructionSiteEligible();
+    let anchor: Vector4 = EdgerunnersConfig.ConstructionSiteAnchorPosition();
+    let dist2D: Float = Vector4.Distance2D(vPos, anchor);
+
+    // If the hustle already finished (all 3 dead), keep bodies on concrete until V leaves > 110m.
+    if !eligible {
+      if this.m_hasConstructionNcpdMappin {
+        this.UnregisterConstructionSiteNcpdMappin();
+      }
+      if this.m_constructionSiteSpawned {
+        if qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) == 1 {
+          if dist2D > EdgerunnersConfig.ConstructionSiteDespawnRadius() {
+            this.DespawnConstructionSiteActors();
+            return false;
+          }
+          return true;
+        }
+        this.CleanupConstructionSiteEncounter();
+      }
+      return false;
+    }
+
+    if !this.m_hasConstructionNcpdMappin {
+      this.RegisterConstructionSiteNcpdMappin();
+    }
+
+    if !this.m_constructionSiteSpawned {
+      if dist2D <= EdgerunnersConfig.ConstructionSiteSpawnRadius() && IsDefined(castSys) {
+        this.SpawnConstructionSiteScene(qs, castSys);
+      }
+      return true;
+    }
+
+    // Distance despawn (> 110m) leaves NCPD pin active while still eligible.
+    if dist2D > EdgerunnersConfig.ConstructionSiteDespawnRadius() {
+      this.DespawnConstructionSiteActors();
+      return true;
+    }
+
+    // Throttled sweep (~3s) to clear any late-streaming vanilla ce_wat_kab_02 Tyger Claws.
+    this.m_constructionCleanTicks += 1;
+    if this.m_constructionCleanTicks >= 6 {
+      this.m_constructionCleanTicks = 0;
+      this.ClearRandomKabukiTygerClaws();
+    }
+
+    // Safety check for completion in case all 3 died between ticks.
+    this.TryCompleteConstructionSiteNcpd(player, qs, stateSys);
+    if qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) == 1 {
+      return true;
+    }
+
+    if !IsDefined(castSys) {
+      return true;
+    }
+
+    let gi: GameInstance = this.GetGameInstance();
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    let rebecca: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca);
+    let david: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.David);
+    let lucy: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Lucy);
+
+    // Phase 1: Rebecca-only proximity aggro (<= 12m); David & Lucy stay chill.
+    if !this.m_rebeccaAggroed && IsDefined(rebecca) && !rebecca.IsDead() {
+      if Vector4.Distance(vPos, rebecca.GetWorldPosition()) <= EdgerunnersConfig.ConstructionSiteRebeccaAggroRadius() {
+        this.AggroConstructionSiteRebecca(rebecca, player, castSys, fb);
+      }
+    }
+
+    // Keep un-escalated David & Lucy strictly neutral against accidental alert drift.
+    let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
+    if !this.m_davidHostile && IsDefined(david) && !david.IsDead() && IsDefined(playerAgent) {
+      let davAgent: ref<AttitudeAgent> = david.GetAttitudeAgent();
+      if IsDefined(davAgent) && !Equals(davAgent.GetAttitudeTowards(playerAgent), EAIAttitude.AIA_Neutral) {
+        davAgent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
+      }
+    }
+    if !this.m_lucyHostile && IsDefined(lucy) && !lucy.IsDead() && IsDefined(playerAgent) {
+      let lucAgent: ref<AttitudeAgent> = lucy.GetAttitudeAgent();
+      if IsDefined(lucAgent) && !Equals(lucAgent.GetAttitudeTowards(playerAgent), EAIAttitude.AIA_Neutral) {
+        lucAgent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
+      }
+    }
+
+    // Path 3 (redundant fallback): HP-drop check on Rebecca -> escalate Lucy & David.
+    if !this.m_crewEscalated && IsDefined(rebecca) && !rebecca.IsDead() {
+      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+      if IsDefined(sps) {
+        let rebHpPct: Float = sps.GetStatPoolValue(Cast<StatsObjectID>(rebecca.GetEntityID()), gamedataStatPoolType.Health, true);
+        if rebHpPct < 99.5 {
+          this.EscalateConstructionSiteCrew(player);
+        }
+      }
+    }
+
+    // Phase 2 active loops: Lucy enemy quickhack cycle & David Sandevistan burst cadence.
+    if this.m_lucyHostile && IsDefined(lucy) && !lucy.IsDead() && !ScriptedPuppet.IsDefeated(lucy) {
+      if now >= this.m_lucyNextHackTime {
+        this.TryUploadLucyQuickhack(lucy, player, now);
+      }
+    }
+    if this.m_davidHostile && IsDefined(david) && !david.IsDead() && !ScriptedPuppet.IsDefeated(david) {
+      if this.m_davidSandyActive && now >= this.m_davidSandyNextToggleTime {
+        this.DeactivateDavidSandevistan(david);
+        this.m_davidSandyNextToggleTime = now + EdgerunnersConfig.ConstructionSiteDavidSandyCooldownSec();
+      } else if !this.m_davidSandyActive && now >= this.m_davidSandyNextToggleTime {
+        this.ActivateDavidSandevistan(david, now);
+      }
+    }
+
+    return true;
+  }
+
+  private func EngageSingleConstructionMember(npc: ref<NPCPuppet>, role: EdgerunnersCastRole, player: ref<GameObject>, castSys: ref<EdgerunnersCastSystem>) -> Void {
+    if !IsDefined(npc) || npc.IsDead() || !IsDefined(player) {
+      return;
+    }
+    let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+    let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
+    if IsDefined(agent) && IsDefined(playerAgent) {
+      agent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Hostile);
+      playerAgent.SetAttitudeTowards(agent, EAIAttitude.AIA_Hostile);
+    }
+    if IsDefined(castSys) {
+      castSys.SetCastRoleHostile(role, true);
+    }
+    let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
+    if IsDefined(rmc) {
+      rmc.EdgerunnersForceAggressivePreset();
+    }
+    NPCPuppet.ChangeHighLevelState(npc, gamedataNPCHighLevelState.Combat);
+    let ttc: ref<TargetTrackerComponent> = npc.GetTargetTrackerComponent();
+    if IsDefined(ttc) {
+      ttc.AddThreat(player, true, player.GetWorldPosition(), 1.0, 120.0, true);
+    }
+    TargetTrackingExtension.SetThreatPersistence(npc, player, true, 1u);
+    AIActionHelper.TryStartCombatWithTarget(npc, player);
+  }
+
+  private func AggroConstructionSiteRebecca(
+    rebecca: ref<NPCPuppet>,
+    player: ref<GameObject>,
+    castSys: ref<EdgerunnersCastSystem>,
+    fb: ref<EdgerunnersFeedbackSystem>
+  ) -> Void {
+    if this.m_rebeccaAggroed {
+      return;
+    }
+    this.m_rebeccaAggroed = true;
+    this.EngageSingleConstructionMember(rebecca, EdgerunnersCastRole.Rebecca, player, castSys);
+    if IsDefined(fb) {
+      fb.ShowOnscreenMessage("REBECCA: \"Hey! This salvage is ours, choom — back off!\"", 3.5);
+    }
+    this.DebugLog("Construction Site Phase 1: Rebecca aggroed solo on proximity.");
+  }
+
+  // Called synchronously from DamageSystem.SendDamageEvents when V damages an NPC.
+  public func OnConstructionSiteMemberDamagedByPlayer(target: ref<NPCPuppet>) -> Void {
+    if !this.m_constructionSiteSpawned || !IsDefined(target) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if !IsDefined(castSys) || !IsDefined(player) {
+      return;
+    }
+    let roleIdx: Int32 = castSys.GetCastRoleByEntityID(target.GetEntityID());
+    if roleIdx == EnumInt(EdgerunnersCastRole.Rebecca)
+      || roleIdx == EnumInt(EdgerunnersCastRole.David)
+      || roleIdx == EnumInt(EdgerunnersCastRole.Lucy) {
+      this.EscalateConstructionSiteCrew(player);
+    }
+  }
+
+  // Called synchronously from NPCPuppet.OnDeath (handles one-shots + David VFX cleanup + $2076 completion).
+  public func OnConstructionSiteMemberKilled(npc: ref<NPCPuppet>, role: EdgerunnersCastRole) -> Void {
+    if Equals(role, EdgerunnersCastRole.David) && IsDefined(npc) {
+      this.DeactivateDavidSandevistan(npc);
+    }
+    if !this.m_constructionSiteSpawned {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+
+    if Equals(role, EdgerunnersCastRole.Rebecca)
+      || Equals(role, EdgerunnersCastRole.David)
+      || Equals(role, EdgerunnersCastRole.Lucy) {
+      if IsDefined(player) {
+        this.EscalateConstructionSiteCrew(player);
+      }
+      if IsDefined(player) && IsDefined(qs) && IsDefined(stateSys) {
+        this.TryCompleteConstructionSiteNcpd(player, qs, stateSys);
+      }
+    }
+  }
+
+  private func EscalateConstructionSiteCrew(player: ref<GameObject>) -> Void {
+    if !this.m_constructionSiteSpawned || !IsDefined(player) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if !IsDefined(castSys) {
+      return;
+    }
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    let newlyEscalated: Bool = !this.m_crewEscalated;
+    this.m_crewEscalated = true;
+
+    let rebecca: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca);
+    if !this.m_rebeccaAggroed && IsDefined(rebecca) && !rebecca.IsDead() {
+      this.m_rebeccaAggroed = true;
+      this.EngageSingleConstructionMember(rebecca, EdgerunnersCastRole.Rebecca, player, castSys);
+    }
+
+    let lucy: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Lucy);
+    if !this.m_lucyHostile && IsDefined(lucy) && !lucy.IsDead() {
+      this.m_lucyHostile = true;
+      this.EngageSingleConstructionMember(lucy, EdgerunnersCastRole.Lucy, player, castSys);
+      this.TryUploadLucyQuickhack(lucy, player, now);
+    }
+
+    let david: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.David);
+    if !this.m_davidHostile && IsDefined(david) && !david.IsDead() {
+      this.m_davidHostile = true;
+      this.EngageSingleConstructionMember(david, EdgerunnersCastRole.David, player, castSys);
+      this.ActivateDavidSandevistan(david, now);
+    }
+
+    if newlyEscalated {
+      this.DebugLog("Construction Site Phase 2: Escalated Lucy (quickhacks) & David (Sandevistan) against V.");
+    }
+  }
+
+  private func TryUploadLucyQuickhack(lucy: ref<NPCPuppet>, player: ref<GameObject>, now: Float) -> Void {
+    if !IsDefined(lucy) || lucy.IsDead() || !IsDefined(player) {
+      return;
+    }
+    if Vector4.Distance(player.GetWorldPosition(), lucy.GetWorldPosition()) > EdgerunnersConfig.ConstructionSiteLucyHackMaxRange() {
+      return;
+    }
+    if StatusEffectSystem.ObjectHasStatusEffect(player, t"AIQuickHackStatusEffect.BeingHacked") {
+      this.m_lucyNextHackTime = now + 2.0;
+      return;
+    }
+
+    let hackID: TweakDBID = t"AIQuickHack.HackOverheat";
+    let slot: Int32 = this.m_lucyHackIndex % 5;
+    if slot == 1 {
+      hackID = t"AIQuickHack.HackWeaponMalfunction";
+    } else if slot == 2 {
+      hackID = t"AIQuickHack.HackOverload";
+    } else if slot == 3 {
+      hackID = t"AIQuickHack.HackCyberware";
+    } else if slot == 4 {
+      hackID = t"AIQuickHack.HackBlind";
+    }
+    this.m_lucyHackIndex += 1;
+
+    let actionRec: wref<ObjectAction_Record> = TweakDBInterface.GetObjectActionRecord(hackID);
+    if !IsDefined(actionRec) {
+      actionRec = TweakDBInterface.GetObjectActionRecord(t"AIQuickHack.HackOverheat");
+    }
+    if IsDefined(actionRec) {
+      let evt: ref<HackTargetEvent> = new HackTargetEvent();
+      evt.netrunnerID = lucy.GetEntityID();
+      evt.targetID = player.GetEntityID();
+      evt.objectRecord = actionRec;
+      player.QueueEvent(evt);
+    }
+    this.m_lucyNextHackTime = now + EdgerunnersConfig.ConstructionSiteLucyHackIntervalSec();
+  }
+
+  private func ActivateDavidSandevistan(david: ref<NPCPuppet>, now: Float) -> Void {
+    if !IsDefined(david) || david.IsDead() {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    let dur: Float = EdgerunnersConfig.ConstructionSiteDavidSandyDurationSec();
+    let dil: Float = EdgerunnersConfig.ConstructionSiteDavidSandyDilation();
+    if IsDefined(ses) {
+      ses.ApplyStatusEffect(david.GetEntityID(), t"BaseStatusEffect.SandevistanBuff");
+    }
+    david.SetIndividualTimeDilation(n"EdgerunnersDavidSandevistan", dil, dur, n"None", n"None", true, false);
+    GameObjectEffectHelper.StartEffectEvent(david, n"sandevistan_high_02");
+    this.m_davidSandyActive = true;
+    this.m_davidSandyNextToggleTime = now + dur;
+  }
+
+  private func DeactivateDavidSandevistan(david: ref<NPCPuppet>) -> Void {
+    this.m_davidSandyActive = false;
+    if !IsDefined(david) {
+      return;
+    }
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(this.GetGameInstance());
+    if IsDefined(ses) {
+      ses.RemoveStatusEffect(david.GetEntityID(), t"BaseStatusEffect.SandevistanBuff");
+    }
+    david.UnsetIndividualTimeDilation(n"None");
+    GameObjectEffectHelper.StopEffectEvent(david, n"sandevistan_high_02");
+  }
+
+  // Strictly fires once when ALL THREE (David, Rebecca, Lucy) are dead pre-Afterlife.
+  private func TryCompleteConstructionSiteNcpd(player: ref<GameObject>, qs: ref<QuestsSystem>, stateSys: ref<EdgerunnersStateSystem>) -> Void {
+    if qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) != 0 {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0 || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0 {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.DavidDead()) != 1
+      || qs.GetFact(EdgerunnersFacts.RebeccaDead()) != 1
+      || qs.GetFact(EdgerunnersFacts.LucyDead()) != 1 {
+      return;
+    }
+
+    stateSys.RecordConstructionNcpdDone();
+    this.UnregisterConstructionSiteNcpdMappin();
+
+    let gi: GameInstance = this.GetGameInstance();
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if IsDefined(ts) && IsDefined(player) {
+      ts.GiveItem(player, MarketSystem.Money(), EdgerunnersConfig.ConstructionSiteRewardEddies());
+    }
+    let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if IsDefined(uiSys) {
+      let doneEvt: ref<NCPDJobDoneEvent> = new NCPDJobDoneEvent();
+      doneEvt.levelXPAwarded = 250;
+      doneEvt.streetCredXPAwarded = 150;
+      uiSys.QueueEvent(doneEvt);
+    }
+    this.DebugLog("Kabuki Construction Site NCPD Scanner Hustle completed: paid $2076 + queued NCPDJobDoneEvent.");
   }
 
   private const func FindPendingWaveIndex(requestID: Uint32) -> Int32 {

@@ -349,6 +349,10 @@ registerForEvent("onDraw", function()
     if ImGui.Button("TP: Corpo Plaza") then
       queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToIndoorSafe(-1601.04, 339.51, 6.73, -148.0) end end)
     end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Construction Site") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1145.0, 2005.0, 12.10, -25.0) end end)
+    end
 
     ImGui.Separator()
     ImGui.Text("2. Triage & Combat")
