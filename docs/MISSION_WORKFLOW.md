@@ -1,0 +1,162 @@
+# Edgerunners 2076 — Mission Authoring Playbook
+
+Practical workflow for adding or modifying encounters, mappins, journal objectives, SMS/dialogues, loot props, NPCs, custom characters, TweakXL records, HUD widgets, ending hooks, and CET dev shortcuts. Complements [docs/ARCHITECTURE.md](ARCHITECTURE.md), which remains the authoritative QuestFact Registry and phase specification.
+
+> **Portability Rule**: Use relative repository paths only in tracked docs and scripts. Generated vanilla 2.51 indexes live locally under `tools/refs/vanilla_index/` (gitignored).
+
+---
+
+## 1. Repository & System File Map
+
+| Relative Path | Ownership & Responsibility |
+| --- | --- |
+| `r6/scripts/Edgerunners2076/EdgerunnersConfig.reds` | Static tunables: timers, world `Vector4` anchors, trigger radii, HP/armor/resistances, defaults. |
+| `r6/scripts/Edgerunners2076/EdgerunnersStateSystem.reds` | Enums, `EdgerunnersFacts` (`n"edgerunners_*"`), countdown `DelayCallback`s, `QuestsSystem` state transitions, `ResetAllStoryFacts()`, derived `q115`/credits facts. |
+| `r6/scripts/Edgerunners2076/EdgerunnersMortalitySystem.reds` | `EdgerunnersRecords`, mortal cast stats/godmode stripping, Panam/Mitch bleed-out, David 10% clamp, friendly-fire & quickhack hooks, `IsPrevention()` & threat rebalancing. |
+| `r6/scripts/Edgerunners2076/EdgerunnersFeedbackSystem.reds` | Relic seizure, Faraday 3s netrunner trace/vehicle unmount/flatline, `ResolveLocalizedOrFallback`, HUD warnings/popups/SMS, `MenuScenario_FinalBoards` hooks. |
+| `r6/scripts/Edgerunners2076/EdgerunnersCastSystem.reds` | `PreventionSpawnSystem` cast spawner, attitude-isolated spawns, custom appearance scheduling, overhead/world mappin styling, nameplates/scanner, V preset dump, ground-safe teleports. |
+| `r6/scripts/Edgerunners2076/EdgerunnersEncounterSystem.reds` | Encounter director: world progression watches, lazy proximity spawn/despawn, Badlands/Corpo Plaza/Afterlife/Gas Station/Kabuki NCPD scenes, `DialogChoiceHubs`, native `.journal` sync, QuestTracker HUD & Nocturne suppression. |
+| `r6/tweaks/Edgerunners2076/edgerunners_npcs.yaml` | TweakXL character records (`Character.Edgerunners2076_*`), equipment groups, abilities, and custom appearance bindings. |
+| `r6/tweaks/Edgerunners2076/edgerunners_items.yaml` | TweakXL quest/loot items (`Items.Edgerunners2076_*`) with `entityName`, `appearanceName`, and `LocKey#` refs. |
+| `source/archive/edgerunners2076/localization/en-us/onscreens.json` | CR2W localization source (`secondaryKey` -> English text) packed into `Edgerunners2076_Loc.archive`. |
+| `source/archive/edgerunners2076/journal/edgerunners2076.journal.json` | Native ArchiveXL quest objectives, map pins, and SMS contacts packed into `Edgerunners2076_Journal.archive`. |
+| `source/archive/edgerunners2076/CUSTOM_ASSETS_BUILD_NOTES.txt` | Authoring notes for custom character `.ent`/`.app`/rig/hair/morph assets. |
+| `archive/pc/mod/edgerunners2076.xl` | ArchiveXL manifest registering localization, journal, and world streaming resources alongside packed `.archive` bundles. |
+| `tools/build_loc_archive.ps1` | Builds `archive/pc/mod/Edgerunners2076_Loc.archive` from `onscreens.json`. |
+| `tools/build_journal_archive.ps1` | Validates `.journal.json`, emits Afterlife seat `worldStreamingSector`/`worldStreamingBlock`, packs `Edgerunners2076_Journal.archive`. |
+| `tools/build_cast_archive.ps1` | Unified 5-character outfit/rig/morph/texture builder producing `archive/pc/mod/Edgerunners2076.archive`. |
+| `tools/build_vanilla_index.ps1` | Portable local-only generator writing 6 vanilla 2.51 indexes to `tools/refs/vanilla_index/`. |
+| `tools/verify_phase1.ps1` | CI/verification gate checking REDscript, TweakXL, `.journal.json`, `.xl`, `.archive`, fact registry parity, and CET harness system names. |
+| `tools/cet_dev_harness/init.lua` | Cyber Engine Tweaks live-testing overlay, jump/trigger shortcuts, `DumpLive()`, and `Dump V Face`. |
+| `tools/refs/vanilla_index/` | Local-only (gitignored) Night City POIs, NPCs, status/quickhacks, items/weapons/clothing/props, abilities/rigs, and mappins/vehicles/stats. |
+
+---
+
+## 2. Build & Verification Loop
+
+Run from repository root in Windows PowerShell (`powershell -NoProfile -ExecutionPolicy Bypass -File ...`):
+
+| Command | When Required |
+| --- | --- |
+| `.\tools\build_loc_archive.ps1` | After any edit to `source/archive/edgerunners2076/localization/en-us/onscreens.json`. |
+| `.\tools\build_journal_archive.ps1` | After any edit to `source/archive/edgerunners2076/journal/edgerunners2076.journal.json` or the Afterlife seat workspot. |
+| `.\tools\build_cast_archive.ps1` | After any custom cast appearance, mesh, rig, morph, or texture change. |
+| `.\tools\verify_phase1.ps1` | **Always** before finishing any code, tweak, journal, loc, or CET harness change (must report `ALL PHASE 1 CHECKS PASSED.`). |
+| `.\tools\build_vanilla_index.ps1` | On-demand (or after a game patch) to refresh local `tools/refs/vanilla_index/` lookups. |
+
+> **Archive Discipline**: Never drop loose `.json` files directly into `archive/pc/mod/`. Always edit under `source/archive/` and rebuild the corresponding `.archive`.
+
+---
+
+## 3. Step-by-Step Edit Checklists
+
+### 3.1 New Encounter / World Scene
+1. **Coordinates & Tunables (`EdgerunnersConfig.reds`)**: Add static `Vector4` anchors, trigger/spawn/despawn radii, and combat/timer constants. Check `tools/refs/vanilla_index/nightcity_pois.csv` first to avoid overlapping vanilla NCPD hustles or fast-travel terminals.
+2. **State & Facts (`EdgerunnersStateSystem.reds`)**: Define every new `n"edgerunners_*"` fact helper in `EdgerunnersFacts`, reset it to `0` inside `ResetAllStoryFacts()`, and store all persistent state in `QuestsSystem` facts only (**zero `persistent let` fields**).
+3. **Fact Registry Parity (`docs/ARCHITECTURE.md`)**: Document every new `edgerunners_*` fact in Section 2 of `docs/ARCHITECTURE.md` (enforced by `tools/verify_phase1.ps1`).
+4. **Director Lifecycle (`EdgerunnersEncounterSystem.reds`)**:
+
+| Lifecycle Hook | Responsibility |
+| --- | --- |
+| `RefreshWorldProgressionWatches()` | Registers/unregisters act waypoints and NCPD/optional pins from current `QuestsSystem` facts. |
+| `OnEncounterMonitorTick()` | Polls player distance for lazy proximity spawns, objective triggers, HP-drop escalation, and out-of-range despawns. |
+| `ResetTransientEncounterState()` | Cancels pending launches, despawns active wave/cast actors, clears choice hubs; preserves story facts & Ghost Ping. |
+| `CleanupAllEncounters()` | Full scene teardown on reload/reset without leaving orphan mappins or stat modifiers. |
+| `ResetAllStoryFacts()` | Resets every `edgerunners_*` fact to `0`, resets `.journal` entries to `Inactive`, restores Nocturne Op55N1. |
+
+### 3.2 Mappin / NCPD Scanner Hustle / Native Journal Objective
+- **Native NCPD Scanner POI Pin** (e.g., Kabuki Construction Site):
+  1. Register via `MappinSystem.RegisterMappin(mappinData, worldPos)` with `mappinType = t"Mappins.StaticPointOfInterestMappinDefinition"`, `variant = gamedataMappinVariant.GangWatchVariant` (or `OutpostVariant` / `HiddenStashVariant`), and **`mappinData.active = true;`**.
+  2. Leave `mappinData.scriptData` unset — **do NOT attach `EdgerunnersWorldPinData`**, or `CreateMappinUIProfile` will hijack its NCPD styling into a custom quest pin.
+  3. On completion, unregister the pin, grant eddies via `MarketSystem.Money()`, and queue `NCPDJobDoneEvent`.
+- **Custom World Quest Pin**: Attach `EdgerunnersWorldPinData` (`m_isPulsing`, custom label/color) so `CreateMappinUIProfile` routes it to `MappinUISpawnProfile.Always` + `WorldMappinUIProfile.Quest`.
+- **Native ArchiveXL Journal Objective (with minimap GPS)**:
+  1. Add the objective node and child `gameJournalQuestMapPin` (`enableGPS: 1`, `reference: 0`, static `offset: Vector3`, `Mappins.QuestStaticMappinDefinition`) to `source/archive/edgerunners2076/journal/edgerunners2076.journal.json`.
+  2. Use **bare `secondaryKey` strings** (no `LocKey#` prefix) inside `.journal.json`; add matching entries to `onscreens.json`, wire `SyncEdgerunnersJournalStage()` / `ResetEdgerunnersJournalQuest()`, and rebuild both `Edgerunners2076_Journal.archive` and `Edgerunners2076_Loc.archive`.
+
+### 3.3 SMS / Scrollable Conversation (`DialogChoiceHubs`)
+1. **SMS Messages**: Add `contacts` -> conversation -> message/choice nodes in `edgerunners2076.journal.json` (bare keys) + `onscreens.json`, then rebuild Journal & Loc archives; or call `ShowSmsNotification()` / `ShowCustomQuestPopup()` with `ResolveLocalizedOrFallback()`.
+2. **Scrollable In-World Conversation (`UIInteractions.DialogChoiceHubs`)**:
+   - Allocate a unique `ActiveChoiceHubID` (active IDs: `207601` Afterlife Kiwi, `207602` Gas Station Kiwi).
+   - Build `ListChoiceHubData` (`activityState = EVisualizerActivityState.Active`) -> `ListChoiceData` (`inputActionName = n"None"`).
+   - **Critical Order**: Write `ActiveChoiceHubID` and `SelectedIndex` to `UIInteractions` **before** writing `DialogChoiceHubs`, and keep the `InteractionUIBase.OnDialogsData` + `dialogWidgetGameController` wraps so C++ `DialogVisualizerLogic` does not wipe injected hubs:
+     ```swift
+     let hub: ListChoiceHubData;
+     hub.id = 207604; // unique hub ID
+     hub.activityState = EVisualizerActivityState.Active;
+     let uiBb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(gi).Get(GetAllBlackboardDefs().UIInteractions);
+     uiBb.SetInt(GetAllBlackboardDefs().UIInteractions.ActiveChoiceHubID, hub.id, true);
+     uiBb.SetInt(GetAllBlackboardDefs().UIInteractions.SelectedIndex, selectedIdx, true);
+     uiBb.SetVariant(GetAllBlackboardDefs().UIInteractions.DialogChoiceHubs, ToVariant(hubsData), true);
+     ```
+   - Handle `ChoiceScrollUp` / `ChoiceScrollDown` / `ChoiceApply` inside `OnAction` (`IsButtonJustPressed`), and tear down on exit radius, choice selection, death, teleport, or `ResetTransientEncounterState()`.
+
+### 3.4 Loot Prop / Container / Reward
+1. **TweakXL Item Definition (`r6/tweaks/Edgerunners2076/edgerunners_items.yaml`)**:
+   - Inherit from `$base: Items.QuestItem` with `LocKey#<secondaryKey>` for `displayName` / `localizedDescription`.
+   - For **visible interactive 3D world loot props**, bind the verified medical injector mesh/appearance (do **not** use retired `SpawnItemDropOfManyItems` drop-bag presets — they fail to render reliably in 2.51):
+     ```yaml
+     Items.Edgerunners2076_CyberskeletonLimiterOverride:
+       $base: Items.QuestItem
+       entityName: base_injector_item
+       appearanceName: injector___6
+     ```
+2. **World Prop Spawning (`EdgerunnersEncounterSystem.reds`)**:
+   - Raycast the exact surface (`ProbeDeskSurfaceZ` for Room 101 desk `Z = 51.8..49.8`; `ProbeGroundZ` for terrain).
+   - Spawn via `LootManager.SpawnItemDrop(player, ItemID.FromTDBID(trackedTdbid), dropPos, rot)` with `Quaternion.SetIdentity(rot)` and vanilla fallback `t"Items.sts_wat_kab_01_inhaler"`; snapshot `TransactionSystem.GetItemQuantity(player, trackedItemID)` at spawn to detect pickup.
+3. **Rewards & Idempotency**: Grant items with `TransactionSystem.GiveItem`, eddies with `MarketSystem.Money()`, queue `NCPDJobDoneEvent` for NCPD payouts, and gate behind a one-shot `QuestsSystem` latch fact.
+
+### 3.5 NPC Spawn / Attitude Isolation / Mortality
+1. **Records & Outfits**: Define TweakXL clones in `r6/tweaks/Edgerunners2076/edgerunners_npcs.yaml` (check `tools/refs/vanilla_index/npc_records_by_faction.txt`), pack custom appearances via `build_cast_archive.ps1`, and add a vanilla fallback in `EdgerunnersCastSystem.ResolveSpawnRecordID()`.
+2. **Spawning & Mortality**: Spawn via `PreventionSpawnSystem.RequestUnitSpawn` (`SpawnCastMemberAt`), call `StripGodMode()` + `ApplyMortalCastStats()`, and register roles in `EdgerunnersRecords` / `IsFriendlyFireTargetPuppet()`.
+3. **Selective Aggro**: Use `SpawnIsolatedNeutralCastMemberAt()` (`SetAttitudeGroupUnsavable` + `AISquadHelper.LeaveAllSquads()` + mutual `EAIAttitude.AIA_Neutral`) to prevent `HelpAlly()` aggro bleed.
+
+### 3.6 CET Dev Shortcut (`tools/cet_dev_harness/init.lua`)
+1. Always defer mutations through 1-argument `queueAction(fn)` executed on `onUpdate` (never mutate game state directly inside ImGui draw callbacks):
+   ```lua
+   if ImGui.Button("Badlands Gauntlet") then
+     queueAction(function()
+       local enc = getSystem(EdgerunnersDev.encounterSystemName)
+       if enc then enc:StartBadlandsDoubleGauntlet() end
+     end)
+   end
+   ```
+2. Use `EdgerunnersCastSystem` methods `TeleportToGroundSafe` (outdoors) or `TeleportToIndoorSafe` (interiors); use `DumpLive()` (`live_debug.txt`) and `Dump V Face` (`castSys:DumpPlayerAppearancePreset()`) for live diagnostics.
+3. Keep the 5 module-qualified system names (`Edgerunners2076.Edgerunners{State,Mortality,Feedback,Cast,Encounter}System`) exact — `verify_phase1.ps1` validates them.
+
+### 3.7 Custom Character / `.ent` / `.app` / Rig / Hair Dangle / Morphs
+Reference: `tools/build_cast_archive.ps1` & `source/archive/edgerunners2076/CUSTOM_ASSETS_BUILD_NOTES.txt`.
+- **Zero Fake `*_root` in `.app` (`Finalize-AppAppearance`)**: Bind components directly to the `.ent`'s real animated `root` (`controlBinding="AnimationControllerComponent"`), strip `AppearanceProxyMesh`, clear `parametersBuffer.parameterBuffers`, zero `meshProxy`, and rebuild `CruidDict`, `resolvedDependencies`, `AppearanceVisualController.appearanceDependency`, and unique `HandleId`/`HandleRefId`.
+- **Petite / Body Scale Rig Swap (`Build-RebeccaEntJson`)**: Repoint `.ent` `root` to `woman_small.rig` and `deformations` + `resolvedDependencies` to `woman_small_deformations.rig`/`.animgraph` while keeping `AnimationControllerComponent`.
+- **Dangle Hair & Close-Range LOD**: Parent hair `.mesh` to a `hair_dangle` `entAnimatedComponent` with `autoHideDistance: 50`, `LODMode: AlwaysVisible`, and `forceLODLevel: 0` (prevents hair vanishing `< 3m`); set `autoHideDistance: 0` on face makeup/seamfix meshes.
+- **Morph Baking, Skin/Seamfix & Procedural Textures**: Use `Cb2076PwaMorphBaker` to bake `.morphtarget` onto Int16 mesh vertex buffers; pair porcelain skin with `t0_000_pwa_base__full_seamfix.mesh` (`female_01_ca_pale.mi`, `RGB(255,242,236)`, `TintScale: -0.72`); edit `.xbm` via WolvenKit `export` -> `System.Drawing` -> `import -k`; keep `.hp` `sampleCount = 127`.
+- **Ripperdoc / Mirror V Preset Dump**: `EdgerunnersCastSystem.DumpPlayerAppearancePreset()` (+ `characterCreationBodyMorphMenu` wraps) dumps V's exact face/hair morph indices for cast authoring.
+
+### 3.8 TweakXL YAML Patterns & Gotchas (`r6/tweaks/Edgerunners2076/*.yaml`)
+- Clone vanilla records with `$base:` so vanilla NPCs/items stay untouched; consult `tools/refs/vanilla_index/{items_weapons_clothing,abilities_and_archetypes,world_mappins_vehicles_stats}.txt`.
+- Use `!remove` to strip `Invulnerable`, `Immortal`, or `NPCStatPreset.VeryHighHealth`; use `!append-once` to add `Ability.HasSandevistanTier1` safely.
+- Define custom loadouts inline via `$type: gamedataNPCEquipmentGroup_Record` / `gamedataNPCEquipmentItem_Record`.
+- Use `LocKey#<key>` in YAML, `uiNameplate: UINameplate.QuestSettings`, `alternativeDisplayName` for custom cast names, and `buyPrice: []` for unsellable quest items. Always guard REDscript consumers with `TweakDBInterface.GetCharacterRecord`/`GetItemRecord` fallbacks.
+
+### 3.9 QuestTracker HUD Injection & Live Progress Bar
+- Listen to `QuestsSystem` fact counters (`edgerunners_hud_tracker_seq`, `edgerunners_david_seconds_left`) on `QuestTrackerGameController`.
+- Attach custom `inkText` widgets to `m_questTrackerContainer` (never `m_ObjectiveContainer`), and wrap `QuestTrackerObjectiveLogicController.SetData` + `UpdateEdgerunnersDavidBar` to inject an `inkVerticalPanel`/`inkHorizontalPanel` progress bar under a `.journal` objective.
+- Hide `q115` visually without calling `JournalManager` synchronously inside tracker hooks.
+
+### 3.10 Vehicle Unmount & Ending Movie (`MenuScenario_FinalBoards`) Hooks
+- Before lethal flatline sequences (`EdgerunnersFeedbackSystem.reds`), call `ForceUnmountPlayerFromVehicleIfMounted()` (brake -> `WorkspotGameSystem.UnmountFromVehicle` + `StopNpcInWorkspot` -> `IMountingFacility.Unmount(isInstant=true)` -> reset `PlayerStateMachine` blackboard -> `0.15s` delay).
+- For custom ending movies, wrap `gameuiInGameMenuGameController.OnDeathScreenDelayEvent` -> `SpawnMenuInstanceDataEvent` -> `@addMethod(MenuScenario_Idle)` `SwitchToScenario(n"MenuScenario_FinalBoards", creditsData)` -> `CreditsGameController.OnSetUserData` (`inkVideoRef.SetVideoPath` + `Play`) -> `MenuScenario_FinalBoards.OnCloseFinalBoardsRequest`/`OnBack` -> `MenuScenario_DeathMenu`.
+
+---
+
+## 4. 2.51 "Do Not Repeat" Engine Gotchas
+
+- **Zero `persistent let` fields**: Persist everything as `Int32` `QuestsSystem` facts (`n"edgerunners_*"`) and document every fact in `docs/ARCHITECTURE.md`.
+- **Bare keys in `.journal.json`, `LocKey#` in `.yaml`**: ArchiveXL hashes bare `secondaryKey` strings in `.journal.json`; adding `LocKey#` there breaks lookup and fails `build_journal_archive.ps1`.
+- **No synchronous `JournalManager` mutation inside `QuestTrackerGameController` hooks**: Causes a native `JournalManager` mutex deadlock.
+- **Never attach `EdgerunnersWorldPinData` to native NCPD pins**: `CreateMappinUIProfile` hijacks NCPD styling into a custom quest pin.
+- **Never mutate global `'friendly'` / `'neutral'` / `'hostile'` attitude groups**: Isolate selective-aggro NPCs with unique unsavable groups (`SetAttitudeGroupUnsavable`) + `AISquadHelper.LeaveAllSquads()`.
+- **Wire `DamageSystem.SendDamageEvents`, `NPCPuppet.OnDeath`, AND HP-drop polling (`OnEncounterMonitorTick`) for escalation**: Guarantees 1-shots and rapid burst kills cannot bypass escalation triggers.
+- **Override `ScriptedPuppet.IsPrevention()` -> `false` for tracked wave enemies**: Prevents MaxTac/prevention-tagged enemies from de-aggroing at 0 wanted stars.
+- **Use tight indoor raycasts + streaming settle polling**: Use `+1.5m..-3.0m` (`ProbeIndoorGroundZ`) or `+2.0m..-3.0m` (`TeleportToIndoorSafe`) indoors, and poll terrain hits (`EdgerunnersLaunchPollRequest`) after cross-map teleports before spawning NPCs or starting clocks.
+- **Guard pre-Afterlife `edgerunners_david_dead` fallout**: `IsConstructionSiteEligible()` stays active until all 3 (`David`, `Rebecca`, `Lucy`) die or Kiwi resolves; pre-Afterlife `OnDavidDied()` skips Faraday SMS when `HoneypotExposed == 0 && KiwiBreachFailed == 0`.

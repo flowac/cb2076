@@ -1,0 +1,177 @@
+# Cyberpunk 2077 2.51 — Vanilla Reference Handbook
+
+Concise reference of verified Cyberpunk 2077 2.51 archive layouts, deconstructed vanilla quest/world slices, and proven REDscript engine API recipes used by Edgerunners 2076.
+
+> **Local Index Workflow**: Generate searchable local indexes (Night City POIs, NPCs, status/quickhacks, items/weapons/clothing/props, abilities/rigs, and mappins/vehicles/stats) into `tools/refs/vanilla_index/` (gitignored) with:
+> `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build_vanilla_index.ps1`
+
+---
+
+## 1. Vanilla 2.51 Source & Archive Map
+
+| Logical Depot / Install Path | Contents & Modding Relevance |
+| --- | --- |
+| `<GameDir>/archive/pc/content/basegame_3_nightcity.archive` | Compiled Night City world data, including `base\worlds\03_night_city\_compiled\default\03_night_city.poimappins` (and `03_night_city.mappins`) plus `.streamingsector` files. **Note**: `.poimappins` lives here, NOT in `basegame_4_gamedata.archive`. |
+| `<GameDir>/archive/pc/content/basegame_4_gamedata.archive` | `base\journal\cooked_journal.journal` (all vanilla quest/POI/contact journal paths), `.questphase`, `.community`, NCPD hustle definitions, and workspot assets. |
+| `<GameDir>/archive/pc/ep1/ep1_2_gamedata.archive` | Phantom Liberty gameplay data (does not contain `.poimappins` or `cooked_journal.journal`). |
+| `<GameDir>/tools/redmod/scripts/` | Official 2.51 REDscript sources as `.script` files (`mappins.script`, `timeSystem.script`, `damageSystem.script`) — authoritative class/method signatures. |
+| `<GameDir>/tools/redmod/tweaks/base/gameplay/static_data/database/` | Base-game `.tweak` records (`characters/`, `items/`, `loot/`, `props/`, `status_effect/`, `object_actions/`, `gmpl_abilities/`, `mappins/`, `factions/`, `fasttravel/`, `vehicles/`, `attack/`, `effectors/`, `prereqs/`, `stats/`). Note the vanilla filename typo `prevenetion_system.tweak`. |
+| `<GameDir>/tools/redmod/tweaks/ep1/gameplay/static_data/database/` | Phantom Liberty `.tweak` records (Dogtown NPCs, EP1 items/weapons/vehicles, Cerberus/EP1 status effects, EP1 actions). |
+
+### WolvenKit.CLI 2-Step Inspection Pattern
+- Ensure `.NET 10` x64 is visible via `DOTNET_ROOT` (`$env:LOCALAPPDATA\Microsoft\dotnet`) before invoking `tools\WolvenKit.Console\WolvenKit.CLI.exe`.
+- Always unbundle into `$env:TEMP` (strictly read-only against `<GameDir>`):
+  1. `WolvenKit.CLI.exe unbundle <ArchivePath> -o <TempExtractDir> -r "<regex>"`
+  2. `WolvenKit.CLI.exe convert serialize <ExtractedFile> -o <TempJsonDir>` -> `<filename>.<ext>.json` (`Header` + `Data.RootChunk`).
+- For large CR2W JSONs (such as `cooked_journal.journal.json`), use a streaming C# `StreamReader` parser (`Add-Type`) rather than Windows PowerShell 5.1 `ConvertFrom-Json`.
+
+### Querying Generated Local Indexes (`tools/refs/vanilla_index/`)
+
+| File | Coverage / Columns | Typical Lookup |
+| --- | --- | --- |
+| `nightcity_pois.csv` | `journalPathHash,entityID,x,y,z,journal_path,mappin_id,variant` | Check if new encounter `(x, y)` collides with vanilla NCPD hustles or fast-travel pins, and inspect POI variants. |
+| `npc_records_by_faction.txt` | `Character.*` across `base/` & `ep1/` (`arasaka`, `tyger_claws`, `wraiths`, `prevenetion_system`, `bosses`, quests) | Pick verified `Character.*` base records with `baseAttitudeGroup` / `affiliation` / `rarity` (crowd noise filtered out). |
+| `status_effects_and_quickhacks.txt` | `status_effect/` (`BaseStatusEffect.*`, `GameplayRestriction.*`, `AIQuickHackStatusEffect.*`) & hack actions (`QuickHack.*`, `AIQuickHack.*`, `DeviceAction.*`, `MinigameAction.*`) | Pick exact `t"..."` TweakDBIDs for `StatusEffectHelper` or `HackTargetEvent`. |
+| `items_weapons_clothing.txt` | `items/` (weapons, clothing, cyberware, quest, consumables, misc), `loot/`, `props/` | Find `$base` templates, `entityName`, `appearanceName`, `iconPath`, `itemType`, and `quality`. |
+| `abilities_and_archetypes.txt` | `gmpl_abilities/`, `characters/bases/`, `characters/rigs.tweak`, `characters/npcs/stats/` | Pick Sandevistan/cyberware abilities, NPC archetypes, rigs, and stat presets. |
+| `world_mappins_vehicles_stats.txt` | `mappins/`, `factions/`, `fasttravel/`, `vehicles/`, `attack/`, `effectors/`, `prereqs/`, `stats/` | Pick mappin definitions, faction/district IDs, vehicles, and TweakXL stat/effector/prereq records. |
+
+---
+
+## 2. Deconstructed Vanilla Quest & World Slices
+
+### 2.1 `q005` — Afterlife (`LittleChina_Afterlife`)
+- **Verified Coordinates**:
+  - NE booth anchor (`AfterlifeKiwiBoothPosition()`): `(-1422.7, 1022.3, 16.90)` facing `AfterlifeKiwiBoothLookTarget()` `(-1428.0, 1022.3, 16.90)`.
+  - Front entrance waypoint: `(-1479.0, 1048.0, 23.66)`.
+- **Indoor Raycast Discipline**: Afterlife is multi-level underground; always use `ProbeIndoorGroundZ` (`+1.5m..-3.0m`) or `TeleportToIndoorSafe` (`+2.0m..-3.0m`) so spawns never snap onto the entrance stairs or street above.
+- **Custom Booth Seat Workspot**: Packed via `tools/build_journal_archive.ps1` as an ArchiveXL `worldStreamingSector` + `worldStreamingBlock` containing a `worldAISpotNode` (`$/03_night_city/c_watson/little_china/#edgerunners_kiwi_booth_ws`) bound to `base\workspots\master\master_generic__sit_chair__sit_around__01.workspot`.
+
+### 2.2 `q112` — Sunset Motel & Badlands
+- **Verified Coordinates**:
+  - Sunset Motel open courtyard anchor: `(1628.26, -775.43, 49.98)` (yaw `-53.0` facing ENE).
+  - Unlocked Room 101 (`#q112_shotgun_room_door`): desk anchor `(1658.85, -788.15, 50.66)` — use `ProbeDeskSurfaceZ` (`Z = 51.8..49.8`) for tabletop loot props, never outdoor `ProbeGroundZ`.
+  - Westbound highway extraction exit: `(1557.94, -761.49, 49.95)` (~72m WSW of courtyard).
+  - Badlands gas station dumpster (Save Kiwi): `(1476.99, -1399.96, 51.24)`.
+- **District Detection**: Fetch `PreventionSystem` via `GetScriptableSystemsContainer(gi).Get(n"PreventionSystem")`, call `prevSys.GetCurrentDistrict()`, and walk up to `hop <= 2` (3 levels) via `ParentDistrict()`.
+- **Character Base**: `Character.q112_arasaka_netrunner` serves as the verified base entity (`q112_arasaka_netrunner.ent`) for Kiwi's custom appearance.
+
+### 2.3 `q115` — Nocturne Suppression, Derived Flags & Ending Boards
+- **Nocturne Op55N1 Suppression**: `DisableNocturneOp55N1()` records the `q115` journal hash (`edgerunners_nocturne_hash`) and suppresses it cleanly across the Edgerunners chain; `RestoreNocturneOp55N1()` restores it on `Reset Story`.
+- **Derived `q115` / Credits Flags**: `SyncRooftopAndCreditsFacts()` writes zero-default `edgerunners_q115_*` and `edgerunners_credits_skip_*` facts from live mortality state. Writing `QuestsSystem` facts in REDscript alone cannot jump vanilla `q115` `.questphase` graph edges — full `q115` graph patching remains Phase-5 WolvenKit work.
+- **Active Ending-Board Path**: Faraday's blackmail SMS -> 3s netrunner trace -> vehicle unmount + guaranteed flatline -> `MenuScenario_FinalBoards` ending movie -> `MenuScenario_DeathMenu`.
+
+### 2.4 `ma_wat_*` — Watson NCPD Scanner Hustles
+- **Verified Examples**: `ma_wat_kab_05`, `ma_wat_kab_06`, `ma_wat_lch_05`, `ma_wat_nid_09`.
+- **Cooked POI Schema**: `03_night_city.poimappins` stores `gamePointOfInterestMappinResource.cookedData` (`journalPathHash: uint32`, `entityID`, `position: Vector3`).
+- **Hash Join & Variant Field**: `journalPathHash` equals **Murmur3_32 (seed `0x5EEDBA5E`)** over the `/`-separated journal entry path in `cooked_journal.journal` (e.g., `points_of_interest/minor_activities/ma_wat_kab_05`). Each `gameJournalPointOfInterestMappin` stores its variant under `mappinData.typedVariant.Data.variant` (with `staticMappinDef` fallback). WolvenKit serializes CR2W JSON keys alphabetically, so `"entries"` appears *before* `"id"`.
+- **Native Variants**: `GangWatchVariant`, `OutpostVariant`, `HiddenStashVariant` on `Mappins.StaticPointOfInterestMappinDefinition`. Always check `tools/refs/vanilla_index/nightcity_pois.csv` before choosing new encounter coordinates.
+
+### 2.5 `ce_wat_*` — Watson Random Combat Events
+- **Verified Example (`ce_wat_kab_02`)**: Defined by `ce_wat_kab_02_phase.questphase` and `.community`, using `RandomSpawn` Tyger Claws at the Kabuki construction/salvage lot `(-1134.0, 2026.0, 11.98)`.
+- **Stray-NPC Mitigation**: When placing a custom encounter over a `ce_*` lot, proactively neutralize/cleanup stray ambient gang spawns within the lot radius so they do not interfere with scripted attitude-isolated actors.
+
+---
+
+## 3. Verified 2.51 Engine API Recipes
+
+### 3.1 Native NCPD Mappin & Completion Payout
+```swift
+let mappinData: MappinData;
+mappinData.mappinType = t"Mappins.StaticPointOfInterestMappinDefinition";
+mappinData.variant = gamedataMappinVariant.GangWatchVariant;
+mappinData.active = true;
+mappinData.visibleThroughWalls = false;
+// Do NOT assign EdgerunnersWorldPinData to mappinData.scriptData!
+let pinId: NewMappinID = GameInstance.GetMappinSystem(gi).RegisterMappin(mappinData, worldPos);
+// On clear (gated by one-shot fact):
+GameInstance.GetMappinSystem(gi).UnregisterMappin(pinId);
+GameInstance.GetTransactionSystem(gi).GiveItem(player, MarketSystem.Money(), 2076);
+let evt: ref<NCPDJobDoneEvent> = new NCPDJobDoneEvent();
+GameInstance.GetUISystem(gi).QueueEvent(evt);
+```
+
+### 3.2 Attitude Isolation & Selective Aggro
+```swift
+let att: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+att.SetAttitudeGroupUnsavable(n"er2076_cs_rebecca");
+AISquadHelper.LeaveAllSquads(npc); // prevents HelpAlly() aggro bleed to nearby peers
+att.SetAttitudeTowards(peerNpc.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+// Escalate a single actor against player:
+att.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Hostile);
+TargetTrackingExtension.InjectThreat(npc, player, 1.0);
+NPCStatesComponent.AlertPuppet(npc);
+```
+
+### 3.3 NPC Quickhack Upload (`HackTargetEvent`)
+```swift
+if !StatusEffectSystem.ObjectHasStatusEffect(player, t"AIQuickHackStatusEffect.BeingHacked") {
+  let hackEvt: ref<HackTargetEvent> = new HackTargetEvent();
+  hackEvt.targetID = player.GetEntityID();
+  hackEvt.netrunnerID = netrunnerNpc.GetEntityID();
+  hackEvt.objectRecord = TweakDBInterface.GetObjectActionRecord(t"AIQuickHack.HackOverheat");
+  player.QueueEvent(hackEvt); // queue directly onto player!
+}
+```
+
+### 3.4 NPC Sandevistan Activation
+```swift
+StatusEffectHelper.ApplyStatusEffect(npc, t"BaseStatusEffect.SandevistanBuff");
+npc.SetIndividualTimeDilation(n"edgerunners_sandy", 2.5, 4.0, n"None", n"None", true, false);
+GameObjectEffectHelper.StartEffectEvent(npc, n"sandevistan_high_02", false, null);
+// To clear early: npc.UnsetIndividualTimeDilation(n"None");
+```
+- `SetIndividualTimeDilation` / `UnsetIndividualTimeDilation` are `GameObject` / `gamePuppet` methods (not `TimeSystem`). Verify the NPC's TweakXL record includes `Ability.HasSandevistanTier1`..`Tier3`.
+
+### 3.5 Silent Corpse Spawn (Zero XP / Bounty / Panic)
+```swift
+npc.DisableKillReward(true);
+npc.SetIsDefeatMechanicActive(false);
+npc.Kill(null, true, false);
+npc.GetVisibleObjectComponent().Toggle(false);
+```
+- Produces an ambient crime-scene body without granting street cred/XP, triggering NCPD wanted stars, or broadcasting civilian panic.
+
+### 3.6 QuestTracker HUD Injection & Live Progress Bar
+- Listen to `QuestsSystem` fact counters (`edgerunners_hud_tracker_seq`, `edgerunners_david_seconds_left`) on `QuestTrackerGameController`.
+- Attach custom `inkText` widgets to `m_questTrackerContainer` (never `m_ObjectiveContainer`).
+- Wrap `QuestTrackerObjectiveLogicController.SetData` + `UpdateEdgerunnersDavidBar` to inject an `inkVerticalPanel`/`inkHorizontalPanel` progress bar directly under a native `.journal` objective.
+- Hide `q115` visually inside tracker updates without calling `JournalManager` synchronously (avoids native mutex deadlock).
+
+### 3.7 Vehicle Unmount, Guaranteed Lethal Flatline & `MenuScenario_FinalBoards`
+- **Vehicle Unmount (`ForceUnmountPlayerFromVehicleIfMounted`)**: Check `VehicleComponent.IsMountedToVehicle` -> `ForceBrakesUntilStoppedOrFor(2.0)` -> `WorkspotGameSystem.UnmountFromVehicle` + `StopNpcInWorkspot` -> `IMountingFacility.Unmount` (`isInstant = true`) -> reset `PlayerStateMachine` blackboard (`Vehicle`, `MountedToVehicle*`) -> wait `0.15s` before flatlining.
+- **Guaranteed Lethal Flatline**:
+  1. Strip all `GodModeSystem` sources (`DisableOverride` / `ClearGodMode`), disable cheats via `DebugCheatsSystem.EnableCheat(..., God_Immortal / God_Invulnerable, false)`, and neutralize `IsInvulnerable` (`Multiplier 0.0`).
+  2. Set `ForcePreventResurrect = 1` and `block_death_menu = 0`.
+  3. Apply `BaseStatusEffect.BrainMeltQuestForceKill`, `GameplayRestriction.NoWeapons`, `GameplayRestriction.NoMovement`; zero Health via `RequestSettingStatPoolValueCustomLimit` / `MinValue` / `IgnoreChangeMode`; call `playerPuppet.GetPuppetPS().SetIsDead(true)` + `player.Kill(null, false, false)` + `0.25s` retry fallback.
+- **Ending Movie Flow**: Wrap `gameuiInGameMenuGameController.OnDeathScreenDelayEvent` -> queue `SpawnMenuInstanceDataEvent` -> `@addMethod(MenuScenario_Idle)` `SwitchToScenario(n"MenuScenario_FinalBoards", creditsData)` -> wrap `CreditsGameController.OnSetUserData` (`inkVideoRef.SetVideoPath` + `Play`) -> wrap `MenuScenario_FinalBoards.OnCloseFinalBoardsRequest`/`OnBack` -> `SwitchToScenario(n"MenuScenario_DeathMenu")`.
+- **Load/Exit Hygiene**: Call `ForceClosePhoneAndModalUI()` before teleports/cutscenes and `SanitizePlayerRestrictionsOnLoad()` to clear `NoWeapons`/`NoCombat`/`ForceCrouch`/`NoMovement`/`JohnnySicknessHeavy`.
+
+### 3.8 Ground Raycast Bounds & Badlands District Check
+- **Verified Raycast Helpers** (`SyncRaycastByCollisionPreset(..., n"World Static", ...)`):
+  - `CastSystem.ProbeGroundZ`: adds `+0.05m` clearance.
+  - `EncounterSystem.ProbeGroundZ`: adds `+0.35m` clearance.
+  - `TeleportToGroundSafeInternal`: `+4.0m..-12.0m` outdoor (`+2.0m..-3.0m` when `indoorOnly`) with `+40.0m..-50.0m` absolute Z fallback.
+  - `ProbeIndoorGroundZ`: `+1.5m..-3.0m` tight interior probe; `ProbeDeskSurfaceZ`: fixed `Z = 51.8..49.8` tabletop probe.
+- **Cross-Map Settle**: After `TeleportToBadlands` / `TeleportToCorpoPlaza`, poll via `EdgerunnersLaunchPollRequest` (`0.25s`, max `20` attempts) until `!castSys.IsGroundSnapActive()` and static terrain raycasts hit + `2` settle ticks (`0.5s`).
+- **Badlands District Check**:
+```swift
+let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+let district: wref<District_Record> = prevSys.GetCurrentDistrict().GetDistrictRecord();
+// Walk district.IsBadlands() + ParentDistrict() up to hop <= 2 (3 levels).
+```
+
+### 3.9 Workspots & TweakXL Record Patterns
+- **Workspots**: Pack a `worldStreamingSector` + `worldStreamingBlock` with FNV1a-64 `globalNodeId` and `worldAISpotNode` (see `tools/build_journal_archive.ps1`); play via `GameInstance.GetWorkspotSystem(gi)`.
+- **TweakXL Record Patterns**: Consult `items_weapons_clothing.txt`, `abilities_and_archetypes.txt`, and `world_mappins_vehicles_stats.txt` for `$base` templates (`Items.QuestItem`, `Weapon.*`, `Character.*`), `entityName`/`appearanceName`/`iconPath`, `Ability.HasSandevistanTier1..3`, rigs (`woman_small.rig`), and `Mappins.*`/`Factions.*` IDs.
+
+---
+
+## 4. Quick-Lookup Verified 2.51 Records
+
+| Category | Verified Vanilla 2.51 Records |
+| --- | --- |
+| **Cast Bases** | `Character.mq025_cesar` (David), `Character.songbird` (Lucy), `Character.q112_arasaka_netrunner` (Kiwi), `Character.Placide` (Maine), `Character.Panam`, `Character.Mitch`, `Character.Rogue`, `Character.Weyland`, `Character.q113_boss_smasher`, `Character.Silverhand` |
+| **Wave Enemies** | `Character.arasaka_soldier1_ranged3_masamune_mah_rare`, `Character.arasaka_cyborg_franged3_shingen_wa_elite`, `Character.arasaka_netrunner_netrunner2_yukimura_wa_rare`, `Character.arasaka_ninja_fmelee3_mantis_wa_elite`, `Character.maxtac_melee_ma_elite`, `Character.maxtac_sniper_wa_elite`, `Character.maxtac_gunner_mb_elite`, `Character.maxtac_rifle_ma_elite` |
+| **Status / Hacks** | `BaseStatusEffect.SandevistanBuff`, `BaseStatusEffect.JohnnySicknessHeavy`, `BaseStatusEffect.DefeatedWithRecover`, `BaseStatusEffect.BrainMeltQuestForceKill`, `BaseStatusEffect.ForceKill`, `GameplayRestriction.NoWeapons`, `GameplayRestriction.NoCombat`, `GameplayRestriction.ForceCrouch`, `GameplayRestriction.NoMovement`, `AIQuickHackStatusEffect.BeingHacked`, `AIQuickHack.HackOverheat` |
+| **Loot Fallbacks** | `Items.sts_wat_kab_01_inhaler` (visible 3D injector prop), `MarketSystem.Money()` |
