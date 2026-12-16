@@ -58,6 +58,7 @@ public final class EdgerunnersFacts {
   public static func MaineDead() -> CName { return n"edgerunners_maine_dead"; }
   public static func KiwiTrackerAccepted() -> CName { return n"edgerunners_kiwi_tracker_accepted"; }
   public static func KiwiTrackerDeclined() -> CName { return n"edgerunners_kiwi_tracker_declined"; }
+  public static func ConstructionNcpdDone() -> CName { return n"edgerunners_construction_ncpd_done"; }
 
   // --- Badlands 2-Minute Extraction (Triggers: written by WolvenKit / CET) ---
   public static func TriggerStartExtraction() -> CName { return n"edgerunners_trigger_start_extraction"; }
@@ -1236,6 +1237,15 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     return this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1;
   }
 
+  public const func IsConstructionNcpdDone() -> Bool {
+    return this.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) == 1;
+  }
+
+  public func RecordConstructionNcpdDone() -> Void {
+    this.SetFact(EdgerunnersFacts.ConstructionNcpdDone(), 1);
+    this.DebugLog("Pre-Afterlife Kabuki Construction Site NCPD Scanner Hustle completed.");
+  }
+
   public func RecordFaradaySmsSent() -> Void {
     this.CancelFaradaySmsCountdownTimer();
     this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
@@ -1358,6 +1368,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.MaineDead(), 0);
     this.SetFact(EdgerunnersFacts.KiwiTrackerAccepted(), 0);
     this.SetFact(EdgerunnersFacts.KiwiTrackerDeclined(), 0);
+    this.SetFact(EdgerunnersFacts.ConstructionNcpdDone(), 0);
     this.SetFact(EdgerunnersFacts.TriggerStartExtraction(), 0);
     this.SetFact(EdgerunnersFacts.TriggerOverrideLooted(), 0);
     this.SetFact(EdgerunnersFacts.TriggerExitReached(), 0);
