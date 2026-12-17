@@ -448,6 +448,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       targetArmor = EdgerunnersConfig.DavidCyberskeletonArmor();
     } else if Equals(role, EdgerunnersCastRole.Kiwi) {
       targetArmor = EdgerunnersConfig.KiwiArmor();
+    } else if Equals(role, EdgerunnersCastRole.Panam) || Equals(role, EdgerunnersCastRole.Mitch) {
+      targetArmor = EdgerunnersConfig.AldecaldoAllyArmor();
     }
     let targetExpRed: Float = Equals(role, EdgerunnersCastRole.David)
       ? EdgerunnersConfig.DavidExplosionResistance()
@@ -600,8 +602,9 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   }
 
   // Overrides RegularThreatCalculation's 1.0 vs 0.01 (100x) player bias on tracked Badlands
-  // Wave 1 Arasaka and Wave 2 MaxTac enemies so ~50% pressure Mitch & Panam while still letting
-  // V pull aggro by dealing damage within 3.0s or closing within 5.0m.
+  // Wave 1 Arasaka and Wave 2 MaxTac enemies: keeps initial engagement V-biased (first 10s
+  // after Badlands launch or while V is > 18m away), then pressures Mitch & Panam moderately
+  // while letting V pull aggro by dealing damage within 3.0s or closing within 15.0m.
   public static func RebalanceWaveEnemyThreats(puppet: ref<NPCPuppet>) -> Void {
     if !IsDefined(puppet) {
       return;
@@ -641,6 +644,10 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     let enemyPos: Vector4 = puppet.GetWorldPosition();
     let simTime: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
     let gasStationAmbush: Bool = EdgerunnersEncounterSystem.IsGasStationAmbushActive(gi);
+    let playerObj: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+    let distToV: Float = IsDefined(playerObj) ? Vector4.Distance(enemyPos, playerObj.GetWorldPosition()) : 999.0;
+    let initialVFocus: Bool = !gasStationAmbush
+      && (EdgerunnersEncounterSystem.IsBadlandsInitialAggroWindow(gi) || distToV > 18.0);
 
     let j: Int32 = 0;
     while j < ArraySize(allThreats) {
@@ -648,15 +655,15 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       if IsDefined(threatObj) {
         if threatObj.IsPlayerControlled() {
           if gasStationAmbush {
-            let distToVGas: Float = Vector4.Distance(enemyPos, threatObj.GetWorldPosition());
-            ttc.SetThreatBaseMul(threatObj, distToVGas <= 25.0 ? 8.0 : 4.0);
+            ttc.SetThreatBaseMul(threatObj, distToV <= 25.0 ? 8.0 : 4.0);
+          } else if initialVFocus {
+            ttc.SetThreatBaseMul(threatObj, 6.0);
           } else if allyFocused {
             let isMelee: Bool = false;
             let lastHitTime: Float = puppet.GetLastDamageTimeFrom(threatObj, isMelee);
             let recentlyDamagedByV: Bool = lastHitTime >= 0.0 && (simTime - lastHitTime) <= 3.0;
-            let distToV: Float = Vector4.Distance(enemyPos, threatObj.GetWorldPosition());
-            let playerAggroPull: Bool = recentlyDamagedByV || distToV <= 5.0;
-            ttc.SetThreatBaseMul(threatObj, playerAggroPull ? 5.5 : 1.5);
+            let playerAggroPull: Bool = recentlyDamagedByV || distToV <= 15.0;
+            ttc.SetThreatBaseMul(threatObj, playerAggroPull ? 6.0 : 3.5);
           } else {
             ttc.SetThreatBaseMul(threatObj, 4.0);
           }
@@ -666,10 +673,12 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
             && castSys.IsTrackedFriendlyCastPuppet(threatNpc2) {
             if gasStationAmbush && castSys.GetCastRoleByEntityID(threatNpc2.GetEntityID()) == EnumInt(EdgerunnersCastRole.Kiwi) {
               ttc.SetThreatBaseMul(threatObj, 0.8);
+            } else if initialVFocus {
+              ttc.SetThreatBaseMul(threatObj, 1.0);
             } else if allyFocused {
-              ttc.SetThreatBaseMul(threatObj, j == focusThreatIdx ? 4.0 : 2.5);
+              ttc.SetThreatBaseMul(threatObj, j == focusThreatIdx ? 2.0 : 1.2);
             } else {
-              ttc.SetThreatBaseMul(threatObj, 1.5);
+              ttc.SetThreatBaseMul(threatObj, 1.2);
             }
           }
         }

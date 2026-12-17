@@ -687,6 +687,14 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.ShowWarningBanner(s"\(allyName) — \(baseText)", 4.5, SimpleMessageType.Negative, true);
   }
 
+  public func ShowKiwiBdDecryptedBanner() -> Void {
+    let text: String = this.ResolveLocalizedOrFallback(
+      n"Edgerunners2076_HUD_KiwiBdDecrypted",
+      "Spiked BD defused — find the experimental immunoblockers in the Badlands"
+    );
+    this.ShowWarningBanner(text, 5.0, SimpleMessageType.Relic, true);
+  }
+
   // Raw text banner via UI_Notifications.WarningMessage (always pass pre-resolved string).
   public func ShowWarningBanner(text: String, duration: Float, msgType: SimpleMessageType, isInstant: Bool) -> Void {
     let bb: ref<IBlackboard> = GameInstance.GetBlackboardSystem(this.GetGameInstance()).Get(GetAllBlackboardDefs().UI_Notifications);

@@ -39,7 +39,7 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
 | `edgerunners_maine_dead` | State | `0` / `1` | REDscript | `1` if Maine is killed in action (gates Corpo Plaza & rooftop spawns) |
 | `edgerunners_kiwi_tracker_accepted` | State | `0` / `1` | REDscript | `1` when V accepts Kiwi's Tracking Shard (unlocks Mysterious Stranger) |
 | `edgerunners_kiwi_tracker_declined` | State | `0` / `1` | REDscript | `1` when V rejects Kiwi's Tracking Shard |
-| `edgerunners_construction_ncpd_done` | State | `0` / `1` | REDscript | `1` once V completes the pre-Afterlife Kabuki Construction Site NCPD Scanner Hustle (all 3 of David, Rebecca & Lucy killed -> `$2076` + `NCPDJobDoneEvent`, latches against double payout) |
+| `edgerunners_construction_ncpd_done` | State | `0` / `1` | REDscript | `1` once V completes the pre-Afterlife Northside Industrial Crane Dockyard Construction Site NCPD Scanner Hustle (all 3 of David, Rebecca & Lucy killed -> `$2076` + `NCPDJobDoneEvent`, latches against double payout) |
 
 ### 2.2 Badlands 2-Minute Unmarked Extraction Gamble
 
@@ -61,8 +61,8 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
 | Fact Name | Category | Values | Writer | Purpose |
 | --- | --- | --- | --- | --- |
 | `edgerunners_aldec_deploy` | State | `0` none, `1` Badlands only, `2` Badlands + Corpo Plaza | REDscript | Two-step Aldecaldo call-in commitment |
-| `edgerunners_rogue_deploy` | State | `0` skip, `1` join Corpo Plaza (default `1`) | REDscript | Optional toggle for whether Rogue & Weyland join the Corpo Plaza assault |
-| `edgerunners_rogue_deploy_init` | State | `0` / `1` | REDscript | One-time init sentinel (`1`) seeding `edgerunners_rogue_deploy = 1` on session init |
+| `edgerunners_rogue_deploy` | State | `0` (disabled/legacy) | REDscript | Legacy toggle kept at `0` (Rogue & Weyland removed from Corpo Plaza assault) |
+| `edgerunners_rogue_deploy_init` | State | `0` / `1` | REDscript | One-time init sentinel (`1`) keeping `edgerunners_rogue_deploy = 0` on session init |
 | `edgerunners_panam_downed` | State | `0` / `1` | REDscript | Panam currently in 6–8s downed bleed-out rescue window (locks saving) |
 | `edgerunners_mitch_downed` | State | `0` / `1` | REDscript | Mitch currently in 6–8s downed bleed-out rescue window (locks saving) |
 | `edgerunners_panam_bleedout_sec` | State | `0..8` | REDscript | Remaining seconds in Panam's bleed-out rescue window |
@@ -89,10 +89,10 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
 | `edgerunners_rogue_dead` | State | `0` / `1` | REDscript | `1` if Rogue died at Corpo Plaza |
 | `edgerunners_relic_seizure_active` | State | `0` / `1` | REDscript | `1` immediately on Rogue's death (drops V to knee, locks weapons) |
 | `edgerunners_david_stabilized` | State | `0` / `1` | REDscript | `1` if `RequestDavidStabilization()` succeeded with override |
-| `edgerunners_david_dead` | State | `0` / `1` | REDscript | `1` if David died at Corpo Plaza or pre-Plaza 4-minute countdown expired |
-| `edgerunners_david_countdown_active` | State | `0` / `1` | REDscript | `1` while 4-minute (`240s`) pre-Corpo-Plaza David HP drain (`60% -> 0%`) is ticking |
+| `edgerunners_david_dead` | State | `0` / `1` | REDscript | `1` if David died at Corpo Plaza or pre-Plaza 6-minute countdown expired |
+| `edgerunners_david_countdown_active` | State | `0` / `1` | REDscript | `1` while 6-minute (`360s`) pre-Corpo-Plaza David HP drain (`60% -> 0%`) is ticking |
 | `edgerunners_david_countdown_started` | State | `0` / `1` | REDscript | One-shot sentinel (`1`) once David's pre-Corpo-Plaza countdown has started |
-| `edgerunners_david_seconds_left` | State | `0..240` | REDscript | Remaining seconds in David's 4-minute pre-Corpo-Plaza HP drain |
+| `edgerunners_david_seconds_left` | State | `0..360` | REDscript | Remaining seconds in David's 6-minute pre-Corpo-Plaza HP drain |
 | `edgerunners_david_starting_hp_pct` | State | `0..60` | REDscript | Exact readout HP percentage (`1..60%`) transferred to David on Corpo Plaza spawn |
 | `edgerunners_smasher_attempted` | State | `0` / `1` | REDscript | `1` iff V engaged Adam Smasher at Corpo Plaza |
 | `edgerunners_smasher_retreated` | State | `0` / `1` | REDscript | `1` if V retreated/escaped from Smasher at Corpo Plaza |
@@ -224,8 +224,8 @@ Facts are strictly partitioned into **Trigger** (written by WolvenKit `.questpha
   - **Corpo Plaza Crew**: `LaunchCorpoPlazaEncounterNow()` spawns surviving `Rebecca` (with Guts shotgun), `Lucy`, and `Maine` flanking `David` against Adam Smasher.
 - **Optional Post-Badlands "Save Kiwi" Gas Station Encounter**:
   - Triggers ONLY if `edgerunners_honeypot_exposed == 1` AND Badlands extraction completes (`!timedOut`): ~2.5s later, Kiwi sends a panicked SMS (`UI_CustomQuestNotification` + `ui_phone_sms`), activating optional `03b_save_kiwi` + a Cyan pin at the Badlands gas station dumpster `(1476.99, -1399.96, 51.24)` while keeping `04_corpo_plaza` active.
-- **Pre-Afterlife Kabuki Construction Site NCPD Scanner Hustle**:
-  - Active before V resolves Kiwi in Afterlife (`honeypot_exposed == 0 && kiwi_breach_failed == 0 && construction_ncpd_done == 0`), registering a native NCPD Scanner map pin (`Mappins.StaticPointOfInterestMappinDefinition` + `GangWatchVariant`, no `EdgerunnersWorldPinData`) at the Kabuki construction/salvage lot `(-1134.0, 2026.0, 11.98)`.
-  - Lazy-spawns surviving David, Rebecca (Guts), and Lucy at `<= 65m` in isolated unsavable neutral attitude groups (`er2076_cs_rebecca`, `er2076_cs_david`, `er2076_cs_lucy`) with `AISquadHelper.LeaveAllSquads` + mutual `AIA_Neutral` beside 4 dead Tyger Claws (`DisableKillReward(true)`, `Kill(null, true, false)`, hidden `VisibleObjectComponent`) while neutralizing stray `ce_wat_kab_02` Tyger Claws.
+- **Pre-Afterlife Northside Industrial Crane Dockyard NCPD Scanner Hustle**:
+  - Active before V resolves Kiwi in Afterlife (`honeypot_exposed == 0 && kiwi_breach_failed == 0 && construction_ncpd_done == 0`), registering a native NCPD Scanner map pin (`Mappins.StaticPointOfInterestMappinDefinition` + `GangWatchVariant`, no `EdgerunnersWorldPinData`) at the Northside Industrial Crane Dockyard (`exterior_-18_41_0_0`) flat concrete pad `(-1115.0, 2666.0, 7.16)`.
+  - Lazy-spawns surviving David, Rebecca (Guts), and Lucy at `<= 65m` in isolated unsavable neutral attitude groups (`er2076_cs_rebecca`, `er2076_cs_david`, `er2076_cs_lucy`) with `AISquadHelper.LeaveAllSquads` + mutual `AIA_Neutral` beside 4 dead Tyger Claws (`DisableKillReward(true)`, `Kill(null, true, false)`, hidden `VisibleObjectComponent`).
   - Walking within `<= 12m` of Rebecca aggros only Rebecca; hurting/one-shotting Rebecca (or attacking David/Lucy) escalates Lucy (`HackTargetEvent` quickhack loop) and David (`BaseStatusEffect.SandevistanBuff` + `SetIndividualTimeDilation` + `sandevistan_high_02` trail VFX). Killing all 3 latches `edgerunners_construction_ncpd_done = 1`, grants `€$ 2076` (`MarketSystem.Money()`), and queues native `NCPDJobDoneEvent`. Pre-Afterlife David death suppresses Faraday SMS & Afterlife Kiwi and fails `edgerunners_2076` cleanly while letting V finish the construction site fight; resolving Kiwi in Afterlife cleanly removes the pin and despawns the scene.
   - Arriving within `<= 45m` spawns mortal Kiwi + 2 non-prevention Badlands Wraith goons (`Edgerunners2076_Wraith_SMG`, `Edgerunners2076_Wraith_Rifle`). Saving Kiwi unlocks a 2-choice `[F/R]` dialogue (`id = 207602`): `[F] Accept Tracking Shard` grants `Items.Edgerunners2076_KiwiTrackingShard` and displays `"Mysterious Stranger unlocked"`; `[R] Reject Tracking Shard` closes the optional objective cleanly.

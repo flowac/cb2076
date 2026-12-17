@@ -250,6 +250,13 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Spiked BD defused — find the experimental immunoblockers in the Badlands",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_KiwiBdDecrypted"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
             "femaleVariant": "Edgerunners 2076",
             "maleVariant": "",
             "primaryKey": 0,
@@ -257,7 +264,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Meet Kiwi in the Afterlife, uncover Arasaka's Badlands trap, and make it to Corpo Plaza before Adam Smasher tears David Martinez apart.",
+            "femaleVariant": "Meet Kiwi in the Afterlife, track down the experimental immunoblockers in the Badlands, and make it to Corpo Plaza before Adam Smasher tears David Martinez apart.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_QuestDesc"
