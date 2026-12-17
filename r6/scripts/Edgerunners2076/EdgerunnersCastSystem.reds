@@ -122,6 +122,22 @@ public class EdgerunnersDavidHealthSettleCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersKiwiHealthSettleCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersCastSystem>;
+
+  public static func Create(system: ref<EdgerunnersCastSystem>) -> ref<EdgerunnersKiwiHealthSettleCallback> {
+    let cb: ref<EdgerunnersKiwiHealthSettleCallback> = new EdgerunnersKiwiHealthSettleCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnKiwiHealthSettleTick();
+    }
+  }
+}
+
 public class EdgerunnersCastSystem extends ScriptableSystem {
 
   private let m_pendingSpawns: array<ref<EdgerunnersPendingSpawn>>;
@@ -138,7 +154,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   private let m_groundSnapIndoorOnly: Bool;
   private let m_isKillingPuppet: Bool;
 
-  // Smasher & David starting HP scaling & 3-step post-init settle state (transient only).
+  // Smasher, David & Kiwi starting HP scaling & 3-step post-init settle state (transient only).
   private let m_pendingSmasherHealthPercent: Float;
   private let m_smasherSettleDelayID: DelayID;
   private let m_smasherSettleEntityID: EntityID;
@@ -149,6 +165,11 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   private let m_davidSettleEntityID: EntityID;
   private let m_davidSettleTargetPercent: Float;
   private let m_davidSettleStep: Int32;
+  private let m_nextKiwiHealthPercent: Float;
+  private let m_kiwiSettleDelayID: DelayID;
+  private let m_kiwiSettleEntityID: EntityID;
+  private let m_kiwiSettleTargetPercent: Float;
+  private let m_kiwiSettleStep: Int32;
 
   // Transient cache of V's Ripperdoc/Mirror CharacterCustomization preset dump (never persistent).
   private let m_cachedFacePresetDump: String;
@@ -177,6 +198,10 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_davidSettleDelayID = GetInvalidDelayID();
     this.m_davidSettleTargetPercent = 100.0;
     this.m_davidSettleStep = 0;
+    this.m_nextKiwiHealthPercent = 100.0;
+    this.m_kiwiSettleDelayID = GetInvalidDelayID();
+    this.m_kiwiSettleTargetPercent = 100.0;
+    this.m_kiwiSettleStep = 0;
     this.m_cachedFacePresetDump = "";
   }
 
@@ -184,6 +209,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.CancelGroundSnap();
     this.CancelSmasherHealthSettle();
     this.CancelDavidHealthSettle();
+    this.CancelKiwiHealthSettle();
     this.m_cachedFacePresetDump = "";
     this.DespawnAllCast();
   }
@@ -192,6 +218,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.CancelGroundSnap();
     this.CancelSmasherHealthSettle();
     this.CancelDavidHealthSettle();
+    this.CancelKiwiHealthSettle();
     this.m_cachedFacePresetDump = "";
     this.ClearAllTrackingWithoutDespawn();
   }
@@ -264,11 +291,23 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_nextDavidHealthPercent = clamped;
   }
 
+  public func SetNextKiwiHealthPercent(percent: Float) -> Void {
+    let clamped: Float = percent;
+    if clamped < 1.0 {
+      clamped = 1.0;
+    } else if clamped > 100.0 {
+      clamped = 100.0;
+    }
+    this.m_nextKiwiHealthPercent = clamped;
+  }
+
   public func DespawnAllCast() -> Void {
     this.CancelSmasherHealthSettle();
     this.CancelDavidHealthSettle();
+    this.CancelKiwiHealthSettle();
     this.m_pendingSmasherHealthPercent = 100.0;
     this.m_nextDavidHealthPercent = 100.0;
+    this.m_nextKiwiHealthPercent = 100.0;
     let gi: GameInstance = this.GetGameInstance();
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
@@ -918,20 +957,25 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         // Strip GodMode, normalize stats, and force aggressive combat reaction + FollowerCombat senses
         // on combat-eligible friendly cast puppets (exclude Smasher, Johnny construct, passive social, and isolated neutral NPCs).
         if !Equals(pending.role, EdgerunnersCastRole.Smasher) && !Equals(pending.role, EdgerunnersCastRole.Johnny) {
-          let targetDavidPct: Float = 100.0;
+          let targetInitialPct: Float = 100.0;
           if Equals(pending.role, EdgerunnersCastRole.David) {
-            targetDavidPct = this.m_nextDavidHealthPercent;
+            targetInitialPct = this.m_nextDavidHealthPercent;
             this.m_nextDavidHealthPercent = 100.0;
+          } else if Equals(pending.role, EdgerunnersCastRole.Kiwi) {
+            targetInitialPct = this.m_nextKiwiHealthPercent;
+            this.m_nextKiwiHealthPercent = 100.0;
           }
           if IsDefined(mortSys) {
             mortSys.StripGodMode(npc);
-            mortSys.ApplyMortalCastStats(npc, pending.role, targetDavidPct);
+            mortSys.ApplyMortalCastStats(npc, pending.role, targetInitialPct);
           }
           if pending.isIsolatedNeutral {
             npc.SetIsDefeatMechanicActive(false);
           }
-          if Equals(pending.role, EdgerunnersCastRole.David) && targetDavidPct < 99.5 {
-            this.ApplyDavidStartingHealth(entID, targetDavidPct);
+          if Equals(pending.role, EdgerunnersCastRole.David) && targetInitialPct < 99.5 {
+            this.ApplyDavidStartingHealth(entID, targetInitialPct);
+          } else if Equals(pending.role, EdgerunnersCastRole.Kiwi) && targetInitialPct < 99.5 {
+            this.ApplyKiwiStartingHealth(entID, targetInitialPct);
           }
           if !pending.isPassiveSocial && !pending.isIsolatedNeutral {
             if !npc.IsAggressive() {
@@ -1676,11 +1720,92 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_davidSettleStep = 0;
   }
 
+  private func ApplyKiwiStartingHealth(entID: EntityID, targetPct: Float) -> Void {
+    this.CancelKiwiHealthSettle();
+    this.m_kiwiSettleEntityID = entID;
+    this.m_kiwiSettleTargetPercent = targetPct;
+    this.m_kiwiSettleStep = 0;
+
+    this.ApplyKiwiHealthPercentNow(entID, targetPct, "spawn");
+    this.ScheduleKiwiHealthSettle(0.15);
+    this.DebugLog(s"Applied Kiwi starting HP \(targetPct)% (3-step settle armed: 0.15s, 0.50s, 1.00s).");
+  }
+
+  private func ApplyKiwiHealthPercentNow(entID: EntityID, targetPct: Float, tag: String) -> Void {
+    if !EntityID.IsDefined(entID) || targetPct >= 99.5 {
+      return;
+    }
+    let idx: Int32 = this.FindSpawnedIndex(entID);
+    if idx < 0 || !IsDefined(this.m_spawnedCast[idx]) || !IsDefined(this.m_spawnedCast[idx].puppet) {
+      return;
+    }
+    let kiwi: ref<NPCPuppet> = this.m_spawnedCast[idx].puppet;
+    if kiwi.IsDead() {
+      return;
+    }
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(this.GetGameInstance());
+    if !IsDefined(sps) {
+      return;
+    }
+    let statsID: StatsObjectID = Cast<StatsObjectID>(entID);
+    let currentPct: Float = sps.GetStatPoolValue(statsID, gamedataStatPoolType.Health, true);
+    if currentPct > targetPct + 0.5 {
+      sps.RequestSettingStatPoolValueIgnoreChangeMode(statsID, gamedataStatPoolType.Health, targetPct, null, true);
+      sps.RequestSettingStatPoolValue(statsID, gamedataStatPoolType.Health, targetPct, null, true, true);
+      this.DebugLog(s"Kiwi HP (\(tag)): \(currentPct)% -> \(targetPct)%.");
+    }
+  }
+
+  private func ScheduleKiwiHealthSettle(delaySeconds: Float) -> Void {
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_kiwiSettleDelayID = ds.DelayCallback(
+      EdgerunnersKiwiHealthSettleCallback.Create(this),
+      delaySeconds,
+      false
+    );
+  }
+
+  public func OnKiwiHealthSettleTick() -> Void {
+    this.m_kiwiSettleDelayID = GetInvalidDelayID();
+    if !EntityID.IsDefined(this.m_kiwiSettleEntityID) || this.m_kiwiSettleTargetPercent >= 99.5 {
+      return;
+    }
+
+    this.m_kiwiSettleStep += 1;
+    if this.m_kiwiSettleStep == 1 {
+      this.ApplyKiwiHealthPercentNow(this.m_kiwiSettleEntityID, this.m_kiwiSettleTargetPercent, "0.15s");
+      this.ScheduleKiwiHealthSettle(0.35);
+    } else if this.m_kiwiSettleStep == 2 {
+      this.ApplyKiwiHealthPercentNow(this.m_kiwiSettleEntityID, this.m_kiwiSettleTargetPercent, "0.50s");
+      this.ScheduleKiwiHealthSettle(0.50);
+    } else {
+      this.ApplyKiwiHealthPercentNow(this.m_kiwiSettleEntityID, this.m_kiwiSettleTargetPercent, "1.00s");
+    }
+  }
+
+  private func CancelKiwiHealthSettle() -> Void {
+    if this.m_kiwiSettleDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_kiwiSettleDelayID);
+      }
+      this.m_kiwiSettleDelayID = GetInvalidDelayID();
+    }
+    let emptyID: EntityID;
+    this.m_kiwiSettleEntityID = emptyID;
+    this.m_kiwiSettleTargetPercent = 100.0;
+    this.m_kiwiSettleStep = 0;
+  }
+
   private func ClearAllTrackingWithoutDespawn() -> Void {
     ArrayClear(this.m_pendingSpawns);
     ArrayClear(this.m_spawnedCast);
     this.m_pendingSmasherHealthPercent = 100.0;
     this.m_nextDavidHealthPercent = 100.0;
+    this.m_nextKiwiHealthPercent = 100.0;
   }
 
   private const func FindPendingSpawnIndex(requestID: Uint32) -> Int32 {

@@ -47,12 +47,21 @@ public abstract class EdgerunnersConfig {
     return 8.0;
   }
 
-  // Pre-Corpo-Plaza David survival drain duration (6 minutes: 60% -> 0%).
+  // Pre-Corpo-Plaza David survival drain duration (8 minutes: 60% -> 0%).
   public static func DavidCountdownSeconds() -> Int32 {
-    return 360;
+    return 480;
   }
 
   public static func DavidCountdownStartPercent() -> Float {
+    return 60.0;
+  }
+
+  // Pre-Gas-Station Kiwi survival drain duration (4 minutes: 60% -> 0%).
+  public static func KiwiCountdownSeconds() -> Int32 {
+    return 240;
+  }
+
+  public static func KiwiCountdownStartPercent() -> Float {
     return 60.0;
   }
 
@@ -95,23 +104,23 @@ public abstract class EdgerunnersConfig {
     return 26.0;
   }
 
-  // Verified open/enterable Sunset Motel Room 101 unobstructed floor beside desk/doorway (#q112_shotgun_room_door AUTOMATIC/unlocked).
+  // Verified open/enterable Sunset Motel Room 102 unobstructed floor directly inside doorway (1661.67, -786.52, 49.84).
   public static func BadlandsContainerPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1657.85;
-    pos.Y = -787.35;
-    pos.Z = 50.10;
+    pos.X = 1661.30;
+    pos.Y = -788.40;
+    pos.Z = 49.82;
     pos.W = 1.0;
     return pos;
   }
 
-  // Deferred Room 101 pickup spawn/reset radii (meters) so interior floor geometry is streamed in first.
+  // Deferred Room 102 pickup spawn/reset radii (meters) so interior floor geometry is streamed in first.
   public static func Room101StashSpawnRadius() -> Float {
-    return 9.0;
+    return 14.0;
   }
 
   public static func Room101StashDespawnRadius() -> Float {
-    return 110.0;
+    return 35.0;
   }
 
   // TEMP_IMMUNOBLOCKER_PIN — flip to false later to remove the temporary immunoblocker marker.
@@ -344,7 +353,7 @@ public abstract class EdgerunnersConfig {
 
   // Edgerunners crew proxy Max HP pools (David uses Cyberskeleton powerhouse stats).
   public static func DavidMaxHealth() -> Float {
-    return 5500.0;
+    return 2750.0;
   }
 
   public static func DavidCyberskeletonArmor() -> Float {

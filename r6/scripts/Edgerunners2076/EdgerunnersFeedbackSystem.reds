@@ -690,7 +690,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   public func ShowKiwiBdDecryptedBanner() -> Void {
     let text: String = this.ResolveLocalizedOrFallback(
       n"Edgerunners2076_HUD_KiwiBdDecrypted",
-      "Spiked BD defused — find the experimental immunoblockers in the Badlands"
+      "Spiked BD defused — retrieve the experimental immunoblockers in the Badlands and deliver them to David"
     );
     this.ShowWarningBanner(text, 5.0, SimpleMessageType.Relic, true);
   }

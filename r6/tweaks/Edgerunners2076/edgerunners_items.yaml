@@ -5,7 +5,8 @@
 
 Items.Edgerunners2076_CyberskeletonLimiterOverride:
   $base: Items.QuestItem
-  entityName: sts_wat_kab_03_meds
+  entityName: base_inhaler_item
+  appearanceName: medical_1
   itemCategory: ItemCategory.General
   displayName: LocKey#Edgerunners2076_Item_LimiterOverride_Name
   localizedDescription: LocKey#Edgerunners2076_Item_LimiterOverride_Desc

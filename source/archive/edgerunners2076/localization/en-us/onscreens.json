@@ -19,7 +19,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Arasaka prototype Cyberskeleton immunoblocker and limiter override stashed in Sunset Motel Room 101. Throttles runaway neural load long enough to stabilize David under fire.",
+            "femaleVariant": "Arasaka prototype Cyberskeleton immunoblocker and limiter override stashed in Sunset Motel Room 102. Retrieve it in the Badlands and deliver it to David to stabilize his runaway neural load under fire.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Item_LimiterOverride_Desc"
@@ -75,7 +75,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "SHARD: HONEYPOT BREACH DOSSIER (KIWI BD / 15 INT DECRYPT)\\n\\nTwo-layer spiked braindance routed through Arasaka Counterintel. The Badlands convoy is bait designed to draw Maine's crew into a back-to-back Arasaka hit squad and MaxTac drop. Secondary manifest lists an unmarked prototype container anchored off-road: Cyberskeleton Limiter Override + Apex Counter-ICE.",
+            "femaleVariant": "SHARD: HONEYPOT BREACH DOSSIER (KIWI BD / 15 INT DECRYPT)\\n\\nTwo-layer spiked braindance routed through Arasaka Counterintel. The Badlands convoy is bait designed to draw Maine's crew into a back-to-back Arasaka hit squad and MaxTac drop. Secondary manifest lists an unmarked cache of experimental immunoblockers (Cyberskeleton Limiter Override + Apex Counter-ICE) stashed in Sunset Motel Room 102—retrieve them in the Badlands and deliver them to David at Corpo Plaza.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Shard_HoneypotDossier"
@@ -250,7 +250,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Spiked BD defused — find the experimental immunoblockers in the Badlands",
+            "femaleVariant": "Spiked BD defused — retrieve the experimental immunoblockers in the Badlands and deliver them to David",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_KiwiBdDecrypted"
@@ -285,7 +285,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Find prototype immunoblocker",
+            "femaleVariant": "Retrieve experimental immunoblockers in the Badlands for David",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_BadlandsExtract"

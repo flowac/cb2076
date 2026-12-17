@@ -53,6 +53,10 @@ public final class EdgerunnersFacts {
   public static func KiwiGasStationActive() -> CName { return n"edgerunners_kiwi_gas_station_active"; }
   public static func KiwiSaved() -> CName { return n"edgerunners_kiwi_saved"; }
   public static func KiwiDead() -> CName { return n"edgerunners_kiwi_dead"; }
+  public static func KiwiCountdownActive() -> CName { return n"edgerunners_kiwi_countdown_active"; }
+  public static func KiwiCountdownStarted() -> CName { return n"edgerunners_kiwi_countdown_started"; }
+  public static func KiwiSecondsLeft() -> CName { return n"edgerunners_kiwi_seconds_left"; }
+  public static func KiwiStartingHpPct() -> CName { return n"edgerunners_kiwi_starting_hp_pct"; }
   public static func RebeccaDead() -> CName { return n"edgerunners_rebecca_dead"; }
   public static func LucyDead() -> CName { return n"edgerunners_lucy_dead"; }
   public static func MaineDead() -> CName { return n"edgerunners_maine_dead"; }
@@ -186,6 +190,22 @@ public class EdgerunnersDavidCountdownCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersKiwiCountdownCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersStateSystem>;
+
+  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersKiwiCountdownCallback> {
+    let cb: ref<EdgerunnersKiwiCountdownCallback> = new EdgerunnersKiwiCountdownCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnKiwiCountdownTick();
+    }
+  }
+}
+
 public class EdgerunnersFaradaySmsCountdownCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersStateSystem>;
 
@@ -216,6 +236,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   private let m_extractionDelayID: DelayID;
   private let m_triageDelayID: DelayID;
   private let m_davidCountdownDelayID: DelayID;
+  private let m_kiwiCountdownDelayID: DelayID;
   private let m_faradaySmsCountdownDelayID: DelayID;
 
   // QuestsSystem listener handles for Trigger facts only.
@@ -249,6 +270,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.m_extractionDelayID = GetInvalidDelayID();
     this.m_triageDelayID = GetInvalidDelayID();
     this.m_davidCountdownDelayID = GetInvalidDelayID();
+    this.m_kiwiCountdownDelayID = GetInvalidDelayID();
     this.m_faradaySmsCountdownDelayID = GetInvalidDelayID();
 
     let gi: GameInstance = this.GetGameInstance();
@@ -265,6 +287,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelExtractionTimer();
     this.CancelTriageTimer();
     this.CancelDavidCountdownTimer();
+    this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
     this.UnregisterTriggerListeners();
 
@@ -283,6 +306,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelExtractionTimer();
     this.CancelTriageTimer();
     this.CancelDavidCountdownTimer();
+    this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
     this.m_sessionInitialized = false;
 
@@ -364,7 +388,21 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
         this.HandleDavidCountdownExpired();
       } else {
         this.ScheduleNextDavidCountdownTick();
-        this.DebugLog(s"Re-armed David 6-minute countdown with \(davidRem)s remaining.");
+        this.DebugLog(s"Re-armed David 8-minute countdown with \(davidRem)s remaining.");
+      }
+    }
+
+    if this.GetFact(EdgerunnersFacts.KiwiCountdownActive()) == 1
+      && this.GetFact(EdgerunnersFacts.KiwiDead()) == 0
+      && this.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
+      && this.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 0
+      && this.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 0 {
+      let kiwiRem: Int32 = this.GetFact(EdgerunnersFacts.KiwiSecondsLeft());
+      if kiwiRem <= 0 {
+        this.HandleKiwiCountdownExpired();
+      } else {
+        this.ScheduleNextKiwiCountdownTick();
+        this.DebugLog(s"Re-armed Kiwi 4-minute countdown with \(kiwiRem)s remaining.");
       }
     }
 
@@ -517,6 +555,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public func RecordKiwiSaved() -> Void {
+    this.CancelKiwiCountdownTimer();
+    this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
     this.SetFact(EdgerunnersFacts.KiwiSaved(), 1);
     this.DebugLog("Kiwi survived the Badlands gas station ambush.");
@@ -526,6 +567,10 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     if this.GetFact(EdgerunnersFacts.KiwiDead()) == 1 {
       return;
     }
+    this.CancelKiwiCountdownTimer();
+    this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
     this.SetFact(EdgerunnersFacts.KiwiDead(), 1);
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
@@ -997,7 +1042,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.DavidStartingHpPct(), startPct);
     this.SetFact(EdgerunnersFacts.DavidSecondsLeft(), totalSec);
     this.ScheduleNextDavidCountdownTick();
-    this.DebugLog(s"Started David 6-minute countdown (\(totalSec)s, \(startPct)% -> 0%).");
+    this.DebugLog(s"Started David 8-minute countdown (\(totalSec)s, \(startPct)% -> 0%).");
   }
 
   public func OnDavidCountdownTick() -> Void {
@@ -1035,7 +1080,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     if IsDefined(encSys) {
       encSys.OnDavidCountdownExpired();
     }
-    this.DebugLog("David 6-minute countdown expired -> 0% HP, Save David failed, Falco loose-ends SMS scheduled.");
+    this.DebugLog("David 8-minute countdown expired -> 0% HP, Save David failed, Falco loose-ends SMS scheduled.");
   }
 
   public func FreezeDavidCountdownForCorpoPlaza() -> Float {
@@ -1072,6 +1117,107 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.DavidSecondsLeft(), clamped);
     this.ScheduleNextDavidCountdownTick();
     this.DebugLog(s"Fast-forwarded David countdown to \(clamped)s (\(pctInt)%).");
+  }
+
+  public func StartKiwiCountdown() -> Void {
+    if this.GetFact(EdgerunnersFacts.KiwiCountdownStarted()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiDead()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiSaved()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 1 {
+      return;
+    }
+    let totalSec: Int32 = EdgerunnersConfig.KiwiCountdownSeconds();
+    let startPct: Int32 = RoundF(EdgerunnersConfig.KiwiCountdownStartPercent());
+    this.SetFact(EdgerunnersFacts.KiwiCountdownStarted(), 1);
+    this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 1);
+    this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), startPct);
+    this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), totalSec);
+    this.ScheduleNextKiwiCountdownTick();
+    this.DebugLog(s"Started Kiwi 4-minute countdown (\(totalSec)s, \(startPct)% -> 0%).");
+  }
+
+  public func OnKiwiCountdownTick() -> Void {
+    this.m_kiwiCountdownDelayID = GetInvalidDelayID();
+    if this.GetFact(EdgerunnersFacts.KiwiCountdownActive()) == 0
+      || this.GetFact(EdgerunnersFacts.KiwiDead()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiSaved()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 1 {
+      return;
+    }
+    let rem: Int32 = this.GetFact(EdgerunnersFacts.KiwiSecondsLeft()) - 1;
+    if rem <= 0 {
+      this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), 0);
+      this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), 0);
+      this.HandleKiwiCountdownExpired();
+      return;
+    }
+    let totalF: Float = Cast<Float>(EdgerunnersConfig.KiwiCountdownSeconds());
+    let rawPct: Float = EdgerunnersConfig.KiwiCountdownStartPercent() * Cast<Float>(rem) / totalF;
+    let pctInt: Int32 = Max(1, RoundF(rawPct));
+    this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), pctInt);
+    this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), rem);
+    this.ScheduleNextKiwiCountdownTick();
+  }
+
+  private func HandleKiwiCountdownExpired() -> Void {
+    this.CancelKiwiCountdownTimer();
+    this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), 0);
+    if this.GetFact(EdgerunnersFacts.KiwiDead()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiSaved()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 1 {
+      return;
+    }
+    // Fail 03b_save_kiwi with JournalNotifyOption.Notify BEFORE RecordKiwiDeath() syncs journal with DoNotNotify.
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.OnKiwiCountdownExpired();
+    }
+    this.RecordKiwiDeath();
+    this.DebugLog("Kiwi 4-minute countdown expired -> 0% HP, Save Kiwi failed.");
+  }
+
+  public func FreezeKiwiCountdownForGasStation() -> Float {
+    this.CancelKiwiCountdownTimer();
+    let wasActive: Bool = this.GetFact(EdgerunnersFacts.KiwiCountdownActive()) == 1;
+    let started: Bool = this.GetFact(EdgerunnersFacts.KiwiCountdownStarted()) == 1;
+    this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 0);
+    if wasActive {
+      let rem: Int32 = this.GetFact(EdgerunnersFacts.KiwiSecondsLeft());
+      let totalF: Float = Cast<Float>(EdgerunnersConfig.KiwiCountdownSeconds());
+      let exactPct: Float = ClampF(EdgerunnersConfig.KiwiCountdownStartPercent() * Cast<Float>(rem) / totalF, 1.0, EdgerunnersConfig.KiwiCountdownStartPercent());
+      this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), Max(1, RoundF(exactPct)));
+      return exactPct;
+    }
+    if started {
+      let savedPct: Int32 = this.GetFact(EdgerunnersFacts.KiwiStartingHpPct());
+      if savedPct > 0 {
+        return ClampF(Cast<Float>(savedPct), 1.0, EdgerunnersConfig.KiwiCountdownStartPercent());
+      }
+    }
+    return EdgerunnersConfig.KiwiCountdownStartPercent();
+  }
+
+  public func FastForwardKiwiCountdown(targetSeconds: Int32) -> Void {
+    if this.GetFact(EdgerunnersFacts.KiwiDead()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiSaved()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 1 {
+      return;
+    }
+    let clamped: Int32 = Clamp(targetSeconds, 1, EdgerunnersConfig.KiwiCountdownSeconds());
+    let totalF: Float = Cast<Float>(EdgerunnersConfig.KiwiCountdownSeconds());
+    let pctInt: Int32 = Max(1, RoundF(EdgerunnersConfig.KiwiCountdownStartPercent() * Cast<Float>(clamped) / totalF));
+    this.SetFact(EdgerunnersFacts.KiwiCountdownStarted(), 1);
+    this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 1);
+    this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), pctInt);
+    this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), clamped);
+    this.ScheduleNextKiwiCountdownTick();
+    this.DebugLog(s"Fast-forwarded Kiwi countdown to \(clamped)s (\(pctInt)%).");
   }
 
   // ---------------------------------------------------------------------------
@@ -1318,6 +1464,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelExtractionTimer();
     this.CancelTriageTimer();
     this.CancelDavidCountdownTimer();
+    this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
     this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
     this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), 0);
@@ -1365,6 +1512,11 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
     this.SetFact(EdgerunnersFacts.KiwiSaved(), 0);
     this.SetFact(EdgerunnersFacts.KiwiDead(), 0);
+    this.CancelKiwiCountdownTimer();
+    this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiCountdownStarted(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), 0);
     this.SetFact(EdgerunnersFacts.RebeccaDead(), 0);
     this.SetFact(EdgerunnersFacts.LucyDead(), 0);
     this.SetFact(EdgerunnersFacts.MaineDead(), 0);
@@ -1578,6 +1730,29 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
         ds.CancelCallback(this.m_davidCountdownDelayID);
       }
       this.m_davidCountdownDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private func ScheduleNextKiwiCountdownTick() -> Void {
+    this.CancelKiwiCountdownTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_kiwiCountdownDelayID = ds.DelayCallback(
+      EdgerunnersKiwiCountdownCallback.Create(this),
+      EdgerunnersConfig.CountdownTickSeconds(),
+      false
+    );
+  }
+
+  private func CancelKiwiCountdownTimer() -> Void {
+    if this.m_kiwiCountdownDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_kiwiCountdownDelayID);
+      }
+      this.m_kiwiCountdownDelayID = GetInvalidDelayID();
     }
   }
 
