@@ -316,6 +316,10 @@ registerForEvent("onDraw", function()
       queueAction(function() local st = getSystem(EdgerunnersDev.stateSystemName); if st then st:FastForwardDavidCountdown(10) end end)
     end
     ImGui.SameLine()
+    if ImGui.Button("Kiwi Timer -> 10s") then
+      queueAction(function() local st = getSystem(EdgerunnersDev.stateSystemName); if st then st:FastForwardKiwiCountdown(10) end end)
+    end
+    ImGui.SameLine()
     if ImGui.Button("Cleanup Encounters") then
       queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:CleanupAllEncounters() end end)
     end

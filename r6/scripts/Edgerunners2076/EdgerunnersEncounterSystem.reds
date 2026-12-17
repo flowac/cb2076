@@ -702,10 +702,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
 
-    // Place the visible Haloperidol med-box cleanly on unobstructed Room 101 floor (never intersecting desk).
+    // Place the visible prototype immunoblocker drop cleanly on unobstructed Room 102 floor directly inside doorway.
     let basePos: Vector4 = EdgerunnersConfig.BadlandsContainerPosition();
-    let probedZ: Float = this.ProbeIndoorGroundZ(basePos.X, basePos.Y, 50.10);
-    let floorZ: Float = (probedZ >= 49.85 && probedZ <= 50.45) ? probedZ : 50.10;
+    let probedZ: Float = this.ProbeIndoorGroundZ(basePos.X, basePos.Y, 49.82);
+    let floorZ: Float = (probedZ >= 49.60 && probedZ <= 50.25) ? probedZ : 49.82;
     let dropPos: Vector4;
     dropPos.X = basePos.X;
     dropPos.Y = basePos.Y;
@@ -715,7 +715,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_hasContainerPos = true;
 
     let overrideTdbid: TweakDBID = t"Items.Edgerunners2076_CyberskeletonLimiterOverride";
-    let fallbackTdbid: TweakDBID = t"Items.sts_wat_kab_03_meds";
+    let fallbackTdbid: TweakDBID = t"Items.sts_wat_kab_01_inhaler";
     let trackedTdbid: TweakDBID = IsDefined(TweakDBInterface.GetItemRecord(overrideTdbid))
       ? overrideTdbid
       : fallbackTdbid;
@@ -729,9 +729,20 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let rot: Quaternion;
     Quaternion.SetIdentity(rot);
     let itemID: ItemID = ItemID.FromTDBID(trackedTdbid);
-    let spawned: Bool = lm.SpawnItemDrop(player, itemID, dropPos, rot);
+    let qtyBefore: Int32 = ts.GetItemQuantity(player, itemID);
+    ts.GiveItem(player, itemID, 1);
+
+    let instructions: array<DropInstruction>;
+    ArrayPush(instructions, DropInstruction.Create(itemID, 1));
+    let spawned: Bool = lm.SpawnItemDropOfManyItems(player, instructions, n"playerDropBag", dropPos, rot);
     if !spawned {
-      this.DebugLog("Room 101 Immunoblocker SpawnItemDrop returned false; will retry on next monitor tick.");
+      spawned = lm.SpawnItemDrop(player, itemID, dropPos, rot);
+    }
+    if !spawned {
+      if ts.GetItemQuantity(player, itemID) > qtyBefore {
+        ts.RemoveItem(player, itemID, 1);
+      }
+      this.DebugLog("Room 102 Immunoblocker drop spawn returned false; rolled back item and will retry on next monitor tick.");
       return;
     }
 
@@ -739,7 +750,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_baselineLootQty = ts.GetItemQuantity(player, this.m_trackedLootItemID);
     this.m_hasTrackedLoot = true;
 
-    // TEMP_IMMUNOBLOCKER_PIN — temporary marker for Room 101 Prototype Immunoblocker stash.
+    // TEMP_IMMUNOBLOCKER_PIN — temporary marker for Room 102 Prototype Immunoblocker stash.
     if EdgerunnersConfig.ShowTempImmunoblockerMarker()
       && (!IsDefined(qs) || qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0) {
       this.RegisterOptionalLootMappin();
@@ -806,6 +817,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       && qs.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 0 {
       let alreadyGasActive: Bool = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1;
       stateSys.RecordKiwiGasStationActive();
+      stateSys.StartKiwiCountdown();
       this.RegisterGasStationDumpsterMappin();
       if !alreadyGasActive && IsDefined(fb) {
         fb.ShowSmsNotification("KIWI", "V! I got double-crossed—Wraiths have me cornered by a dumpster at the Badlands gas station south of Sunset Motel. Help me!");
@@ -1598,7 +1610,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           this.m_kiroshiDetected = true;
           if !this.m_kiroshiNotified && IsDefined(fb) {
             this.m_kiroshiNotified = true;
-            fb.ShowOnscreenMessage("[KIROSHI] PROTOTYPE IMMUNOBLOCKER STASH DETECTED IN ROOM 101", 3.5);
+            fb.ShowOnscreenMessage("[KIROSHI] PROTOTYPE IMMUNOBLOCKER STASH DETECTED IN ROOM 102", 3.5);
           }
         }
         // Detect real [F] loot pickup strictly via TransactionSystem quantity delta (no proximity auto-pickup).
@@ -2292,6 +2304,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let w2Pos: Vector4 = EdgerunnersConfig.BadlandsGasStationWraithPos2();
     w2Pos.Z = this.ProbeBoundedGroundZ(w2Pos.X, w2Pos.Y, w2Pos.Z);
 
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if IsDefined(stateSys) {
+      castSys.SetNextKiwiHealthPercent(stateSys.FreezeKiwiCountdownForGasStation());
+    }
+
     castSys.SpawnCastMemberAt(EdgerunnersCastRole.Kiwi, kiwiPos, w1Pos, false);
 
     let smgRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.Edgerunners2076_Wraith_SMG"))
@@ -2307,6 +2324,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if ArraySize(this.m_pendingWaveRequests) > 0 {
       this.m_gasStationAmbushSpawned = true;
       this.m_gasStationAmbushActive = true;
+      this.SyncHudTrackerIfChanged();
       this.DebugLog("Spawned Badlands gas station Save Kiwi ambush (mortal Kiwi + 2 Wraith goons).");
     } else {
       castSys.DespawnCastRole(EdgerunnersCastRole.Kiwi);
@@ -2325,6 +2343,28 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       fb.ShowWarningBanner("KIWI KIA — OPTIONAL OBJECTIVE FAILED (PROCEED TO CORPO PLAZA)", 5.0, SimpleMessageType.Negative, true);
     }
     this.SyncEdgerunnersJournalStage();
+  }
+
+  public func OnKiwiCountdownExpired() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    this.m_gasStationAmbushActive = false;
+    this.ClearGasStationKiwiPrompt();
+    this.UnregisterGasStationKiwiMappin();
+    if IsDefined(jm) {
+      let objPath: String = "quests/side_quest/edgerunners_2076/phase_main/03b_save_kiwi";
+      let objEntry: wref<JournalEntry> = jm.GetEntryByString(objPath, "gameJournalQuestObjective");
+      if IsDefined(objEntry) && !Equals(jm.GetEntryState(objEntry), gameJournalEntryState.Failed) {
+        jm.ChangeEntryState(objPath, "gameJournalQuestObjective", gameJournalEntryState.Failed, JournalNotifyOption.Notify);
+      }
+      let pinPath: String = s"\(objPath)/pin_save_kiwi";
+      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
+      if IsDefined(pinEntry) {
+        jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+      }
+    }
+    this.SyncEdgerunnersJournalStage();
+    this.SyncHudTrackerIfChanged();
   }
 
   private func ResolveKiwiTrackerOffer(accepted: Bool) -> Void {
@@ -4540,7 +4580,7 @@ private let m_edgerunnersDavidBarFill: ref<inkRectangle>;
 private let m_edgerunnersDavidBarText: ref<inkText>;
 
 @addMethod(QuestTrackerObjectiveLogicController)
-public func UpdateEdgerunnersDavidBar(visible: Bool, hpPct: Int32, secondsLeft: Int32) -> Void {
+public func UpdateEdgerunnersHealthBar(visible: Bool, label: String, hpPct: Int32, secondsLeft: Int32) -> Void {
   if !visible {
     if IsDefined(this.m_edgerunnersDavidBarRow) {
       this.m_edgerunnersDavidBarRow.SetVisible(false);
@@ -4624,7 +4664,7 @@ public func UpdateEdgerunnersDavidBar(visible: Bool, hpPct: Int32, secondsLeft: 
     this.m_edgerunnersDavidBarFill.SetTintColor(fillColor);
   }
   if IsDefined(this.m_edgerunnersDavidBarText) {
-    this.m_edgerunnersDavidBarText.SetText(s"David: \(clampedPct)% (\(mins):\(secStr))");
+    this.m_edgerunnersDavidBarText.SetText(s"\(label): \(clampedPct)% (\(mins):\(secStr))");
     this.m_edgerunnersDavidBarText.SetTintColor(fillColor);
   }
   if IsDefined(this.m_edgerunnersDavidBarRow) {
@@ -4636,22 +4676,41 @@ public func UpdateEdgerunnersDavidBar(visible: Bool, hpPct: Int32, secondsLeft: 
 public func SetData(const objectiveTitle: script_ref<String>, isTracked: Bool, isOptional: Bool, currentCounter: Int32, totalCounter: Int32, objectiveEntry: wref<JournalQuestObjective>, isQuestType: Bool) -> Void {
   wrappedMethod(objectiveTitle, isTracked, isOptional, currentCounter, totalCounter, objectiveEntry, isQuestType);
   let showBar: Bool = false;
+  let barLabel: String = "";
   let hpPct: Int32 = 0;
   let secsLeft: Int32 = 0;
-  if IsDefined(objectiveEntry) && Equals(objectiveEntry.GetId(), "04_corpo_plaza") {
-    let gi: GameInstance = GetGameInstance();
-    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-    if IsDefined(qs)
-      && qs.GetFact(EdgerunnersFacts.DavidCountdownActive()) == 1
-      && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0
-      && (!IsDefined(encSys) || !encSys.IsCorpoPlazaActive()) {
-      showBar = true;
-      hpPct = qs.GetFact(EdgerunnersFacts.DavidStartingHpPct());
-      secsLeft = qs.GetFact(EdgerunnersFacts.DavidSecondsLeft());
+  if IsDefined(objectiveEntry) {
+    let objId: String = objectiveEntry.GetId();
+    if Equals(objId, "04_corpo_plaza") {
+      let gi: GameInstance = GetGameInstance();
+      let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(qs)
+        && qs.GetFact(EdgerunnersFacts.DavidCountdownActive()) == 1
+        && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0
+        && (!IsDefined(encSys) || !encSys.IsCorpoPlazaActive()) {
+        showBar = true;
+        barLabel = "David";
+        hpPct = qs.GetFact(EdgerunnersFacts.DavidStartingHpPct());
+        secsLeft = qs.GetFact(EdgerunnersFacts.DavidSecondsLeft());
+      }
+    } else if Equals(objId, "03b_save_kiwi") {
+      let gi: GameInstance = GetGameInstance();
+      let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(qs)
+        && qs.GetFact(EdgerunnersFacts.KiwiCountdownActive()) == 1
+        && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0
+        && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
+        && (!IsDefined(encSys) || !encSys.IsGasStationAmbushRunning()) {
+        showBar = true;
+        barLabel = "Kiwi";
+        hpPct = qs.GetFact(EdgerunnersFacts.KiwiStartingHpPct());
+        secsLeft = qs.GetFact(EdgerunnersFacts.KiwiSecondsLeft());
+      }
     }
   }
-  this.UpdateEdgerunnersDavidBar(showBar, hpPct, secsLeft);
+  this.UpdateEdgerunnersHealthBar(showBar, barLabel, hpPct, secsLeft);
 }
 
 @addField(QuestTrackerGameController)
@@ -4662,6 +4721,9 @@ private let m_edgerunnersTrackerListenerID: Uint32;
 
 @addField(QuestTrackerGameController)
 private let m_edgerunnersDavidTimerListenerID: Uint32;
+
+@addField(QuestTrackerGameController)
+private let m_edgerunnersKiwiTimerListenerID: Uint32;
 
 @addMethod(QuestTrackerGameController)
 public func OnEdgerunnersTrackerSeqChanged(value: Int32) -> Void {
@@ -4692,7 +4754,40 @@ public func OnEdgerunnersDavidTimerChanged(value: Int32) -> Void {
       if IsDefined(ctrl) {
         let entry: wref<JournalQuestObjective> = ctrl.GetObjectiveEntry();
         if IsDefined(entry) && Equals(entry.GetId(), "04_corpo_plaza") {
-          ctrl.UpdateEdgerunnersDavidBar(showBar, hpPct, secsLeft);
+          ctrl.UpdateEdgerunnersHealthBar(showBar, "David", hpPct, secsLeft);
+        }
+      }
+    }
+    i += 1;
+  }
+}
+
+@addMethod(QuestTrackerGameController)
+public func OnEdgerunnersKiwiTimerChanged(value: Int32) -> Void {
+  if !IsDefined(this.m_player) {
+    return;
+  }
+  let gi: GameInstance = this.m_player.GetGame();
+  let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  let showBar: Bool = IsDefined(qs)
+    && qs.GetFact(EdgerunnersFacts.KiwiCountdownActive()) == 1
+    && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0
+    && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
+    && (!IsDefined(encSys) || !encSys.IsGasStationAmbushRunning());
+  let hpPct: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.KiwiStartingHpPct()) : 0;
+  let secsLeft: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.KiwiSecondsLeft()) : 0;
+
+  let count: Int32 = inkCompoundRef.GetNumChildren(this.m_ObjectiveContainer);
+  let i: Int32 = 0;
+  while i < count {
+    let w: wref<inkWidget> = inkCompoundRef.GetWidgetByIndex(this.m_ObjectiveContainer, i);
+    if IsDefined(w) {
+      let ctrl: wref<QuestTrackerObjectiveLogicController> = w.GetController() as QuestTrackerObjectiveLogicController;
+      if IsDefined(ctrl) {
+        let entry: wref<JournalQuestObjective> = ctrl.GetObjectiveEntry();
+        if IsDefined(entry) && Equals(entry.GetId(), "03b_save_kiwi") {
+          ctrl.UpdateEdgerunnersHealthBar(showBar, "Kiwi", hpPct, secsLeft);
         }
       }
     }
@@ -4796,6 +4891,7 @@ protected cb func OnInitialize() -> Bool {
     if IsDefined(qs) {
       this.m_edgerunnersTrackerListenerID = qs.RegisterListener(EdgerunnersFacts.HudTrackerSeq(), this, n"OnEdgerunnersTrackerSeqChanged");
       this.m_edgerunnersDavidTimerListenerID = qs.RegisterListener(EdgerunnersFacts.DavidSecondsLeft(), this, n"OnEdgerunnersDavidTimerChanged");
+      this.m_edgerunnersKiwiTimerListenerID = qs.RegisterListener(EdgerunnersFacts.KiwiSecondsLeft(), this, n"OnEdgerunnersKiwiTimerChanged");
     }
   }
   this.UpdateTrackerData();
@@ -4814,6 +4910,10 @@ protected cb func OnUninitialize() -> Bool {
       if this.m_edgerunnersDavidTimerListenerID != 0u {
         qs.UnregisterListener(EdgerunnersFacts.DavidSecondsLeft(), this.m_edgerunnersDavidTimerListenerID);
         this.m_edgerunnersDavidTimerListenerID = 0u;
+      }
+      if this.m_edgerunnersKiwiTimerListenerID != 0u {
+        qs.UnregisterListener(EdgerunnersFacts.KiwiSecondsLeft(), this.m_edgerunnersKiwiTimerListenerID);
+        this.m_edgerunnersKiwiTimerListenerID = 0u;
       }
     }
   }
