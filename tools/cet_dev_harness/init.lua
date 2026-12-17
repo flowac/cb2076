@@ -302,20 +302,6 @@ registerForEvent("onDraw", function()
       queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:AttemptKiwiBDBreach() end end)
     end
 
-    if ImGui.Button(s.rogueDeploy and "Rogue: Join" or "Rogue: Skip") then
-      queueAction(function()
-        local e = getSystem(EdgerunnersDev.encounterSystemName)
-        local st = getSystem(EdgerunnersDev.stateSystemName)
-        if e and st then
-          if st:IsRogueDeployingToCorpoPlaza() then
-            e:SelectRogueSkip()
-          else
-            e:SelectRogueJoin()
-          end
-        end
-      end)
-    end
-
     if ImGui.Button("Send Faraday SMS") then
       queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:TriggerFaradayBlackmailSmsNow() end end)
     end
@@ -351,19 +337,11 @@ registerForEvent("onDraw", function()
     end
     ImGui.SameLine()
     if ImGui.Button("TP: Construction Site") then
-      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1145.0, 2005.0, 12.10, -25.0) end end)
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1134.0, 2662.0, 7.16, -78.0) end end)
     end
 
     ImGui.Separator()
-    ImGui.Text("2. Triage & Combat")
-    if ImGui.Button("Save David") then
-      queueAction(function() local st = getSystem(EdgerunnersDev.stateSystemName); if st then st:ResolveTriageSaveDavid(false) end end)
-    end
-    ImGui.SameLine()
-    if ImGui.Button("Save Rogue") then
-      queueAction(function() local st = getSystem(EdgerunnersDev.stateSystemName); if st then st:ResolveTriageSaveRogue() end end)
-    end
-    ImGui.SameLine()
+    ImGui.Text("2. Combat & Recovery")
     if ImGui.Button("Stabilize David") then
       queueAction(function() local st = getSystem(EdgerunnersDev.stateSystemName); if st then st:RequestDavidStabilization() end end)
     end

@@ -322,9 +322,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       this.SetFact(EdgerunnersFacts.CfgFriendlyFireInit(), 2);
     }
 
-    // Seed optional Rogue Corpo Plaza deployment once to 1 (joins by default).
+    // Keep legacy Rogue Corpo Plaza deployment fact initialized to 0 (Rogue & Weyland removed from Corpo Plaza).
     if this.GetFact(EdgerunnersFacts.RogueDeployInit()) < 1 {
-      this.SetFact(EdgerunnersFacts.RogueDeploy(), 1);
+      this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
       this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
     }
 
@@ -362,7 +362,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
         this.HandleDavidCountdownExpired();
       } else {
         this.ScheduleNextDavidCountdownTick();
-        this.DebugLog(s"Re-armed David 4-minute countdown with \(davidRem)s remaining.");
+        this.DebugLog(s"Re-armed David 6-minute countdown with \(davidRem)s remaining.");
       }
     }
 
@@ -995,7 +995,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.DavidStartingHpPct(), startPct);
     this.SetFact(EdgerunnersFacts.DavidSecondsLeft(), totalSec);
     this.ScheduleNextDavidCountdownTick();
-    this.DebugLog(s"Started David 4-minute countdown (\(totalSec)s, \(startPct)% -> 0%).");
+    this.DebugLog(s"Started David 6-minute countdown (\(totalSec)s, \(startPct)% -> 0%).");
   }
 
   public func OnDavidCountdownTick() -> Void {
@@ -1033,7 +1033,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     if IsDefined(encSys) {
       encSys.OnDavidCountdownExpired();
     }
-    this.DebugLog("David 4-minute countdown expired -> 0% HP, Save David failed, Falco loose-ends SMS scheduled.");
+    this.DebugLog("David 6-minute countdown expired -> 0% HP, Save David failed, Falco loose-ends SMS scheduled.");
   }
 
   public func FreezeDavidCountdownForCorpoPlaza() -> Float {
@@ -1342,8 +1342,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.DebugLog("Reset Badlands extraction facts for clean replay.");
   }
 
-  // One-click clean playtest reset: cancels timers, zeroes all 46 story/encounter/death/triage/
-  // rooftop facts, restores RogueDeploy=1 default, recomputes derived facts, and preserves FF config.
+  // One-click clean playtest reset: cancels timers, zeroes all story/encounter/death/triage/
+  // rooftop facts (keeping RogueDeploy=0), recomputes derived facts, and preserves FF config.
   public func ResetAllStoryFacts() -> Void {
     this.CancelActiveStageCountdowns();
     this.RemoveOverrideQuestItemsIfPresent();
@@ -1422,7 +1422,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
     this.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
     this.SetFact(EdgerunnersFacts.HudTrackerSeq(), 0);
-    this.SetFact(EdgerunnersFacts.RogueDeploy(), 1);
+    this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 
     this.SyncRooftopAndCreditsFacts();

@@ -5,8 +5,7 @@
 
 Items.Edgerunners2076_CyberskeletonLimiterOverride:
   $base: Items.QuestItem
-  entityName: base_injector_item
-  appearanceName: injector___6
+  entityName: sts_wat_kab_03_meds
   itemCategory: ItemCategory.General
   displayName: LocKey#Edgerunners2076_Item_LimiterOverride_Name
   localizedDescription: LocKey#Edgerunners2076_Item_LimiterOverride_Desc

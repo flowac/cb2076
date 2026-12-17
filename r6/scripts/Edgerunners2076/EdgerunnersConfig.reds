@@ -26,15 +26,15 @@ public abstract class EdgerunnersConfig {
 
   // Panam and Mitch downed/bleed-out rescue window bounds (seconds).
   public static func AllyBleedoutMinSeconds() -> Float {
-    return 6.0;
+    return 12.0;
   }
 
   public static func AllyBleedoutMaxSeconds() -> Float {
-    return 8.0;
+    return 18.0;
   }
 
   public static func AllyBleedoutDefaultSeconds() -> Float {
-    return 7.0;
+    return 15.0;
   }
 
   // Corpo Plaza AV crash triage decision window (Save David First vs Save Rogue First).
@@ -47,9 +47,9 @@ public abstract class EdgerunnersConfig {
     return 8.0;
   }
 
-  // Pre-Corpo-Plaza David survival drain duration (4 minutes: 60% -> 0%).
+  // Pre-Corpo-Plaza David survival drain duration (6 minutes: 60% -> 0%).
   public static func DavidCountdownSeconds() -> Int32 {
-    return 240;
+    return 360;
   }
 
   public static func DavidCountdownStartPercent() -> Float {
@@ -90,14 +90,28 @@ public abstract class EdgerunnersConfig {
     return -53.0;
   }
 
-  // Verified open/enterable Sunset Motel Room 101 desk anchor (#q112_shotgun_room_door AUTOMATIC/unlocked).
+  // Tight Sunset Motel courtyard arrival trigger radius (meters) so allies do not engage before V arrives.
+  public static func BadlandsArrivalTriggerRadius() -> Float {
+    return 26.0;
+  }
+
+  // Verified open/enterable Sunset Motel Room 101 unobstructed floor beside desk/doorway (#q112_shotgun_room_door AUTOMATIC/unlocked).
   public static func BadlandsContainerPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1658.85;
-    pos.Y = -788.15;
-    pos.Z = 50.66;
+    pos.X = 1657.85;
+    pos.Y = -787.35;
+    pos.Z = 50.10;
     pos.W = 1.0;
     return pos;
+  }
+
+  // Deferred Room 101 pickup spawn/reset radii (meters) so interior floor geometry is streamed in first.
+  public static func Room101StashSpawnRadius() -> Float {
+    return 9.0;
+  }
+
+  public static func Room101StashDespawnRadius() -> Float {
+    return 110.0;
   }
 
   // TEMP_IMMUNOBLOCKER_PIN — flip to false later to remove the temporary immunoblocker marker.
@@ -125,11 +139,11 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified NE Afterlife booth east bench (seated spot facing west into the booth/bar hall).
+  // Verified Afterlife north wall spot right beside the NE booth (standing, facing WSW into bar hall).
   public static func AfterlifeKiwiBoothPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1422.7;
-    pos.Y = 1022.3;
+    pos.X = -1426.0;
+    pos.Y = 1025.4;
     pos.Z = 16.90;
     pos.W = 1.0;
     return pos;
@@ -137,8 +151,8 @@ public abstract class EdgerunnersConfig {
 
   public static func AfterlifeKiwiBoothLookTarget() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1428.0;
-    pos.Y = 1022.3;
+    pos.X = -1430.5;
+    pos.Y = 1023.5;
     pos.Z = 16.90;
     pos.W = 1.0;
     return pos;
@@ -181,16 +195,20 @@ public abstract class EdgerunnersConfig {
 
   public static func BadlandsGasStationKiwiPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1479.8;
-    pos.Y = -1399.2;
-    pos.Z = 51.3;
+    pos.X = 1477.5;
+    pos.Y = -1402.0;
+    pos.Z = 51.25;
     pos.W = 1.0;
     return pos;
   }
 
-  // Close-range trigger radius (meters) so Kiwi & Wraiths only spawn once V reaches the gas station.
+  // Forecourt-range trigger & leave-area despawn radii (meters) for the gas station Save Kiwi ambush.
   public static func GasStationKiwiTriggerRadius() -> Float {
-    return 18.0;
+    return 35.0;
+  }
+
+  public static func GasStationKiwiDespawnRadius() -> Float {
+    return 110.0;
   }
 
   public static func BadlandsGasStationWraithPos1() -> Vector4 {
@@ -216,29 +234,29 @@ public abstract class EdgerunnersConfig {
     return EdgerunnersConfig.BadlandsContainerPosition();
   }
 
-  // Verified Kabuki Construction / Salvage Lot (Watson, ce_wat_kab_02 lot; flat concrete Z=11.98,
-  // 5.94m clear center, zero vanilla NCPD POI overlap) for pre-Afterlife NCPD Scanner Hustle.
+  // Verified Watson/Northside Industrial Crane Dockyard (exterior_-18_41_0_0; flat concrete Z=7.16,
+  // zero vanilla NCPD POI overlap) for pre-Afterlife NCPD Scanner Hustle.
   public static func ConstructionSiteAnchorPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1134.0;
-    pos.Y = 2026.0;
-    pos.Z = 11.98;
+    pos.X = -1115.0;
+    pos.Y = 2666.0;
+    pos.Z = 7.16;
     pos.W = 1.0;
     return pos;
   }
 
-  // Flat lot apron ~23m SW of anchor facing NNE (inside 65m spawn radius, safely outside 12m aggro).
+  // Flat concrete approach ~19.4m WSW of anchor facing ENE (inside 65m spawn radius, safely outside 12m aggro).
   public static func ConstructionSiteSafeApproachPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1145.0;
-    pos.Y = 2005.0;
-    pos.Z = 12.10;
+    pos.X = -1134.0;
+    pos.Y = 2662.0;
+    pos.Z = 7.16;
     pos.W = 1.0;
     return pos;
   }
 
   public static func ConstructionSiteSafeApproachYaw() -> Float {
-    return -25.0;
+    return -78.0;
   }
 
   public static func ConstructionSiteSpawnRadius() -> Float {
@@ -282,11 +300,16 @@ public abstract class EdgerunnersConfig {
   // ---------------------------------------------------------------------------
 
   public static func PanamMaxHealth() -> Float {
-    return 1200.0;
+    return 2400.0;
   }
 
   public static func MitchMaxHealth() -> Float {
-    return 1100.0;
+    return 2200.0;
+  }
+
+  // Aldecaldo ally armor for Panam & Mitch (higher durability in Badlands courtyard & Corpo Plaza).
+  public static func AldecaldoAllyArmor() -> Float {
+    return 180.0;
   }
 
   // Normal human merc health tuning (clearly mortal under Smasher focus without single-burst 1-taps).
