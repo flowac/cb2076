@@ -386,6 +386,14 @@ if (-not (Test-Path -LiteralPath $XlPath)) {
     } else {
         Write-Pass "archive/pc/mod/Edgerunners2076_Journal.archive present ($((Get-Item -LiteralPath $journalArchivePath).Length) bytes)."
     }
+    $endgameArchivePath = Join-Path $ArchiveModDir "Edgerunners2076_Endgame.archive"
+    if (-not (Test-Path -LiteralPath $endgameArchivePath)) {
+        Add-Failure "Missing packed endgame questphase archive '$endgameArchivePath'."
+    } elseif ((Get-Item -LiteralPath $endgameArchivePath).Length -le 0) {
+        Add-Failure "Packed endgame archive '$endgameArchivePath' is empty."
+    } else {
+        Write-Pass "archive/pc/mod/Edgerunners2076_Endgame.archive present ($((Get-Item -LiteralPath $endgameArchivePath).Length) bytes)."
+    }
     $looseJsons = @(Get-ChildItem -LiteralPath $ArchiveModDir -Filter "*.json" -Recurse -ErrorAction SilentlyContinue)
     if ($looseJsons.Count -gt 0) {
         Add-Failure "Loose .json files found in archive/pc/mod/: $($looseJsons.FullName -join ', ')."

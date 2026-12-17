@@ -348,7 +348,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "I hate to do this, but what choice do I have left?",
+            "femaleVariant": "No way",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Reply_FaradayNoChoice"
@@ -380,6 +380,13 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_SMS_FalcoDavidLost"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Storm Arasaka Tower (Solo)",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_StormArasakaTower"
           }
         ]
       }

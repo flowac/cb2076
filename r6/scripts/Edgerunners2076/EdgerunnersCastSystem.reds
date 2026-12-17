@@ -57,7 +57,6 @@ public class EdgerunnersPendingSpawn {
   public let usedVanillaPanamFallback: Bool;
   public let isPassiveSocial: Bool;
   public let isIsolatedNeutral: Bool;
-  public let customAttitudeGroup: CName;
 }
 
 public class EdgerunnersSpawnedMember {
@@ -862,20 +861,16 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         let entID: EntityID = npc.GetEntityID();
         let label: String = this.GetDisplayLabelForRole(pending.role);
 
-        // Configure attitude cleanly: isolated neutral spawns get distinct unsavable groups,
-        // leave all squads, and stay mutually AIA_Neutral with V and peers (zero HelpAlly aggro bleed).
+        // Configure attitude cleanly: isolated neutral spawns use the vanilla neutral group,
+        // leave all squads, and stay AIA_Neutral toward V and peers (zero HelpAlly aggro bleed).
         let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
         if IsDefined(agent) && IsDefined(player) {
           let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
           if pending.isIsolatedNeutral {
-            let isoGroup: CName = NotEquals(pending.customAttitudeGroup, n"None")
-              ? pending.customAttitudeGroup
-              : n"er2076_cs_neutral";
-            agent.SetAttitudeGroupUnsavable(isoGroup);
+            agent.SetAttitudeGroup(n"neutral");
             AISquadHelper.LeaveAllSquads(npc);
             if IsDefined(playerAgent) {
               agent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
-              playerAgent.SetAttitudeTowards(agent, EAIAttitude.AIA_Neutral);
             }
             let pi: Int32 = 0;
             while pi < ArraySize(this.m_spawnedCast) {
@@ -931,6 +926,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
           if IsDefined(mortSys) {
             mortSys.StripGodMode(npc);
             mortSys.ApplyMortalCastStats(npc, pending.role, targetDavidPct);
+          }
+          if pending.isIsolatedNeutral {
+            npc.SetIsDefeatMechanicActive(false);
           }
           if Equals(pending.role, EdgerunnersCastRole.David) && targetDavidPct < 99.5 {
             this.ApplyDavidStartingHealth(entID, targetDavidPct);
@@ -1233,13 +1231,12 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.usedVanillaPanamFallback = usedVanillaPanam;
       pending.isPassiveSocial = isPassiveSocial;
       pending.isIsolatedNeutral = false;
-      pending.customAttitudeGroup = n"None";
       ArrayPush(this.m_pendingSpawns, pending);
     }
   }
 
-  // Spawns a cast member in an isolated custom unsavable neutral attitude group (zero squad/ally aggro bleed).
-  public func SpawnIsolatedNeutralCastMemberAt(role: EdgerunnersCastRole, spawnPos: Vector4, facePos: Vector4, customAttitudeGroup: CName) -> Void {
+  // Spawns a cast member in the vanilla neutral attitude group with squads cleared (zero ally aggro bleed).
+  public func SpawnIsolatedNeutralCastMemberAt(role: EdgerunnersCastRole, spawnPos: Vector4, facePos: Vector4) -> Void {
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
     if !IsDefined(pss) {
       return;
@@ -1269,7 +1266,6 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.usedVanillaPanamFallback = false;
       pending.isPassiveSocial = false;
       pending.isIsolatedNeutral = true;
-      pending.customAttitudeGroup = customAttitudeGroup;
       ArrayPush(this.m_pendingSpawns, pending);
     }
   }

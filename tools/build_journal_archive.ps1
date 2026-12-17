@@ -65,14 +65,27 @@ try {
     if ($null -eq $questsFolder -or $null -eq $contactsFolder) {
         throw "Source edgerunners2076.journal.json must contain both 'quests' and 'contacts' primary folders."
     }
-    $questNode = $questsFolder.Data.entries[0].Data.entries[0].Data
-    if ($questNode.id -ne "edgerunners_2076") {
-        throw "Expected quest id 'edgerunners_2076', found '$($questNode.id)'."
+    $sideQuestFolder = $questsFolder.Data.entries | Where-Object { $_.Data.id -eq "side_quest" } | Select-Object -First 1
+    $metaFolder = $questsFolder.Data.entries | Where-Object { $_.Data.id -eq "meta" } | Select-Object -First 1
+    if ($null -eq $sideQuestFolder -or $null -eq $metaFolder) {
+        throw "Source edgerunners2076.journal.json 'quests' folder must contain both 'side_quest' and 'meta' folders."
     }
+    $questEntry = $sideQuestFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_2076" } | Select-Object -First 1
+    if ($null -eq $questEntry) {
+        throw "Source edgerunners2076.journal.json missing quest 'quests/side_quest/edgerunners_2076'."
+    }
+    $questNode = $questEntry.Data
     $phaseNode = $questNode.entries[1].Data
     $srcObjCount = @($phaseNode.entries).Count
     if ($srcObjCount -ne 5) {
         throw "Expected 5 quest objectives under '$($phaseNode.id)', found $srcObjCount."
+    }
+    $metaQuest = $metaFolder.Data.entries | Where-Object { $_.Data.id -eq "02_sickness" } | Select-Object -First 1
+    $metaPhase = if ($null -ne $metaQuest) { $metaQuest.Data.entries | Where-Object { $_.Data.id -eq "q115" } | Select-Object -First 1 } else { $null }
+    $metaStormObj = if ($null -ne $metaPhase) { $metaPhase.Data.entries | Where-Object { $_.Data.id -eq "02b_storm_arasaka_tower" } | Select-Object -First 1 } else { $null }
+    $metaStormPin = if ($null -ne $metaStormObj) { $metaStormObj.Data.entries | Where-Object { $_.Data.id -eq "pin_storm_arasaka_tower" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $metaStormObj -or $metaStormObj.Data.optional -ne 1 -or $null -eq $metaStormPin -or $metaStormPin.Data.enableGPS -ne 1) {
+        throw "Source edgerunners2076.journal.json missing optional objective 'quests/meta/02_sickness/q115/02b_storm_arasaka_tower' or GPS mappin 'pin_storm_arasaka_tower'."
     }
     $faradayContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_faraday" } | Select-Object -First 1
     if ($null -eq $faradayContact) {
@@ -358,10 +371,33 @@ public static class EdgerunnersFnv1a64 {
     if ($null -eq $rtQuestsFolder -or $null -eq $rtContactsFolder) {
         throw "Round-trip journal missing 'quests' or 'contacts' primary folder."
     }
-    $rtQuest = $rtQuestsFolder.Data.entries[0].Data.entries[0].Data
+    $rtSideQuestFolder = $rtQuestsFolder.Data.entries | Where-Object { $_.Data.id -eq "side_quest" } | Select-Object -First 1
+    $rtMetaFolder = $rtQuestsFolder.Data.entries | Where-Object { $_.Data.id -eq "meta" } | Select-Object -First 1
+    if ($null -eq $rtSideQuestFolder -or $null -eq $rtMetaFolder) {
+        throw "Round-trip journal 'quests' folder missing 'side_quest' or 'meta' folder."
+    }
+    $rtQuestEntry = $rtSideQuestFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_2076" } | Select-Object -First 1
+    if ($null -eq $rtQuestEntry) {
+        throw "Round-trip journal missing 'quests/side_quest/edgerunners_2076'."
+    }
+    $rtQuest = $rtQuestEntry.Data
     $rtObjectives = @($rtQuest.entries[1].Data.entries)
     if ($rtQuest.id -ne "edgerunners_2076" -or $rtObjectives.Count -ne $srcObjCount) {
         throw "Round-trip journal mismatch (quest='$($rtQuest.id)', objectives=$($rtObjectives.Count) vs $srcObjCount)."
+    }
+    $rtMetaQuest = $rtMetaFolder.Data.entries | Where-Object { $_.Data.id -eq "02_sickness" } | Select-Object -First 1
+    $rtMetaPhase = if ($null -ne $rtMetaQuest) { $rtMetaQuest.Data.entries | Where-Object { $_.Data.id -eq "q115" } | Select-Object -First 1 } else { $null }
+    $rtMetaStormObj = if ($null -ne $rtMetaPhase) { $rtMetaPhase.Data.entries | Where-Object { $_.Data.id -eq "02b_storm_arasaka_tower" } | Select-Object -First 1 } else { $null }
+    $rtMetaStormPin = if ($null -ne $rtMetaStormObj) { $rtMetaStormObj.Data.entries | Where-Object { $_.Data.id -eq "pin_storm_arasaka_tower" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtMetaStormObj -or $rtMetaStormObj.Data.optional -ne 1 -or $null -eq $rtMetaStormPin -or $rtMetaStormPin.Data.enableGPS -ne 1) {
+        throw "Round-trip journal missing optional objective 'quests/meta/02_sickness/q115/02b_storm_arasaka_tower' or GPS pin."
+    }
+    if ($null -ne $rtMetaStormPin.Data.reference -and $rtMetaStormPin.Data.reference.reference.'$value' -ne "0") {
+        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
+    }
+    $rtStormOff = $rtMetaStormPin.Data.offset
+    if ([math]::Abs([double]$rtStormOff.X + 1441.10) -gt 0.25 -or [math]::Abs([double]$rtStormOff.Y - 211.61) -gt 0.25) {
+        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin offset mismatch ($($rtStormOff.X), $($rtStormOff.Y), $($rtStormOff.Z))."
     }
     $rtContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_faraday" } | Select-Object -First 1
     $rtConv = if ($null -ne $rtContact) { $rtContact.Data.entries | Where-Object { $_.Data.id -eq "faraday_blackmail" } | Select-Object -First 1 } else { $null }

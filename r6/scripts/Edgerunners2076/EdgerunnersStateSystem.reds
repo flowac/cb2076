@@ -123,6 +123,8 @@ public final class EdgerunnersFacts {
   public static func FaradaySmsSecondsLeft() -> CName { return n"edgerunners_faraday_sms_seconds_left"; }
   public static func FaradayReplyChoice() -> CName { return n"edgerunners_faraday_reply_choice"; }
   public static func FaradayTraceKilled() -> CName { return n"edgerunners_faraday_trace_killed"; }
+  public static func DevilTrapArmed() -> CName { return n"edgerunners_devil_trap_armed"; }
+  public static func TriggerDirectReaper() -> CName { return n"edgerunners_trigger_direct_reaper"; }
   public static func SavedTrackedQuestHash() -> CName { return n"edgerunners_saved_tracked_quest_hash"; }
   public static func NocturneDisabled() -> CName { return n"edgerunners_nocturne_disabled"; }
   public static func NocturneQuestHash() -> CName { return n"edgerunners_nocturne_hash"; }
@@ -1418,6 +1420,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.FaradaySmsSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.FaradayReplyChoice(), 0);
     this.SetFact(EdgerunnersFacts.FaradayTraceKilled(), 0);
+    this.SetFact(EdgerunnersFacts.DevilTrapArmed(), 0);
+    this.SetFact(EdgerunnersFacts.TriggerDirectReaper(), 0);
     this.SetFact(EdgerunnersFacts.SavedTrackedQuestHash(), 0);
     this.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
     this.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
@@ -1431,6 +1435,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       encSys.CancelSpikedBdKnockout();
       encSys.CancelKiwiSosSmsTimer();
       encSys.CancelFaradaySmsTimers();
+      encSys.ResetEndgameTrapState();
       encSys.ResetEdgerunnersJournalQuest();
     }
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());

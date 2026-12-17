@@ -42,6 +42,8 @@ local EdgerunnersDev = {
     faradaySms = 0,
     faradayReply = 0,
     faradayKill = 0,
+    devilTrapArmed = 0,
+    triggerDirectReaper = 0,
     davidCdActive = 0,
     davidSecLeft = 0,
     davidStartPct = 0,
@@ -170,7 +172,9 @@ function EdgerunnersDev.DumpState()
     .. " david_dead=" .. tostring(getFact("edgerunners_david_dead")))
   print("faraday_sms_sent=" .. tostring(getFact("edgerunners_faraday_sms_sent"))
     .. " faraday_reply_choice=" .. tostring(getFact("edgerunners_faraday_reply_choice"))
-    .. " faraday_trace_killed=" .. tostring(getFact("edgerunners_faraday_trace_killed")))
+    .. " faraday_trace_killed=" .. tostring(getFact("edgerunners_faraday_trace_killed"))
+    .. " devil_trap_armed=" .. tostring(getFact("edgerunners_devil_trap_armed"))
+    .. " trigger_direct_reaper=" .. tostring(getFact("edgerunners_trigger_direct_reaper")))
   if stateSys then
     print("q115 Panam=" .. tostring(stateSys:CanCallPanamOnRooftop())
       .. " Rogue=" .. tostring(stateSys:CanCallRogueOnRooftop())
@@ -224,6 +228,8 @@ local function refreshUiState()
   s.faradaySms = getFact("edgerunners_faraday_sms_sent")
   s.faradayReply = getFact("edgerunners_faraday_reply_choice")
   s.faradayKill = getFact("edgerunners_faraday_trace_killed")
+  s.devilTrapArmed = getFact("edgerunners_devil_trap_armed")
+  s.triggerDirectReaper = getFact("edgerunners_trigger_direct_reaper")
   s.davidCdActive = getFact("edgerunners_david_countdown_active")
   s.davidSecLeft = getFact("edgerunners_david_seconds_left")
   s.davidStartPct = getFact("edgerunners_david_starting_hp_pct")
@@ -339,6 +345,14 @@ registerForEvent("onDraw", function()
     if ImGui.Button("TP: Construction Site") then
       queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1134.0, 2662.0, 7.16, -78.0) end end)
     end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Embers") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1790.16, -481.79, 12.23, 180.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Arasaka Tower Lobby") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1456.0, 211.61, 17.29, -90.0) end end)
+    end
 
     ImGui.Separator()
     ImGui.Text("2. Combat & Recovery")
@@ -439,8 +453,9 @@ registerForEvent("onDraw", function()
       s.posX, s.posY, s.posZ, s.extSec, s.extOutcome, s.ghostPing, s.questFailed, s.panamBleed, s.mitchBleed
     ))
     ImGui.Text(string.format(
-      "q115 Panam:%s Rogue:%s Reaper:%s | RogueJoin:%s | FF:%s",
+      "q115 Panam:%s Rogue:%s Reaper:%s | DevilTrap:%d DirectReaper:%d | RogueJoin:%s | FF:%s",
       tostring(s.canPanam), tostring(s.canRogue), tostring(s.canReaper),
+      s.devilTrapArmed, s.triggerDirectReaper,
       tostring(s.rogueDeploy), tostring(s.friendlyFire)
     ))
     local liveStr = s.smasherLivePct >= 0.0 and string.format("%d%%", math.ceil(s.smasherLivePct)) or "--"

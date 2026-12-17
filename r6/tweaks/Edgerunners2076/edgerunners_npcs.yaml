@@ -60,8 +60,34 @@ Character.Edgerunners2076_David:
   uiNameplate: UINameplate.QuestSettings
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  archetypeData: ArchetypeData.FastRangedT3
+  statModifierGroups:
+    - !remove NPCStatPreset.Mq025_CesarDamage
   abilities:
-    - !append-once Ability.HasSandevistanTier1
+    - !append-once Ability.HasSandevistanTier3
+    - !append-once Ability.SandevistanDashShoot
+    - !append-once Ability.CanDash
+    - !append-once Ability.CanSprint
+    - !append-once Ability.CanShootWhileMoving
+    - !append-once Ability.CanSwitchWeapon
+    - !append-once Ability.IsAggressive
+  primaryEquipment:
+    $type: gamedataNPCEquipmentGroup_Record
+    equipmentItems:
+      - $type: gamedataNPCEquipmentItem_Record
+        item: Items.Preset_Pulsar_Default
+        equipSlot: AttachmentSlots.WeaponRight
+        onBodySlot: AttachmentSlots.ItemSlotGenericRanged
+        equipCondition:
+          - WeaponConditions.BaseRangedPrimaryWeaponEquipCondition
+        unequipCondition:
+          - WeaponConditions.BaseRangedPrimaryWeaponUnequipCondition
+  secondaryEquipment:
+    $type: gamedataNPCEquipmentGroup_Record
+    equipmentItems:
+      - $type: gamedataNPCEquipmentItem_Record
+        item: Items.NPC_Strong_Arms
+        equipSlot: AttachmentSlots.WeaponRight
 
 Character.Edgerunners2076_Lucy:
   $base: Character.songbird
@@ -72,8 +98,16 @@ Character.Edgerunners2076_Lucy:
   uiNameplate: UINameplate.QuestSettings
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  archetypeData: ArchetypeData.NetrunnerT3
+  actionMap: Gang.Map
   tags:
     - !remove Invulnerable
+  abilities:
+    - !append-once Ability.IsAggressive
+    - !append-once Ability.CanShootWhileMoving
+    - !append-once Ability.CanWeaponMalfunctionQuickHack
+    - !append-once Ability.CanBlindQuickHack
+    - !append-once Ability.CanCyberwareMalfunctionQuickHack
 
 Character.Edgerunners2076_Maine:
   $base: Character.Placide
