@@ -485,10 +485,18 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if !IsDefined(npc) {
       return false;
     }
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if IsDefined(castSys) && castSys.IsCastEntityHostile(npc.GetEntityID()) {
+      return false;
+    }
+    let player: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+    if IsDefined(player) && Equals(GameObject.GetAttitudeBetween(player, npc), EAIAttitude.AIA_Hostile) {
+      return false;
+    }
     if EdgerunnersRecords.IsAnyEdgerunnersRecord(npc.GetRecordID()) {
       return true;
     }
-    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
     if IsDefined(castSys) {
       return castSys.IsTrackedFriendlyCastPuppet(npc);
     }

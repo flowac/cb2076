@@ -139,21 +139,41 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified Afterlife north wall spot right beside the NE booth (standing, facing WSW into bar hall).
+  // Verified vanilla 2.51 Embers ground-floor elevator cab center (#q115_dvc_elevator_to_restaurant).
+  public static func EmbersElevatorCenterPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1793.9;
+    pos.Y = -536.4;
+    pos.Z = 11.45;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified vanilla 2.51 Arasaka Tower front lobby solo assault trigger (#q115_tr_solo_lobby).
+  public static func ArasakaTowerLobbyPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1441.10;
+    pos.Y = 211.61;
+    pos.Z = 17.29;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified open Afterlife main hall floor spot beside the NE booth (standing, facing WSW into bar hall).
   public static func AfterlifeKiwiBoothPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1426.0;
-    pos.Y = 1025.4;
-    pos.Z = 16.90;
+    pos.X = -1429.0;
+    pos.Y = 1021.8;
+    pos.Z = 16.50;
     pos.W = 1.0;
     return pos;
   }
 
   public static func AfterlifeKiwiBoothLookTarget() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1430.5;
-    pos.Y = 1023.5;
-    pos.Z = 16.90;
+    pos.X = -1433.0;
+    pos.Y = 1021.5;
+    pos.Z = 16.50;
     pos.W = 1.0;
     return pos;
   }
@@ -195,9 +215,9 @@ public abstract class EdgerunnersConfig {
 
   public static func BadlandsGasStationKiwiPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1477.5;
-    pos.Y = -1402.0;
-    pos.Z = 51.25;
+    pos.X = 1474.5;
+    pos.Y = -1398.5;
+    pos.Z = 51.20;
     pos.W = 1.0;
     return pos;
   }
@@ -213,18 +233,18 @@ public abstract class EdgerunnersConfig {
 
   public static func BadlandsGasStationWraithPos1() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1488.5;
-    pos.Y = -1394.5;
-    pos.Z = 51.3;
+    pos.X = 1484.0;
+    pos.Y = -1389.5;
+    pos.Z = 51.28;
     pos.W = 1.0;
     return pos;
   }
 
   public static func BadlandsGasStationWraithPos2() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1489.5;
-    pos.Y = -1403.5;
-    pos.Z = 51.3;
+    pos.X = 1488.0;
+    pos.Y = -1391.5;
+    pos.Z = 51.28;
     pos.W = 1.0;
     return pos;
   }
@@ -276,7 +296,7 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func ConstructionSiteLucyHackIntervalSec() -> Float {
-    return 6.5;
+    return 4.0;
   }
 
   public static func ConstructionSiteLucyHackMaxRange() -> Float {
