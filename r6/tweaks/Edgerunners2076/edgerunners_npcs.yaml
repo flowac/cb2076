@@ -152,7 +152,7 @@ Character.Edgerunners2076_Rebecca:
     equipmentItems: []
 
 # =============================================================================
-# 3. Non-Prevention MaxTac Wave 2 Clones (Avoids 0-Star Police De-Aggro)
+# 3. Non-Prevention MaxTac & NetWatch Wave 3 Clones (Avoids 0-Star Police De-Aggro)
 # =============================================================================
 
 Character.Edgerunners2076_MaxTac_Melee:
@@ -172,6 +172,26 @@ Character.Edgerunners2076_MaxTac_Gunner:
 
 Character.Edgerunners2076_MaxTac_Rifle:
   $base: Character.maxtac_rifle_ma_elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_NetWatch_Netrunner:
+  $base: Character.netwatch_agent_netrunner3_omaha_elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_NetWatch_Handgun:
+  $base: Character.mws_se5_06_netwatch_handgun_ma
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_NetWatch_Rifle:
+  $base: Character.mws_se5_06_netwatch_rifle_ma
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+
+Character.Edgerunners2076_NetWatch_Shotgun:
+  $base: Character.mws_se5_06_netwatch_shotgun_ma
   baseAttitudeGroup: enemyHostile
   reactionPreset: ReactionPresets.Ganger_Aggressive
 

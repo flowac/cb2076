@@ -354,8 +354,8 @@ registerForEvent("onDraw", function()
       queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1790.16, -481.79, 12.23, 180.0) end end)
     end
     ImGui.SameLine()
-    if ImGui.Button("TP: Arasaka Tower Lobby") then
-      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1456.0, 211.61, 17.29, -90.0) end end)
+    if ImGui.Button("TP: Arasaka Tower") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1445.65, 84.00, 15.35, 0.0) end end)
     end
 
     ImGui.Separator()

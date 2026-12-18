@@ -97,8 +97,15 @@ public class EdgerunnersWaveEnemy {
   public let puppet: wref<NPCPuppet>;
 }
 
+public class EdgerunnersPendingWaveSpawn {
+  public let requestID: Uint32;
+  public let targetPos: Vector4;
+  public let targetRot: EulerAngles;
+  public let hasTargetTransform: Bool;
+}
+
 // =============================================================================
-// Phase 3 Live Playable Encounters, Room 101 Stash, 5.0 km Mappin & Faraday SMS
+// Phase 3 Live Playable Encounters, Room 102 Stash, 5.0 km Mappin & Faraday SMS
 // =============================================================================
 
 public class EdgerunnersEncounterSystem extends ScriptableSystem {
@@ -107,11 +114,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_monitorDelayID: DelayID;
   private let m_monitorRunning: Bool;
 
-  // Active Badlands double-gauntlet wave state (0=idle, 1=Arasaka, 2=MaxTac, 3=Extraction).
+  // Active Badlands 3-wave raid state (0=idle, 1=4 Arasaka, 2=6 Arasaka, 3=4 MaxTac + 4 NetWatch, 4=Extraction).
   private let m_badlandsWave: Int32;
   private let m_badlandsNeedsRespawn: Bool;
   private let m_badlandsLaunchSimTime: Float;
-  private let m_pendingWaveRequests: array<Uint32>;
+  private let m_pendingWaveRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
   private let m_waveEnemies: array<ref<EdgerunnersWaveEnemy>>;
 
   // Badlands unmarked container & exit vehicle zone anchors.
@@ -160,6 +167,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   // Corpo Plaza encounter tracking, Limiter Override buff handles & periodic combat refresh.
   private let m_corpoPlazaActive: Bool;
+  private let m_smasherSeenInPlaza: Bool;
+  private let m_corpoPlazaNeedsRespawn: Bool;
   private let m_corpoPlazaCenter: Vector4;
   private let m_engageRefreshTicks: Int32;
   private let m_overridePlayerMods: array<ref<gameStatModifierData>>;
@@ -236,6 +245,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_missionLocked = false;
     this.m_lastHudTrackerSig = "";
     this.m_corpoPlazaActive = false;
+    this.m_smasherSeenInPlaza = false;
+    this.m_corpoPlazaNeedsRespawn = false;
     this.m_engageRefreshTicks = 0;
     this.m_overrideBuffActive = false;
     this.m_davidStabilizeAttempted = false;
@@ -311,8 +322,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       this.EnsureMonitorRunning();
     }
-    if qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
-      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0 {
+    let devilArmed: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
+      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0;
+    if devilArmed || this.NeedsDirectReaperRecovery(qs) {
       this.EnsureStormArasakaObjectiveActive();
       this.EnsureMonitorRunning();
     }
@@ -391,8 +403,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let room101MonitorNeeded: Bool = gauntletCleared == 1
         && qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0
         && smasherAttempted == 0;
-      let endgameMonitorNeeded: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
-        && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0;
+      let endgameMonitorNeeded: Bool = (qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
+        && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0)
+        || this.NeedsDirectReaperRecovery(qs);
       if (honeypot == 0 && kiwiFailed == 0 && davidDead == 0 && smasherAttempted == 0)
         || csEligible
         || this.m_constructionSiteSpawned
@@ -594,8 +607,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_spikedBdKnockoutActive = false;
     if IsDefined(fb) {
       fb.ClearSpikedBdKnockoutEffects();
-      fb.ShowSmsNotification("FALCO", "V, wake up! David's losing it at Corpo Plaza and Adam Smasher's closing in. Hurry to City Center NOW!");
     }
+    this.SendNativePhoneSms(
+      "contacts/edgerunners_falco",
+      "contacts/edgerunners_falco/falco_loose_ends",
+      "contacts/edgerunners_falco/falco_loose_ends/msg_falco_vik_wakeup"
+    );
     if IsDefined(stateSys) {
       stateSys.RecordKiwiBreachFailed();
       stateSys.StartDavidCountdown();
@@ -819,8 +836,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       stateSys.RecordKiwiGasStationActive();
       stateSys.StartKiwiCountdown();
       this.RegisterGasStationDumpsterMappin();
-      if !alreadyGasActive && IsDefined(fb) {
-        fb.ShowSmsNotification("KIWI", "V! I got double-crossed—Wraiths have me cornered by a dumpster at the Badlands gas station south of Sunset Motel. Help me!");
+      if !alreadyGasActive {
+        this.SendNativePhoneSms(
+          "contacts/edgerunners_kiwi",
+          "contacts/edgerunners_kiwi/kiwi_thread",
+          "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos"
+        );
       }
     }
     this.RegisterActWaypointMappin(2, "Corpo Plaza", EdgerunnersConfig.CorpoPlazaCenterPosition());
@@ -871,7 +892,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.DebugLog("Started Badlands Double-Gauntlet Wave 1 (Arasaka Hit Squad).");
   }
 
-  private func SpawnMaxTacWave2() -> Void {
+  private func SpawnArasakaWave2() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
@@ -884,28 +905,77 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let vForward: Vector4 = player.GetWorldForward();
     let vRight: Vector4 = player.GetWorldRight();
 
-    // 4 non-prevention MaxTac units (prefer TweakXL clones with vanilla fallback).
+    // 6 verified 2.51 Arasaka reinforcement units in the open NE courtyard (~4-5m spacing).
     let motelAnchor: Vector4 = EdgerunnersConfig.BadlandsSpawnPosition();
-    let rMelee: TweakDBID = this.ResolveMaxTacRecord(t"Character.Edgerunners2076_MaxTac_Melee", t"Character.maxtac_melee_ma_elite");
-    let rSniper: TweakDBID = this.ResolveMaxTacRecord(t"Character.Edgerunners2076_MaxTac_Sniper", t"Character.maxtac_sniper_wa_elite");
-    let rGunner: TweakDBID = this.ResolveMaxTacRecord(t"Character.Edgerunners2076_MaxTac_Gunner", t"Character.maxtac_gunner_mb_elite");
-    let rRifle: TweakDBID = this.ResolveMaxTacRecord(t"Character.Edgerunners2076_MaxTac_Rifle", t"Character.maxtac_rifle_ma_elite");
     if Vector4.Distance2D(vPos, motelAnchor) <= 80.0 {
-      this.SpawnWaveUnitAtWorldPos(rMelee, this.MakeGroundPos(1644.0, -761.0, 50.0), vPos);
-      this.SpawnWaveUnitAtWorldPos(rSniper, this.MakeGroundPos(1656.0, -753.0, 50.0), vPos);
-      this.SpawnWaveUnitAtWorldPos(rGunner, this.MakeGroundPos(1648.5, -757.5, 50.0), vPos);
-      this.SpawnWaveUnitAtWorldPos(rRifle, this.MakeGroundPos(1652.5, -762.5, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(t"Character.arasaka_terminator_shotgun3_zhuo_mah_elite", this.MakeGroundPos(1642.0, -764.0, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(t"Character.arasaka_tank2_gunner2_defender_mb_rare", this.MakeGroundPos(1646.5, -760.5, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(t"Character.arasaka_sniper_sniper3_nekomata_ma_elite", this.MakeGroundPos(1656.5, -752.0, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(t"Character.arasaka_ninja_fmelee3_katana_ma_elite", this.MakeGroundPos(1645.0, -755.5, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(t"Character.arasaka_cyborg_franged3_shingen_ma_elite", this.MakeGroundPos(1651.5, -756.5, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(t"Character.arasaka_netrunner_netrunner2_yukimura_ma_rare", this.MakeGroundPos(1655.5, -762.0, 50.0), vPos);
     } else {
-      this.SpawnWaveUnitAtOffset(rMelee, vPos, vForward, vRight, 20.0, -7.0);
-      this.SpawnWaveUnitAtOffset(rSniper, vPos, vForward, vRight, 28.0, -2.0);
-      this.SpawnWaveUnitAtOffset(rGunner, vPos, vForward, vRight, 23.0, 3.0);
-      this.SpawnWaveUnitAtOffset(rRifle, vPos, vForward, vRight, 26.0, 7.5);
+      this.SpawnWaveUnitAtOffset(t"Character.arasaka_terminator_shotgun3_zhuo_mah_elite", vPos, vForward, vRight, 20.0, -9.0);
+      this.SpawnWaveUnitAtOffset(t"Character.arasaka_tank2_gunner2_defender_mb_rare", vPos, vForward, vRight, 24.0, -5.0);
+      this.SpawnWaveUnitAtOffset(t"Character.arasaka_sniper_sniper3_nekomata_ma_elite", vPos, vForward, vRight, 29.0, -1.0);
+      this.SpawnWaveUnitAtOffset(t"Character.arasaka_ninja_fmelee3_katana_ma_elite", vPos, vForward, vRight, 18.0, 3.0);
+      this.SpawnWaveUnitAtOffset(t"Character.arasaka_cyborg_franged3_shingen_ma_elite", vPos, vForward, vRight, 24.0, 6.5);
+      this.SpawnWaveUnitAtOffset(t"Character.arasaka_netrunner_netrunner2_yukimura_ma_rare", vPos, vForward, vRight, 28.0, 10.0);
     }
 
     if IsDefined(fb) {
-      fb.ShowWarningBanner("MaxTac drop inbound!", 5.5, SimpleMessageType.Negative, true);
+      fb.ShowWarningBanner("Arasaka reinforcements inbound!", 5.0, SimpleMessageType.Boss, true);
     }
-    this.DebugLog("Started Badlands Double-Gauntlet Wave 2 (MaxTac Drop).");
+    this.DebugLog("Started Badlands Raid Wave 2 (6 Arasaka Reinforcements).");
+  }
+
+  private func SpawnMaxTacNetWatchWave3() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if !IsDefined(player) {
+      return;
+    }
+
+    this.m_badlandsWave = 3;
+    let vPos: Vector4 = player.GetWorldPosition();
+    let vForward: Vector4 = player.GetWorldForward();
+    let vRight: Vector4 = player.GetWorldRight();
+
+    // 4 non-prevention MaxTac + 4 non-prevention NetWatch units (TweakXL clones with vanilla fallbacks).
+    let motelAnchor: Vector4 = EdgerunnersConfig.BadlandsSpawnPosition();
+    let rMelee: TweakDBID = this.ResolveWaveRecord(t"Character.Edgerunners2076_MaxTac_Melee", t"Character.maxtac_melee_ma_elite");
+    let rSniper: TweakDBID = this.ResolveWaveRecord(t"Character.Edgerunners2076_MaxTac_Sniper", t"Character.maxtac_sniper_wa_elite");
+    let rGunner: TweakDBID = this.ResolveWaveRecord(t"Character.Edgerunners2076_MaxTac_Gunner", t"Character.maxtac_gunner_mb_elite");
+    let rRifle: TweakDBID = this.ResolveWaveRecord(t"Character.Edgerunners2076_MaxTac_Rifle", t"Character.maxtac_rifle_ma_elite");
+    let rNwNetrunner: TweakDBID = this.ResolveWaveRecord(t"Character.Edgerunners2076_NetWatch_Netrunner", t"Character.netwatch_agent_netrunner3_omaha_elite");
+    let rNwHandgun: TweakDBID = this.ResolveWaveRecord(t"Character.Edgerunners2076_NetWatch_Handgun", t"Character.mws_se5_06_netwatch_handgun_ma");
+    let rNwRifle: TweakDBID = this.ResolveWaveRecord(t"Character.Edgerunners2076_NetWatch_Rifle", t"Character.mws_se5_06_netwatch_rifle_ma");
+    let rNwShotgun: TweakDBID = this.ResolveWaveRecord(t"Character.Edgerunners2076_NetWatch_Shotgun", t"Character.mws_se5_06_netwatch_shotgun_ma");
+    if Vector4.Distance2D(vPos, motelAnchor) <= 80.0 {
+      this.SpawnWaveUnitAtWorldPos(rMelee, this.MakeGroundPos(1641.5, -764.5, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(rSniper, this.MakeGroundPos(1658.0, -751.0, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(rGunner, this.MakeGroundPos(1646.5, -761.0, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(rRifle, this.MakeGroundPos(1652.0, -764.0, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(rNwNetrunner, this.MakeGroundPos(1645.0, -755.5, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(rNwHandgun, this.MakeGroundPos(1650.0, -757.5, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(rNwRifle, this.MakeGroundPos(1654.5, -754.5, 50.0), vPos);
+      this.SpawnWaveUnitAtWorldPos(rNwShotgun, this.MakeGroundPos(1657.0, -760.5, 50.0), vPos);
+    } else {
+      this.SpawnWaveUnitAtOffset(rMelee, vPos, vForward, vRight, 19.0, -10.5);
+      this.SpawnWaveUnitAtOffset(rSniper, vPos, vForward, vRight, 29.0, -7.5);
+      this.SpawnWaveUnitAtOffset(rGunner, vPos, vForward, vRight, 22.0, -3.5);
+      this.SpawnWaveUnitAtOffset(rRifle, vPos, vForward, vRight, 25.0, 0.5);
+      this.SpawnWaveUnitAtOffset(rNwNetrunner, vPos, vForward, vRight, 28.0, 4.5);
+      this.SpawnWaveUnitAtOffset(rNwHandgun, vPos, vForward, vRight, 21.0, 7.5);
+      this.SpawnWaveUnitAtOffset(rNwRifle, vPos, vForward, vRight, 26.0, 11.0);
+      this.SpawnWaveUnitAtOffset(rNwShotgun, vPos, vForward, vRight, 18.0, 14.0);
+    }
+
+    if IsDefined(fb) {
+      fb.ShowWarningBanner("MaxTac & NetWatch drop inbound!", 5.5, SimpleMessageType.Negative, true);
+    }
+    this.DebugLog("Started Badlands Raid Wave 3 (4 MaxTac + 4 NetWatch).");
   }
 
   private func BeginUnmarkedExtractionPhase() -> Void {
@@ -916,7 +986,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
 
-    this.m_badlandsWave = 3;
+    this.m_badlandsWave = 4;
     stateSys.RecordBadlandsGauntletCleared();
     stateSys.StartBadlandsExtraction();
 
@@ -1032,6 +1102,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     this.m_corpoPlazaCenter = center;
     this.m_corpoPlazaActive = true;
+    this.m_smasherSeenInPlaza = false;
+    this.m_corpoPlazaNeedsRespawn = false;
     this.DisableNocturneOp55N1(true);
     this.ApplyActiveMissionLock();
     this.SyncHudTrackerIfChanged();
@@ -1278,6 +1350,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_badlandsNeedsRespawn = false;
     this.m_badlandsLaunchSimTime = -999.0;
     this.m_corpoPlazaActive = false;
+    this.m_smasherSeenInPlaza = false;
+    this.m_corpoPlazaNeedsRespawn = false;
     this.m_afterlifeKiwiSpawned = false;
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
@@ -1329,6 +1403,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_badlandsNeedsRespawn = false;
     this.m_badlandsLaunchSimTime = -999.0;
     this.m_corpoPlazaActive = false;
+    this.m_smasherSeenInPlaza = false;
+    this.m_corpoPlazaNeedsRespawn = false;
     this.m_afterlifeKiwiSpawned = false;
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
@@ -1351,17 +1427,23 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if idx < 0 {
       return this.TryHandleConstructionCorpseSpawnFinished(requestResult);
     }
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.m_pendingWaveRequests[idx];
     ArrayErase(this.m_pendingWaveRequests, idx);
 
     if !requestResult.success {
       return true;
     }
 
+    let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
     let i: Int32 = 0;
     while i < ArraySize(requestResult.spawnedObjects) {
       let npc: ref<NPCPuppet> = requestResult.spawnedObjects[i] as NPCPuppet;
       if IsDefined(npc) {
+        if IsDefined(pending) && pending.hasTargetTransform && IsDefined(tp) {
+          tp.Teleport(npc, pending.targetPos, pending.targetRot);
+        }
         let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
         if IsDefined(agent) {
           agent.SetAttitudeGroup(n"enemyHostile");
@@ -1559,8 +1641,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let vPos: Vector4 = player.GetWorldPosition();
     let keepRunning: Bool = false;
 
-    // A. Optional Badlands Wave 1 (Arasaka) & Wave 2 (MaxTac) combat pressure — NOT required
-    if this.m_badlandsWave == 1 || this.m_badlandsWave == 2 {
+    // A. Optional Badlands 3-wave raid (W1: 4 Arasaka -> W2: 6 Arasaka -> W3: 4 MaxTac + 4 NetWatch) — NOT required
+    if this.m_badlandsWave >= 1 && this.m_badlandsWave <= 3 {
       keepRunning = true;
       if Vector4.Distance2D(vPos, EdgerunnersConfig.BadlandsSpawnPosition()) > 120.0 {
         this.DespawnWaveEnemies();
@@ -1578,12 +1660,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let aliveCount: Int32 = this.CountAliveWaveEnemies();
         if aliveCount == 0 && ArraySize(this.m_pendingWaveRequests) == 0 {
           if this.m_badlandsWave == 1 {
-            this.SpawnMaxTacWave2();
+            this.SpawnArasakaWave2();
+          } else if this.m_badlandsWave == 2 {
+            this.SpawnMaxTacNetWatchWave3();
           } else {
             this.m_badlandsWave = 0;
             this.m_badlandsNeedsRespawn = false;
             if IsDefined(fb) {
-              fb.ShowOnscreenMessage("Arasaka & MaxTac neutralized", 4.0);
+              fb.ShowOnscreenMessage("Arasaka, MaxTac & NetWatch neutralized", 4.0);
             }
           }
         }
@@ -1641,7 +1725,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     } else if this.m_hasExitMappin {
       this.UnregisterExitMappin();
-      if this.m_badlandsWave == 3 {
+      if this.m_badlandsWave == 4 {
         this.m_badlandsWave = 0;
       }
     }
@@ -1666,8 +1750,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     // D. Corpo Plaza Limiter Override Payoff, Mid-Fight David Stabilization & Resolution
     if this.m_corpoPlazaActive && IsDefined(castSys) {
+      keepRunning = true;
       let smasher: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Smasher);
       let liveDavid: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.David);
+
+      if IsDefined(smasher) {
+        this.m_smasherSeenInPlaza = true;
+      }
 
       if qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 1 {
         this.ApplyLimiterOverrideBuffs(player, liveDavid);
@@ -1683,24 +1772,57 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         }
       }
 
-      if IsDefined(smasher) && !smasher.IsDead() {
-        keepRunning = true;
-        if Vector4.Distance(vPos, this.m_corpoPlazaCenter) > 120.0 {
-          this.RemoveLimiterOverrideBuffs();
-          this.ReleaseActiveMissionLock();
-          this.m_corpoPlazaActive = false;
-          stateSys.RecordSmasherRetreated();
+      let smasherHpPct: Float = castSys.GetLiveSmasherHealthPercent();
+      let smasherDown: Bool = qs.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1;
+      if !smasherDown && IsDefined(smasher) {
+        if smasher.IsDead()
+          || ScriptedPuppet.IsDefeated(smasher)
+          || StatusEffectSystem.ObjectHasStatusEffect(smasher, t"BaseStatusEffect.Defeated")
+          || StatusEffectSystem.ObjectHasStatusEffect(smasher, t"BaseStatusEffect.InvulnerableAfterDefeated")
+          || (smasherHpPct >= 0.0 && smasherHpPct <= 0.25) {
+          smasherDown = true;
+          if !smasher.IsDead() {
+            smasher.SetIsDefeatMechanicActive(false);
+            smasher.Kill(player, true, false);
+          }
         }
-      } else {
+      }
+
+      let davidDeadNow: Bool = qs.GetFact(EdgerunnersFacts.DavidDead()) == 1
+        || (IsDefined(liveDavid) && liveDavid.IsDead());
+
+      if smasherDown {
         this.RemoveLimiterOverrideBuffs();
         this.ReleaseActiveMissionLock();
         this.m_corpoPlazaActive = false;
+        this.m_smasherSeenInPlaza = false;
+        this.m_corpoPlazaNeedsRespawn = false;
+        stateSys.RecordSmasherDefeated();
+        this.SyncEdgerunnersJournalStage();
+      } else if davidDeadNow {
+        if qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
+          stateSys.RecordDavidDeath();
+        }
+        this.RemoveLimiterOverrideBuffs();
+        this.ReleaseActiveMissionLock();
+        this.m_corpoPlazaActive = false;
+        this.m_smasherSeenInPlaza = false;
+        this.m_corpoPlazaNeedsRespawn = false;
         stateSys.RecordCorpoPlazaResolved();
+        this.SyncEdgerunnersJournalStage();
+      } else if this.m_smasherSeenInPlaza && Vector4.Distance(vPos, this.m_corpoPlazaCenter) > 120.0 {
+        this.RemoveLimiterOverrideBuffs();
+        this.ReleaseActiveMissionLock();
+        castSys.DespawnAllCast();
+        this.m_corpoPlazaActive = false;
+        this.m_smasherSeenInPlaza = false;
+        this.m_corpoPlazaNeedsRespawn = true;
+        this.RefreshWorldProgressionWatches();
       }
     }
 
-    // Periodic ~2.0s combat engagement refresh while Badlands Wave 1/2, Corpo Plaza, or Gas Station ambush is active.
-    if this.m_badlandsWave == 1 || this.m_badlandsWave == 2 || this.m_corpoPlazaActive || this.m_gasStationAmbushActive {
+    // Periodic ~2.0s combat engagement refresh while Badlands Wave 1..3, Corpo Plaza, or Gas Station ambush is active.
+    if (this.m_badlandsWave >= 1 && this.m_badlandsWave <= 3) || this.m_corpoPlazaActive || this.m_gasStationAmbushActive {
       this.m_engageRefreshTicks += 1;
       if this.m_engageRefreshTicks >= 4 {
         this.m_engageRefreshTicks = 0;
@@ -1813,9 +1935,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           this.m_gasStationAmbushActive = false;
           stateSys.RecordKiwiSaved();
           this.UnregisterGasStationKiwiMappin();
-          if IsDefined(fb) {
-            fb.ShowSmsNotification("KIWI", "You pulled me out of the fire, V. I'll help you out whenever I can—just not right now. Take this tracking shard.");
-          }
+          this.SendNativePhoneSms(
+            "contacts/edgerunners_kiwi",
+            "contacts/edgerunners_kiwi/kiwi_thread",
+            "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_saved_thanks"
+          );
           this.SyncEdgerunnersJournalStage();
         }
       }
@@ -1840,6 +1964,22 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     // D2. Seamless Zero-CET Act-to-Act World Proximity Auto-Launches
     let distBadlands: Float = Vector4.Distance2D(vPos, EdgerunnersConfig.BadlandsSpawnPosition());
+    if this.m_corpoPlazaNeedsRespawn
+      && !this.m_corpoPlazaActive
+      && qs.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) == 0
+      && qs.GetFact(EdgerunnersFacts.SmasherDefeated()) == 0
+      && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
+      keepRunning = true;
+      if Equals(this.m_pendingLaunchKind, EdgerunnersPendingLaunchKind.None)
+        && Vector4.Distance(vPos, EdgerunnersConfig.CorpoPlazaCenterPosition()) <= 55.0 {
+        this.m_corpoPlazaNeedsRespawn = false;
+        if this.IsStaticTerrainStreamedAtPlayer(player) {
+          this.LaunchCorpoPlazaEncounterNow();
+        } else {
+          this.QueuePendingLaunch(EdgerunnersPendingLaunchKind.CorpoPlaza);
+        }
+      }
+    }
     if this.m_badlandsNeedsRespawn
       && this.m_badlandsWave == 0
       && !this.m_corpoPlazaActive
@@ -1879,19 +2019,23 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
 
-    // E. Endgame Choice Monitors: Embers Elevator Trap (backup Z >= 13.5 inside lift) & Arasaka Tower Front Lobby Solo Trigger
-    if qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
-      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0 {
+    // E. Endgame Choice Monitors: Embers Elevator Trap (backup Z >= 13.5 inside lift) & Arasaka Tower Front Entrance/Vestibule Solo Trigger
+    let devilArmed: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
+      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0;
+    let reaperRecovery: Bool = this.NeedsDirectReaperRecovery(qs);
+    if devilArmed || reaperRecovery {
       keepRunning = true;
-      if !this.m_embersTrapTriggered
+      if devilArmed
+        && !this.m_embersTrapTriggered
         && LiftDevice.IsPlayerInsideElevator(gi)
         && Vector4.Distance2D(vPos, EdgerunnersConfig.EmbersElevatorCenterPosition()) <= 3.0
         && vPos.Z >= 13.5 {
         this.TriggerEmbersElevatorTrap();
       }
       if !VehicleComponent.IsMountedToVehicle(gi, player.GetEntityID()) {
-        let lobbyPos: Vector4 = EdgerunnersConfig.ArasakaTowerLobbyPosition();
-        if Vector4.Distance2D(vPos, lobbyPos) <= 8.0 && AbsF(vPos.Z - lobbyPos.Z) <= 6.0 {
+        if vPos.X >= -1454.0 && vPos.X <= -1437.0
+          && vPos.Y >= 103.0 && vPos.Y <= 128.0
+          && vPos.Z >= 11.0 && vPos.Z <= 21.0 {
           this.TriggerDirectReaperAssault();
         }
       }
@@ -1960,14 +2104,46 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
+  private func NeedsDirectReaperRecovery(qs: ref<QuestsSystem>) -> Bool {
+    return IsDefined(qs)
+      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 1
+      && qs.GetFact(n"im_sorry_little_one") == 0
+      && qs.GetFact(n"q115_done") == 0;
+  }
+
+  private func SendNativePhoneSms(contactPath: String, convPath: String, msgPath: String) -> Bool {
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(this.GetGameInstance());
+    if !IsDefined(jm) {
+      return false;
+    }
+    let msgEntry: wref<JournalEntry> = jm.GetEntryByString(msgPath, "gameJournalPhoneMessage");
+    if !IsDefined(msgEntry) {
+      return false;
+    }
+    if Equals(jm.GetEntryState(msgEntry), gameJournalEntryState.Active) {
+      return false;
+    }
+    jm.ChangeEntryState(contactPath, "gameJournalContact", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    jm.ChangeEntryState(convPath, "gameJournalPhoneConversation", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    jm.ChangeEntryState(msgPath, "gameJournalPhoneMessage", gameJournalEntryState.Active, JournalNotifyOption.Notify);
+    return true;
+  }
+
   public func TriggerDirectReaperAssault() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 0 || qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 1 {
+    if !IsDefined(qs) {
+      return;
+    }
+    let normalArmed: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
+      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0;
+    let recoveryArmed: Bool = this.NeedsDirectReaperRecovery(qs);
+    if !normalArmed && !recoveryArmed {
       return;
     }
     qs.SetFact(n"q115_test_def_solo", 1);
     qs.SetFact(EdgerunnersFacts.TriggerDirectReaper(), 1);
+    qs.SetFact(n"im_sorry_little_one", 1);
     qs.SetFact(EdgerunnersFacts.DevilTrapArmed(), 0);
     let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
     if IsDefined(jm) {
@@ -1987,7 +2163,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         jm.ChangeEntryState(hanakoPath, "gameJournalQuestObjective", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
       }
     }
-    FTLog("[Edgerunners2076] TriggerDirectReaperAssault: launched direct Arasaka Tower solo assault (q115_test_def_solo=1, edgerunners_trigger_direct_reaper=1).");
+    FTLog("[Edgerunners2076] TriggerDirectReaperAssault: launched direct Arasaka Tower solo assault (q115_test_def_solo=1, edgerunners_trigger_direct_reaper=1, im_sorry_little_one=1).");
   }
 
   public func CancelFaradaySmsTimers() -> Void {
@@ -2048,14 +2224,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   public func OnFalcoLooseEndsSmsTick() -> Void {
     this.m_falcoLooseEndsSmsDelayID = GetInvalidDelayID();
-    let jm: ref<JournalManager> = GameInstance.GetJournalManager(this.GetGameInstance());
-    if !IsDefined(jm) {
-      return;
+    if this.SendNativePhoneSms(
+      "contacts/edgerunners_falco",
+      "contacts/edgerunners_falco/falco_loose_ends",
+      "contacts/edgerunners_falco/falco_loose_ends/msg_falco_david_lost"
+    ) {
+      FTLog("[Edgerunners2076] OnFalcoLooseEndsSmsTick: activated Falco loose-ends SMS.");
     }
-    jm.ChangeEntryState("contacts/edgerunners_falco", "gameJournalContact", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
-    jm.ChangeEntryState("contacts/edgerunners_falco/falco_loose_ends", "gameJournalPhoneConversation", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
-    jm.ChangeEntryState("contacts/edgerunners_falco/falco_loose_ends/msg_falco_david_lost", "gameJournalPhoneMessage", gameJournalEntryState.Active, JournalNotifyOption.Notify);
-    FTLog("[Edgerunners2076] OnFalcoLooseEndsSmsTick: activated Falco loose-ends SMS.");
   }
 
   public func TriggerFaradayBlackmailSmsNow() -> Void {
@@ -2201,7 +2376,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   public const func IsBadlandsInitialAggroWindowActive() -> Bool {
-    if this.m_badlandsWave != 1 && this.m_badlandsWave != 2 {
+    if this.m_badlandsWave < 1 || this.m_badlandsWave > 3 {
       return false;
     }
     let simTime: Float = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance()));
@@ -2269,7 +2444,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
-    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if !IsDefined(qs) || !IsDefined(stateSys) {
       return;
     }
@@ -2280,9 +2454,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     stateSys.RecordKiwiGasStationActive();
     this.RegisterGasStationDumpsterMappin();
-    if IsDefined(fb) {
-      fb.ShowSmsNotification("KIWI", "V! I got double-crossed—Wraiths have me cornered by a dumpster at the Badlands gas station south of Sunset Motel. Help me!");
-    }
+    this.SendNativePhoneSms(
+      "contacts/edgerunners_kiwi",
+      "contacts/edgerunners_kiwi/kiwi_thread",
+      "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos"
+    );
     this.SyncEdgerunnersJournalStage();
     this.EnsureMonitorRunning();
   }
@@ -2432,11 +2608,25 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, Vector4.Normalize2D(faceDir));
+    let targetRot: EulerAngles;
+    targetRot.Roll = 0.0;
+    targetRot.Pitch = 0.0;
+    targetRot.Yaw = 0.0;
+    if Vector4.Length2D(faceDir) > 0.001 {
+      let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+      WorldTransform.SetOrientationFromDir(xform, normDir);
+      let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+      targetRot.Yaw = dirRot.Yaw;
+    }
 
     let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
     if reqID != 0u {
-      ArrayPush(this.m_pendingWaveRequests, reqID);
+      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
+      pending.requestID = reqID;
+      pending.targetPos = spawnPos;
+      pending.targetRot = targetRot;
+      pending.hasTargetTransform = true;
+      ArrayPush(this.m_pendingWaveRequests, pending);
     }
   }
 
@@ -2463,11 +2653,25 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, Vector4.Normalize2D(faceDir));
+    let targetRot: EulerAngles;
+    targetRot.Roll = 0.0;
+    targetRot.Pitch = 0.0;
+    targetRot.Yaw = 0.0;
+    if Vector4.Length2D(faceDir) > 0.001 {
+      let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+      WorldTransform.SetOrientationFromDir(xform, normDir);
+      let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+      targetRot.Yaw = dirRot.Yaw;
+    }
 
     let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
     if reqID != 0u {
-      ArrayPush(this.m_pendingWaveRequests, reqID);
+      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
+      pending.requestID = reqID;
+      pending.targetPos = spawnPos;
+      pending.targetRot = targetRot;
+      pending.hasTargetTransform = true;
+      ArrayPush(this.m_pendingWaveRequests, pending);
     }
   }
 
@@ -2480,7 +2684,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return pos;
   }
 
-  private const func ResolveMaxTacRecord(customID: TweakDBID, fallbackID: TweakDBID) -> TweakDBID {
+  private const func ResolveWaveRecord(customID: TweakDBID, fallbackID: TweakDBID) -> TweakDBID {
     if IsDefined(TweakDBInterface.GetCharacterRecord(customID)) {
       return customID;
     }
@@ -2552,8 +2756,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
     let i: Int32 = 0;
     while i < ArraySize(this.m_pendingWaveRequests) {
-      if IsDefined(pss) {
-        pss.CancelSpawnRequest(this.m_pendingWaveRequests[i]);
+      if IsDefined(pss) && IsDefined(this.m_pendingWaveRequests[i]) {
+        pss.CancelSpawnRequest(this.m_pendingWaveRequests[i].requestID);
       }
       i += 1;
     }
@@ -2905,7 +3109,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       } else {
         this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
       }
-      if davidDead == 1 && smasherAttempted == 0 {
+      if davidDead == 1 && smasherDefeated == 0 {
         this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Failed, false, -1);
       } else {
         this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Succeeded, false);
@@ -2915,6 +3119,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
         }
         this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Active, shouldTrack);
+        this.ArmEndgameChoiceAfterCompletion(false);
       } else {
         let justSucceeded: Bool = !Equals(jm.GetEntryState(quest), gameJournalEntryState.Succeeded);
         if justSucceeded {
@@ -2958,6 +3163,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         if kiwiOpen {
           this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Active, shouldTrack);
         }
+        this.ArmEndgameChoiceAfterCompletion(false);
       } else {
         let justSucceeded2: Bool = !Equals(jm.GetEntryState(quest), gameJournalEntryState.Succeeded);
         if justSucceeded2 {
@@ -3051,9 +3257,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_faraday/faraday_blackmail/msg_faraday_threat", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_faraday/faraday_blackmail", "gameJournalPhoneConversation");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_faraday", "gameJournalContact");
+    this.ResetJournalEntryInactive(jm, "contacts/edgerunners_falco/falco_loose_ends/msg_falco_vik_wakeup", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_falco/falco_loose_ends/msg_falco_david_lost", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_falco/falco_loose_ends", "gameJournalPhoneConversation");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_falco", "gameJournalContact");
+    this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_saved_thanks", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread", "gameJournalPhoneConversation");
+    this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi", "gameJournalContact");
     this.ResetJournalEntryInactive(jm, "quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMapPin");
     this.ResetJournalEntryInactive(jm, "quests/meta/02_sickness/q115/02b_storm_arasaka_tower", "gameJournalQuestObjective");
   }
@@ -3477,7 +3688,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if this.IsNativeJournalLoaded() && !this.m_corpoPlazaActive {
       return "";
     }
-    if this.m_badlandsWave == 1 || this.m_badlandsWave == 2 || qs.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 || this.m_corpoPlazaActive {
+    if (this.m_badlandsWave >= 1 && this.m_badlandsWave <= 3) || qs.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 || this.m_corpoPlazaActive {
       return "Edgerunners 2076";
     }
     if this.m_hasActWaypointMappin || this.m_hasAfterlifeKiwiMappin {
@@ -3498,7 +3709,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     if this.m_badlandsWave == 2 {
       let rem2: Int32 = this.GetRemainingWaveEnemies();
-      return s"Survive the MaxTac drop (\(rem2) left)";
+      return s"Neutralize Arasaka reinforcements (\(rem2) left)";
+    }
+    if this.m_badlandsWave == 3 {
+      let rem3: Int32 = this.GetRemainingWaveEnemies();
+      return s"Survive the MaxTac & NetWatch drop (\(rem3) left)";
     }
     if qs.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1 {
       let sec: Int32 = qs.GetFact(EdgerunnersFacts.ExtractionSecondsLeft());
@@ -3855,6 +4070,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_missionLocked = false;
     this.m_lastHudTrackerSig = "";
     this.m_corpoPlazaActive = false;
+    this.m_smasherSeenInPlaza = false;
+    this.m_corpoPlazaNeedsRespawn = false;
     this.m_engageRefreshTicks = 0;
     this.m_overrideBuffActive = false;
     this.m_davidStabilizeAttempted = false;
@@ -4517,7 +4734,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private const func FindPendingWaveIndex(requestID: Uint32) -> Int32 {
     let i: Int32 = 0;
     while i < ArraySize(this.m_pendingWaveRequests) {
-      if this.m_pendingWaveRequests[i] == requestID {
+      if IsDefined(this.m_pendingWaveRequests[i]) && this.m_pendingWaveRequests[i].requestID == requestID {
         return i;
       }
       i += 1;
