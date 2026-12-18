@@ -304,9 +304,9 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 1476.99,
-                                                "Y": -1399.96,
-                                                "Z": 51.24
+                                                "X": 1480.91,
+                                                "Y": -1392.51,
+                                                "Z": 51.21
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -490,9 +490,9 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1441.10,
-                                                "Y": 211.61,
-                                                "Z": 17.29
+                                                "X": -1445.65,
+                                                "Y": 105.50,
+                                                "Z": 15.35
                                               },
                                               "slotName": {
                                                 "$type": "CName",
@@ -687,6 +687,27 @@
                             "$type": "gameJournalPhoneConversation",
                             "entries": [
                               {
+                                "HandleId": "50",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_falco_vik_wakeup",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_FalcoVikWakeup"
+                                  }
+                                }
+                              },
+                              {
                                 "HandleId": "32",
                                 "Data": {
                                   "$type": "gameJournalPhoneMessage",
@@ -723,6 +744,84 @@
                       "name": {
                         "unk1": "0",
                         "value": "Edgerunners2076_Journal_Contact_Falco"
+                      },
+                      "type": "Texter",
+                      "useFlatMessageLayout": 1
+                    }
+                  },
+                  {
+                    "HandleId": "51",
+                    "Data": {
+                      "$type": "gameJournalContact",
+                      "avatarID": {
+                        "$type": "TweakDBID",
+                        "$storage": "string",
+                        "$value": "PhoneAvatars.Avatar_Unknown"
+                      },
+                      "entries": [
+                        {
+                          "HandleId": "52",
+                          "Data": {
+                            "$type": "gameJournalPhoneConversation",
+                            "entries": [
+                              {
+                                "HandleId": "53",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_kiwi_gas_sos",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_KiwiGasSos"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "54",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_kiwi_saved_thanks",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_KiwiSavedThanks"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "kiwi_thread",
+                            "journalEntryOverrideDataList": [],
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_Conv_KiwiThread"
+                            }
+                          }
+                        }
+                      ],
+                      "id": "edgerunners_kiwi",
+                      "isCallableDefault": 0,
+                      "journalEntryOverrideDataList": [],
+                      "name": {
+                        "unk1": "0",
+                        "value": "Edgerunners2076_Journal_Contact_Kiwi"
                       },
                       "type": "Texter",
                       "useFlatMessageLayout": 1

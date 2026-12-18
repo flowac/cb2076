@@ -158,12 +158,12 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified vanilla 2.51 Arasaka Tower front lobby solo assault trigger (#q115_tr_solo_lobby).
+  // Verified exterior Arasaka Tower front-entrance podium (2.25m outside {arasaka_tower_tall} at (-1445.65, 107.75, 15.35), clear of free-roam door barrier).
   public static func ArasakaTowerLobbyPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1441.10;
-    pos.Y = 211.61;
-    pos.Z = 17.29;
+    pos.X = -1445.65;
+    pos.Y = 105.50;
+    pos.Z = 15.35;
     pos.W = 1.0;
     return pos;
   }
@@ -212,21 +212,22 @@ public abstract class EdgerunnersConfig {
     return 45.0;
   }
 
-  // Verified Badlands Gas Station dumpster (~645m SSW of Sunset Motel) for optional Save Kiwi encounter.
+  // Verified Badlands Gas Station front-NW dumpster (medium_dumpster_b_001, ~645m SSW of Sunset Motel) for optional Save Kiwi encounter.
   public static func BadlandsGasStationDumpsterPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1476.99;
-    pos.Y = -1399.96;
-    pos.Z = 51.24;
+    pos.X = 1480.91;
+    pos.Y = -1392.51;
+    pos.Z = 51.21;
     pos.W = 1.0;
     return pos;
   }
 
+  // Open forecourt ground ~2.5m NW of the front dumpster with direct LOS to the 2 Wraiths and NE highway.
   public static func BadlandsGasStationKiwiPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = 1474.5;
-    pos.Y = -1398.5;
-    pos.Z = 51.20;
+    pos.X = 1479.0;
+    pos.Y = -1390.8;
+    pos.Z = 51.22;
     pos.W = 1.0;
     return pos;
   }

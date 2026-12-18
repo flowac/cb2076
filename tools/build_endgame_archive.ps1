@@ -532,26 +532,31 @@ try {
     New-Item -ItemType Directory -Path $UnbDir, $SerDir, $PatchDir, $StageRoot, $VerifyDir -Force | Out-Null
 
     $AfterlifeDepot = "base\quest\main_quests\part1\q115\q115_afterlife.questphase"
+    $HanakoDepot = "base\quest\main_quests\part1\q115\phases\q115_00_hanako.questphase"
     $SmasherDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_smasher.questphase"
 
-    Write-Host "[2/5] Unbundling vanilla q115_afterlife.questphase & q115_solo_smasher.questphase into TEMP..."
-    Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", "q115_afterlife\.questphase$|q115_solo_smasher\.questphase$") | Out-Null
+    Write-Host "[2/5] Unbundling vanilla q115_afterlife, q115_00_hanako & q115_solo_smasher questphases into TEMP..."
+    Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", "q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$") | Out-Null
 
     $AfterlifeRaw = Join-Path $UnbDir $AfterlifeDepot
+    $HanakoRaw = Join-Path $UnbDir $HanakoDepot
     $SmasherRaw = Join-Path $UnbDir $SmasherDepot
     if (-not (Test-Path -LiteralPath $AfterlifeRaw)) { throw "Failed to extract '$AfterlifeDepot'." }
+    if (-not (Test-Path -LiteralPath $HanakoRaw)) { throw "Failed to extract '$HanakoDepot'." }
     if (-not (Test-Path -LiteralPath $SmasherRaw)) { throw "Failed to extract '$SmasherDepot'." }
 
     Invoke-Wkit -Arguments @("convert", "serialize", $AfterlifeRaw, "-o", $SerDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $HanakoRaw, "-o", $SerDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $SmasherRaw, "-o", $SerDir) | Out-Null
 
     $AfterlifeJsonPath = Join-Path $SerDir "q115_afterlife.questphase.json"
+    $HanakoJsonPath = Join-Path $SerDir "q115_00_hanako.questphase.json"
     $SmasherJsonPath = Join-Path $SerDir "q115_solo_smasher.questphase.json"
 
     # -------------------------------------------------------------------------
     # Patch A: q115_afterlife.questphase (Direct Arasaka Tower Solo Assault Jump)
     # -------------------------------------------------------------------------
-    Write-Host "[3/5] Patching q115_afterlife.questphase (Direct Reaper) & q115_solo_smasher.questphase (Smasher Skip)..."
+    Write-Host "[3/5] Patching q115_afterlife, q115_00_hanako (Existing-Save Direct Reaper) & q115_solo_smasher (Smasher Skip)..."
     $aftObj = Get-Content -LiteralPath $AfterlifeJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $aftCtx = Build-GraphContext $aftObj
 
@@ -575,6 +580,14 @@ try {
         throw "q115_afterlife.questphase missing expected sockets ([62].Out1, [69].CutDestination, or [70].InSolo)."
     }
 
+    # Add Output socket "OutSolo" to [69] (q115_00_hanako.questphase) and wire [69].OutSolo -> [70].InSolo
+    $aft69OutSolo = New-SocketObj $aftCtx "OutSolo" "Output"
+    $aft69SockList = New-Object System.Collections.ArrayList
+    foreach ($s in @($aftN69.Data.sockets)) { [void]$aft69SockList.Add($s) }
+    [void]$aft69SockList.Add($aft69OutSolo)
+    $aftN69.Data.sockets = @($aft69SockList)
+    Connect-Sockets $aftCtx $aft69OutSolo $aft70InSolo
+
     # New node A1: questPauseConditionNodeDefinition (edgerunners_trigger_direct_reaper == 1)
     $pauseHId = Alloc-HandleId $aftCtx
     $pauseId = Alloc-NodeId $aftCtx
@@ -591,6 +604,28 @@ try {
         }
     }
     Add-GraphNode $aftCtx $pauseNode
+
+    # New node A1b: at-most-once guard (edgerunners_trigger_direct_reaper == 1 -> setFact = 2) so fresh saves never double-enter [70].InSolo
+    $aftGuardHId = Alloc-HandleId $aftCtx
+    $aftGuardId = Alloc-NodeId $aftCtx
+    $aftGuardCut = New-SocketObj $aftCtx "CutDestination" "CutDestination"
+    $aftGuardIn = New-SocketObj $aftCtx "In" "Input"
+    $aftGuardTrue = New-SocketObj $aftCtx "True" "Output"
+    $aftGuardFalse = New-SocketObj $aftCtx "False" "Output"
+    $aftGuardNode = [PSCustomObject]@{
+        HandleId = $aftGuardHId
+        Data = [PSCustomObject]@{
+            '$type' = "questConditionNodeDefinition"
+            condition = New-FactsConditionObj $aftCtx "edgerunners_trigger_direct_reaper" "Equal" 1
+            id = $aftGuardId
+            sockets = @($aftGuardCut, $aftGuardIn, $aftGuardTrue, $aftGuardFalse)
+        }
+    }
+    Add-GraphNode $aftCtx $aftGuardNode
+
+    $aftMarkUsedNode = New-SetFactNode $aftCtx "edgerunners_trigger_direct_reaper" 2
+    $aftMarkUsedIn = Get-NodeSocket $aftCtx $aftMarkUsedNode "In" "Input"
+    $aftMarkUsedOut = Get-NodeSocket $aftCtx $aftMarkUsedNode "Out" "Output"
 
     # New node A2: questFactsDBManagerNodeDefinition (q115_test_def_solo = 1)
     $setSoloNode = New-SetFactNode $aftCtx "q115_test_def_solo" 1
@@ -622,11 +657,139 @@ try {
 
     # Wire parallel Direct Reaper path off [62].Out1 -> [70].InSolo (vanilla [62].Out1 -> [69].In1 preserved)
     Connect-Sockets $aftCtx $aft62Out1 $pauseIn
-    Connect-Sockets $aftCtx $pauseOut $setSoloIn
+    Connect-Sockets $aftCtx $pauseOut $aftGuardIn
+    Connect-Sockets $aftCtx $aftGuardTrue $aftMarkUsedIn
+    Connect-Sockets $aftCtx $aftMarkUsedOut $setSoloIn
     Connect-Sockets $aftCtx $setSoloOut $cutIn
     Connect-Sockets $aftCtx $cutSrc $aft69CutDest
     Connect-Sockets $aftCtx $cutOut $closeHanakoInactive
     Connect-Sockets $aftCtx $closeHanakoOut $aft70InSolo
+
+    # -------------------------------------------------------------------------
+    # Patch A2: q115_00_hanako.questphase (Existing-Save Direct Reaper Hook via [40])
+    # -------------------------------------------------------------------------
+    $hanObj = Get-Content -LiteralPath $HanakoJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $hanCtx = Build-GraphContext $hanObj
+
+    $hanN3 = Get-NodeById $hanCtx 3
+    $hanN36 = Get-NodeById $hanCtx 36
+    $hanN40 = Get-NodeById $hanCtx 40
+    if ($null -eq $hanN3 -or $null -eq $hanN36 -or $null -eq $hanN40) {
+        throw "q115_00_hanako.questphase structural assertion failed: missing nodes [3], [36], or [40]."
+    }
+    $han40CondType = $hanN40.Data.condition.Data.type.Data
+    if ($han40CondType.factName -ne "im_sorry_little_one" -or $han40CondType.comparisonType -ne "Greater" -or [int]$han40CondType.value -ne 0) {
+        throw "q115_00_hanako [40] unexpected condition (fact='$($han40CondType.factName)', op='$($han40CondType.comparisonType)', val=$($han40CondType.value))."
+    }
+
+    $han3CutDest = Get-NodeSocket $hanCtx $hanN3 "CutDestination" "CutDestination"
+    $han36In1 = Get-NodeSocket $hanCtx $hanN36 "In1" "Input"
+    $han40Out = Get-NodeSocket $hanCtx $hanN40 "Out" "Output"
+    if ($null -eq $han3CutDest -or $null -eq $han36In1 -or $null -eq $han40Out) {
+        throw "q115_00_hanako.questphase missing expected sockets ([3].CutDestination, [36].In1, or [40].Out)."
+    }
+
+    # Cleanly detach [40].Out -> [36].In1 from both sockets (keep [40]'s im_sorry_little_one > 0 condition untouched!)
+    $han40OldConnHIds = New-Object 'System.Collections.Generic.HashSet[string]'
+    $han40OrigDstSocks = New-Object System.Collections.ArrayList
+    foreach ($c in @($han40Out.Data.connections)) {
+        $rc = Resolve-HandleObj $hanCtx $c
+        if ($null -eq $rc) { throw "Unresolved connection on q115_00_hanako [40].Out." }
+        [void]$han40OldConnHIds.Add([string]$rc.HandleId)
+        $dstSock = Resolve-HandleObj $hanCtx $rc.Data.destination
+        if ($null -eq $dstSock) { throw "Unresolved destination socket on q115_00_hanako [40].Out." }
+        [void]$han40OrigDstSocks.Add($dstSock)
+    }
+    if ($han40OrigDstSocks.Count -ne 1 -or [string]$han40OrigDstSocks[0].HandleId -ne [string]$han36In1.HandleId) {
+        throw "Expected 1 vanilla outgoing edge [40].Out -> [36].In1, found $($han40OrigDstSocks.Count)."
+    }
+    $han40Out.Data.connections = @()
+    $kept36 = New-Object System.Collections.ArrayList
+    foreach ($c in @($han36In1.Data.connections)) {
+        $cid = if ($c.PSObject.Properties['HandleId']) { [string]$c.HandleId } elseif ($c.PSObject.Properties['HandleRefId']) { [string]$c.HandleRefId } else { "" }
+        if (-not $han40OldConnHIds.Contains($cid)) {
+            [void]$kept36.Add($c)
+        }
+    }
+    $han36In1.Data.connections = @($kept36)
+
+    # New node H1: questConditionNodeDefinition (edgerunners_trigger_direct_reaper == 1)
+    $hanCondHId = Alloc-HandleId $hanCtx
+    $hanCondId = Alloc-NodeId $hanCtx
+    $hanCondCut = New-SocketObj $hanCtx "CutDestination" "CutDestination"
+    $hanCondIn = New-SocketObj $hanCtx "In" "Input"
+    $hanCondTrue = New-SocketObj $hanCtx "True" "Output"
+    $hanCondFalse = New-SocketObj $hanCtx "False" "Output"
+    $hanCondNode = [PSCustomObject]@{
+        HandleId = $hanCondHId
+        Data = [PSCustomObject]@{
+            '$type' = "questConditionNodeDefinition"
+            condition = New-FactsConditionObj $hanCtx "edgerunners_trigger_direct_reaper" "Equal" 1
+            id = $hanCondId
+            sockets = @($hanCondCut, $hanCondIn, $hanCondTrue, $hanCondFalse)
+        }
+    }
+    Add-GraphNode $hanCtx $hanCondNode
+
+    # New node H2 (True): setFact(edgerunners_trigger_direct_reaper = 2) at-most-once guard
+    $hanMarkUsedNode = New-SetFactNode $hanCtx "edgerunners_trigger_direct_reaper" 2
+    $hanMarkUsedIn = Get-NodeSocket $hanCtx $hanMarkUsedNode "In" "Input"
+    $hanMarkUsedOut = Get-NodeSocket $hanCtx $hanMarkUsedNode "Out" "Output"
+
+    # New node H3 (True): questCutControlNodeDefinition cutting [3].CutDestination
+    $hanCutHId = Alloc-HandleId $hanCtx
+    $hanCutId = Alloc-NodeId $hanCtx
+    $hanCutDest = New-SocketObj $hanCtx "CutDestination" "CutDestination"
+    $hanCutIn = New-SocketObj $hanCtx "In" "Input"
+    $hanCutOut = New-SocketObj $hanCtx "Out" "Output"
+    $hanCutSrc = New-SocketObj $hanCtx "CutSource" "CutSource"
+    $hanCutNode = [PSCustomObject]@{
+        HandleId = $hanCutHId
+        Data = [PSCustomObject]@{
+            '$type' = "questCutControlNodeDefinition"
+            id = $hanCutId
+            permanent = 0
+            sockets = @($hanCutDest, $hanCutIn, $hanCutOut, $hanCutSrc)
+        }
+    }
+    Add-GraphNode $hanCtx $hanCutNode
+
+    # New node H4 (True): setFact(q115_test_def_solo = 1)
+    $hanSetSoloNode = New-SetFactNode $hanCtx "q115_test_def_solo" 1
+    $hanSetSoloIn = Get-NodeSocket $hanCtx $hanSetSoloNode "In" "Input"
+    $hanSetSoloOut = Get-NodeSocket $hanCtx $hanSetSoloNode "Out" "Output"
+
+    # New node H5 (True): mark quests/meta/02_sickness/q115/02_meet_hanako Inactive
+    $hanCloseNode = New-JournalEntryNode $hanCtx "quests/meta/02_sickness/q115/02_meet_hanako" "gameJournalQuestObjective" 0 0
+    $hanCloseInactive = Get-NodeSocket $hanCtx $hanCloseNode "Inactive" "Input"
+    $hanCloseOut = Get-NodeSocket $hanCtx $hanCloseNode "Out" "Output"
+
+    # New node H6 (True): questOutputNodeDefinition (socketName="OutSolo", type="Terminating")
+    $hanOutSoloHId = Alloc-HandleId $hanCtx
+    $hanOutSoloId = Alloc-NodeId $hanCtx
+    $hanOutSoloCut = New-SocketObj $hanCtx "CutDestination" "CutDestination"
+    $hanOutSoloIn = New-SocketObj $hanCtx "In" "Input"
+    $hanOutSoloNode = [PSCustomObject]@{
+        HandleId = $hanOutSoloHId
+        Data = [PSCustomObject]@{
+            '$type' = "questOutputNodeDefinition"
+            id = $hanOutSoloId
+            socketName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "OutSolo" }
+            sockets = @($hanOutSoloCut, $hanOutSoloIn)
+            type = "Terminating"
+        }
+    }
+    Add-GraphNode $hanCtx $hanOutSoloNode
+
+    # Wire [40].Out -> hanCond; False -> [36].In1; True -> markUsed -> cut([3]) -> setSolo -> closeHanako -> OutSolo
+    Connect-Sockets $hanCtx $han40Out $hanCondIn
+    Connect-Sockets $hanCtx $hanCondFalse $han36In1
+    Connect-Sockets $hanCtx $hanCondTrue $hanMarkUsedIn
+    Connect-Sockets $hanCtx $hanMarkUsedOut $hanCutIn
+    Connect-Sockets $hanCtx $hanCutSrc $han3CutDest
+    Connect-Sockets $hanCtx $hanCutOut $hanSetSoloIn
+    Connect-Sockets $hanCtx $hanSetSoloOut $hanCloseInactive
+    Connect-Sockets $hanCtx $hanCloseOut $hanOutSoloIn
 
     # -------------------------------------------------------------------------
     # Patch B: q115_solo_smasher.questphase (Skip Smasher if edgerunners_smasher_defeated == 1)
@@ -802,28 +965,35 @@ try {
 
     # Normalize HandleId/HandleRefId DFS document order (WolvenKit ReferenceResolver requires definitions before refs)
     $normAft = Normalize-HandleOrder $aftObj $aftCtx.Handles
+    $normHan = Normalize-HandleOrder $hanObj $hanCtx.Handles
     $normSm = Normalize-HandleOrder $smObj $smCtx.Handles
 
     # Write patched JSON files
     $patchedAftJson = Join-Path $PatchDir "q115_afterlife.questphase.json"
+    $patchedHanJson = Join-Path $PatchDir "q115_00_hanako.questphase.json"
     $patchedSmJson = Join-Path $PatchDir "q115_solo_smasher.questphase.json"
     [System.IO.File]::WriteAllText($patchedAftJson, ($normAft | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($patchedHanJson, ($normHan | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($patchedSmJson, ($normSm | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
 
     # Deserialize back to CR2W into exact vanilla depot hierarchy
     $StageAftDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115"
-    $StageSmDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115\phases"
-    New-Item -ItemType Directory -Path $StageAftDir, $StageSmDir -Force | Out-Null
+    $StagePhasesDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115\phases"
+    New-Item -ItemType Directory -Path $StageAftDir, $StagePhasesDir -Force | Out-Null
 
     Write-Host "[4/5] Cooking patched CR2W questphases & packing '$OutArchivePath'..."
     $d1 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedAftJson, "-o", $StageAftDir)
     if ($d1 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_afterlife deserialize error:`n$d1" }
-    $d2 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedSmJson, "-o", $StageSmDir)
-    if ($d2 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_solo_smasher deserialize error:`n$d2" }
+    $d2 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedHanJson, "-o", $StagePhasesDir)
+    if ($d2 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_00_hanako deserialize error:`n$d2" }
+    $d3 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedSmJson, "-o", $StagePhasesDir)
+    if ($d3 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_solo_smasher deserialize error:`n$d3" }
 
     $cookedAft = Join-Path $StageAftDir "q115_afterlife.questphase"
-    $cookedSm = Join-Path $StageSmDir "q115_solo_smasher.questphase"
+    $cookedHan = Join-Path $StagePhasesDir "q115_00_hanako.questphase"
+    $cookedSm = Join-Path $StagePhasesDir "q115_solo_smasher.questphase"
     if (-not (Test-Path -LiteralPath $cookedAft)) { throw "Missing cooked '$cookedAft'." }
+    if (-not (Test-Path -LiteralPath $cookedHan)) { throw "Missing cooked '$cookedHan'." }
     if (-not (Test-Path -LiteralPath $cookedSm)) { throw "Missing cooked '$cookedSm'." }
 
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
@@ -846,7 +1016,7 @@ try {
     # -------------------------------------------------------------------------
     Write-Host "[5/5] Running archiveinfo + unbundle + CR2W serialize round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
-    foreach ($dep in @($AfterlifeDepot, $SmasherDepot)) {
+    foreach ($dep in @($AfterlifeDepot, $HanakoDepot, $SmasherDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
@@ -857,6 +1027,7 @@ try {
     New-Item -ItemType Directory -Path $rtUnb, $rtSer -Force | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $OutArchivePath, "-o", $rtUnb) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $AfterlifeDepot), "-o", $rtSer) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $HanakoDepot), "-o", $rtSer) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $SmasherDepot), "-o", $rtSer) | Out-Null
 
     # Verify round-tripped q115_afterlife.questphase
@@ -867,11 +1038,42 @@ try {
     $rtAftObj = $rtAftRaw | ConvertFrom-Json
     $rtAftEdges = Build-ResolvedEdgeList $rtAftObj
     $has62ToPause = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq 62 -and $_.Dst.NodeId -eq $pauseId }).Count -eq 1
+    $hasPauseToGuard = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $pauseId -and $_.Dst.NodeId -eq $aftGuardId }).Count -eq 1
+    $hasGuardTrueToMark = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $aftGuardId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $aftMarkUsedNode.Data.id }).Count -eq 1
     $has62To69 = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq 62 -and $_.Dst.NodeId -eq 69 }).Count -eq 1
+    $has69OutSoloTo70 = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq 69 -and $_.Src.SockName -eq "OutSolo" -and $_.Dst.NodeId -eq 70 -and $_.Dst.SockName -eq "InSolo" }).Count -eq 1
     $hasCutTo69 = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $cutId -and $_.Dst.NodeId -eq 69 -and $_.Dst.SockName -eq "CutDestination" }).Count -eq 1
     $hasCloseTo70Solo = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $closeHanakoNode.Data.id -and $_.Dst.NodeId -eq 70 -and $_.Dst.SockName -eq "InSolo" }).Count -eq 1
-    if (-not ($has62ToPause -and $has62To69 -and $hasCutTo69 -and $hasCloseTo70Solo)) {
-        throw "Round-trip q115_afterlife.questphase edge verification failed (62->pause=$has62ToPause, 62->69=$has62To69, cut->69=$hasCutTo69, close->70.InSolo=$hasCloseTo70Solo)."
+    if (-not ($has62ToPause -and $hasPauseToGuard -and $hasGuardTrueToMark -and $has62To69 -and $has69OutSoloTo70 -and $hasCutTo69 -and $hasCloseTo70Solo)) {
+        throw "Round-trip q115_afterlife.questphase edge verification failed (62->pause=$has62ToPause, pause->guard=$hasPauseToGuard, guardTrue->mark=$hasGuardTrueToMark, 62->69=$has62To69, 69.OutSolo->70.InSolo=$has69OutSoloTo70, cut->69=$hasCutTo69, close->70.InSolo=$hasCloseTo70Solo)."
+    }
+
+    # Verify round-tripped q115_00_hanako.questphase
+    $rtHanRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_00_hanako.questphase.json") -Raw -Encoding UTF8
+    if ($rtHanRaw -notmatch '"im_sorry_little_one"' -or $rtHanRaw -notmatch '"edgerunners_trigger_direct_reaper"' -or $rtHanRaw -notmatch '"OutSolo"') {
+        throw "Round-trip q115_00_hanako.questphase missing expected fact or OutSolo strings."
+    }
+    $rtHanObj = $rtHanRaw | ConvertFrom-Json
+    $rtHanCtx = Build-GraphContext $rtHanObj
+    $rtHanN40 = Get-NodeById $rtHanCtx 40
+    if ($null -eq $rtHanN40 -or $rtHanN40.Data.condition.Data.type.Data.factName -ne "im_sorry_little_one" -or $rtHanN40.Data.condition.Data.type.Data.comparisonType -ne "Greater" -or [int]$rtHanN40.Data.condition.Data.type.Data.value -ne 0) {
+        throw "Round-trip q115_00_hanako [40] im_sorry_little_one > 0 condition was unexpectedly modified."
+    }
+    $rtHanOutSoloNode = Get-NodeById $rtHanCtx $hanOutSoloId
+    if ($null -eq $rtHanOutSoloNode -or $rtHanOutSoloNode.Data.'$type' -ne "questOutputNodeDefinition" -or $rtHanOutSoloNode.Data.socketName.'$value' -ne "OutSolo" -or $rtHanOutSoloNode.Data.type -ne "Terminating") {
+        throw "Round-trip q115_00_hanako OutSolo output node mismatch."
+    }
+    $rtHanEdges = Build-ResolvedEdgeList $rtHanObj
+    $han40Outs = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq 40 })
+    if ($han40Outs.Count -ne 1 -or $han40Outs[0].Dst.NodeId -ne $hanCondId) {
+        throw "Round-trip q115_00_hanako [40].Out must connect solely to hanCond [$hanCondId] (found $($han40Outs.Count) edge(s))."
+    }
+    $hanFalseTo36 = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 36 -and $_.Dst.SockName -eq "In1" }).Count -eq 1
+    $hanTrueToMark = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $hanMarkUsedNode.Data.id }).Count -eq 1
+    $hanCutTo3 = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCutId -and $_.Dst.NodeId -eq 3 -and $_.Dst.SockName -eq "CutDestination" }).Count -eq 1
+    $hanCloseToOutSolo = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCloseNode.Data.id -and $_.Dst.NodeId -eq $hanOutSoloId }).Count -eq 1
+    if (-not ($hanFalseTo36 -and $hanTrueToMark -and $hanCutTo3 -and $hanCloseToOutSolo)) {
+        throw "Round-trip q115_00_hanako.questphase edge verification failed (false->36=$hanFalseTo36, true->mark=$hanTrueToMark, cut->3=$hanCutTo3, close->OutSolo=$hanCloseToOutSolo)."
     }
 
     # Verify round-tripped q115_solo_smasher.questphase + strict True-branch edge isolation
@@ -911,7 +1113,7 @@ try {
     }
 
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115_afterlife Direct Reaper + q115_solo_smasher isolated Smasher skip)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115_afterlife + q115_00_hanako Direct Reaper + q115_solo_smasher isolated Smasher skip)." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

@@ -57,6 +57,9 @@ public class EdgerunnersPendingSpawn {
   public let usedVanillaPanamFallback: Bool;
   public let isPassiveSocial: Bool;
   public let isIsolatedNeutral: Bool;
+  public let targetPos: Vector4;
+  public let targetRot: EulerAngles;
+  public let hasTargetTransform: Bool;
 }
 
 public class EdgerunnersSpawnedMember {
@@ -892,11 +895,16 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
     let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
 
     let i: Int32 = 0;
     while i < ArraySize(requestResult.spawnedObjects) {
       let npc: ref<NPCPuppet> = requestResult.spawnedObjects[i] as NPCPuppet;
       if IsDefined(npc) {
+        // Lock spawned puppet strictly to the requested coordinates & facing to eliminate PreventionSpawnSystem drift.
+        if pending.hasTargetTransform && IsDefined(tp) {
+          tp.Teleport(npc, pending.targetPos, pending.targetRot);
+        }
         let entID: EntityID = npc.GetEntityID();
         let label: String = this.GetDisplayLabelForRole(pending.role);
 
@@ -987,6 +995,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
             SenseComponent.RequestMainPresetChange(npc, "FollowerCombat");
           }
         } else if Equals(pending.role, EdgerunnersCastRole.Smasher) {
+          npc.SetIsDefeatMechanicActive(false);
           let targetPct: Float = this.m_pendingSmasherHealthPercent;
           this.m_pendingSmasherHealthPercent = 100.0;
           if targetPct < 99.5 {
@@ -1113,9 +1122,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.TeleportToGroundSafeInternal(pos.X, pos.Y, pos.Z, EdgerunnersConfig.VikClinicWakeupYaw(), true);
   }
 
-  // Teleports V to the Badlands Gas Station dataterm (~8m SW of the dumpster) for Save Kiwi.
+  // Teleports V to the Badlands Gas Station NE forecourt approach facing the front dumpster for Save Kiwi.
   public func TeleportToBadlandsGasStation() -> Void {
-    this.TeleportToGroundSafe(1475.89, -1406.01, 51.26, -20.0);
+    this.TeleportToGroundSafe(1523.74, -1365.36, 51.50, 143.0);
   }
 
   public func TeleportToGroundSafe(x: Float, y: Float, approxZ: Float, yaw: Float) -> Void {
@@ -1264,7 +1273,16 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
 
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, Vector4.Normalize2D(faceDir));
+    let targetRot: EulerAngles;
+    targetRot.Roll = 0.0;
+    targetRot.Pitch = 0.0;
+    targetRot.Yaw = 0.0;
+    if Vector4.Length2D(faceDir) > 0.001 {
+      let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+      WorldTransform.SetOrientationFromDir(xform, normDir);
+      let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+      targetRot.Yaw = dirRot.Yaw;
+    }
 
     let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
     if reqID != 0u {
@@ -1275,6 +1293,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.usedVanillaPanamFallback = usedVanillaPanam;
       pending.isPassiveSocial = isPassiveSocial;
       pending.isIsolatedNeutral = false;
+      pending.targetPos = spawnPos;
+      pending.targetRot = targetRot;
+      pending.hasTargetTransform = true;
       ArrayPush(this.m_pendingSpawns, pending);
     }
   }
@@ -1299,7 +1320,16 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
 
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, Vector4.Normalize2D(faceDir));
+    let targetRot: EulerAngles;
+    targetRot.Roll = 0.0;
+    targetRot.Pitch = 0.0;
+    targetRot.Yaw = 0.0;
+    if Vector4.Length2D(faceDir) > 0.001 {
+      let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+      WorldTransform.SetOrientationFromDir(xform, normDir);
+      let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+      targetRot.Yaw = dirRot.Yaw;
+    }
 
     let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
     if reqID != 0u {
@@ -1310,6 +1340,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.usedVanillaPanamFallback = false;
       pending.isPassiveSocial = false;
       pending.isIsolatedNeutral = true;
+      pending.targetPos = spawnPos;
+      pending.targetRot = targetRot;
+      pending.hasTargetTransform = true;
       ArrayPush(this.m_pendingSpawns, pending);
     }
   }
@@ -1367,7 +1400,16 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
 
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, Vector4.Normalize2D(faceDir));
+    let targetRot: EulerAngles;
+    targetRot.Roll = 0.0;
+    targetRot.Pitch = 0.0;
+    targetRot.Yaw = 0.0;
+    if Vector4.Length2D(faceDir) > 0.001 {
+      let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+      WorldTransform.SetOrientationFromDir(xform, normDir);
+      let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+      targetRot.Yaw = dirRot.Yaw;
+    }
 
     let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
     if reqID != 0u {
@@ -1377,6 +1419,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.isHostile = isHostile;
       pending.usedVanillaPanamFallback = usedVanillaPanam;
       pending.isPassiveSocial = false;
+      pending.targetPos = spawnPos;
+      pending.targetRot = targetRot;
+      pending.hasTargetTransform = true;
       ArrayPush(this.m_pendingSpawns, pending);
     }
   }

@@ -100,11 +100,19 @@ try {
     }
     $falcoContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_falco" } | Select-Object -First 1
     $falcoConv = if ($null -ne $falcoContact) { $falcoContact.Data.entries | Where-Object { $_.Data.id -eq "falco_loose_ends" } | Select-Object -First 1 } else { $null }
+    $falcoWakeupMsg = if ($null -ne $falcoConv) { $falcoConv.Data.entries | Where-Object { $_.Data.id -eq "msg_falco_vik_wakeup" } | Select-Object -First 1 } else { $null }
     $falcoMsg = if ($null -ne $falcoConv) { $falcoConv.Data.entries | Where-Object { $_.Data.id -eq "msg_falco_david_lost" } | Select-Object -First 1 } else { $null }
-    if ($null -eq $falcoMsg) {
-        throw "Source edgerunners2076.journal.json missing Falco contact 'edgerunners_falco/falco_loose_ends/msg_falco_david_lost'."
+    if ($null -eq $falcoWakeupMsg -or $null -eq $falcoMsg) {
+        throw "Source edgerunners2076.journal.json missing Falco messages ('msg_falco_vik_wakeup' or 'msg_falco_david_lost')."
     }
-    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, contacts='edgerunners_faraday' + 'edgerunners_falco', zero LocKey# prefixes)."
+    $kiwiContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_kiwi" } | Select-Object -First 1
+    $kiwiConv = if ($null -ne $kiwiContact) { $kiwiContact.Data.entries | Where-Object { $_.Data.id -eq "kiwi_thread" } | Select-Object -First 1 } else { $null }
+    $kiwiSosMsg = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_gas_sos" } | Select-Object -First 1 } else { $null }
+    $kiwiSavedMsg = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_saved_thanks" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $kiwiSosMsg -or $null -eq $kiwiSavedMsg) {
+        throw "Source edgerunners2076.journal.json missing Kiwi contact messages ('edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos' or 'msg_kiwi_saved_thanks')."
+    }
+    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, contacts='edgerunners_faraday' + 'edgerunners_falco' + 'edgerunners_kiwi', zero LocKey# prefixes)."
 
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force
@@ -396,7 +404,7 @@ public static class EdgerunnersFnv1a64 {
         throw "Round-trip '02b_storm_arasaka_tower' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
     }
     $rtStormOff = $rtMetaStormPin.Data.offset
-    if ([math]::Abs([double]$rtStormOff.X + 1441.10) -gt 0.25 -or [math]::Abs([double]$rtStormOff.Y - 211.61) -gt 0.25) {
+    if ([math]::Abs([double]$rtStormOff.X + 1445.65) -gt 0.25 -or [math]::Abs([double]$rtStormOff.Y - 105.50) -gt 0.25) {
         throw "Round-trip '02b_storm_arasaka_tower' GPS mappin offset mismatch ($($rtStormOff.X), $($rtStormOff.Y), $($rtStormOff.Z))."
     }
     $rtContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_faraday" } | Select-Object -First 1
@@ -409,9 +417,17 @@ public static class EdgerunnersFnv1a64 {
     }
     $rtFalcoContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_falco" } | Select-Object -First 1
     $rtFalcoConv = if ($null -ne $rtFalcoContact) { $rtFalcoContact.Data.entries | Where-Object { $_.Data.id -eq "falco_loose_ends" } | Select-Object -First 1 } else { $null }
+    $rtFalcoWakeupMsg = if ($null -ne $rtFalcoConv) { $rtFalcoConv.Data.entries | Where-Object { $_.Data.id -eq "msg_falco_vik_wakeup" } | Select-Object -First 1 } else { $null }
     $rtFalcoMsg = if ($null -ne $rtFalcoConv) { $rtFalcoConv.Data.entries | Where-Object { $_.Data.id -eq "msg_falco_david_lost" } | Select-Object -First 1 } else { $null }
-    if ($null -eq $rtFalcoMsg) {
-        throw "Round-trip Falco SMS contact mismatch (missing 'edgerunners_falco/falco_loose_ends/msg_falco_david_lost')."
+    if ($null -eq $rtFalcoWakeupMsg -or $null -eq $rtFalcoMsg) {
+        throw "Round-trip Falco SMS contact mismatch (missing 'msg_falco_vik_wakeup' or 'msg_falco_david_lost')."
+    }
+    $rtKiwiContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_kiwi" } | Select-Object -First 1
+    $rtKiwiConv = if ($null -ne $rtKiwiContact) { $rtKiwiContact.Data.entries | Where-Object { $_.Data.id -eq "kiwi_thread" } | Select-Object -First 1 } else { $null }
+    $rtKiwiSosMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_gas_sos" } | Select-Object -First 1 } else { $null }
+    $rtKiwiSavedMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_saved_thanks" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtKiwiSosMsg -or $null -eq $rtKiwiSavedMsg) {
+        throw "Round-trip Kiwi SMS contact mismatch (missing 'edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos' or 'msg_kiwi_saved_thanks')."
     }
     $gpsPins = 0
     foreach ($objEntry in $rtObjectives) {

@@ -102,6 +102,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   private let m_panamBleedoutDelayID: DelayID;
   private let m_mitchBleedoutDelayID: DelayID;
   private let m_lastPlayerHitSmasherTime: Float;
+  private let m_isKillingSmasher: Bool;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersMortalitySystem";
@@ -118,6 +119,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_panamBleedoutDelayID = GetInvalidDelayID();
     this.m_mitchBleedoutDelayID = GetInvalidDelayID();
     this.m_lastPlayerHitSmasherTime = -999.0;
+    this.m_isKillingSmasher = false;
   }
 
   public func OnDetach() -> Void {
@@ -126,6 +128,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_panamPuppet = null;
     this.m_mitchPuppet = null;
     this.m_lastPlayerHitSmasherTime = -999.0;
+    this.m_isKillingSmasher = false;
   }
 
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
@@ -134,6 +137,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_panamPuppet = null;
     this.m_mitchPuppet = null;
     this.m_lastPlayerHitSmasherTime = -999.0;
+    this.m_isKillingSmasher = false;
   }
 
   // ---------------------------------------------------------------------------
@@ -768,7 +772,19 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     if mortSys.IsSmasherPuppet(npc) {
       EdgerunnersMortalitySystem.TryRecordSmasherEngagement(npc);
-      return false;
+      if !mortSys.m_isKillingSmasher {
+        mortSys.m_isKillingSmasher = true;
+        let gi: GameInstance = npc.GetGame();
+        npc.SetIsDefeatMechanicActive(false);
+        let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+        if IsDefined(stateSys) {
+          stateSys.RecordSmasherDefeated();
+        }
+        let playerObj: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+        npc.Kill(playerObj, true, false);
+        mortSys.m_isKillingSmasher = false;
+      }
+      return true;
     }
     let allyIdx: Int32 = mortSys.GetMortalAllyIndexForPuppet(npc);
     if allyIdx < 0 {
