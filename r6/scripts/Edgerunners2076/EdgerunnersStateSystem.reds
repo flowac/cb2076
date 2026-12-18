@@ -1746,7 +1746,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     );
   }
 
-  private func CancelKiwiCountdownTimer() -> Void {
+  public func CancelKiwiCountdownTimer() -> Void {
     if this.m_kiwiCountdownDelayID != GetInvalidDelayID() {
       let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
       if IsDefined(ds) {
