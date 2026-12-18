@@ -405,6 +405,76 @@
                                         },
                                         "optional": 1
                                       }
+                                    },
+                                    {
+                                      "HandleId": "55",
+                                      "Data": {
+                                        "$type": "gameJournalQuestObjective",
+                                        "counter": 0,
+                                        "description": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Obj_MeetHanakoEmbers"
+                                        },
+                                        "districtID": "Districts.CityCenter",
+                                        "entries": [
+                                          {
+                                            "HandleId": "56",
+                                            "Data": {
+                                              "$type": "gameJournalQuestMapPin",
+                                              "enableGPS": 1,
+                                              "entries": [],
+                                              "id": "pin_meet_hanako_embers",
+                                              "journalEntryOverrideDataList": [],
+                                              "mappinData": {
+                                                "$type": "gamemappinsMappinData",
+                                                "active": 1,
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_MeetHanakoEmbers",
+                                                "localizedCaption": {
+                                                  "unk1": "0",
+                                                  "value": "Edgerunners2076_Journal_Obj_MeetHanakoEmbers"
+                                                },
+                                                "mappinType": {
+                                                  "$type": "TweakDBID",
+                                                  "$storage": "string",
+                                                  "$value": "Mappins.QuestStaticMappinDefinition"
+                                                },
+                                                "scriptData": null,
+                                                "variant": "DefaultQuestVariant",
+                                                "visibleThroughWalls": 1
+                                              },
+                                              "offset": {
+                                                "$type": "Vector3",
+                                                "X": -1790.16,
+                                                "Y": -481.79,
+                                                "Z": 12.23
+                                              },
+                                              "slotName": {
+                                                "$type": "CName",
+                                                "$storage": "string",
+                                                "$value": "None"
+                                              },
+                                              "uiAnimation": {
+                                                "$type": "TweakDBID",
+                                                "$storage": "uint64",
+                                                "$value": "0"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "id": "04b_meet_hanako_embers",
+                                        "itemID": {
+                                          "$type": "TweakDBID",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "journalEntryOverrideDataList": [],
+                                        "locationPrefabRef": {
+                                          "$type": "NodeRef",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "optional": 1
+                                      }
                                     }
                                   ],
                                   "id": "phase_main",

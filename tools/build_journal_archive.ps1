@@ -77,8 +77,8 @@ try {
     $questNode = $questEntry.Data
     $phaseNode = $questNode.entries[1].Data
     $srcObjCount = @($phaseNode.entries).Count
-    if ($srcObjCount -ne 5) {
-        throw "Expected 5 quest objectives under '$($phaseNode.id)', found $srcObjCount."
+    if ($srcObjCount -ne 6) {
+        throw "Expected 6 quest objectives under '$($phaseNode.id)', found $srcObjCount."
     }
     $metaQuest = $metaFolder.Data.entries | Where-Object { $_.Data.id -eq "02_sickness" } | Select-Object -First 1
     $metaPhase = if ($null -ne $metaQuest) { $metaQuest.Data.entries | Where-Object { $_.Data.id -eq "q115" } | Select-Object -First 1 } else { $null }

@@ -324,10 +324,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       this.EnsureMonitorRunning();
     }
-    let devilArmed: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
-      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0;
-    if devilArmed || this.NeedsDirectReaperRecovery(qs) {
+    let directReaperAvail: Bool = this.IsDirectReaperAvailable(qs);
+    if directReaperAvail && qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 0 {
       this.EnsureStormArasakaObjectiveActive();
+    }
+    if directReaperAvail || this.IsEmbersTrapActive(qs) {
       this.EnsureMonitorRunning();
     }
     this.RefreshWorldProgressionWatches();
@@ -396,6 +397,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
 
+    let directReaperAvail: Bool = this.IsDirectReaperAvailable(qs);
+    if directReaperAvail && qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 0 {
+      this.EnsureStormArasakaObjectiveActive();
+    }
+
     if desiredKind == 0 {
       this.UnregisterActWaypointMappin();
       let kiwiGasMonitorNeeded: Bool = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1
@@ -407,9 +413,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let room101MonitorNeeded: Bool = gauntletCleared == 1
         && qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0
         && smasherAttempted == 0;
-      let endgameMonitorNeeded: Bool = (qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
-        && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0)
-        || this.NeedsDirectReaperRecovery(qs);
+      let endgameMonitorNeeded: Bool = directReaperAvail || this.IsEmbersTrapActive(qs);
       if (honeypot == 0 && kiwiFailed == 0 && davidDead == 0 && smasherAttempted == 0)
         || csEligible
         || this.m_constructionSiteSpawned
@@ -498,13 +502,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
-  // Adam Smasher's starting HP in Corpo Plaza: 100% baseline, -20% for each surviving Lucy/Rebecca
-  // (60% both alive, 80% one alive, 100% both dead).
+  // Adam Smasher's starting HP in Corpo Plaza: 100% baseline, -20% for each surviving David/Lucy/Rebecca
+  // (40% all 3 alive, 60% 2 alive, 80% 1 alive, 100% all 3 dead).
   public const func ComputeSmasherStartingHealthPercent() -> Float {
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(this.GetGameInstance());
     let pct: Float = 100.0;
     if !IsDefined(stateSys) {
       return pct;
+    }
+    if !stateSys.IsDavidDead() {
+      pct -= 20.0;
     }
     if !stateSys.IsLucyDead() {
       pct -= 20.0;
@@ -2044,19 +2051,20 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     // E. Endgame Choice Monitors: Embers Elevator Trap (backup Z >= 13.5 inside lift) & Arasaka Tower Front Entrance/Vestibule Solo Trigger
-    let devilArmed: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
-      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0;
-    let reaperRecovery: Bool = this.NeedsDirectReaperRecovery(qs);
-    if devilArmed || reaperRecovery {
+    let directReaperAvailable: Bool = this.IsDirectReaperAvailable(qs);
+    let embersTrapActive: Bool = this.IsEmbersTrapActive(qs);
+    if directReaperAvailable || embersTrapActive {
       keepRunning = true;
-      if devilArmed
+      if embersTrapActive
         && !this.m_embersTrapTriggered
         && LiftDevice.IsPlayerInsideElevator(gi)
         && Vector4.Distance2D(vPos, EdgerunnersConfig.EmbersElevatorCenterPosition()) <= 3.0
         && vPos.Z >= 13.5 {
         this.TriggerEmbersElevatorTrap();
       }
-      if !VehicleComponent.IsMountedToVehicle(gi, player.GetEntityID()) {
+      if directReaperAvailable
+        && !this.m_corpoPlazaActive
+        && !VehicleComponent.IsMountedToVehicle(gi, player.GetEntityID()) {
         if vPos.X >= -1454.0 && vPos.X <= -1437.0
           && vPos.Y >= 103.0 && vPos.Y <= 128.0
           && vPos.Z >= 11.0 && vPos.Z <= 21.0 {
@@ -2098,7 +2106,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.RestoreNocturneOp55N1();
     if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0 {
       qs.SetFact(EdgerunnersFacts.DevilTrapArmed(), 1);
-      this.EnsureStormArasakaObjectiveActive();
+      if this.IsDirectReaperAvailable(qs) {
+        this.EnsureStormArasakaObjectiveActive();
+      }
       this.EnsureMonitorRunning();
     }
     if showCompletionToast {
@@ -2109,10 +2119,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
+  public const func IsEmbersTrapActive(qs: ref<QuestsSystem>) -> Bool {
+    return IsDefined(qs)
+      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0
+      && qs.GetFact(n"q115_done") == 0;
+  }
+
   public func TriggerEmbersElevatorTrap() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 0 || this.m_embersTrapTriggered {
+    if !IsDefined(qs) || !this.IsEmbersTrapActive(qs) || this.m_embersTrapTriggered {
       return;
     }
     this.m_embersTrapTriggered = true;
@@ -2128,11 +2144,33 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
-  private func NeedsDirectReaperRecovery(qs: ref<QuestsSystem>) -> Bool {
+  private const func NeedsDirectReaperRecovery(qs: ref<QuestsSystem>) -> Bool {
     return IsDefined(qs)
       && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 1
       && qs.GetFact(n"im_sorry_little_one") == 0
       && qs.GetFact(n"q115_done") == 0;
+  }
+
+  public const func IsDirectReaperAvailable(qs: ref<QuestsSystem>) -> Bool {
+    if !IsDefined(qs) || qs.GetFact(n"q115_done") != 0 {
+      return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) != 0 && !this.NeedsDirectReaperRecovery(qs) {
+      return false;
+    }
+    if qs.GetFact(n"q115_active") == 1 {
+      return true;
+    }
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(this.GetGameInstance());
+    if !IsDefined(jm) {
+      return false;
+    }
+    let phaseEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115", "gameJournalQuestPhase");
+    if IsDefined(phaseEntry) && Equals(jm.GetEntryState(phaseEntry), gameJournalEntryState.Active) {
+      return true;
+    }
+    let hanakoEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115/02_meet_hanako", "gameJournalQuestObjective");
+    return IsDefined(hanakoEntry) && Equals(jm.GetEntryState(hanakoEntry), gameJournalEntryState.Active);
   }
 
   private func SendNativePhoneSms(contactPath: String, convPath: String, msgPath: String) -> Bool {
@@ -2156,14 +2194,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   public func TriggerDirectReaperAssault() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-    if !IsDefined(qs) {
+    if !IsDefined(qs) || !this.IsDirectReaperAvailable(qs) {
       return;
     }
-    let normalArmed: Bool = qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
-      && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0;
-    let recoveryArmed: Bool = this.NeedsDirectReaperRecovery(qs);
-    if !normalArmed && !recoveryArmed {
-      return;
+    if qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1 {
+      this.RestoreNocturneOp55N1();
     }
     qs.SetFact(n"q115_test_def_solo", 1);
     qs.SetFact(EdgerunnersFacts.TriggerDirectReaper(), 1);
@@ -3017,6 +3052,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if Equals(objId, "03_badlands_extract") { return "pin_badlands_extract"; }
     if Equals(objId, "03b_save_kiwi") { return "pin_save_kiwi"; }
     if Equals(objId, "04_corpo_plaza") { return "pin_corpo_plaza"; }
+    if Equals(objId, "04b_meet_hanako_embers") { return "pin_meet_hanako_embers"; }
     return "";
   }
 
@@ -3117,6 +3153,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "01_talk_kiwi", gameJournalEntryState.Succeeded, false);
       this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Succeeded, false);
       this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Failed, false);
+      this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       if !Equals(jm.GetEntryState(quest), gameJournalEntryState.Failed) {
         jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Failed, JournalNotifyOption.Notify);
       }
@@ -3138,6 +3175,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       } else {
         this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Succeeded, false);
       }
+      this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       if kiwiOpen {
         this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
         this.UnregisterGasStationKiwiMappin();
@@ -3163,6 +3201,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Inactive, false);
         this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
         this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Failed, false, -1);
+        this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
         if !Equals(jm.GetEntryState(quest), gameJournalEntryState.Failed) {
           jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Failed, JournalNotifyOption.Notify);
         }
@@ -3183,6 +3222,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
       }
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Failed, false, -1);
+      this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       if hasOpenLooseEnds {
         if !Equals(jm.GetEntryState(quest), gameJournalEntryState.Active) {
           jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
@@ -3223,6 +3263,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       this.SetJournalObjectiveState(jm, "03_badlands_extract", immunoState, false, immunoPinMode);
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack, plazaPinMode);
+      this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Active, false);
       return;
     }
 
@@ -3236,6 +3277,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Succeeded, false);
       }
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack, plazaPinMode2);
+      this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Active, false);
       return;
     }
 
@@ -3244,6 +3286,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "02_badlands_honeypot", gameJournalEntryState.Active, shouldTrack);
       this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
+      this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       return;
     }
 
@@ -3253,6 +3296,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
+    this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
   }
 
   private func ResetJournalEntryInactive(jm: ref<JournalManager>, path: String, typeName: String) -> Void {
@@ -3275,6 +3319,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
+      this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
     }
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_faraday/faraday_blackmail/ch_faraday_reply/reply_think", "gameJournalPhoneChoiceEntry");
@@ -3373,6 +3418,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       ArrayPush(objIds, "03_badlands_extract");
       ArrayPush(objIds, "03b_save_kiwi");
       ArrayPush(objIds, "04_corpo_plaza");
+      ArrayPush(objIds, "04b_meet_hanako_embers");
       let oi: Int32 = 0;
       while oi < ArraySize(objIds) {
         let oid: String = objIds[oi];
@@ -3585,24 +3631,24 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let c0: ListChoiceData;
     c0.inputActionName = n"None";
-    c0.localizedName = "[15 INT] Inspect Shard";
-    if is15Int {
-      ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
-      ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.Blueline);
-    } else {
-      ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.CheckFailed);
-    }
+    c0.localizedName = "Take Shard Without Inspecting";
+    ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
 
     let c1: ListChoiceData;
     c1.inputActionName = n"None";
-    c1.localizedName = "Take Shard Without Inspecting";
-    ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
+    c1.localizedName = "[15 INT] Inspect Shard";
+    if is15Int {
+      ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
+      ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.Blueline);
+    } else {
+      ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.CheckFailed);
+    }
 
     let choices: array<ListChoiceData>;
     ArrayPush(choices, c0);
     ArrayPush(choices, c1);
 
-    let defaultIdx: Int32 = is15Int ? 0 : 1;
+    let defaultIdx: Int32 = 0;
     if this.ShowScrollableDialogHub(207601, "Kiwi", choices, defaultIdx) {
       this.m_afterlifeKiwiPromptIs15Int = is15Int;
     }
@@ -3676,6 +3722,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       FTLog(s"[Edgerunners2076] OnAction ChoiceApply hubId=\(hubId) selIdx=\(selIdx)");
       if hubId == 207601 {
         if selIdx == 0 {
+          this.TakeKiwiShardWithoutInspecting();
+          return true;
+        }
+        if selIdx == 1 {
           if this.GetPlayerEffectiveIntelligence() >= 15 {
             this.ClearAfterlifeKiwiPrompt();
             this.ActivateEdgerunnersJournalQuest();
@@ -3684,8 +3734,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           }
           return false;
         }
-        this.TakeKiwiShardWithoutInspecting();
-        return true;
+        return false;
       }
       if hubId == 207602 {
         this.ResolveKiwiTrackerOffer(selIdx == 0);
@@ -4015,6 +4064,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     qs.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
     qs.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
+    if this.IsDirectReaperAvailable(qs) {
+      this.EnsureStormArasakaObjectiveActive();
+      this.EnsureMonitorRunning();
+    }
     this.SyncHudTrackerIfChanged();
     this.DebugLog("Restored Nocturne Op55N1 (02_sickness / q115*) journal entries to Active.");
   }
@@ -5271,16 +5324,15 @@ protected cb func OnGoToFloor(evt: ref<GoToFloor>) -> Bool {
   let res: Bool = wrappedMethod(evt);
   let gi: GameInstance = this.GetGame();
   let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   if IsDefined(qs)
-    && qs.GetFact(EdgerunnersFacts.DevilTrapArmed()) == 1
+    && IsDefined(encSys)
+    && encSys.IsEmbersTrapActive(qs)
     && (this.IsPlayerInsideLift() || LiftDevice.IsPlayerInsideElevator(gi)) {
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
     let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerControlledGameObject() : null;
     if IsDefined(player) && Vector4.Distance2D(player.GetWorldPosition(), EdgerunnersConfig.EmbersElevatorCenterPosition()) <= 3.0 {
-      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-      if IsDefined(encSys) {
-        encSys.TriggerEmbersElevatorTrap();
-      }
+      encSys.TriggerEmbersElevatorTrap();
     }
   }
   return res;
