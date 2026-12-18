@@ -334,7 +334,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Listen carefully, V. Counterintel already tagged your bio-sig at Corpo Plaza. Hunting you—and every survivor from that little crew—is now Arasaka's #1 priority. Play hero and they'll sweep everyone you care about off the board. Cooperate with Arasaka now—it's the only way anyone walks out of Night City alive.",
+            "femaleVariant": "Listen carefully, V. Arasaka already knows you're involved, and Counterintel is moving to tie up all loose ends—you and everyone connected to that crew. Don't make this harder than it has to be. Go to Embers immediately and surrender on good terms while that offer is still on the table.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_SMS_FaradayThreat"
@@ -415,6 +415,13 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_SMS_KiwiSavedThanks"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Meet Hanako at Embers",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_MeetHanakoEmbers"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",

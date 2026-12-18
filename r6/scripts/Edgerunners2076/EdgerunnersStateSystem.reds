@@ -592,6 +592,10 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     return this.GetFact(EdgerunnersFacts.MaineDead()) == 1;
   }
 
+  public const func IsDavidDead() -> Bool {
+    return this.GetFact(EdgerunnersFacts.DavidDead()) == 1;
+  }
+
   public func RecordRebeccaDeath() -> Void {
     if this.GetFact(EdgerunnersFacts.RebeccaDead()) == 1 {
       return;
