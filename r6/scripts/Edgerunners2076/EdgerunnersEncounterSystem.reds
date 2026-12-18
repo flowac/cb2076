@@ -316,7 +316,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if qs.GetFact(EdgerunnersFacts.GhostPingActive()) == 1 && !this.m_hasGhostPingMappin {
       this.ActivateGhostPingMappin();
     }
-    if qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1 && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0 && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0 {
+    let plazaDone: Bool = qs.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) == 1
+      || qs.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1;
+    if !plazaDone && qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1 && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0 && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0 {
       if !this.m_hasGasStationKiwiMappin {
         this.RegisterGasStationDumpsterMappin();
       }
@@ -362,7 +364,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     // Re-sync optional pins for Save Kiwi and Sunset Motel Room 101 Prototype Immunoblocker if still open.
-    if qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1
+    if plazaResolved == 0 && smasherDefeated == 0
+      && qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1
       && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
       && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0
       && !this.m_hasGasStationKiwiMappin {
@@ -397,8 +400,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.UnregisterActWaypointMappin();
       let kiwiGasMonitorNeeded: Bool = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1
         && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0
-        && (qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
-          || (qs.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 0
+        && ((plazaResolved == 0 && smasherDefeated == 0 && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0)
+          || (qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 1
+            && qs.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 0
             && qs.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 0));
       let room101MonitorNeeded: Bool = gauntletCleared == 1
         && qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0
@@ -494,9 +498,21 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
-  // Adam Smasher's starting HP in Corpo Plaza (80%).
+  // Adam Smasher's starting HP in Corpo Plaza: 100% baseline, -20% for each surviving Lucy/Rebecca
+  // (60% both alive, 80% one alive, 100% both dead).
   public const func ComputeSmasherStartingHealthPercent() -> Float {
-    return 80.0;
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(this.GetGameInstance());
+    let pct: Float = 100.0;
+    if !IsDefined(stateSys) {
+      return pct;
+    }
+    if !stateSys.IsLucyDead() {
+      pct -= 20.0;
+    }
+    if !stateSys.IsRebeccaDead() {
+      pct -= 20.0;
+    }
+    return ClampF(pct, 1.0, 100.0);
   }
 
   private const func GetPlayerEffectiveIntelligence() -> Int32 {
@@ -1111,8 +1127,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let smasherPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 20.0, 0.0);
     let davidPos: Vector4 = this.OffsetGroundPos(vPos, vForward, vRight, 11.0, -3.5);
 
+    let alreadyAttempted: Bool = IsDefined(qs) && qs.GetFact(EdgerunnersFacts.SmasherAttempted()) == 1;
     let smasherPct: Float = this.ComputeSmasherStartingHealthPercent();
     let davidStartPct: Float = stateSys.FreezeDavidCountdownForCorpoPlaza();
+    if !alreadyAttempted && (!IsDefined(qs) || qs.GetFact(EdgerunnersFacts.OverridePickedUp()) == 0) {
+      davidStartPct = MaxF(1.0, davidStartPct * 0.5);
+      if IsDefined(qs) {
+        qs.SetFact(EdgerunnersFacts.DavidCountdownStarted(), 1);
+        qs.SetFact(EdgerunnersFacts.DavidStartingHpPct(), Max(1, RoundF(davidStartPct)));
+      }
+    }
 
     // Gate every ally on dead facts; spawn surviving Edgerunners crew (David, Rebecca, Lucy)
     // vs Adam Smasher (Aldecaldos remain Badlands-only; Maine is already KIA).
@@ -1138,7 +1162,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       fb.ShowWarningBanner(s"CORPO PLAZA — ADAM SMASHER ENGAGED (INTEGRITY: \(pctInt)%)", 5.0, SimpleMessageType.Boss, true);
     }
     this.EnsureMonitorRunning();
-    this.DebugLog(s"Started Corpo Plaza Smasher encounter (smasherHP=\(pctInt)%).");
+    this.DebugLog(s"Started Corpo Plaza Smasher encounter (smasherHP=\(pctInt)%, davidHP=\(RoundF(davidStartPct))%).");
   }
 
   public func ApplyTacticalCoverPreset(npc: ref<NPCPuppet>, role: EdgerunnersCastRole) -> Void {
@@ -3083,7 +3107,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Failed, false);
     } else if kiwiSaved == 1 || kiwiDecided {
       this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Succeeded, false);
-    } else if kiwiGasActive == 1 {
+    } else if kiwiGasActive == 1 && plazaResolved == 0 && smasherDefeated == 0 {
       this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Active, false);
     } else {
       this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
@@ -3115,18 +3139,21 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Succeeded, false);
       }
       if kiwiOpen {
-        if !Equals(jm.GetEntryState(quest), gameJournalEntryState.Active) {
-          jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+        this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
+        this.UnregisterGasStationKiwiMappin();
+        qs.SetFact(EdgerunnersFacts.KiwiGasStationActive(), 0);
+        qs.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 0);
+        qs.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), 0);
+        let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(this.GetGameInstance());
+        if IsDefined(stateSys) {
+          stateSys.CancelKiwiCountdownTimer();
         }
-        this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Active, shouldTrack);
-        this.ArmEndgameChoiceAfterCompletion(false);
-      } else {
-        let justSucceeded: Bool = !Equals(jm.GetEntryState(quest), gameJournalEntryState.Succeeded);
-        if justSucceeded {
-          jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Succeeded, JournalNotifyOption.Notify);
-        }
-        this.ArmEndgameChoiceAfterCompletion(justSucceeded);
       }
+      let justSucceeded: Bool = !Equals(jm.GetEntryState(quest), gameJournalEntryState.Succeeded);
+      if justSucceeded {
+        jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Succeeded, JournalNotifyOption.Notify);
+      }
+      this.ArmEndgameChoiceAfterCompletion(justSucceeded);
       return;
     }
 
