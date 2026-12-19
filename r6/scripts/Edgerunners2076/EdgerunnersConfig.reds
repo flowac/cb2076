@@ -306,7 +306,7 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func ConstructionSiteLucyHackIntervalSec() -> Float {
-    return 4.0;
+    return 1.5;
   }
 
   public static func ConstructionSiteLucyHackMaxRange() -> Float {
@@ -322,7 +322,56 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func ConstructionSiteDavidSandyDilation() -> Float {
-    return 2.8;
+    return 1.5;
+  }
+
+  public static func DavidBaseTimeDilation() -> Float {
+    return 1.2;
+  }
+
+  public static func RebeccaBaseTimeDilation() -> Float {
+    return 1.3;
+  }
+
+  // Quadra Type-66 Revenge Ambush (replaces Construction Site NCPD when Rebecca died at All Foods).
+  public static func RevengeAmbushVehicleRecordID() -> TweakDBID {
+    return t"Vehicle.v_sport2_quadra_type66_sport";
+  }
+
+  public static func RevengeAmbushMaxAttempts() -> Int32 {
+    return 1;
+  }
+
+  public static func RevengeAmbushActiveDurationSec() -> Float {
+    return 30.0;
+  }
+
+  public static func RevengeAmbushCooldownMinSec() -> Int32 {
+    return 90;
+  }
+
+  public static func RevengeAmbushCooldownMaxSec() -> Int32 {
+    return 210;
+  }
+
+  public static func RevengeAmbushInitialDelaySec() -> Int32 {
+    return 15;
+  }
+
+  public static func RevengeAmbushDismountRange() -> Float {
+    return 28.0;
+  }
+
+  public static func RevengeAmbushDespawnRange() -> Float {
+    return 85.0;
+  }
+
+  public static func RevengeAmbushDisengageGraceSec() -> Float {
+    return 12.0;
+  }
+
+  public static func RevengeAmbushLucyCarHackIntervalSec() -> Float {
+    return 1.5;
   }
 
   // Verified Arroyo West industrial alley/warehouse yard (exterior_-12_-25_0_0; flat Z=7.55,

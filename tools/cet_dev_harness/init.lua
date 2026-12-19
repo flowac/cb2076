@@ -186,6 +186,11 @@ function EdgerunnersDev.DumpState()
     .. " rebecca_psycho_failed=" .. tostring(getFact("edgerunners_rebecca_psycho_failed"))
     .. " rebecca_psycho_done=" .. tostring(getFact("edgerunners_rebecca_psycho_done"))
     .. " construction_ncpd_done=" .. tostring(getFact("edgerunners_construction_ncpd_done")))
+  print("revenge_ambush_attempts=" .. tostring(getFact("edgerunners_revenge_ambush_attempts"))
+    .. " revenge_ambush_done=" .. tostring(getFact("edgerunners_revenge_ambush_done"))
+    .. " revenge_ambush_cd_active=" .. tostring(getFact("edgerunners_revenge_ambush_cd_active"))
+    .. " revenge_ambush_cd_sec=" .. tostring(getFact("edgerunners_revenge_ambush_cd_sec"))
+    .. " regina_lucy_warn_sent=" .. tostring(getFact("edgerunners_regina_lucy_warn_sent")))
   if stateSys then
     print("q115 Panam=" .. tostring(stateSys:CanCallPanamOnRooftop())
       .. " Rogue=" .. tostring(stateSys:CanCallRogueOnRooftop())
@@ -334,6 +339,9 @@ registerForEvent("onDraw", function()
     if ImGui.Button("Cleanup Encounters") then
       queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:CleanupAllEncounters() end end)
     end
+    if ImGui.Button("Trigger Revenge Ambush") then
+      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:StartRevengeAmbushTest() end end)
+    end
 
     ImGui.Separator()
     ImGui.Text("Map Teleports (Safe Offset Outside Triggers)")
@@ -377,12 +385,39 @@ registerForEvent("onDraw", function()
       queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-735.5, 2160.0, 53.05, 67.0) end end)
     end
     ImGui.SameLine()
-    if ImGui.Button("TP: Mikoshi Door") then
+    if ImGui.Button("Dev: Jump to Smasher Skip (Mikoshi)") then
       queueAction(function()
-        local c = getSystem(EdgerunnersDev.castSystemName)
-        if c then c:TeleportToIndoorSafe(-1410.71, 145.24, -26.65, -90.0) end
+        local qs = Game.GetQuestsSystem()
+        local jm = Game.GetJournalManager()
+        local fb = getSystem(EdgerunnersDev.feedbackSystemName)
+        if not qs or not jm then
+          print("[Edgerunners2076] Jump to Smasher Skip aborted: QuestsSystem or JournalManager unavailable.")
+          return
+        end
+        local hanakoEntry = jm:GetEntryByString("quests/meta/02_sickness/q115/02_meet_hanako", "gameJournalQuestObjective")
+        local hanakoState = hanakoEntry and jm:GetEntryState(hanakoEntry) or nil
+        local isHanakoActive = (hanakoState == gameJournalEntryState.Active)
+        local trigReaper = qs:GetFactStr("edgerunners_trigger_direct_reaper")
+        local sorryFact = qs:GetFactStr("im_sorry_little_one")
+        if (not isHanakoActive) or trigReaper ~= 0 or sorryFact ~= 0 then
+          local msg = "Requires an active 'Meet Hanako at Embers' (Nocturne Op55N1) save with trigger_direct_reaper=0."
+          print(string.format("[Edgerunners2076] Jump to Smasher Skip blocked: 02_meet_hanako=%s (Active=%s), trigger_direct_reaper=%d, im_sorry_little_one=%d — %s",
+            tostring(hanakoState), tostring(isHanakoActive), trigReaper, sorryFact, msg))
+          if fb then fb:ShowOnscreenMessage(msg, 5.0) end
+          return
+        end
+        print(string.format("[Edgerunners2076] Jump to Smasher Skip pre-state: 02_meet_hanako=Active, trigger_direct_reaper=%d, im_sorry_little_one=%d", trigReaper, sorryFact))
+        qs:SetFactStr("edgerunners_smasher_defeated", 1)
+        qs:SetFactStr("q115_test_def_solo", 3)
+        qs:SetFactStr("edgerunners_trigger_direct_reaper", 1)
+        qs:SetFactStr("im_sorry_little_one", 1)
         local e = getSystem(EdgerunnersDev.encounterSystemName)
         if e then e:SyncWatchesFromFacts() end
+        print(string.format("[Edgerunners2076] Jump to Smasher Skip post-state: smasher_defeated=%d, q115_test_def_solo=%d, trigger_direct_reaper=%d, im_sorry_little_one=%d",
+          qs:GetFactStr("edgerunners_smasher_defeated"),
+          qs:GetFactStr("q115_test_def_solo"),
+          qs:GetFactStr("edgerunners_trigger_direct_reaper"),
+          qs:GetFactStr("im_sorry_little_one")))
       end)
     end
 

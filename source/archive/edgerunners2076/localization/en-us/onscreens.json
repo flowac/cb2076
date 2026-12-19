@@ -502,6 +502,20 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Actually, the scan was not 100% sure about this. It looks like she might not be psycho after all... anyways, here is your 2000 eddie reward.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaAllFoodsKilled"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "By the way, I started getting angry calls from a netrunner who goes by Lucy, demanding the details on whoever took the job. I'm keeping my mouth shut, but you should watch your back, V.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaAllFoodsLucyWarning"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
             "femaleVariant": "High-Priority NCPD Alert: Northside Yard",
             "maleVariant": "",
             "primaryKey": 0,
@@ -513,6 +527,13 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaNcpdAlert"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V, NCPD just flagged a special high-priority scanner alert at the Northside construction yard — heavy chrome signatures matching two runners, David and Lucy. Check the pin if you want the bounty.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaNcpdAlertNoRebecca"
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",

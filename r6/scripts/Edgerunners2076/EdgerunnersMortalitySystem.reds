@@ -901,7 +901,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     return false;
   }
 
-  public func HandlePuppetDeath(npc: ref<NPCPuppet>) -> Void {
+  public func HandlePuppetDeath(npc: ref<NPCPuppet>, opt killedByPlayer: Bool) -> Void {
     if !IsDefined(npc) {
       return;
     }
@@ -921,6 +921,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       let encSysD: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
       if IsDefined(encSysD) {
         encSysD.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.David);
+        encSysD.OnRevengeAmbushMemberKilled(npc, EdgerunnersCastRole.David);
       }
       return;
     }
@@ -939,7 +940,11 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       stateSys.RecordRebeccaDeath();
       let encSysR: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
       if IsDefined(encSysR) {
-        encSysR.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.Rebecca);
+        if encSysR.IsRebeccaAllFoodsActive() {
+          encSysR.OnAllFoodsRebeccaKilled(npc, killedByPlayer);
+        } else {
+          encSysR.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.Rebecca);
+        }
       }
       return;
     }
@@ -948,6 +953,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       let encSysL: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
       if IsDefined(encSysL) {
         encSysL.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.Lucy);
+        encSysL.OnRevengeAmbushMemberKilled(npc, EdgerunnersCastRole.Lucy);
       }
       return;
     }
@@ -1127,7 +1133,8 @@ protected cb func OnDeath(evt: ref<gameDeathEvent>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(this.GetGame());
   if IsDefined(mortSys) {
-    mortSys.HandlePuppetDeath(this);
+    let killedByPlayer: Bool = IsDefined(evt) && IsDefined(evt.instigator) && evt.instigator.IsPlayer();
+    mortSys.HandlePuppetDeath(this, killedByPlayer);
   }
   return result;
 }
@@ -1216,6 +1223,7 @@ private func SendDamageEvents(hitEvent: ref<gameHitEvent>, const resourcesLost: 
       let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(targetPuppet.GetGame());
       if IsDefined(encSys) {
         encSys.OnConstructionSiteMemberDamagedByPlayer(targetPuppet);
+        encSys.OnAllFoodsRebeccaDamagedByPlayer(targetPuppet);
       }
     }
   }
@@ -1359,10 +1367,16 @@ private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
   this.ProcessStatusEffectApplicationStats(hitEvent);
 }
 
-// Disables NCPD prevention de-aggro at 0 wanted stars for our spawned MaxTac Wave 2 units.
+// Disables NCPD prevention de-aggro at 0 wanted stars for our spawned wave enemies and tracked cast puppets.
 @wrapMethod(ScriptedPuppet)
 public const func IsPrevention() -> Bool {
-  if EdgerunnersEncounterSystem.IsTrackedWaveEnemyEntity(this.GetGame(), this.GetEntityID()) {
+  let gi: GameInstance = this.GetGame();
+  let entID: EntityID = this.GetEntityID();
+  if EdgerunnersEncounterSystem.IsTrackedWaveEnemyEntity(gi, entID) {
+    return false;
+  }
+  let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+  if IsDefined(castSys) && castSys.IsCastMappinEntity(entID) {
     return false;
   }
   return wrappedMethod();

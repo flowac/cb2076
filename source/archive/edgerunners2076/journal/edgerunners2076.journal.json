@@ -1075,6 +1075,48 @@
                                     "value": "Edgerunners2076_Journal_SMS_ReginaAllFoodsClosed"
                                   }
                                 }
+                              },
+                              {
+                                "HandleId": "78",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_allfoods_killed",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaAllFoodsKilled"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "79",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_allfoods_lucy_warning",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaAllFoodsLucyWarning"
+                                  }
+                                }
                               }
                             ],
                             "id": "edgerunners_rebecca_allfoods",
@@ -1108,6 +1150,27 @@
                                   "text": {
                                     "unk1": "0",
                                     "value": "Edgerunners2076_Journal_SMS_ReginaNcpdAlert"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "80",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_ncpd_alert_no_rebecca",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaNcpdAlertNoRebecca"
                                   }
                                 }
                               }
