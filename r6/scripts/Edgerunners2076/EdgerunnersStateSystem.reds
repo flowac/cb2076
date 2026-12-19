@@ -63,6 +63,13 @@ public final class EdgerunnersFacts {
   public static func KiwiTrackerAccepted() -> CName { return n"edgerunners_kiwi_tracker_accepted"; }
   public static func KiwiTrackerDeclined() -> CName { return n"edgerunners_kiwi_tracker_declined"; }
   public static func ConstructionNcpdDone() -> CName { return n"edgerunners_construction_ncpd_done"; }
+  public static func MainePsychoSmsSent() -> CName { return n"edgerunners_maine_psycho_sms_sent"; }
+  public static func MainePsychoDone() -> CName { return n"edgerunners_maine_psycho_done"; }
+  public static func MainePsychoPeaceful() -> CName { return n"edgerunners_maine_psycho_peaceful"; }
+  public static func RebeccaPsychoBriefSent() -> CName { return n"edgerunners_rebecca_psycho_brief_sent"; }
+  public static func RebeccaPsychoFailed() -> CName { return n"edgerunners_rebecca_psycho_failed"; }
+  public static func RebeccaPsychoDone() -> CName { return n"edgerunners_rebecca_psycho_done"; }
+  public static func ReginaNcpdAlertSent() -> CName { return n"edgerunners_regina_ncpd_alert_sent"; }
 
   // --- Badlands 2-Minute Extraction (Triggers: written by WolvenKit / CET) ---
   public static func TriggerStartExtraction() -> CName { return n"edgerunners_trigger_start_extraction"; }
@@ -1398,6 +1405,63 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.DebugLog("Pre-Afterlife Kabuki Construction Site NCPD Scanner Hustle completed.");
   }
 
+  public const func IsMainePsychoSmsSent() -> Bool {
+    return this.GetFact(EdgerunnersFacts.MainePsychoSmsSent()) == 1;
+  }
+
+  public func RecordMainePsychoSmsSent() -> Void {
+    this.SetFact(EdgerunnersFacts.MainePsychoSmsSent(), 1);
+  }
+
+  public const func IsMainePsychoDone() -> Bool {
+    return this.GetFact(EdgerunnersFacts.MainePsychoDone()) == 1;
+  }
+
+  public const func IsMainePsychoPeaceful() -> Bool {
+    return this.GetFact(EdgerunnersFacts.MainePsychoPeaceful()) == 1;
+  }
+
+  public func RecordMainePsychoCompleted(peaceful: Bool) -> Void {
+    this.SetFact(EdgerunnersFacts.MainePsychoDone(), 1);
+    this.SetFact(EdgerunnersFacts.MainePsychoPeaceful(), this.BoolToInt(peaceful));
+    this.DebugLog(s"Maine Cyberpsycho Sighting completed (peaceful=\(peaceful)).");
+  }
+
+  public const func IsRebeccaPsychoBriefSent() -> Bool {
+    return this.GetFact(EdgerunnersFacts.RebeccaPsychoBriefSent()) == 1;
+  }
+
+  public func RecordRebeccaPsychoBriefSent() -> Void {
+    this.SetFact(EdgerunnersFacts.RebeccaPsychoBriefSent(), 1);
+  }
+
+  public const func IsRebeccaPsychoFailed() -> Bool {
+    return this.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 1;
+  }
+
+  public func RecordRebeccaPsychoFailed() -> Void {
+    this.SetFact(EdgerunnersFacts.RebeccaPsychoFailed(), 1);
+    this.DebugLog("Rebecca All Foods fake Cyberpsycho Sighting failed -> Regina reply thread armed.");
+  }
+
+  public const func IsRebeccaPsychoDone() -> Bool {
+    return this.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) == 1;
+  }
+
+  public func RecordRebeccaPsychoDone() -> Void {
+    this.SetFact(EdgerunnersFacts.RebeccaPsychoDone(), 1);
+    this.DebugLog("Rebecca All Foods false-alarm SMS sent to Regina.");
+  }
+
+  public const func IsReginaNcpdAlertSent() -> Bool {
+    return this.GetFact(EdgerunnersFacts.ReginaNcpdAlertSent()) == 1;
+  }
+
+  public func RecordReginaNcpdAlertSent() -> Void {
+    this.SetFact(EdgerunnersFacts.ReginaNcpdAlertSent(), 1);
+    this.DebugLog("Regina high-priority Construction Site NCPD alert SMS delivered.");
+  }
+
   public func RecordFaradaySmsSent() -> Void {
     this.CancelFaradaySmsCountdownTimer();
     this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
@@ -1527,6 +1591,13 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.KiwiTrackerAccepted(), 0);
     this.SetFact(EdgerunnersFacts.KiwiTrackerDeclined(), 0);
     this.SetFact(EdgerunnersFacts.ConstructionNcpdDone(), 0);
+    this.SetFact(EdgerunnersFacts.MainePsychoSmsSent(), 0);
+    this.SetFact(EdgerunnersFacts.MainePsychoDone(), 0);
+    this.SetFact(EdgerunnersFacts.MainePsychoPeaceful(), 0);
+    this.SetFact(EdgerunnersFacts.RebeccaPsychoBriefSent(), 0);
+    this.SetFact(EdgerunnersFacts.RebeccaPsychoFailed(), 0);
+    this.SetFact(EdgerunnersFacts.RebeccaPsychoDone(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaNcpdAlertSent(), 0);
     this.SetFact(EdgerunnersFacts.TriggerStartExtraction(), 0);
     this.SetFact(EdgerunnersFacts.TriggerOverrideLooted(), 0);
     this.SetFact(EdgerunnersFacts.TriggerExitReached(), 0);

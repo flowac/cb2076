@@ -40,3 +40,21 @@ Items.Edgerunners2076_KiwiTrackingShard:
   buyPrice: []
   tags:
     - Quest
+
+Items.Edgerunners2076_Shard_MaineDorio:
+  $base: Items.BaseShard
+  displayName: LocKey#Edgerunners2076_Item_ShardMaineDorio_Name
+  localizedDescription: LocKey#Edgerunners2076_Item_ShardMaineDorio_Desc
+  buyPrice: []
+  itemSecondaryAction:
+    $base: ItemAction.Read
+    journalEntry: onscreens/emails/edgerunners2076/shard_maine_dorio
+
+Items.Edgerunners2076_Shard_IsThisMyFault:
+  $base: Items.BaseShard
+  displayName: LocKey#Edgerunners2076_Item_ShardIsThisMyFault_Name
+  localizedDescription: LocKey#Edgerunners2076_Item_ShardIsThisMyFault_Desc
+  buyPrice: []
+  itemSecondaryAction:
+    $base: ItemAction.Read
+    journalEntry: onscreens/emails/edgerunners2076/shard_is_this_my_fault

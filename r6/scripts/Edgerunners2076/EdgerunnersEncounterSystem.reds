@@ -200,6 +200,26 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_pendingCorpseRequests: array<Uint32>;
   private let m_constructionCorpses: array<EntityID>;
 
+  // Pre-Afterlife Arroyo West Maine Cyberpsycho Sighting state (transient only).
+  private let m_hasMainePsychoMappin: Bool;
+  private let m_mainePsychoMappinID: NewMappinID;
+  private let m_mainePsychoSpawned: Bool;
+  private let m_maineDorioShardDropped: Bool;
+  private let m_maineFaultShardDropped: Bool;
+  private let m_pendingMaineCorpseRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
+  private let m_maineCorpses: array<EntityID>;
+
+  // Pre-Afterlife All Foods Rebecca Fake Cyberpsycho Sighting state (transient only).
+  private let m_hasRebeccaAllFoodsMappin: Bool;
+  private let m_rebeccaAllFoodsMappinID: NewMappinID;
+  private let m_rebeccaAllFoodsSpawned: Bool;
+  private let m_rebeccaAllFoodsCombatPresetSet: Bool;
+  private let m_allFoodsCombatRefreshTicks: Int32;
+  private let m_pendingAllFoodsCorpseRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
+  private let m_allFoodsCorpses: array<EntityID>;
+  private let m_pendingAllFoodsMaelstromRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
+  private let m_allFoodsMaelstrom: array<ref<EdgerunnersWaveEnemy>>;
+
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersEncounterSystem";
   }
@@ -267,6 +287,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_davidSandyNextToggleTime = 0.0;
     this.m_constructionWeaponThreatTicks = 0;
     this.m_constructionCombatRefreshTicks = 0;
+    this.m_hasMainePsychoMappin = false;
+    this.m_mainePsychoSpawned = false;
+    this.m_maineDorioShardDropped = false;
+    this.m_maineFaultShardDropped = false;
+    this.m_hasRebeccaAllFoodsMappin = false;
+    this.m_rebeccaAllFoodsSpawned = false;
+    this.m_rebeccaAllFoodsCombatPresetSet = false;
+    this.m_allFoodsCombatRefreshTicks = 0;
 
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if IsDefined(ps) {
@@ -308,7 +336,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.SyncWatchesFromFacts();
   }
 
-  private func SyncWatchesFromFacts() -> Void {
+  public func SyncWatchesFromFacts() -> Void {
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
     if !IsDefined(qs) {
       return;
@@ -328,7 +356,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if directReaperAvail && qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 0 {
       this.EnsureStormArasakaObjectiveActive();
     }
-    if directReaperAvail || this.IsEmbersTrapActive(qs) {
+    if directReaperAvail || this.IsEmbersTrapActive(qs) || this.NeedsMikoshiMonitorActive(qs) {
       this.EnsureMonitorRunning();
     }
     this.RefreshWorldProgressionWatches();
@@ -382,6 +410,42 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.RegisterOptionalLootMappin();
     }
 
+    // Sync pre-Afterlife Arroyo West Maine Cyberpsycho Sighting pin & cleanup on eligibility exit.
+    let maineEligible: Bool = this.IsMainePsychoEligible();
+    if maineEligible {
+      if !this.m_hasMainePsychoMappin {
+        this.RegisterMainePsychoMappin();
+      }
+    } else {
+      if this.m_hasMainePsychoMappin {
+        this.UnregisterMainePsychoMappin();
+      }
+      if this.m_mainePsychoSpawned && qs.GetFact(EdgerunnersFacts.MainePsychoDone()) == 0 {
+        this.CleanupMainePsychoEncounter();
+      }
+    }
+
+    // Sync pre-Afterlife All Foods Rebecca Fake Cyberpsycho Sighting pin & cleanup on eligibility exit.
+    let rebeccaEligible: Bool = this.IsRebeccaAllFoodsEligible();
+    if rebeccaEligible {
+      if qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 0 {
+        if !this.m_hasRebeccaAllFoodsMappin {
+          this.RegisterRebeccaAllFoodsMappin();
+        }
+      } else if this.m_hasRebeccaAllFoodsMappin {
+        this.UnregisterRebeccaAllFoodsMappin();
+      }
+    } else {
+      if this.m_hasRebeccaAllFoodsMappin {
+        this.UnregisterRebeccaAllFoodsMappin();
+      }
+      if this.m_rebeccaAllFoodsSpawned && qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 0 {
+        this.CleanupRebeccaAllFoodsEncounter();
+      } else if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0 || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0 {
+        this.CleanupRebeccaAllFoodsEncounter();
+      }
+    }
+
     // Sync pre-Afterlife Kabuki Construction Site NCPD Scanner pin & cleanup on eligibility exit.
     let csEligible: Bool = this.IsConstructionSiteEligible();
     if csEligible {
@@ -415,6 +479,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         && smasherAttempted == 0;
       let endgameMonitorNeeded: Bool = directReaperAvail || this.IsEmbersTrapActive(qs);
       if (honeypot == 0 && kiwiFailed == 0 && davidDead == 0 && smasherAttempted == 0)
+        || maineEligible
+        || this.m_mainePsychoSpawned
+        || rebeccaEligible
+        || this.m_rebeccaAllFoodsSpawned
         || csEligible
         || this.m_constructionSiteSpawned
         || kiwiGasMonitorNeeded
@@ -548,6 +616,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let effectiveInt: Int32 = this.GetPlayerEffectiveIntelligence();
     let via15Int: Bool = effectiveInt >= 15;
     this.CleanupConstructionSiteEncounter();
+    this.CleanupMainePsychoEncounter();
+    this.CleanupRebeccaAllFoodsEncounter();
     this.ClearAfterlifeKiwiPrompt();
     this.UnregisterAfterlifeKiwiMappin();
     this.DisableNocturneOp55N1(true);
@@ -578,6 +648,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     this.CleanupConstructionSiteEncounter();
+    this.CleanupMainePsychoEncounter();
+    this.CleanupRebeccaAllFoodsEncounter();
     this.ClearAfterlifeKiwiPrompt();
     this.UnregisterAfterlifeKiwiMappin();
     this.DisableNocturneOp55N1(true);
@@ -810,6 +882,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     this.DespawnWaveEnemies();
     this.CleanupConstructionSiteEncounter();
+    this.CleanupMainePsychoEncounter();
+    this.CleanupRebeccaAllFoodsEncounter();
     this.UnregisterExitMappin();
     this.UnregisterOptionalLootMappin();
 
@@ -1357,6 +1431,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ReleaseActiveMissionLock();
     this.DespawnWaveEnemies();
     this.CleanupConstructionSiteEncounter();
+    this.CleanupMainePsychoEncounter();
+    this.CleanupRebeccaAllFoodsEncounter();
     this.UnregisterExitMappin();
     this.UnregisterOptionalLootMappin();
     this.UnregisterAfterlifeKiwiMappin();
@@ -1409,6 +1485,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ReleaseActiveMissionLock();
     this.DespawnWaveEnemies();
     this.CleanupConstructionSiteEncounter();
+    this.CleanupMainePsychoEncounter();
+    this.CleanupRebeccaAllFoodsEncounter();
     this.UnregisterExitMappin();
     this.UnregisterOptionalLootMappin();
     this.UnregisterAfterlifeKiwiMappin();
@@ -1456,7 +1534,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   public func TryHandleWaveSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
     let idx: Int32 = this.FindPendingWaveIndex(requestResult.requestID);
     if idx < 0 {
-      return this.TryHandleConstructionCorpseSpawnFinished(requestResult);
+      if this.TryHandleConstructionCorpseSpawnFinished(requestResult) {
+        return true;
+      }
+      if this.TryHandleMaineCorpseSpawnFinished(requestResult) {
+        return true;
+      }
+      if this.TryHandleAllFoodsCorpseSpawnFinished(requestResult) {
+        return true;
+      }
+      return this.TryHandleAllFoodsMaelstromSpawnFinished(requestResult);
     }
     let pending: ref<EdgerunnersPendingWaveSpawn> = this.m_pendingWaveRequests[idx];
     ArrayErase(this.m_pendingWaveRequests, idx);
@@ -1863,7 +1950,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_engageRefreshTicks = 0;
     }
 
-    // D0. Pre-Afterlife Northside Construction Site NCPD Scanner Hustle (David, Rebecca & Lucy)
+    // D0a. Pre-Afterlife Arroyo West Maine Cyberpsycho Sighting
+    if this.TickMainePsychoEncounter(vPos, player, qs, stateSys, castSys) {
+      keepRunning = true;
+    }
+
+    // D0b. Pre-Afterlife All Foods Rebecca Fake Cyberpsycho Sighting
+    if this.TickRebeccaAllFoodsEncounter(vPos, player, qs, stateSys, castSys, fb) {
+      keepRunning = true;
+    }
+
+    // D0c. Pre-Afterlife Northside Construction Site NCPD Scanner Hustle (David, Rebecca & Lucy)
     if this.TickConstructionSiteEncounter(vPos, player, qs, stateSys, castSys, fb) {
       keepRunning = true;
     }
@@ -2073,6 +2170,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
 
+    if this.NeedsMikoshiMonitorActive(qs) {
+      keepRunning = true;
+      if this.NeedsMikoshiDoorFallback(qs) {
+        this.TryOpenMikoshiDoorsFallback(gi, player);
+      }
+    }
+
     this.SyncHudTrackerIfChanged();
     if keepRunning {
       this.ScheduleNextMonitorTick();
@@ -2081,6 +2185,153 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   public func ResetEndgameTrapState() -> Void {
     this.m_embersTrapTriggered = false;
+  }
+
+  private const func IsPlayerInArasakaTowerNest(gi: GameInstance) -> Bool {
+    let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+    if IsDefined(prevSys) {
+      let d: wref<District> = prevSys.GetCurrentDistrict();
+      if IsDefined(d) && IsDefined(d.GetDistrictRecord()) {
+        return Equals(d.GetDistrictRecord().EnumName(), "CorpoPlaza_ArasakaTowerNest");
+      }
+    }
+    return false;
+  }
+
+  private const func NeedsMikoshiMonitorActive(qs: ref<QuestsSystem>) -> Bool {
+    return IsDefined(qs)
+      && qs.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1
+      && qs.GetFact(n"q115_done") == 0
+      && qs.GetFact(n"q115_did_it_solo") == 0
+      && (qs.GetFact(n"q116_smasher_defeated") == 1
+        || qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) >= 1
+        || this.IsPlayerInArasakaTowerNest(this.GetGameInstance()));
+  }
+
+  private const func NeedsMikoshiDoorFallback(qs: ref<QuestsSystem>) -> Bool {
+    return this.NeedsMikoshiMonitorActive(qs);
+  }
+
+  private func TryOpenMikoshiDoorsFallback(gi: GameInstance, player: ref<GameObject>) -> Void {
+    this.TryForceOpenDoorByNodeRef(gi, "#q116_dvc_mikoshi_room_door");
+    this.TryForceOpenDoorByNodeRef(gi, "#q116_dvc_smasher_lockdown_gate_002");
+    this.TryForceOpenDoorByNodeRef(gi, "#q116_dvc_smasher_lockdown_gate");
+    this.TryForceOpenDoorByNodeRef(gi, "#q116_dvc_gate_netrunner_basement_03");
+    this.TryForceOpenDoorByNodeRef(gi, "#q115_netrunner_nest_big_door_001");
+
+    if !IsDefined(player) || !this.IsPlayerInArasakaTowerNest(gi) {
+      return;
+    }
+
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    if !IsDefined(ts) {
+      return;
+    }
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.searchFilter = TSF_Any(TSFMV.Obj_Device);
+    query.maxDistance = 18.0;
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = true;
+    query.ignoreInstigator = true;
+    let parts: array<TS_TargetPartInfo>;
+    ts.GetTargetParts(player, query, parts);
+
+    let seenIds: array<EntityID>;
+    let i: Int32 = 0;
+    while i < ArraySize(parts) {
+      let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+      if IsDefined(comp) {
+        let door: ref<Door> = comp.GetEntity() as Door;
+        if IsDefined(door) {
+          let eid: EntityID = door.GetEntityID();
+          if !ArrayContains(seenIds, eid) {
+            ArrayPush(seenIds, eid);
+            this.ForceOpenDoorHard(gi, door, "ProximityDoor");
+          }
+        }
+      }
+      i += 1;
+    }
+  }
+
+  private func TryForceOpenDoorByNodeRef(gi: GameInstance, nodeRefStr: String) -> Void {
+    let emptyNames: array<CName>;
+    let entRef: EntityReference = CreateEntityReference(nodeRefStr, emptyNames);
+    let globalRef: GlobalNodeRef = ResolveNodeRef(entRef.reference, Cast<GlobalNodeRef>(GlobalNodeID.GetRoot()));
+    if !GlobalNodeRef.IsDefined(globalRef) {
+      return;
+    }
+    let door: ref<Door> = GameInstance.FindEntityByID(gi, Cast<EntityID>(globalRef)) as Door;
+    if !IsDefined(door) {
+      return;
+    }
+    this.ForceOpenDoorHard(gi, door, nodeRefStr);
+  }
+
+  private func ForceOpenDoorHard(gi: GameInstance, door: ref<Door>, label: String) -> Void {
+    let doorPS: ref<DoorControllerPS> = door.GetDevicePS();
+    if !IsDefined(doorPS) {
+      return;
+    }
+    if doorPS.IsOpen() && !doorPS.IsSealed() && !doorPS.IsLocked() && !doorPS.IsDisabled() && !doorPS.IsUnpowered() {
+      return;
+    }
+
+    let psSys: ref<GamePersistencySystem> = GameInstance.GetPersistencySystem(gi);
+    if !IsDefined(psSys) {
+      return;
+    }
+
+    let closeEvt: ref<SetCloseItself> = new SetCloseItself();
+    closeEvt.automaticallyClosesItself = false;
+    door.QueueEvent(closeEvt);
+
+    let typeEvt: ref<SetDoorType> = new SetDoorType();
+    typeEvt.doorTypeSideOne = EDoorType.AUTOMATIC;
+    typeEvt.doorTypeSideTwo = EDoorType.AUTOMATIC;
+    door.QueueEvent(typeEvt);
+
+    if doorPS.IsDisabled() || doorPS.IsUnpowered() {
+      let forceOnEvt: ref<QuestForceON> = new QuestForceON();
+      forceOnEvt.clearanceLevel = DefaultActionsParametersHolder.GetQuestClearance();
+      forceOnEvt.SetUp(doorPS);
+      forceOnEvt.SetProperties();
+      psSys.QueuePSDeviceEvent(forceOnEvt);
+
+      let setOnEvt: ref<SetDeviceON> = new SetDeviceON();
+      setOnEvt.clearanceLevel = DefaultActionsParametersHolder.GetQuestClearance();
+      setOnEvt.SetUp(doorPS);
+      setOnEvt.SetProperties();
+      psSys.QueuePSDeviceEvent(setOnEvt);
+    }
+
+    let unsealEvt: ref<QuestForceUnseal> = new QuestForceUnseal();
+    unsealEvt.clearanceLevel = DefaultActionsParametersHolder.GetQuestClearance();
+    unsealEvt.SetUp(doorPS);
+    unsealEvt.SetProperties();
+    psSys.QueuePSDeviceEvent(unsealEvt);
+
+    let unlockEvt: ref<QuestForceUnlock> = new QuestForceUnlock();
+    unlockEvt.clearanceLevel = DefaultActionsParametersHolder.GetQuestClearance();
+    unlockEvt.SetUp(doorPS);
+    unlockEvt.SetProperties();
+    psSys.QueuePSDeviceEvent(unlockEvt);
+
+    let questOpenEvt: ref<QuestForceOpen> = new QuestForceOpen();
+    questOpenEvt.clearanceLevel = DefaultActionsParametersHolder.GetQuestClearance();
+    questOpenEvt.SetUp(doorPS);
+    questOpenEvt.SetProperties();
+    psSys.QueuePSDeviceEvent(questOpenEvt);
+
+    let forceOpenEvt: ref<ForceOpen> = new ForceOpen();
+    forceOpenEvt.clearanceLevel = DefaultActionsParametersHolder.GetQuestClearance();
+    forceOpenEvt.SetUp(doorPS);
+    forceOpenEvt.SetProperties();
+    psSys.QueuePSDeviceEvent(forceOpenEvt);
+
+    let dp: Vector4 = door.GetWorldPosition();
+    FTLog(s"[Edgerunners2076] Mikoshi ForceOpenDoorHard label=\(label) eid=\(EntityID.ToDebugString(door.GetEntityID())) pos=(\(dp.X), \(dp.Y), \(dp.Z)) isOpen=\(doorPS.IsOpen()) isLocked=\(doorPS.IsLocked()) isSealed=\(doorPS.IsSealed()) isDisabled=\(doorPS.IsDisabled()) isUnpowered=\(doorPS.IsUnpowered()) doorType=\(doorPS.GetDoorType())");
   }
 
   private func EnsureStormArasakaObjectiveActive() -> Void {
@@ -2136,11 +2387,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if IsDefined(fb) {
       fb.StartFaradayNetrunnerTraceSequence();
-      let alertMsg: String = GetLocalizedTextByKey(n"Edgerunners2076_SMS_Embers_ArasakaTrapAlert");
-      if StrLen(alertMsg) == 0 || Equals(alertMsg, "Edgerunners2076_SMS_Embers_ArasakaTrapAlert") {
-        alertMsg = "[ARASAKA SECURITY OVERRIDE — EMBERS ELEVATOR] Biometric match confirmed: Corpo Plaza hostile combatant. Floor controls locked. Initiating remote neural-kill protocol.";
-      }
-      fb.ShowOnscreenMessage(alertMsg, 4.0);
     }
   }
 
@@ -2221,6 +2467,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if IsDefined(hanakoEntry) && Equals(jm.GetEntryState(hanakoEntry), gameJournalEntryState.Active) {
         jm.ChangeEntryState(hanakoPath, "gameJournalQuestObjective", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
       }
+    }
+    if this.NeedsMikoshiMonitorActive(qs) {
+      this.EnsureMonitorRunning();
     }
     FTLog("[Edgerunners2076] TriggerDirectReaperAssault: launched direct Arasaka Tower solo assault (q115_test_def_solo=1, edgerunners_trigger_direct_reaper=1, im_sorry_little_one=1).");
   }
@@ -3339,6 +3588,18 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi", "gameJournalContact");
     this.ResetJournalEntryInactive(jm, "quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMapPin");
     this.ResetJournalEntryInactive(jm, "quests/meta/02_sickness/q115/02b_storm_arasaka_tower", "gameJournalQuestObjective");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_maine_psycho/msg_regina_maine_brief", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_maine_psycho/msg_regina_maine_peaceful", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_maine_psycho/msg_regina_maine_lethal", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_maine_psycho", "gameJournalPhoneConversation");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply/reply_regina_rebecca_not_psycho", "gameJournalPhoneChoiceEntry");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply", "gameJournalPhoneChoiceGroup");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_pin", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_checkin", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_closed", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods", "gameJournalPhoneConversation");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_construction_ncpd/msg_regina_ncpd_alert", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_construction_ncpd", "gameJournalPhoneConversation");
   }
 
   private const func ProbeIndoorGroundZ(x: Float, y: Float, fallbackZ: Float) -> Float {
@@ -3402,6 +3663,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     if IsDefined(qs) {
       out += s"[Facts] act1=\(qs.GetFact(EdgerunnersFacts.Act1Path())) honeypot=\(qs.GetFact(EdgerunnersFacts.HoneypotExposed())) kiwiFail=\(qs.GetFact(EdgerunnersFacts.KiwiBreachFailed())) smasherAtt=\(qs.GetFact(EdgerunnersFacts.SmasherAttempted())) nocturneDis=\(qs.GetFact(EdgerunnersFacts.NocturneDisabled())) davidDead=\(qs.GetFact(EdgerunnersFacts.DavidDead())) rebeccaDead=\(qs.GetFact(EdgerunnersFacts.RebeccaDead())) lucyDead=\(qs.GetFact(EdgerunnersFacts.LucyDead())) csDone=\(qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone())) csSpawned=\(this.m_constructionSiteSpawned) crewEsc=\(this.m_crewEscalated) davHostile=\(this.m_davidHostile) lucHostile=\(this.m_lucyHostile)\n";
+      out += s"[Mikoshi] smasherDefeated=\(qs.GetFact(EdgerunnersFacts.SmasherDefeated())) q116SmasherDefeated=\(qs.GetFact(n"q116_smasher_defeated")) q115DidItSolo=\(qs.GetFact(n"q115_did_it_solo")) q115Done=\(qs.GetFact(n"q115_done")) directReaper=\(qs.GetFact(EdgerunnersFacts.TriggerDirectReaper())) monitorRunning=\(this.m_monitorRunning)\n";
     }
 
     // 2. Journal & GPS Pin States
@@ -3495,6 +3757,38 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           }
         }
         ni += 1;
+      }
+    }
+    // 7. Nearby Doors within 18m
+    out += "[NearbyDoors <=18m]\n";
+    if IsDefined(player) && IsDefined(ts) {
+      let dQuery: TargetSearchQuery = TSQ_ALL();
+      dQuery.testedSet = TargetingSet.Complete;
+      dQuery.searchFilter = TSF_Any(TSFMV.Obj_Device);
+      dQuery.maxDistance = 18.0;
+      dQuery.filterObjectByDistance = true;
+      dQuery.includeSecondaryTargets = true;
+      dQuery.ignoreInstigator = true;
+      let dParts: array<TS_TargetPartInfo>;
+      ts.GetTargetParts(player, dQuery, dParts);
+      let seenDoors: array<EntityID>;
+      let di: Int32 = 0;
+      let vpDoor: Vector4 = player.GetWorldPosition();
+      while di < ArraySize(dParts) {
+        let dComp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(dParts[di]);
+        if IsDefined(dComp) {
+          let door: ref<Door> = dComp.GetEntity() as Door;
+          if IsDefined(door) && !ArrayContains(seenDoors, door.GetEntityID()) {
+            ArrayPush(seenDoors, door.GetEntityID());
+            let dps: ref<DoorControllerPS> = door.GetDevicePS();
+            let dp: Vector4 = door.GetWorldPosition();
+            let dDist: Float = Vector4.Distance(vpDoor, dp);
+            if IsDefined(dps) {
+              out += s"  eid=\(EntityID.ToDebugString(door.GetEntityID())) dist=\(dDist) pos=(\(dp.X),\(dp.Y),\(dp.Z)) open=\(dps.IsOpen()) locked=\(dps.IsLocked()) sealed=\(dps.IsSealed()) disabled=\(dps.IsDisabled()) type=\(dps.GetDoorType())\n";
+            }
+          }
+        }
+        di += 1;
       }
     }
     return out;
@@ -4174,6 +4468,20 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_constructionCombatRefreshTicks = 0;
     ArrayClear(this.m_pendingCorpseRequests);
     ArrayClear(this.m_constructionCorpses);
+    this.m_hasMainePsychoMappin = false;
+    this.m_mainePsychoSpawned = false;
+    this.m_maineDorioShardDropped = false;
+    this.m_maineFaultShardDropped = false;
+    ArrayClear(this.m_pendingMaineCorpseRequests);
+    ArrayClear(this.m_maineCorpses);
+    this.m_hasRebeccaAllFoodsMappin = false;
+    this.m_rebeccaAllFoodsSpawned = false;
+    this.m_rebeccaAllFoodsCombatPresetSet = false;
+    this.m_allFoodsCombatRefreshTicks = 0;
+    ArrayClear(this.m_pendingAllFoodsCorpseRequests);
+    ArrayClear(this.m_allFoodsCorpses);
+    ArrayClear(this.m_pendingAllFoodsMaelstromRequests);
+    ArrayClear(this.m_allFoodsMaelstrom);
   }
 
   // ---------------------------------------------------------------------------
@@ -4191,7 +4499,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0
       || qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
       || qs.GetFact(EdgerunnersFacts.QuestFailed()) != 0
-      || qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) != 0 {
+      || qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) != 0
+      || qs.GetFact(EdgerunnersFacts.MainePsychoDone()) != 1
+      || qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) != 1 {
       return false;
     }
     if qs.GetFact(EdgerunnersFacts.DavidDead()) == 1
@@ -4428,6 +4738,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     if !this.m_hasConstructionNcpdMappin {
       this.RegisterConstructionSiteNcpdMappin();
+    }
+
+    if qs.GetFact(EdgerunnersFacts.ReginaNcpdAlertSent()) == 0 {
+      if this.SendNativePhoneSms(
+        "contacts/regina_jones",
+        "contacts/regina_jones/edgerunners_construction_ncpd",
+        "contacts/regina_jones/edgerunners_construction_ncpd/msg_regina_ncpd_alert"
+      ) {
+        stateSys.RecordReginaNcpdAlertSent();
+      }
     }
 
     if !this.m_constructionSiteSpawned {
@@ -4809,6 +5129,931 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.RefreshWorldProgressionWatches();
     this.DebugLog("Kabuki Construction Site NCPD Scanner Hustle completed: paid $2076 + queued NCPDJobDoneEvent.");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. Pre-Afterlife Arroyo West Maine Cyberpsycho Sighting
+  // ---------------------------------------------------------------------------
+
+  private const func IsMainePsychoEligible() -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if !IsDefined(qs) {
+      return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0
+      || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0
+      || qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
+      || qs.GetFact(EdgerunnersFacts.QuestFailed()) != 0
+      || qs.GetFact(EdgerunnersFacts.MainePsychoDone()) != 0
+      || qs.GetFact(EdgerunnersFacts.MaineDead()) != 0 {
+      return false;
+    }
+    if this.m_spikedBdKnockoutActive || this.m_badlandsWave != 0 || this.m_corpoPlazaActive {
+      return false;
+    }
+    return true;
+  }
+
+  // Native Cyberpsycho Sighting POI pin (HuntForPsychoVariant, NO EdgerunnersWorldPinData).
+  private func RegisterMainePsychoMappin() -> Void {
+    this.UnregisterMainePsychoMappin();
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+    if !IsDefined(ms) {
+      return;
+    }
+    let data: MappinData;
+    data.mappinType = t"Mappins.StaticPointOfInterestMappinDefinition";
+    data.variant = gamedataMappinVariant.HuntForPsychoVariant;
+    data.active = true;
+    data.visibleThroughWalls = false;
+    this.m_mainePsychoMappinID = ms.RegisterMappin(data, EdgerunnersConfig.MainePsychoAnchorPosition());
+    this.m_hasMainePsychoMappin = true;
+    this.DebugLog("Registered Arroyo West Maine Cyberpsycho native HuntForPsychoVariant map pin.");
+  }
+
+  private func UnregisterMainePsychoMappin() -> Void {
+    if this.m_hasMainePsychoMappin {
+      let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+      if IsDefined(ms) {
+        ms.UnregisterMappin(this.m_mainePsychoMappinID);
+      }
+      this.m_hasMainePsychoMappin = false;
+    }
+  }
+
+  public func CleanupMainePsychoEncounter() -> Void {
+    this.UnregisterMainePsychoMappin();
+    this.DespawnMainePsychoActors();
+  }
+
+  private func DespawnMainePsychoActors() -> Void {
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) && this.m_mainePsychoSpawned {
+      castSys.DespawnCastRole(EdgerunnersCastRole.Maine);
+    }
+    this.DespawnMainePsychoCorpses();
+    this.m_mainePsychoSpawned = false;
+  }
+
+  private func DespawnMainePsychoCorpses() -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingMaineCorpseRequests) {
+      if IsDefined(pss) && IsDefined(this.m_pendingMaineCorpseRequests[i]) {
+        pss.CancelSpawnRequest(this.m_pendingMaineCorpseRequests[i].requestID);
+      }
+      i += 1;
+    }
+    ArrayClear(this.m_pendingMaineCorpseRequests);
+
+    let j: Int32 = 0;
+    while j < ArraySize(this.m_maineCorpses) {
+      if IsDefined(pss) && EntityID.IsDefined(this.m_maineCorpses[j]) {
+        pss.RequestDespawn(this.m_maineCorpses[j]);
+      }
+      j += 1;
+    }
+    ArrayClear(this.m_maineCorpses);
+  }
+
+  private func SpawnMainePsychoCorpseAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(recordID)) {
+      return;
+    }
+    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
+    let faceDir: Vector4;
+    faceDir.X = faceTarget.X - spawnPos.X;
+    faceDir.Y = faceTarget.Y - spawnPos.Y;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+    dirRot.Pitch = 0.0;
+    dirRot.Roll = 0.0;
+
+    let xform: WorldTransform;
+    WorldTransform.SetPosition(xform, spawnPos);
+    WorldTransform.SetOrientationFromDir(xform, normDir);
+
+    let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
+    if reqID != 0u {
+      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
+      pending.requestID = reqID;
+      pending.targetPos = spawnPos;
+      pending.targetRot = dirRot;
+      pending.hasTargetTransform = true;
+      ArrayPush(this.m_pendingMaineCorpseRequests, pending);
+    }
+  }
+
+  private const func FindPendingMaineCorpseIndex(requestID: Uint32) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingMaineCorpseRequests) {
+      if IsDefined(this.m_pendingMaineCorpseRequests[i]) && this.m_pendingMaineCorpseRequests[i].requestID == requestID {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  private func TryHandleMaineCorpseSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
+    let idx: Int32 = this.FindPendingMaineCorpseIndex(requestResult.requestID);
+    if idx < 0 {
+      return false;
+    }
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.m_pendingMaineCorpseRequests[idx];
+    ArrayErase(this.m_pendingMaineCorpseRequests, idx);
+    if !requestResult.success {
+      return true;
+    }
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(this.GetGameInstance());
+    let i: Int32 = 0;
+    while i < ArraySize(requestResult.spawnedObjects) {
+      let npc: ref<NPCPuppet> = requestResult.spawnedObjects[i] as NPCPuppet;
+      if IsDefined(npc) {
+        if IsDefined(pending) && pending.hasTargetTransform && IsDefined(tp) {
+          tp.Teleport(npc, pending.targetPos, pending.targetRot);
+        }
+        ArrayPush(this.m_maineCorpses, npc.GetEntityID());
+        npc.DisableKillReward(true);
+        npc.SetIsDefeatMechanicActive(false);
+        npc.Kill(null, true, false);
+        let vis: ref<VisibleObjectComponent> = npc.GetVisibleObjectComponent();
+        if IsDefined(vis) {
+          vis.Toggle(false);
+        }
+      }
+      i += 1;
+    }
+    return true;
+  }
+
+  // Atomic GiveItem -> SpawnItemDropOfManyItems(..., n"playerDropBag", ...) with SpawnItemDrop fallback & RemoveItem rollback.
+  private func SpawnMainePsychoShardAt(player: ref<GameObject>, itemTdbid: TweakDBID, journalPath: String, x: Float, y: Float, approxZ: Float) -> Bool {
+    let gi: GameInstance = this.GetGameInstance();
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    let lm: ref<LootManager> = GameInstance.GetLootManager(gi);
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    if !IsDefined(player) || !IsDefined(ts) || !IsDefined(lm) || !IsDefined(TweakDBInterface.GetItemRecord(itemTdbid)) {
+      return false;
+    }
+    let itemID: ItemID = ItemID.FromTDBID(itemTdbid);
+    if ts.GetItemQuantity(player, itemID) > 0 {
+      return true;
+    }
+    if IsDefined(jm) {
+      let jEntry: wref<JournalEntry> = jm.GetEntryByString(journalPath, "gameJournalOnscreen");
+      if IsDefined(jEntry) && !Equals(jm.GetEntryState(jEntry), gameJournalEntryState.Inactive) {
+        return true;
+      }
+    }
+
+    let dropPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
+    dropPos.Z += 0.04;
+    let rot: Quaternion;
+    Quaternion.SetIdentity(rot);
+
+    let qtyBefore: Int32 = ts.GetItemQuantity(player, itemID);
+    ts.GiveItem(player, itemID, 1);
+
+    let instructions: array<DropInstruction>;
+    ArrayPush(instructions, DropInstruction.Create(itemID, 1));
+    let spawned: Bool = lm.SpawnItemDropOfManyItems(player, instructions, n"playerDropBag", dropPos, rot);
+    if !spawned {
+      spawned = lm.SpawnItemDrop(player, itemID, dropPos, rot);
+    }
+    if !spawned {
+      if ts.GetItemQuantity(player, itemID) > qtyBefore {
+        ts.RemoveItem(player, itemID, 1);
+      }
+      this.DebugLog(s"Maine shard drop spawn failed for \(TDBID.ToStringDEBUG(itemTdbid)); rolled back item.");
+      return false;
+    }
+    return true;
+  }
+
+  private func SpawnMainePsychoScene(player: ref<GameObject>, castSys: ref<EdgerunnersCastSystem>) -> Void {
+    let anchor: Vector4 = EdgerunnersConfig.MainePsychoAnchorPosition();
+    let approach: Vector4 = EdgerunnersConfig.MainePsychoSafeApproachPosition();
+
+    this.m_mainePsychoSpawned = true;
+
+    let mainePos: Vector4 = this.MakeGroundPos(anchor.X, anchor.Y, anchor.Z);
+    castSys.SpawnCastMemberAt(EdgerunnersCastRole.Maine, mainePos, approach, true, false);
+
+    // 3 fallen NCPD / Arasaka corpses framing the Arroyo West industrial yard.
+    let corpseRec1: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.ncpd_police_ranged1_lexington_ma"))
+      ? t"Character.ncpd_police_ranged1_lexington_ma"
+      : t"Character.arasaka_soldier_ranged2_masamune_ma";
+    let corpseRec2: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.ncpd_police_ranged1_lexington_wa"))
+      ? t"Character.ncpd_police_ranged1_lexington_wa"
+      : t"Character.arasaka_soldier_ranged1_shingen_wa";
+    let corpseRec3: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.arasaka_soldier_ranged2_masamune_ma"))
+      ? t"Character.arasaka_soldier_ranged2_masamune_ma"
+      : corpseRec1;
+
+    this.SpawnMainePsychoCorpseAt(corpseRec1, anchor.X - 3.2, anchor.Y + 2.4, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(corpseRec2, anchor.X + 3.4, anchor.Y - 1.8, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(corpseRec3, anchor.X - 1.8, anchor.Y - 3.6, anchor.Z, anchor);
+
+    // Drop the 2 readable shards at distinct ground spots near the fallen corpses (guarded against duplicate drops).
+    if !this.m_maineDorioShardDropped {
+      this.m_maineDorioShardDropped = this.SpawnMainePsychoShardAt(
+        player,
+        t"Items.Edgerunners2076_Shard_MaineDorio",
+        "onscreens/emails/edgerunners2076/shard_maine_dorio",
+        anchor.X - 2.6,
+        anchor.Y + 1.8,
+        anchor.Z
+      );
+    }
+    if !this.m_maineFaultShardDropped {
+      this.m_maineFaultShardDropped = this.SpawnMainePsychoShardAt(
+        player,
+        t"Items.Edgerunners2076_Shard_IsThisMyFault",
+        "onscreens/emails/edgerunners2076/shard_is_this_my_fault",
+        anchor.X + 2.7,
+        anchor.Y - 1.4,
+        anchor.Z
+      );
+    }
+
+    this.DebugLog("Spawned Arroyo West Maine Cyberpsycho scene (hostile Maine, 3 corpses, 2 readable shards).");
+  }
+
+  private func CompleteMaineCyberpsycho(peaceful: Bool, player: ref<GameObject>, qs: ref<QuestsSystem>, stateSys: ref<EdgerunnersStateSystem>) -> Void {
+    if qs.GetFact(EdgerunnersFacts.MainePsychoDone()) != 0 {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0 || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0 {
+      return;
+    }
+
+    stateSys.RecordMainePsychoCompleted(peaceful);
+    this.UnregisterMainePsychoMappin();
+
+    let gi: GameInstance = this.GetGameInstance();
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    let reward: Int32 = peaceful
+      ? EdgerunnersConfig.MainePsychoPeacefulRewardEddies()
+      : EdgerunnersConfig.MainePsychoLethalRewardEddies();
+    if IsDefined(ts) && IsDefined(player) {
+      ts.GiveItem(player, MarketSystem.Money(), reward);
+    }
+
+    let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if IsDefined(uiSys) {
+      let doneEvt: ref<NCPDJobDoneEvent> = new NCPDJobDoneEvent();
+      doneEvt.levelXPAwarded = peaceful ? 350 : 250;
+      doneEvt.streetCredXPAwarded = peaceful ? 250 : 150;
+      uiSys.QueueEvent(doneEvt);
+    }
+
+    let msgPath: String = peaceful
+      ? "contacts/regina_jones/edgerunners_maine_psycho/msg_regina_maine_peaceful"
+      : "contacts/regina_jones/edgerunners_maine_psycho/msg_regina_maine_lethal";
+    this.SendNativePhoneSms(
+      "contacts/regina_jones",
+      "contacts/regina_jones/edgerunners_maine_psycho",
+      msgPath
+    );
+
+    this.RefreshWorldProgressionWatches();
+    this.DebugLog(s"Maine Cyberpsycho completed (peaceful=\(peaceful), reward=$\(reward)).");
+  }
+
+  public func OnMaineCyberpsychoKilled(npc: ref<NPCPuppet>) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if !IsDefined(qs) || !IsDefined(stateSys) {
+      return;
+    }
+    if this.m_mainePsychoSpawned && qs.GetFact(EdgerunnersFacts.MainePsychoDone()) == 0 {
+      this.CompleteMaineCyberpsycho(false, player, qs, stateSys);
+    }
+  }
+
+  private func TickMainePsychoEncounter(
+    vPos: Vector4,
+    player: ref<GameObject>,
+    qs: ref<QuestsSystem>,
+    stateSys: ref<EdgerunnersStateSystem>,
+    castSys: ref<EdgerunnersCastSystem>
+  ) -> Bool {
+    let eligible: Bool = this.IsMainePsychoEligible();
+    let anchor: Vector4 = EdgerunnersConfig.MainePsychoAnchorPosition();
+    let dist2D: Float = Vector4.Distance2D(vPos, anchor);
+
+    if !eligible {
+      if this.m_hasMainePsychoMappin {
+        this.UnregisterMainePsychoMappin();
+      }
+      if this.m_mainePsychoSpawned {
+        if qs.GetFact(EdgerunnersFacts.MainePsychoDone()) == 1 {
+          if dist2D > EdgerunnersConfig.MainePsychoDespawnRadius() {
+            this.DespawnMainePsychoActors();
+            return false;
+          }
+          return true;
+        }
+        this.CleanupMainePsychoEncounter();
+      }
+      return false;
+    }
+
+    if !this.m_hasMainePsychoMappin {
+      this.RegisterMainePsychoMappin();
+    }
+
+    if qs.GetFact(EdgerunnersFacts.MainePsychoSmsSent()) == 0 {
+      if this.SendNativePhoneSms(
+        "contacts/regina_jones",
+        "contacts/regina_jones/edgerunners_maine_psycho",
+        "contacts/regina_jones/edgerunners_maine_psycho/msg_regina_maine_brief"
+      ) {
+        stateSys.RecordMainePsychoSmsSent();
+      }
+    }
+
+    if !this.m_mainePsychoSpawned {
+      if dist2D <= EdgerunnersConfig.MainePsychoSpawnRadius() && IsDefined(castSys) {
+        this.SpawnMainePsychoScene(player, castSys);
+      }
+      return true;
+    }
+
+    if dist2D > EdgerunnersConfig.MainePsychoDespawnRadius() {
+      this.DespawnMainePsychoActors();
+      return true;
+    }
+
+    if IsDefined(castSys) && qs.GetFact(EdgerunnersFacts.MainePsychoDone()) == 0 {
+      let maine: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Maine);
+      if IsDefined(maine) {
+        if maine.IsDead() {
+          this.CompleteMaineCyberpsycho(false, player, qs, stateSys);
+        } else if ScriptedPuppet.IsDefeated(maine)
+          || StatusEffectSystem.ObjectHasStatusEffect(maine, t"BaseStatusEffect.Defeated")
+          || StatusEffectSystem.ObjectHasStatusEffect(maine, t"BaseStatusEffect.Unconscious") {
+          this.CompleteMaineCyberpsycho(true, player, qs, stateSys);
+        }
+      }
+    }
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. Pre-Afterlife All Foods Rebecca Fake Cyberpsycho Sighting
+  // ---------------------------------------------------------------------------
+
+  private const func IsRebeccaAllFoodsEligible() -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if !IsDefined(qs) {
+      return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0
+      || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0
+      || qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
+      || qs.GetFact(EdgerunnersFacts.QuestFailed()) != 0
+      || qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) != 0
+      || qs.GetFact(EdgerunnersFacts.RebeccaDead()) != 0 {
+      return false;
+    }
+    if this.m_spikedBdKnockoutActive || this.m_badlandsWave != 0 || this.m_corpoPlazaActive {
+      return false;
+    }
+    return true;
+  }
+
+  // Native Cyberpsycho Sighting POI pin (HuntForPsychoVariant, NO EdgerunnersWorldPinData).
+  private func RegisterRebeccaAllFoodsMappin() -> Void {
+    this.UnregisterRebeccaAllFoodsMappin();
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+    if !IsDefined(ms) {
+      return;
+    }
+    let data: MappinData;
+    data.mappinType = t"Mappins.StaticPointOfInterestMappinDefinition";
+    data.variant = gamedataMappinVariant.HuntForPsychoVariant;
+    data.active = true;
+    data.visibleThroughWalls = false;
+    this.m_rebeccaAllFoodsMappinID = ms.RegisterMappin(data, EdgerunnersConfig.AllFoodsAnchorPosition());
+    this.m_hasRebeccaAllFoodsMappin = true;
+    this.DebugLog("Registered All Foods Rebecca fake Cyberpsycho native HuntForPsychoVariant map pin.");
+  }
+
+  private func UnregisterRebeccaAllFoodsMappin() -> Void {
+    if this.m_hasRebeccaAllFoodsMappin {
+      let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+      if IsDefined(ms) {
+        ms.UnregisterMappin(this.m_rebeccaAllFoodsMappinID);
+      }
+      this.m_hasRebeccaAllFoodsMappin = false;
+    }
+  }
+
+  public func CleanupRebeccaAllFoodsEncounter() -> Void {
+    this.UnregisterRebeccaAllFoodsMappin();
+    this.DespawnRebeccaAllFoodsActors();
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    if IsDefined(jm) && (!IsDefined(qs) || qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) == 0) {
+      this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply/reply_regina_rebecca_not_psycho", "gameJournalPhoneChoiceEntry");
+      this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply", "gameJournalPhoneChoiceGroup");
+    }
+  }
+
+  private func DespawnRebeccaAllFoodsActors() -> Void {
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) && this.m_rebeccaAllFoodsSpawned {
+      castSys.DespawnCastRole(EdgerunnersCastRole.Rebecca);
+    }
+    this.DespawnAllFoodsCorpses();
+    this.DespawnAllFoodsMaelstrom();
+    this.m_rebeccaAllFoodsSpawned = false;
+    this.m_rebeccaAllFoodsCombatPresetSet = false;
+    this.m_allFoodsCombatRefreshTicks = 0;
+  }
+
+  private func DespawnAllFoodsCorpses() -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingAllFoodsCorpseRequests) {
+      if IsDefined(pss) && IsDefined(this.m_pendingAllFoodsCorpseRequests[i]) {
+        pss.CancelSpawnRequest(this.m_pendingAllFoodsCorpseRequests[i].requestID);
+      }
+      i += 1;
+    }
+    ArrayClear(this.m_pendingAllFoodsCorpseRequests);
+
+    let j: Int32 = 0;
+    while j < ArraySize(this.m_allFoodsCorpses) {
+      if IsDefined(pss) && EntityID.IsDefined(this.m_allFoodsCorpses[j]) {
+        pss.RequestDespawn(this.m_allFoodsCorpses[j]);
+      }
+      j += 1;
+    }
+    ArrayClear(this.m_allFoodsCorpses);
+  }
+
+  private func DespawnAllFoodsMaelstrom() -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingAllFoodsMaelstromRequests) {
+      if IsDefined(pss) && IsDefined(this.m_pendingAllFoodsMaelstromRequests[i]) {
+        pss.CancelSpawnRequest(this.m_pendingAllFoodsMaelstromRequests[i].requestID);
+      }
+      i += 1;
+    }
+    ArrayClear(this.m_pendingAllFoodsMaelstromRequests);
+
+    let j: Int32 = 0;
+    while j < ArraySize(this.m_allFoodsMaelstrom) {
+      if IsDefined(pss) && IsDefined(this.m_allFoodsMaelstrom[j]) && EntityID.IsDefined(this.m_allFoodsMaelstrom[j].entityID) {
+        pss.RequestDespawn(this.m_allFoodsMaelstrom[j].entityID);
+      }
+      j += 1;
+    }
+    ArrayClear(this.m_allFoodsMaelstrom);
+  }
+
+  private func SpawnAllFoodsCorpseAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    let resolvedRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(recordID))
+      ? recordID
+      : t"Character.maelstrom_grunt1_ranged1_lexington_ma";
+    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(resolvedRec)) {
+      return;
+    }
+    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
+    let faceDir: Vector4;
+    faceDir.X = faceTarget.X - spawnPos.X;
+    faceDir.Y = faceTarget.Y - spawnPos.Y;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+    dirRot.Pitch = 0.0;
+    dirRot.Roll = 0.0;
+
+    let xform: WorldTransform;
+    WorldTransform.SetPosition(xform, spawnPos);
+    WorldTransform.SetOrientationFromDir(xform, normDir);
+
+    let reqID: Uint32 = pss.RequestUnitSpawn(resolvedRec, xform);
+    if reqID != 0u {
+      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
+      pending.requestID = reqID;
+      pending.targetPos = spawnPos;
+      pending.targetRot = dirRot;
+      pending.hasTargetTransform = true;
+      ArrayPush(this.m_pendingAllFoodsCorpseRequests, pending);
+    }
+  }
+
+  private func SpawnAllFoodsLiveMaelstromAt(recordID: TweakDBID, fallbackRecordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    let resolvedRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(recordID))
+      ? recordID
+      : fallbackRecordID;
+    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(resolvedRec)) {
+      return;
+    }
+    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
+    let faceDir: Vector4;
+    faceDir.X = faceTarget.X - spawnPos.X;
+    faceDir.Y = faceTarget.Y - spawnPos.Y;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+    dirRot.Pitch = 0.0;
+    dirRot.Roll = 0.0;
+
+    let xform: WorldTransform;
+    WorldTransform.SetPosition(xform, spawnPos);
+    WorldTransform.SetOrientationFromDir(xform, normDir);
+
+    let reqID: Uint32 = pss.RequestUnitSpawn(resolvedRec, xform);
+    if reqID != 0u {
+      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
+      pending.requestID = reqID;
+      pending.targetPos = spawnPos;
+      pending.targetRot = dirRot;
+      pending.hasTargetTransform = true;
+      ArrayPush(this.m_pendingAllFoodsMaelstromRequests, pending);
+    }
+  }
+
+  private const func FindPendingAllFoodsCorpseIndex(requestID: Uint32) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingAllFoodsCorpseRequests) {
+      if IsDefined(this.m_pendingAllFoodsCorpseRequests[i]) && this.m_pendingAllFoodsCorpseRequests[i].requestID == requestID {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  private const func FindPendingAllFoodsMaelstromIndex(requestID: Uint32) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingAllFoodsMaelstromRequests) {
+      if IsDefined(this.m_pendingAllFoodsMaelstromRequests[i]) && this.m_pendingAllFoodsMaelstromRequests[i].requestID == requestID {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  private func TryHandleAllFoodsCorpseSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
+    let idx: Int32 = this.FindPendingAllFoodsCorpseIndex(requestResult.requestID);
+    if idx < 0 {
+      return false;
+    }
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.m_pendingAllFoodsCorpseRequests[idx];
+    ArrayErase(this.m_pendingAllFoodsCorpseRequests, idx);
+    if !requestResult.success {
+      return true;
+    }
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(this.GetGameInstance());
+    let i: Int32 = 0;
+    while i < ArraySize(requestResult.spawnedObjects) {
+      let npc: ref<NPCPuppet> = requestResult.spawnedObjects[i] as NPCPuppet;
+      if IsDefined(npc) {
+        if IsDefined(pending) && pending.hasTargetTransform && IsDefined(tp) {
+          tp.Teleport(npc, pending.targetPos, pending.targetRot);
+        }
+        ArrayPush(this.m_allFoodsCorpses, npc.GetEntityID());
+        npc.DisableKillReward(true);
+        npc.SetIsDefeatMechanicActive(false);
+        npc.Kill(null, true, false);
+        let vis: ref<VisibleObjectComponent> = npc.GetVisibleObjectComponent();
+        if IsDefined(vis) {
+          vis.Toggle(false);
+        }
+      }
+      i += 1;
+    }
+    return true;
+  }
+
+  private func TryHandleAllFoodsMaelstromSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
+    let idx: Int32 = this.FindPendingAllFoodsMaelstromIndex(requestResult.requestID);
+    if idx < 0 {
+      return false;
+    }
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.m_pendingAllFoodsMaelstromRequests[idx];
+    ArrayErase(this.m_pendingAllFoodsMaelstromRequests, idx);
+    if !requestResult.success {
+      return true;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+    let ss: ref<StatsSystem> = GameInstance.GetStatsSystem(gi);
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let rebecca: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
+
+    let i: Int32 = 0;
+    while i < ArraySize(requestResult.spawnedObjects) {
+      let npc: ref<NPCPuppet> = requestResult.spawnedObjects[i] as NPCPuppet;
+      if IsDefined(npc) {
+        if IsDefined(pending) && pending.hasTargetTransform && IsDefined(tp) {
+          tp.Teleport(npc, pending.targetPos, pending.targetRot);
+        }
+        AISquadHelper.LeaveAllSquads(npc);
+        npc.SetIsDefeatMechanicActive(false);
+
+        let statsID: StatsObjectID = Cast<StatsObjectID>(npc.GetEntityID());
+        if IsDefined(ss) {
+          ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.Health, gameStatModifierType.Additive, EdgerunnersConfig.AllFoodsMaelstromHealth()));
+          ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.Armor, gameStatModifierType.Additive, EdgerunnersConfig.AllFoodsMaelstromArmor()));
+          ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.HasSubdermalArmor, gameStatModifierType.Additive, 0.0));
+        }
+        if IsDefined(sps) {
+          sps.RequestSettingStatPoolValue(statsID, gamedataStatPoolType.Health, 100.0, null, true, true);
+        }
+
+        let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+        if IsDefined(agent) {
+          agent.SetAttitudeGroup(n"neutral");
+          if IsDefined(player) && IsDefined(player.GetAttitudeAgent()) {
+            agent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+          }
+        }
+
+        let rec: ref<EdgerunnersWaveEnemy> = new EdgerunnersWaveEnemy();
+        rec.entityID = npc.GetEntityID();
+        rec.puppet = npc;
+        ArrayPush(this.m_allFoodsMaelstrom, rec);
+
+        if IsDefined(rebecca) && !rebecca.IsDead() {
+          this.PairRebeccaAndMaelstromCombat(rebecca, npc, player);
+        }
+      }
+      i += 1;
+    }
+    return true;
+  }
+
+  private func PairRebeccaAndMaelstromCombat(rebecca: ref<NPCPuppet>, maelstrom: ref<NPCPuppet>, player: ref<GameObject>) -> Void {
+    if !IsDefined(rebecca) || rebecca.IsDead() || !IsDefined(maelstrom) || maelstrom.IsDead() {
+      return;
+    }
+    let rebAgent: ref<AttitudeAgent> = rebecca.GetAttitudeAgent();
+    let mAgent: ref<AttitudeAgent> = maelstrom.GetAttitudeAgent();
+    let playerAgent: ref<AttitudeAgent> = IsDefined(player) ? player.GetAttitudeAgent() : null;
+    if IsDefined(rebAgent) && IsDefined(mAgent) {
+      rebAgent.SetAttitudeTowards(mAgent, EAIAttitude.AIA_Hostile);
+      mAgent.SetAttitudeTowards(rebAgent, EAIAttitude.AIA_Hostile);
+      if IsDefined(playerAgent) {
+        rebAgent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
+        mAgent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
+      }
+    }
+    if !this.m_rebeccaAllFoodsCombatPresetSet {
+      let rebRmc: ref<ReactionManagerComponent> = rebecca.GetStimReactionComponent();
+      if IsDefined(rebRmc) {
+        rebRmc.EdgerunnersForceAggressivePreset();
+      }
+      SenseComponent.RequestMainPresetChange(rebecca, "Combat");
+      this.m_rebeccaAllFoodsCombatPresetSet = true;
+    }
+    let mRmc: ref<ReactionManagerComponent> = maelstrom.GetStimReactionComponent();
+    if IsDefined(mRmc) {
+      mRmc.EdgerunnersForceAggressivePreset();
+    }
+    SenseComponent.RequestMainPresetChange(maelstrom, "Combat");
+
+    let rebTtc: ref<TargetTrackerComponent> = rebecca.GetTargetTrackerComponent();
+    if IsDefined(rebTtc) {
+      rebTtc.AddThreat(maelstrom, true, maelstrom.GetWorldPosition(), 1.0, 120.0, true);
+    }
+    let mTtc: ref<TargetTrackerComponent> = maelstrom.GetTargetTrackerComponent();
+    if IsDefined(mTtc) {
+      mTtc.AddThreat(rebecca, true, rebecca.GetWorldPosition(), 1.0, 120.0, true);
+    }
+    NPCPuppet.ChangeHighLevelState(rebecca, gamedataNPCHighLevelState.Combat);
+    NPCPuppet.ChangeHighLevelState(maelstrom, gamedataNPCHighLevelState.Combat);
+    AIActionHelper.TryStartCombatWithTarget(rebecca, maelstrom);
+    AIActionHelper.TryStartCombatWithTarget(maelstrom, rebecca);
+  }
+
+  private const func CountAliveAllFoodsMaelstrom() -> Int32 {
+    let alive: Int32 = 0;
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_allFoodsMaelstrom) {
+      let rec: ref<EdgerunnersWaveEnemy> = this.m_allFoodsMaelstrom[i];
+      if IsDefined(rec) && IsDefined(rec.puppet) && !rec.puppet.IsDead() && !ScriptedPuppet.IsDefeated(rec.puppet) {
+        alive += 1;
+      }
+      i += 1;
+    }
+    return alive;
+  }
+
+  private func SpawnRebeccaAllFoodsScene(castSys: ref<EdgerunnersCastSystem>) -> Void {
+    let anchor: Vector4 = EdgerunnersConfig.AllFoodsAnchorPosition();
+
+    this.m_rebeccaAllFoodsSpawned = true;
+    this.m_rebeccaAllFoodsCombatPresetSet = false;
+    this.m_allFoodsCombatRefreshTicks = 0;
+
+    let rebPos: Vector4 = this.MakeGroundPos(anchor.X - 2.0, anchor.Y - 1.5, anchor.Z);
+    let fightFocus: Vector4 = this.MakeGroundPos(anchor.X + 4.0, anchor.Y + 2.0, anchor.Z);
+    castSys.SpawnIsolatedNeutralCastMemberAt(EdgerunnersCastRole.Rebecca, rebPos, fightFocus);
+
+    // 2 live Maelstrom fighters (160 HP / 0 armor) engaging strictly with Rebecca.
+    this.SpawnAllFoodsLiveMaelstromAt(
+      t"Character.maelstrom_grunt1_ranged1_copperhead_ma",
+      t"Character.maelstrom_grunt1_ranged1_lexington_ma",
+      anchor.X + 4.5,
+      anchor.Y + 2.5,
+      anchor.Z,
+      rebPos
+    );
+    this.SpawnAllFoodsLiveMaelstromAt(
+      t"Character.maelstrom_grunt1_ranged1_lexington_wa",
+      t"Character.maelstrom_grunt1_ranged1_lexington_ma",
+      anchor.X + 5.2,
+      anchor.Y - 1.8,
+      anchor.Z,
+      rebPos
+    );
+
+    // 6 dead Maelstrom corpses scattered across the 16m x 16m All Foods loading apron.
+    this.SpawnAllFoodsCorpseAt(t"Character.maelstrom_grunt1_ranged1_lexington_ma", anchor.X - 4.2, anchor.Y + 3.0, anchor.Z, anchor);
+    this.SpawnAllFoodsCorpseAt(t"Character.maelstrom_grunt1_ranged1_lexington_wa", anchor.X + 1.5, anchor.Y + 4.2, anchor.Z, anchor);
+    this.SpawnAllFoodsCorpseAt(t"Character.maelstrom_grunt1_ranged1_copperhead_ma", anchor.X - 3.6, anchor.Y - 4.4, anchor.Z, anchor);
+    this.SpawnAllFoodsCorpseAt(t"Character.maelstrom_grunt1_ranged1_copperhead_wa", anchor.X + 2.2, anchor.Y - 4.6, anchor.Z, anchor);
+    this.SpawnAllFoodsCorpseAt(t"Character.maelstrom_grunt1_melee1_knife_ma", anchor.X + 6.0, anchor.Y + 0.4, anchor.Z, anchor);
+    this.SpawnAllFoodsCorpseAt(t"Character.maelstrom_grunt1_melee1_wrench_ma", anchor.X - 0.5, anchor.Y + 1.8, anchor.Z, anchor);
+
+    this.DebugLog("Spawned All Foods Rebecca fake Cyberpsycho scene (Rebecca, 2 live Maelstrom, 6 corpses).");
+  }
+
+  private func TriggerRebeccaAllFoodsConfrontation(
+    rebecca: ref<NPCPuppet>,
+    vPos: Vector4,
+    stateSys: ref<EdgerunnersStateSystem>,
+    fb: ref<EdgerunnersFeedbackSystem>
+  ) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+    if IsDefined(rebecca) && IsDefined(tp) {
+      let rebPos: Vector4 = rebecca.GetWorldPosition();
+      let faceDir: Vector4;
+      faceDir.X = vPos.X - rebPos.X;
+      faceDir.Y = vPos.Y - rebPos.Y;
+      faceDir.Z = 0.0;
+      faceDir.W = 0.0;
+      let faceRot: EulerAngles = Vector4.ToRotation(Vector4.Normalize2D(faceDir));
+      faceRot.Pitch = 0.0;
+      faceRot.Roll = 0.0;
+      tp.Teleport(rebecca, rebPos, faceRot);
+    }
+
+    stateSys.RecordRebeccaPsychoFailed();
+    this.UnregisterRebeccaAllFoodsMappin();
+
+    if IsDefined(fb) {
+      fb.ShowOnscreenMessage("Rebecca: Who the hell are you? Do you want to get shot too?", 6.0);
+      fb.ShowWarningBanner("CYBERPSYCHO SIGHTING: FAILED — False Alarm", 5.5, SimpleMessageType.Negative, true);
+    }
+
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    if IsDefined(jm) {
+      jm.ChangeEntryState("contacts/regina_jones", "gameJournalContact", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState("contacts/regina_jones/edgerunners_rebecca_allfoods", "gameJournalPhoneConversation", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState("contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply", "gameJournalPhoneChoiceGroup", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState("contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply/reply_regina_rebecca_not_psycho", "gameJournalPhoneChoiceEntry", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState("contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_checkin", "gameJournalPhoneMessage", gameJournalEntryState.Active, JournalNotifyOption.Notify);
+    }
+    this.DebugLog("Triggered Rebecca All Foods confrontation -> fake sighting failed + Regina reply SMS armed.");
+  }
+
+  public func OnReginaRebeccaSmsReplySelected() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if !IsDefined(qs) || !IsDefined(stateSys) {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) == 1 {
+      return;
+    }
+    stateSys.RecordRebeccaPsychoDone();
+    this.SendNativePhoneSms(
+      "contacts/regina_jones",
+      "contacts/regina_jones/edgerunners_rebecca_allfoods",
+      "contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_closed"
+    );
+    this.RefreshWorldProgressionWatches();
+    this.DebugLog("Regina Rebecca false-alarm reply selected -> Construction Site NCPD unlocked.");
+  }
+
+  private func TickRebeccaAllFoodsEncounter(
+    vPos: Vector4,
+    player: ref<GameObject>,
+    qs: ref<QuestsSystem>,
+    stateSys: ref<EdgerunnersStateSystem>,
+    castSys: ref<EdgerunnersCastSystem>,
+    fb: ref<EdgerunnersFeedbackSystem>
+  ) -> Bool {
+    let eligible: Bool = this.IsRebeccaAllFoodsEligible();
+    let anchor: Vector4 = EdgerunnersConfig.AllFoodsAnchorPosition();
+    let dist2D: Float = Vector4.Distance2D(vPos, anchor);
+
+    if !eligible {
+      if this.m_hasRebeccaAllFoodsMappin {
+        this.UnregisterRebeccaAllFoodsMappin();
+      }
+      if this.m_rebeccaAllFoodsSpawned {
+        if qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 1
+          && qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0
+          && qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 0 {
+          if dist2D > EdgerunnersConfig.AllFoodsDespawnRadius() {
+            this.DespawnRebeccaAllFoodsActors();
+            return false;
+          }
+          return true;
+        }
+        this.CleanupRebeccaAllFoodsEncounter();
+      }
+      return false;
+    }
+
+    let failed: Bool = qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 1;
+    if !failed {
+      if !this.m_hasRebeccaAllFoodsMappin {
+        this.RegisterRebeccaAllFoodsMappin();
+      }
+      if qs.GetFact(EdgerunnersFacts.RebeccaPsychoBriefSent()) == 0 {
+        if this.SendNativePhoneSms(
+          "contacts/regina_jones",
+          "contacts/regina_jones/edgerunners_rebecca_allfoods",
+          "contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_pin"
+        ) {
+          stateSys.RecordRebeccaPsychoBriefSent();
+        }
+      }
+      if !this.m_rebeccaAllFoodsSpawned {
+        if dist2D <= EdgerunnersConfig.AllFoodsSpawnRadius() && IsDefined(castSys) {
+          this.SpawnRebeccaAllFoodsScene(castSys);
+        }
+        return true;
+      }
+    } else if this.m_hasRebeccaAllFoodsMappin {
+      this.UnregisterRebeccaAllFoodsMappin();
+    }
+
+    if !this.m_rebeccaAllFoodsSpawned {
+      return true;
+    }
+
+    if dist2D > EdgerunnersConfig.AllFoodsDespawnRadius() {
+      this.DespawnRebeccaAllFoodsActors();
+      return true;
+    }
+
+    if failed {
+      return true;
+    }
+
+    let rebecca: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
+    let aliveMaelstrom: Int32 = this.CountAliveAllFoodsMaelstrom();
+    let pendingMaelstrom: Int32 = ArraySize(this.m_pendingAllFoodsMaelstromRequests);
+
+    if aliveMaelstrom > 0 && IsDefined(rebecca) && !rebecca.IsDead() {
+      this.m_allFoodsCombatRefreshTicks += 1;
+      if this.m_allFoodsCombatRefreshTicks >= 2 {
+        this.m_allFoodsCombatRefreshTicks = 0;
+        let i: Int32 = 0;
+        while i < ArraySize(this.m_allFoodsMaelstrom) {
+          let rec: ref<EdgerunnersWaveEnemy> = this.m_allFoodsMaelstrom[i];
+          if IsDefined(rec) && IsDefined(rec.puppet) && !rec.puppet.IsDead() && !ScriptedPuppet.IsDefeated(rec.puppet) {
+            this.PairRebeccaAndMaelstromCombat(rebecca, rec.puppet, player);
+          }
+          i += 1;
+        }
+      }
+      return true;
+    }
+
+    if aliveMaelstrom == 0 && pendingMaelstrom == 0 && IsDefined(rebecca) && !rebecca.IsDead() {
+      if Vector4.Distance(vPos, rebecca.GetWorldPosition()) <= EdgerunnersConfig.AllFoodsConfrontationRadius() {
+        this.TriggerRebeccaAllFoodsConfrontation(rebecca, vPos, stateSys, fb);
+      }
+    }
+    return true;
   }
 
   private const func FindPendingWaveIndex(requestID: Uint32) -> Int32 {
@@ -5315,6 +6560,11 @@ private func ActivateReply(target: ref<ListItemController>) -> Void {
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(GetGameInstance());
     if IsDefined(encSys) {
       encSys.OnFaradaySmsReplySelected(replyId);
+    }
+  } else if Equals(replyId, "reply_regina_rebecca_not_psycho") {
+    let encSysR: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(GetGameInstance());
+    if IsDefined(encSysR) {
+      encSysR.OnReginaRebeccaSmsReplySelected();
     }
   }
 }

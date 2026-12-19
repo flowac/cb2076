@@ -325,6 +325,102 @@ public abstract class EdgerunnersConfig {
     return 2.8;
   }
 
+  // Verified Arroyo West industrial alley/warehouse yard (exterior_-12_-25_0_0; flat Z=7.55,
+  // >246m from nearest vanilla HuntForPsychoVariant) for Maine Cyberpsycho Sighting.
+  public static func MainePsychoAnchorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -722.0;
+    pos.Y = -1568.0;
+    pos.Z = 7.55;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func MainePsychoSafeApproachPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -742.0;
+    pos.Y = -1558.0;
+    pos.Z = 7.55;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func MainePsychoSafeApproachYaw() -> Float {
+    return -117.0;
+  }
+
+  public static func MainePsychoSpawnRadius() -> Float {
+    return 65.0;
+  }
+
+  public static func MainePsychoSmsApproachRadius() -> Float {
+    return 75.0;
+  }
+
+  public static func MainePsychoDespawnRadius() -> Float {
+    return 115.0;
+  }
+
+  public static func MainePsychoMaxHealth() -> Float {
+    return 3200.0;
+  }
+
+  public static func MainePsychoArmor() -> Float {
+    return 180.0;
+  }
+
+  public static func MainePsychoPeacefulRewardEddies() -> Int32 {
+    return 3000;
+  }
+
+  public static func MainePsychoLethalRewardEddies() -> Int32 {
+    return 2076;
+  }
+
+  // Verified Northside Watson All Foods Factory exterior loading apron (exterior_-12_33_0_0; flat Z=52.85,
+  // >30m E of q003 locked exit door) for Rebecca's fake Cyberpsycho Sighting.
+  public static func AllFoodsAnchorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -754.0;
+    pos.Y = 2168.0;
+    pos.Z = 52.85;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func AllFoodsSafeApproachPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -735.5;
+    pos.Y = 2160.0;
+    pos.Z = 53.05;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func AllFoodsSafeApproachYaw() -> Float {
+    return 67.0;
+  }
+
+  public static func AllFoodsSpawnRadius() -> Float {
+    return 60.0;
+  }
+
+  public static func AllFoodsDespawnRadius() -> Float {
+    return 110.0;
+  }
+
+  public static func AllFoodsConfrontationRadius() -> Float {
+    return 7.0;
+  }
+
+  public static func AllFoodsMaelstromHealth() -> Float {
+    return 160.0;
+  }
+
+  public static func AllFoodsMaelstromArmor() -> Float {
+    return 0.0;
+  }
+
   // ---------------------------------------------------------------------------
   // Mortal Ally Health Pools & Combat Clamps (Phase 2 Stat/Damage Integration)
   // ---------------------------------------------------------------------------

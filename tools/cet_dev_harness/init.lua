@@ -175,6 +175,17 @@ function EdgerunnersDev.DumpState()
     .. " faraday_trace_killed=" .. tostring(getFact("edgerunners_faraday_trace_killed"))
     .. " devil_trap_armed=" .. tostring(getFact("edgerunners_devil_trap_armed"))
     .. " trigger_direct_reaper=" .. tostring(getFact("edgerunners_trigger_direct_reaper")))
+  print("smasher_defeated=" .. tostring(getFact("edgerunners_smasher_defeated"))
+    .. " q116_smasher_defeated=" .. tostring(getFact("q116_smasher_defeated"))
+    .. " q115_did_it_solo=" .. tostring(getFact("q115_did_it_solo"))
+    .. " q115_done=" .. tostring(getFact("q115_done")))
+  print("maine_psycho_sms=" .. tostring(getFact("edgerunners_maine_psycho_sms_sent"))
+    .. " maine_psycho_done=" .. tostring(getFact("edgerunners_maine_psycho_done"))
+    .. " maine_psycho_peaceful=" .. tostring(getFact("edgerunners_maine_psycho_peaceful"))
+    .. " rebecca_psycho_brief=" .. tostring(getFact("edgerunners_rebecca_psycho_brief_sent"))
+    .. " rebecca_psycho_failed=" .. tostring(getFact("edgerunners_rebecca_psycho_failed"))
+    .. " rebecca_psycho_done=" .. tostring(getFact("edgerunners_rebecca_psycho_done"))
+    .. " construction_ncpd_done=" .. tostring(getFact("edgerunners_construction_ncpd_done")))
   if stateSys then
     print("q115 Panam=" .. tostring(stateSys:CanCallPanamOnRooftop())
       .. " Rogue=" .. tostring(stateSys:CanCallRogueOnRooftop())
@@ -356,6 +367,23 @@ registerForEvent("onDraw", function()
     ImGui.SameLine()
     if ImGui.Button("TP: Arasaka Tower") then
       queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-1445.65, 84.00, 15.35, 0.0) end end)
+    end
+
+    if ImGui.Button("TP: Maine Cyberpsycho") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-742.0, -1558.0, 7.55, -117.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: All Foods (Rebecca)") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-735.5, 2160.0, 53.05, 67.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Mikoshi Door") then
+      queueAction(function()
+        local c = getSystem(EdgerunnersDev.castSystemName)
+        if c then c:TeleportToIndoorSafe(-1410.71, 145.24, -26.65, -90.0) end
+        local e = getSystem(EdgerunnersDev.encounterSystemName)
+        if e then e:SyncWatchesFromFacts() end
+      end)
     end
 
     ImGui.Separator()

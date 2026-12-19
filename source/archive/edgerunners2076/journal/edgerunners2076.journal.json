@@ -896,9 +896,326 @@
                       "type": "Texter",
                       "useFlatMessageLayout": 1
                     }
+                  },
+                  {
+                    "HandleId": "60",
+                    "Data": {
+                      "$type": "gameJournalContact",
+                      "avatarID": {
+                        "$type": "TweakDBID",
+                        "$storage": "string",
+                        "$value": "PhoneAvatars.Avatar_Regina"
+                      },
+                      "entries": [
+                        {
+                          "HandleId": "61",
+                          "Data": {
+                            "$type": "gameJournalPhoneConversation",
+                            "entries": [
+                              {
+                                "HandleId": "62",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_maine_brief",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaMaineBrief"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "63",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_maine_peaceful",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaMainePeaceful"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "64",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_maine_lethal",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaMaineLethal"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "edgerunners_maine_psycho",
+                            "journalEntryOverrideDataList": [],
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_Conv_ReginaMainePsycho"
+                            }
+                          }
+                        },
+                        {
+                          "HandleId": "65",
+                          "Data": {
+                            "$type": "gameJournalPhoneConversation",
+                            "entries": [
+                              {
+                                "HandleId": "66",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_allfoods_pin",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaAllFoodsPin"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "67",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_allfoods_checkin",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaAllFoodsCheckin"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "68",
+                                "Data": {
+                                  "$type": "gameJournalPhoneChoiceGroup",
+                                  "entries": [
+                                    {
+                                      "HandleId": "69",
+                                      "Data": {
+                                        "$type": "gameJournalPhoneChoiceEntry",
+                                        "id": "reply_regina_rebecca_not_psycho",
+                                        "isQuestImportant": 1,
+                                        "journalEntryOverrideDataList": [],
+                                        "questCondition": null,
+                                        "text": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Reply_ReginaRebeccaNotPsycho"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "id": "ch_regina_allfoods_reply",
+                                  "journalEntryOverrideDataList": []
+                                }
+                              },
+                              {
+                                "HandleId": "70",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_allfoods_closed",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaAllFoodsClosed"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "edgerunners_rebecca_allfoods",
+                            "journalEntryOverrideDataList": [],
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_Conv_ReginaRebeccaAllFoods"
+                            }
+                          }
+                        },
+                        {
+                          "HandleId": "76",
+                          "Data": {
+                            "$type": "gameJournalPhoneConversation",
+                            "entries": [
+                              {
+                                "HandleId": "77",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_ncpd_alert",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaNcpdAlert"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "edgerunners_construction_ncpd",
+                            "journalEntryOverrideDataList": [],
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_Conv_ReginaConstructionNcpd"
+                            }
+                          }
+                        }
+                      ],
+                      "id": "regina_jones",
+                      "isCallableDefault": 1,
+                      "journalEntryOverrideDataList": [],
+                      "name": {
+                        "unk1": "0",
+                        "value": "Edgerunners2076_Journal_Contact_Regina"
+                      },
+                      "type": "Caller",
+                      "useFlatMessageLayout": 1
+                    }
                   }
                 ],
                 "id": "contacts",
+                "journalEntryOverrideDataList": []
+              }
+            },
+            {
+              "HandleId": "71",
+              "Data": {
+                "$type": "gameJournalPrimaryFolderEntry",
+                "entries": [
+                  {
+                    "HandleId": "72",
+                    "Data": {
+                      "$type": "gameJournalFolderEntry",
+                      "entries": [
+                        {
+                          "HandleId": "73",
+                          "Data": {
+                            "$type": "gameJournalOnscreenGroup",
+                            "entries": [
+                              {
+                                "HandleId": "74",
+                                "Data": {
+                                  "$type": "gameJournalOnscreen",
+                                  "description": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_Shard_MaineDorio_Desc"
+                                  },
+                                  "iconID": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "id": "shard_maine_dorio",
+                                  "journalEntryOverrideDataList": [],
+                                  "tag": {
+                                    "$type": "CName",
+                                    "$storage": "string",
+                                    "$value": "others"
+                                  },
+                                  "title": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_Shard_MaineDorio_Title"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "75",
+                                "Data": {
+                                  "$type": "gameJournalOnscreen",
+                                  "description": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_Shard_IsThisMyFault_Desc"
+                                  },
+                                  "iconID": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "id": "shard_is_this_my_fault",
+                                  "journalEntryOverrideDataList": [],
+                                  "tag": {
+                                    "$type": "CName",
+                                    "$storage": "string",
+                                    "$value": "others"
+                                  },
+                                  "title": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_Shard_IsThisMyFault_Title"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "edgerunners2076",
+                            "journalEntryOverrideDataList": []
+                          }
+                        }
+                      ],
+                      "id": "emails",
+                      "journalEntryOverrideDataList": []
+                    }
+                  }
+                ],
+                "id": "onscreens",
                 "journalEntryOverrideDataList": []
               }
             }
