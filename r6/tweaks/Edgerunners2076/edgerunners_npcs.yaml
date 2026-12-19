@@ -60,11 +60,23 @@ Character.Edgerunners2076_David:
   uiNameplate: UINameplate.QuestSettings
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
-  archetypeData: ArchetypeData.FastRangedT3
+  archetypeData: ArchetypeData.FastMeleeT3
   statModifierGroups:
     - !remove NPCStatPreset.Mq025_CesarDamage
+  statModifiers:
+    - !append
+      $type: gamedataConstantStatModifier_Record
+      statType: BaseStats.DPS
+      modifierType: Multiplier
+      value: 2.0
+    - !append
+      $type: gamedataConstantStatModifier_Record
+      statType: BaseStats.NPCDamage
+      modifierType: Multiplier
+      value: 2.0
   abilities:
     - !append-once Ability.HasSandevistanTier3
+    - !append-once Ability.HasKerenzikov
     - !append-once Ability.SandevistanDashShoot
     - !append-once Ability.CanDash
     - !append-once Ability.CanSprint
@@ -75,7 +87,7 @@ Character.Edgerunners2076_David:
     $type: gamedataNPCEquipmentGroup_Record
     equipmentItems:
       - $type: gamedataNPCEquipmentItem_Record
-        item: Items.Preset_Pulsar_Default
+        item: Items.Preset_Zhuo_Default
         equipSlot: AttachmentSlots.WeaponRight
         onBodySlot: AttachmentSlots.ItemSlotGenericRanged
         equipCondition:
@@ -89,6 +101,192 @@ Character.Edgerunners2076_David:
         item: Items.NPC_Strong_Arms
         equipSlot: AttachmentSlots.WeaponRight
 
+# =============================================================================
+# 2B. Lucy Fast Quickhacks (1.2s Upload, Dropped Cooldowns) & Custom ActionMap
+# =============================================================================
+
+AIQuickHack.Edgerunners2076_Lucy_Overheat:
+  $base: AIQuickHack.HackOverheat
+  activationTime:
+    - $type: gamedataConstantStatModifier_Record
+      statType: BaseStats.QuickHackUpload
+      modifierType: Additive
+      value: 1.2
+  cooldown:
+    $type: gamedataCooldown_Record
+    duration: 0.1
+
+AIQuickHack.Edgerunners2076_Lucy_Overload:
+  $base: AIQuickHack.HackOverload
+  activationTime:
+    - $type: gamedataConstantStatModifier_Record
+      statType: BaseStats.QuickHackUpload
+      modifierType: Additive
+      value: 1.2
+  cooldown:
+    $type: gamedataCooldown_Record
+    duration: 0.1
+
+AIQuickHack.Edgerunners2076_Lucy_WeaponMalfunction:
+  $base: AIQuickHack.HackWeaponMalfunction
+  activationTime:
+    - $type: gamedataConstantStatModifier_Record
+      statType: BaseStats.QuickHackUpload
+      modifierType: Additive
+      value: 1.2
+  cooldown:
+    $type: gamedataCooldown_Record
+    duration: 0.1
+
+AIQuickHack.Edgerunners2076_Lucy_Blind:
+  $base: AIQuickHack.HackBlind
+  activationTime:
+    - $type: gamedataConstantStatModifier_Record
+      statType: BaseStats.QuickHackUpload
+      modifierType: Additive
+      value: 1.2
+  cooldown:
+    $type: gamedataCooldown_Record
+    duration: 0.1
+
+AIQuickHack.Edgerunners2076_Lucy_Cyberware:
+  $base: AIQuickHack.HackCyberware
+  activationTime:
+    - $type: gamedataConstantStatModifier_Record
+      statType: BaseStats.QuickHackUpload
+      modifierType: Additive
+      value: 1.2
+  cooldown:
+    $type: gamedataCooldown_Record
+    duration: 0.1
+
+NetrunnerActions.Edgerunners2076_Lucy_HackBase:
+  $base: NetrunnerActions.HackAction_MaxTac
+  cooldowns: []
+  startup:
+    $type: gamedataAIActionPhase_Record
+    duration: 0.4
+    changeNPCState:
+      $type: gamedataAIActionChangeNPCState_Record
+      stanceState: Crouch
+  recovery:
+    $type: gamedataAIActionPhase_Record
+    duration: 0.4
+    changeNPCState:
+      $type: gamedataAIActionChangeNPCState_Record
+      stanceState: Crouch
+  subActions:
+    - $type: gamedataAISubActionQueueCommunicationEvent_Record
+      targetListener: AIActionTarget.CombatTarget
+      name: NetrunnerHacking
+    - $type: gamedataAISubActionSetTopThreatPersistance_Record
+      source: AIThreatPersistenceSource.QuickhackUpload
+
+NetrunnerActions.Edgerunners2076_Lucy_HackOverheat:
+  $base: NetrunnerActions.Edgerunners2076_Lucy_HackBase
+  loopSubActions:
+    - !append
+      $type: gamedataAISubActionQuickHack_Record
+      target: AIActionTarget.CombatTarget
+      actionResult: AIQuickHack.Edgerunners2076_Lucy_Overheat
+
+NetrunnerActions.Edgerunners2076_Lucy_HackOverload:
+  $base: NetrunnerActions.Edgerunners2076_Lucy_HackBase
+  loopSubActions:
+    - !append
+      $type: gamedataAISubActionQuickHack_Record
+      target: AIActionTarget.CombatTarget
+      actionResult: AIQuickHack.Edgerunners2076_Lucy_Overload
+
+NetrunnerActions.Edgerunners2076_Lucy_HackWeaponMalfunction:
+  $base: NetrunnerActions.Edgerunners2076_Lucy_HackBase
+  loopSubActions:
+    - !append
+      $type: gamedataAISubActionQuickHack_Record
+      target: AIActionTarget.CombatTarget
+      actionResult: AIQuickHack.Edgerunners2076_Lucy_WeaponMalfunction
+
+NetrunnerActions.Edgerunners2076_Lucy_HackBlind:
+  $base: NetrunnerActions.Edgerunners2076_Lucy_HackBase
+  loopSubActions:
+    - !append
+      $type: gamedataAISubActionQuickHack_Record
+      target: AIActionTarget.CombatTarget
+      actionResult: AIQuickHack.Edgerunners2076_Lucy_Blind
+
+NetrunnerActions.Edgerunners2076_Lucy_HackCyberware:
+  $base: NetrunnerActions.Edgerunners2076_Lucy_HackBase
+  loopSubActions:
+    - !append
+      $type: gamedataAISubActionQuickHack_Record
+      target: AIActionTarget.CombatTarget
+      actionResult: AIQuickHack.Edgerunners2076_Lucy_Cyberware
+
+NetrunnerActions.Edgerunners2076_Lucy_HackActionSelector:
+  $base: NetrunnerActions.HackActionSelector
+  actions:
+    - NetrunnerActions.Edgerunners2076_Lucy_HackOverheat
+    - NetrunnerActions.Edgerunners2076_Lucy_HackOverload
+    - NetrunnerActions.Edgerunners2076_Lucy_HackWeaponMalfunction
+    - NetrunnerActions.Edgerunners2076_Lucy_HackBlind
+    - NetrunnerActions.Edgerunners2076_Lucy_HackCyberware
+
+NetrunnerActions.Edgerunners2076_Lucy_CoverHackSelector:
+  $base: NetrunnerActions.CoverHackSelector
+  actions:
+    - NetrunnerActions.Edgerunners2076_Lucy_HackOverheat
+    - NetrunnerActions.Edgerunners2076_Lucy_HackOverload
+    - NetrunnerActions.Edgerunners2076_Lucy_HackWeaponMalfunction
+    - NetrunnerActions.Edgerunners2076_Lucy_HackBlind
+    - NetrunnerActions.Edgerunners2076_Lucy_HackCyberware
+
+Edgerunners2076_LucyNetrunner.WeaponHandlingComposite:
+  $base: GangNetrunner.WeaponHandlingComposite
+  nodes:
+    - ItemHandling.SuccessIfSprinting
+    - ItemHandling.SuccessIfEquipping
+    - CoverActions.RegularCoverActivationCheckSuccess
+    - NetrunnerActions.Edgerunners2076_Lucy_HackActionSelector
+    - ItemHandling.CommandThrowGrenadeSelector
+    - ItemHandling.ThrowGrenadeSelector
+    - MeleeActions.QuickMelee
+    - SpecialActions.UseCombatStimConsumable
+    - GenericArchetype.ReloadSelector
+    - GenericArchetype.CommandForceShootSelector
+    - GangNetrunner.ShootSelector
+    - GenericArchetype.Success
+
+Edgerunners2076_LucyNetrunner.CoverBehaviorComposite:
+  $base: GangNetrunner.CoverBehaviorComposite
+  nodes:
+    - SpecialActions.CoverUseCombatStimConsumable
+    - CoverActions.WaitInCoverSelector
+    - NetrunnerActions.Edgerunners2076_Lucy_CoverHackSelector
+    - CoverActions.CoverDecisionSelector
+    - CoverActions.CoverPeekSelector
+    - SpecialActions.TauntHiddenPlayer
+    - CoverActions.CoverThrowGrenadeSelector
+    - GenericArchetype.CoverReloadSelector
+    - CoverActions.ExitCoverSelector
+    - CoverActions.ImmediateSuccess
+
+Edgerunners2076_LucyNetrunner.DefaultNodeMap:
+  $base: GangNetrunner.DefaultNodeMap
+  map:
+    - !append
+      $type: gamedataAINodeMapEntry_Record
+      node: GenericArchetype.WeaponHandlingComposite
+      isOverriddenBy: Edgerunners2076_LucyNetrunner.WeaponHandlingComposite
+    - !append
+      $type: gamedataAINodeMapEntry_Record
+      node: CoverActions.CoverBehaviorComposite
+      isOverriddenBy: Edgerunners2076_LucyNetrunner.CoverBehaviorComposite
+
+Edgerunners2076_LucyNetrunner.Map:
+  $base: GangNetrunner.Map
+  map: []
+  defaultMap: Edgerunners2076_LucyNetrunner.DefaultNodeMap
+
 Character.Edgerunners2076_Lucy:
   $base: Character.songbird
   displayName: LocKey#Edgerunners2076_NPC_Lucy_Name
@@ -99,7 +297,7 @@ Character.Edgerunners2076_Lucy:
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
   archetypeData: ArchetypeData.NetrunnerT3
-  actionMap: Gang.Map
+  actionMap: Edgerunners2076_LucyNetrunner.Map
   tags:
     - !remove Invulnerable
   abilities:

@@ -1066,6 +1066,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
           this.EquipRebeccaGutsShotgun(npc);
         }
 
+        this.ApplyCastBaseTimeDilation(npc, pending.role);
+
         // Deferred Weyland KIA on async spawn completion (Corpo Plaza AV crash).
         if Equals(pending.role, EdgerunnersCastRole.Weyland) {
           let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
@@ -1080,6 +1082,127 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
 
     return true;
+  }
+
+  // Registers an externally spawned puppet (e.g., from PreventionSpawnSystem.RequestChaseVehicle)
+  // with full cast tracking, mortality stats, attitude, overhead tag, and custom appearance WITHOUT teleporting.
+  public func RegisterExternallySpawnedCastPuppet(npc: ref<NPCPuppet>, role: EdgerunnersCastRole, isHostile: Bool) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let entID: EntityID = npc.GetEntityID();
+    if this.FindSpawnedIndex(entID) >= 0 {
+      return;
+    }
+
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+    let label: String = this.GetDisplayLabelForRole(role);
+
+    // Push into m_spawnedCast first so IsPrevention(), scanner names, and mortality hooks recognize this EntityID immediately.
+    let member: ref<EdgerunnersSpawnedMember> = new EdgerunnersSpawnedMember();
+    member.entityID = entID;
+    member.role = role;
+    member.label = label;
+    member.isHostile = isHostile;
+    member.isIsolatedNeutral = false;
+    member.hasMappin = false;
+    member.puppet = npc;
+    ArrayPush(this.m_spawnedCast, member);
+
+    // Configure attitude: hostile to V, friendly to hostile cast peers, detached from vanilla police squads.
+    let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+    if IsDefined(agent) {
+      AISquadHelper.LeaveAllSquads(npc);
+      let playerAgent: ref<AttitudeAgent> = IsDefined(player) ? player.GetAttitudeAgent() : null;
+      if isHostile {
+        agent.SetAttitudeGroup(n"enemyHostile");
+        if IsDefined(playerAgent) {
+          agent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Hostile);
+        }
+        let pi: Int32 = 0;
+        while pi < ArraySize(this.m_spawnedCast) {
+          let peer: ref<EdgerunnersSpawnedMember> = this.m_spawnedCast[pi];
+          if IsDefined(peer) && peer.isHostile && IsDefined(peer.puppet) && !Equals(peer.entityID, entID) {
+            let peerAgent: ref<AttitudeAgent> = peer.puppet.GetAttitudeAgent();
+            if IsDefined(peerAgent) {
+              agent.SetAttitudeTowards(peerAgent, EAIAttitude.AIA_Friendly);
+              peerAgent.SetAttitudeTowards(agent, EAIAttitude.AIA_Friendly);
+            }
+          }
+          pi += 1;
+        }
+      } else {
+        agent.SetAttitudeGroup(n"follower");
+        if IsDefined(playerAgent) {
+          agent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Friendly);
+          playerAgent.SetAttitudeTowards(agent, EAIAttitude.AIA_Friendly);
+        }
+      }
+    }
+
+    if IsDefined(mortSys) {
+      mortSys.StripGodMode(npc);
+      mortSys.ApplyMortalCastStats(npc, role, 100.0);
+    }
+    npc.SetIsDefeatMechanicActive(false);
+
+    let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
+    if IsDefined(rmc) {
+      rmc.EdgerunnersForceAggressivePreset();
+    }
+    SenseComponent.RequestMainPresetChange(npc, "Combat");
+
+    if IsDefined(ms) {
+      let data: MappinData;
+      data.mappinType = t"Mappins.NPCMappinDefinition";
+      data.variant = gamedataMappinVariant.NPCVariant;
+      data.active = true;
+      data.visibleThroughWalls = false;
+      data.scriptData = EdgerunnersCastMappinData.Create(label, isHostile, entID);
+
+      let offset: Vector3;
+      offset.X = 0.0;
+      offset.Y = 0.0;
+      offset.Z = 0.85;
+      member.mappinID = ms.RegisterMappinWithObject(data, npc, npc.GetRoleMappinSlotName(), offset);
+      member.hasMappin = true;
+    }
+
+    if Equals(role, EdgerunnersCastRole.David) {
+      npc.PrefetchAppearanceChange(n"david_martinez");
+      npc.ScheduleAppearanceChange(n"david_martinez");
+    } else if Equals(role, EdgerunnersCastRole.Lucy) {
+      npc.PrefetchAppearanceChange(n"lucy_edgerunner");
+      npc.ScheduleAppearanceChange(n"lucy_edgerunner");
+    } else if Equals(role, EdgerunnersCastRole.Kiwi) {
+      npc.PrefetchAppearanceChange(n"kiwi_edgerunner");
+      npc.ScheduleAppearanceChange(n"kiwi_edgerunner");
+    } else if Equals(role, EdgerunnersCastRole.Maine) {
+      npc.PrefetchAppearanceChange(n"maine_edgerunner");
+      npc.ScheduleAppearanceChange(n"maine_edgerunner");
+    } else if Equals(role, EdgerunnersCastRole.Rebecca) {
+      npc.PrefetchAppearanceChange(n"rebecca_edgerunner");
+      npc.ScheduleAppearanceChange(n"rebecca_edgerunner");
+      this.EquipRebeccaGutsShotgun(npc);
+    }
+
+    this.ApplyCastBaseTimeDilation(npc, role);
+
+    this.DebugLog(s"Registered externally spawned cast member: \(label) (hostile=\(isHostile)).");
+  }
+
+  public func ApplyCastBaseTimeDilation(npc: ref<NPCPuppet>, role: EdgerunnersCastRole) -> Void {
+    if !IsDefined(npc) || npc.IsDead() {
+      return;
+    }
+    if Equals(role, EdgerunnersCastRole.David) {
+      npc.SetIndividualTimeDilation(n"EdgerunnersDavidBase", EdgerunnersConfig.DavidBaseTimeDilation(), 9999.0, n"None", n"None", true, false);
+    } else if Equals(role, EdgerunnersCastRole.Rebecca) {
+      npc.SetIndividualTimeDilation(n"EdgerunnersRebeccaBase", EdgerunnersConfig.RebeccaBaseTimeDilation(), 9999.0, n"None", n"None", true, false);
+    }
   }
 
   public func TryHandleDespawnCallback(entityID: EntityID) -> Bool {
@@ -1426,7 +1549,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
   }
 
-  private const func ResolveSpawnRecordID(role: EdgerunnersCastRole) -> TweakDBID {
+  public const func ResolveSpawnRecordID(role: EdgerunnersCastRole) -> TweakDBID {
     let customID: TweakDBID;
     let fallbackID: TweakDBID;
 
@@ -1902,6 +2025,9 @@ protected func SpawnRequestFinished(requestResult: SpawnRequestResult) -> Void {
     return;
   }
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  if IsDefined(encSys) && encSys.TryHandleRevengeVehicleSpawnFinished(requestResult) {
+    return;
+  }
   if IsDefined(encSys) && encSys.TryHandleWaveSpawnFinished(requestResult) {
     return;
   }
@@ -1912,14 +2038,26 @@ protected func SpawnRequestFinished(requestResult: SpawnRequestResult) -> Void {
 protected func DespawnCallback(entityID: EntityID) -> Void {
   let gi: GameInstance = GetGameInstance();
   let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
-  if IsDefined(castSys) && castSys.TryHandleDespawnCallback(entityID) {
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  let castHandled: Bool = IsDefined(castSys) && castSys.TryHandleDespawnCallback(entityID);
+  let revengeHandled: Bool = IsDefined(encSys) && encSys.TryHandleRevengeEntityDespawn(entityID);
+  if castHandled || revengeHandled {
     return;
   }
-  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   if IsDefined(encSys) && encSys.TryHandleWaveDespawnCallback(entityID) {
     return;
   }
   wrappedMethod(entityID);
+}
+
+@wrapMethod(PreventionSpawnSystem)
+protected func VehicleEarlyInit(vehicleObject: ref<WheeledObject>) -> Void {
+  let gi: GameInstance = IsDefined(vehicleObject) ? vehicleObject.GetGame() : GetGameInstance();
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  if IsDefined(encSys) && encSys.ShouldSuppressRevengeVehicleEarlyInit(vehicleObject) {
+    return;
+  }
+  wrappedMethod(vehicleObject);
 }
 
 // Layer 1: Simultaneous Floating Overhead World Tags (EntityID-keyed) + Infinite-Range World Pins (5.0 km)

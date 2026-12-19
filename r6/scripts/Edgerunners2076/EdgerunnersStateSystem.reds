@@ -70,6 +70,14 @@ public final class EdgerunnersFacts {
   public static func RebeccaPsychoFailed() -> CName { return n"edgerunners_rebecca_psycho_failed"; }
   public static func RebeccaPsychoDone() -> CName { return n"edgerunners_rebecca_psycho_done"; }
   public static func ReginaNcpdAlertSent() -> CName { return n"edgerunners_regina_ncpd_alert_sent"; }
+  public static func ReginaLucyWarnStarted() -> CName { return n"edgerunners_regina_lucy_warn_started"; }
+  public static func ReginaLucyWarnActive() -> CName { return n"edgerunners_regina_lucy_warn_active"; }
+  public static func ReginaLucyWarnSecLeft() -> CName { return n"edgerunners_regina_lucy_warn_sec_left"; }
+  public static func ReginaLucyWarnSent() -> CName { return n"edgerunners_regina_lucy_warn_sent"; }
+  public static func RevengeAmbushAttempts() -> CName { return n"edgerunners_revenge_ambush_attempts"; }
+  public static func RevengeAmbushDone() -> CName { return n"edgerunners_revenge_ambush_done"; }
+  public static func RevengeAmbushCdActive() -> CName { return n"edgerunners_revenge_ambush_cd_active"; }
+  public static func RevengeAmbushCdSec() -> CName { return n"edgerunners_revenge_ambush_cd_sec"; }
 
   // --- Badlands 2-Minute Extraction (Triggers: written by WolvenKit / CET) ---
   public static func TriggerStartExtraction() -> CName { return n"edgerunners_trigger_start_extraction"; }
@@ -229,6 +237,38 @@ public class EdgerunnersFaradaySmsCountdownCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersReginaLucyWarnCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersStateSystem>;
+
+  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersReginaLucyWarnCallback> {
+    let cb: ref<EdgerunnersReginaLucyWarnCallback> = new EdgerunnersReginaLucyWarnCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnReginaLucyWarningCountdownTick();
+    }
+  }
+}
+
+public class EdgerunnersRevengeAmbushCooldownCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersStateSystem>;
+
+  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersRevengeAmbushCooldownCallback> {
+    let cb: ref<EdgerunnersRevengeAmbushCooldownCallback> = new EdgerunnersRevengeAmbushCooldownCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnRevengeAmbushCooldownTick();
+    }
+  }
+}
+
 // =============================================================================
 // Core State Machine System (Zero persistent fields; QuestsSystem is sole truth)
 // =============================================================================
@@ -245,6 +285,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   private let m_davidCountdownDelayID: DelayID;
   private let m_kiwiCountdownDelayID: DelayID;
   private let m_faradaySmsCountdownDelayID: DelayID;
+  private let m_reginaLucyWarnCountdownDelayID: DelayID;
+  private let m_revengeAmbushCdDelayID: DelayID;
 
   // QuestsSystem listener handles for Trigger facts only.
   private let m_listenStartExtraction: Uint32;
@@ -279,6 +321,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.m_davidCountdownDelayID = GetInvalidDelayID();
     this.m_kiwiCountdownDelayID = GetInvalidDelayID();
     this.m_faradaySmsCountdownDelayID = GetInvalidDelayID();
+    this.m_reginaLucyWarnCountdownDelayID = GetInvalidDelayID();
+    this.m_revengeAmbushCdDelayID = GetInvalidDelayID();
 
     let gi: GameInstance = this.GetGameInstance();
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
@@ -296,6 +340,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelDavidCountdownTimer();
     this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelReginaLucyWarnCountdownTimer();
+    this.CancelRevengeAmbushCooldownTimer();
     this.UnregisterTriggerListeners();
 
     let gi: GameInstance = this.GetGameInstance();
@@ -315,6 +361,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelDavidCountdownTimer();
     this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelReginaLucyWarnCountdownTimer();
+    this.CancelRevengeAmbushCooldownTimer();
     this.m_sessionInitialized = false;
 
     let gi: GameInstance = this.GetGameInstance();
@@ -426,6 +474,34 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       } else {
         this.ScheduleNextFaradaySmsCountdownTick();
         this.DebugLog(s"Re-armed Faraday SMS countdown with \(faradayRem)s remaining.");
+      }
+    }
+
+    if this.GetFact(EdgerunnersFacts.ReginaLucyWarnActive()) == 1
+      && this.GetFact(EdgerunnersFacts.ReginaLucyWarnSent()) == 0 {
+      let lucyWarnRem: Int32 = this.GetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft());
+      if lucyWarnRem <= 0 {
+        this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 0);
+        this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 0);
+        let encSysL: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+        if IsDefined(encSysL) {
+          encSysL.TriggerReginaLucyWarningSmsNow();
+        }
+      } else {
+        this.ScheduleNextReginaLucyWarnCountdownTick();
+        this.DebugLog(s"Re-armed Regina Lucy warning SMS countdown with \(lucyWarnRem)s remaining.");
+      }
+    }
+
+    if this.GetFact(EdgerunnersFacts.RevengeAmbushCdActive()) == 1
+      && this.GetFact(EdgerunnersFacts.RevengeAmbushDone()) == 0 {
+      let revengeCdRem: Int32 = this.GetFact(EdgerunnersFacts.RevengeAmbushCdSec());
+      if revengeCdRem <= 0 {
+        this.SetFact(EdgerunnersFacts.RevengeAmbushCdActive(), 0);
+        this.SetFact(EdgerunnersFacts.RevengeAmbushCdSec(), 0);
+      } else {
+        this.ScheduleNextRevengeAmbushCooldownTick();
+        this.DebugLog(s"Re-armed Revenge Ambush cooldown with \(revengeCdRem)s remaining.");
       }
     }
   }
@@ -1462,6 +1538,123 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.DebugLog("Regina high-priority Construction Site NCPD alert SMS delivered.");
   }
 
+  public func RecordReginaLucyWarningSent() -> Void {
+    this.CancelReginaLucyWarnCountdownTimer();
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnSent(), 1);
+  }
+
+  public func StartReginaLucyWarningCountdown() -> Void {
+    if this.GetFact(EdgerunnersFacts.ReginaLucyWarnSent()) == 1
+      || this.GetFact(EdgerunnersFacts.ReginaLucyWarnStarted()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnStarted(), 1);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 1);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 60);
+    this.ScheduleNextReginaLucyWarnCountdownTick();
+    this.DebugLog("Started Regina 60s Lucy warning SMS countdown.");
+  }
+
+  public func OnReginaLucyWarningCountdownTick() -> Void {
+    this.m_reginaLucyWarnCountdownDelayID = GetInvalidDelayID();
+    if this.GetFact(EdgerunnersFacts.ReginaLucyWarnActive()) == 0
+      || this.GetFact(EdgerunnersFacts.ReginaLucyWarnSent()) == 1 {
+      this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 0);
+      this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 0);
+      return;
+    }
+    let rem: Int32 = this.GetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft()) - 1;
+    if rem <= 0 {
+      this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 0);
+      this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 0);
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(encSys) {
+        encSys.TriggerReginaLucyWarningSmsNow();
+      }
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), rem);
+    this.ScheduleNextReginaLucyWarnCountdownTick();
+  }
+
+  public const func GetRevengeAmbushAttempts() -> Int32 {
+    return this.GetFact(EdgerunnersFacts.RevengeAmbushAttempts());
+  }
+
+  public func IncrementRevengeAmbushAttempts() -> Int32 {
+    let next: Int32 = this.GetFact(EdgerunnersFacts.RevengeAmbushAttempts()) + 1;
+    this.SetFact(EdgerunnersFacts.RevengeAmbushAttempts(), next);
+    this.DebugLog(s"Revenge Ambush attempt count incremented to \(next).");
+    return next;
+  }
+
+  public const func IsRevengeAmbushDone() -> Bool {
+    return this.GetFact(EdgerunnersFacts.RevengeAmbushDone()) == 1;
+  }
+
+  public func RecordRevengeAmbushDone() -> Void {
+    this.CancelRevengeAmbushCooldown();
+    this.SetFact(EdgerunnersFacts.RevengeAmbushDone(), 1);
+    this.DebugLog("Revenge Ambush completed (both Lucy & David killed).");
+  }
+
+  public const func IsRevengeAmbushCooldownActive() -> Bool {
+    return this.GetFact(EdgerunnersFacts.RevengeAmbushCdActive()) == 1;
+  }
+
+  public const func GetRevengeAmbushCooldownSec() -> Int32 {
+    return this.GetFact(EdgerunnersFacts.RevengeAmbushCdSec());
+  }
+
+  public func StartRevengeAmbushCooldown(seconds: Int32) -> Void {
+    this.CancelRevengeAmbushCooldownTimer();
+    if seconds <= 0 {
+      this.SetFact(EdgerunnersFacts.RevengeAmbushCdActive(), 0);
+      this.SetFact(EdgerunnersFacts.RevengeAmbushCdSec(), 0);
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.RevengeAmbushCdActive(), 1);
+    this.SetFact(EdgerunnersFacts.RevengeAmbushCdSec(), seconds);
+    this.ScheduleNextRevengeAmbushCooldownTick();
+    this.DebugLog(s"Started Revenge Ambush cooldown (\(seconds)s).");
+  }
+
+  public func CancelRevengeAmbushCooldown() -> Void {
+    this.CancelRevengeAmbushCooldownTimer();
+    this.SetFact(EdgerunnersFacts.RevengeAmbushCdActive(), 0);
+    this.SetFact(EdgerunnersFacts.RevengeAmbushCdSec(), 0);
+  }
+
+  public func OnRevengeAmbushCooldownTick() -> Void {
+    this.m_revengeAmbushCdDelayID = GetInvalidDelayID();
+    if this.GetFact(EdgerunnersFacts.RevengeAmbushCdActive()) == 0
+      || this.GetFact(EdgerunnersFacts.RevengeAmbushDone()) == 1 {
+      this.SetFact(EdgerunnersFacts.RevengeAmbushCdActive(), 0);
+      this.SetFact(EdgerunnersFacts.RevengeAmbushCdSec(), 0);
+      return;
+    }
+    let rem: Int32 = this.GetFact(EdgerunnersFacts.RevengeAmbushCdSec()) - 1;
+    if rem <= 0 {
+      this.SetFact(EdgerunnersFacts.RevengeAmbushCdActive(), 0);
+      this.SetFact(EdgerunnersFacts.RevengeAmbushCdSec(), 0);
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(encSys) {
+        encSys.RefreshWorldProgressionWatches();
+      }
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.RevengeAmbushCdSec(), rem);
+    this.ScheduleNextRevengeAmbushCooldownTick();
+  }
+
+  public func ClearRevengeAmbushFactsForTest() -> Void {
+    this.CancelRevengeAmbushCooldown();
+    this.SetFact(EdgerunnersFacts.RevengeAmbushAttempts(), 0);
+    this.SetFact(EdgerunnersFacts.RevengeAmbushDone(), 0);
+  }
+
   public func RecordFaradaySmsSent() -> Void {
     this.CancelFaradaySmsCountdownTimer();
     this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
@@ -1534,6 +1727,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelDavidCountdownTimer();
     this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelRevengeAmbushCooldown();
     this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
     this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.TriageActive(), 0);
@@ -1598,6 +1792,14 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.RebeccaPsychoFailed(), 0);
     this.SetFact(EdgerunnersFacts.RebeccaPsychoDone(), 0);
     this.SetFact(EdgerunnersFacts.ReginaNcpdAlertSent(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnStarted(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnSent(), 0);
+    this.CancelReginaLucyWarnCountdownTimer();
+    this.CancelRevengeAmbushCooldown();
+    this.SetFact(EdgerunnersFacts.RevengeAmbushAttempts(), 0);
+    this.SetFact(EdgerunnersFacts.RevengeAmbushDone(), 0);
     this.SetFact(EdgerunnersFacts.TriggerStartExtraction(), 0);
     this.SetFact(EdgerunnersFacts.TriggerOverrideLooted(), 0);
     this.SetFact(EdgerunnersFacts.TriggerExitReached(), 0);
@@ -1851,6 +2053,52 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
         ds.CancelCallback(this.m_faradaySmsCountdownDelayID);
       }
       this.m_faradaySmsCountdownDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private func ScheduleNextReginaLucyWarnCountdownTick() -> Void {
+    this.CancelReginaLucyWarnCountdownTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_reginaLucyWarnCountdownDelayID = ds.DelayCallback(
+      EdgerunnersReginaLucyWarnCallback.Create(this),
+      EdgerunnersConfig.CountdownTickSeconds(),
+      false
+    );
+  }
+
+  private func CancelReginaLucyWarnCountdownTimer() -> Void {
+    if this.m_reginaLucyWarnCountdownDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_reginaLucyWarnCountdownDelayID);
+      }
+      this.m_reginaLucyWarnCountdownDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private func ScheduleNextRevengeAmbushCooldownTick() -> Void {
+    this.CancelRevengeAmbushCooldownTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_revengeAmbushCdDelayID = ds.DelayCallback(
+      EdgerunnersRevengeAmbushCooldownCallback.Create(this),
+      EdgerunnersConfig.CountdownTickSeconds(),
+      false
+    );
+  }
+
+  private func CancelRevengeAmbushCooldownTimer() -> Void {
+    if this.m_revengeAmbushCdDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_revengeAmbushCdDelayID);
+      }
+      this.m_revengeAmbushCdDelayID = GetInvalidDelayID();
     }
   }
 

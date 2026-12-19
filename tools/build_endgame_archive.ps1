@@ -716,6 +716,24 @@ try {
     $aftMarkUsedIn = Get-NodeSocket $aftCtx $aftMarkUsedNode "In" "Input"
     $aftMarkUsedOut = Get-NodeSocket $aftCtx $aftMarkUsedNode "Out" "Output"
 
+    # New node A2a: guard q115_test_def_solo == 0 so pre-set dev skip values (e.g. 3 -> q115_solo_smasher.In2) are preserved
+    $aftSoloCheckHId = Alloc-HandleId $aftCtx
+    $aftSoloCheckId = Alloc-NodeId $aftCtx
+    $aftSoloCheckCut = New-SocketObj $aftCtx "CutDestination" "CutDestination"
+    $aftSoloCheckIn = New-SocketObj $aftCtx "In" "Input"
+    $aftSoloCheckTrue = New-SocketObj $aftCtx "True" "Output"
+    $aftSoloCheckFalse = New-SocketObj $aftCtx "False" "Output"
+    $aftSoloCheckNode = [PSCustomObject]@{
+        HandleId = $aftSoloCheckHId
+        Data = [PSCustomObject]@{
+            '$type' = "questConditionNodeDefinition"
+            condition = New-FactsConditionObj $aftCtx "q115_test_def_solo" "Equal" 0
+            id = $aftSoloCheckId
+            sockets = @($aftSoloCheckCut, $aftSoloCheckIn, $aftSoloCheckTrue, $aftSoloCheckFalse)
+        }
+    }
+    Add-GraphNode $aftCtx $aftSoloCheckNode
+
     # New node A2: questFactsDBManagerNodeDefinition (q115_test_def_solo = 1)
     $setSoloNode = New-SetFactNode $aftCtx "q115_test_def_solo" 1
     $setSoloIn = Get-NodeSocket $aftCtx $setSoloNode "In" "Input"
@@ -748,8 +766,10 @@ try {
     Connect-Sockets $aftCtx $aft62Out1 $pauseIn
     Connect-Sockets $aftCtx $pauseOut $aftGuardIn
     Connect-Sockets $aftCtx $aftGuardTrue $aftMarkUsedIn
-    Connect-Sockets $aftCtx $aftMarkUsedOut $setSoloIn
+    Connect-Sockets $aftCtx $aftMarkUsedOut $aftSoloCheckIn
+    Connect-Sockets $aftCtx $aftSoloCheckTrue $setSoloIn
     Connect-Sockets $aftCtx $setSoloOut $cutIn
+    Connect-Sockets $aftCtx $aftSoloCheckFalse $cutIn
     Connect-Sockets $aftCtx $cutSrc $aft69CutDest
     Connect-Sockets $aftCtx $cutOut $closeHanakoInactive
     Connect-Sockets $aftCtx $closeHanakoOut $aft70InSolo
@@ -843,6 +863,24 @@ try {
     }
     Add-GraphNode $hanCtx $hanCutNode
 
+    # New node H4a (True): guard q115_test_def_solo == 0 so pre-set dev skip values (e.g. 3 -> q115_solo_smasher.In2) are preserved
+    $hanSoloCheckHId = Alloc-HandleId $hanCtx
+    $hanSoloCheckId = Alloc-NodeId $hanCtx
+    $hanSoloCheckCut = New-SocketObj $hanCtx "CutDestination" "CutDestination"
+    $hanSoloCheckIn = New-SocketObj $hanCtx "In" "Input"
+    $hanSoloCheckTrue = New-SocketObj $hanCtx "True" "Output"
+    $hanSoloCheckFalse = New-SocketObj $hanCtx "False" "Output"
+    $hanSoloCheckNode = [PSCustomObject]@{
+        HandleId = $hanSoloCheckHId
+        Data = [PSCustomObject]@{
+            '$type' = "questConditionNodeDefinition"
+            condition = New-FactsConditionObj $hanCtx "q115_test_def_solo" "Equal" 0
+            id = $hanSoloCheckId
+            sockets = @($hanSoloCheckCut, $hanSoloCheckIn, $hanSoloCheckTrue, $hanSoloCheckFalse)
+        }
+    }
+    Add-GraphNode $hanCtx $hanSoloCheckNode
+
     # New node H4 (True): setFact(q115_test_def_solo = 1)
     $hanSetSoloNode = New-SetFactNode $hanCtx "q115_test_def_solo" 1
     $hanSetSoloIn = Get-NodeSocket $hanCtx $hanSetSoloNode "In" "Input"
@@ -870,14 +908,16 @@ try {
     }
     Add-GraphNode $hanCtx $hanOutSoloNode
 
-    # Wire [40].Out -> hanCond; False -> [36].In1; True -> markUsed -> cut([3]) -> setSolo -> closeHanako -> OutSolo
+    # Wire [40].Out -> hanCond; False -> [36].In1; True -> markUsed -> cut([3]) -> soloCheck -> (setSolo) -> closeHanako -> OutSolo
     Connect-Sockets $hanCtx $han40Out $hanCondIn
     Connect-Sockets $hanCtx $hanCondFalse $han36In1
     Connect-Sockets $hanCtx $hanCondTrue $hanMarkUsedIn
     Connect-Sockets $hanCtx $hanMarkUsedOut $hanCutIn
     Connect-Sockets $hanCtx $hanCutSrc $han3CutDest
-    Connect-Sockets $hanCtx $hanCutOut $hanSetSoloIn
+    Connect-Sockets $hanCtx $hanCutOut $hanSoloCheckIn
+    Connect-Sockets $hanCtx $hanSoloCheckTrue $hanSetSoloIn
     Connect-Sockets $hanCtx $hanSetSoloOut $hanCloseInactive
+    Connect-Sockets $hanCtx $hanSoloCheckFalse $hanCloseInactive
     Connect-Sockets $hanCtx $hanCloseOut $hanOutSoloIn
 
     # -------------------------------------------------------------------------
@@ -1133,8 +1173,45 @@ try {
     $mikOpenDoorNode = New-DoorActionNode $mikCtx "#q116_dvc_mikoshi_room_door" "ForceOpen"
     $mikOpenDoorIn = Get-NodeSocket $mikCtx $mikOpenDoorNode "In" "Input"
 
+    # Parallel prefab toggle: ensure #loc_arasaka_tower[mikoshi_port_bottom=1] is loaded on In1 entry
+    $mikPrefabHId = Alloc-HandleId $mikCtx
+    $mikPrefabId = Alloc-NodeId $mikCtx
+    $mikPrefabTypeHId = Alloc-HandleId $mikCtx
+    $mikPrefabCut = New-SocketObj $mikCtx "CutDestination" "CutDestination"
+    $mikPrefabIn = New-SocketObj $mikCtx "In" "Input"
+    $mikPrefabOut = New-SocketObj $mikCtx "Out" "Output"
+    $mikPrefabNode = [PSCustomObject]@{
+        HandleId = $mikPrefabHId
+        Data = [PSCustomObject]@{
+            '$type' = "questWorldDataManagerNodeDefinition"
+            id = $mikPrefabId
+            sockets = @($mikPrefabCut, $mikPrefabIn, $mikPrefabOut)
+            type = [PSCustomObject]@{
+                HandleId = $mikPrefabTypeHId
+                Data = [PSCustomObject]@{
+                    '$type' = "questTogglePrefabVariant_NodeType"
+                    params = @(
+                        [PSCustomObject]@{
+                            '$type' = "questTogglePrefabVariant_NodeTypeParams"
+                            prefabNodeRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = "#loc_arasaka_tower" }
+                            variantStates = @(
+                                [PSCustomObject]@{
+                                    '$type' = "questVariantState"
+                                    name = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "mikoshi_port_bottom" }
+                                    show = 1
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+    Add-GraphNode $mikCtx $mikPrefabNode
+
     # Tap [0].Out in parallel (vanilla [0]->[1] and [0]->[13] remain 100% untouched)
     Connect-Sockets $mikCtx $mik0Out $mikCondIn
+    Connect-Sockets $mikCtx $mikCondTrue $mikPrefabIn
     Connect-Sockets $mikCtx $mikCondTrue $mikWaitGate1In
     Connect-Sockets $mikCtx $mikWaitGate1Out $mikUnsealGate1In
     Connect-Sockets $mikCtx $mikUnsealGate1Out $mikOpenGate1In
@@ -1353,10 +1430,21 @@ try {
     }
     $mikLoadedRefs = New-Object 'System.Collections.Generic.HashSet[string]'
     $mikDoorActions = New-Object 'System.Collections.Generic.HashSet[string]'
+    $mikHasPortBottom = $false
     foreach ($nid in $mikTrueVisited) {
         $nObj = Get-NodeById $rtMikCtx $nid
         if ($null -eq $nObj) { continue }
-        if ($nObj.Data.'$type' -eq "questPauseConditionNodeDefinition" -and $nObj.Data.condition.Data.'$type' -eq "questNodeLoadingCondition") {
+        if ($nObj.Data.'$type' -eq "questWorldDataManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questTogglePrefabVariant_NodeType") {
+            foreach ($p in @($nObj.Data.type.Data.params)) {
+                if ($p.prefabNodeRef.'$value' -eq "#loc_arasaka_tower") {
+                    foreach ($vs in @($p.variantStates)) {
+                        if ($vs.name.'$value' -eq "mikoshi_port_bottom" -and [int]$vs.show -eq 1) {
+                            $mikHasPortBottom = $true
+                        }
+                    }
+                }
+            }
+        } elseif ($nObj.Data.'$type' -eq "questPauseConditionNodeDefinition" -and $nObj.Data.condition.Data.'$type' -eq "questNodeLoadingCondition") {
             [void]$mikLoadedRefs.Add([string]$nObj.Data.condition.Data.objectRef.'$value')
         } elseif ($nObj.Data.'$type' -eq "questInteractiveObjectManagerNodeDefinition") {
             foreach ($p in @($nObj.Data.type.Data.params)) {
@@ -1366,6 +1454,9 @@ try {
                 }
             }
         }
+    }
+    if (-not $mikHasPortBottom) {
+        throw "Round-trip q115_solo_the_mikoshi True branch missing #loc_arasaka_tower[mikoshi_port_bottom=1] toggle."
     }
     foreach ($reqRef in @("#q116_dvc_smasher_lockdown_gate", "#q116_dvc_smasher_lockdown_gate_002", "#q116_dvc_mikoshi_room_door")) {
         if (-not $mikLoadedRefs.Contains($reqRef)) {
