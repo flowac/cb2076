@@ -590,6 +590,27 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Shard_IsThisMyFault_Desc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Panam Palmer",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Contact_Panam"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Badlands Drinks",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Conv_PanamBadlands"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Hey V, spending some quality time out in the Badlands with Mitch and the crew. Get your ass out here for free drinks or be square. Shutting down my holo for the night to actually unwind — see you at the Sunset Motel if you make it.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Msg_PanamBadlandsDrinks"
           }
         ]
       }

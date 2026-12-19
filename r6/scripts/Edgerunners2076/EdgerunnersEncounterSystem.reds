@@ -208,6 +208,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_maineFaultShardDropped: Bool;
   private let m_pendingMaineCorpseRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
   private let m_maineCorpses: array<EntityID>;
+  private let m_pendingMaineMaxTacRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
+  private let m_maineMaxTac: array<ref<EdgerunnersWaveEnemy>>;
+  private let m_maineCombatRefreshTicks: Int32;
+  private let m_maineMaxTacProvoked: Bool;
+  private let m_maineMaxTacStoodDown: Bool;
 
   // Pre-Afterlife All Foods Rebecca Fake Cyberpsycho Sighting state (transient only).
   private let m_hasRebeccaAllFoodsMappin: Bool;
@@ -218,6 +223,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_allFoodsRebeccaHostile: Bool;
   private let m_allFoodsRebeccaAlertElapsed: Float;
   private let m_allFoodsCombatRefreshTicks: Int32;
+  private let m_allFoodsRebeccaRefreshTicks: Int32;
   private let m_pendingAllFoodsCorpseRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
   private let m_allFoodsCorpses: array<EntityID>;
   private let m_pendingAllFoodsMaelstromRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
@@ -245,6 +251,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_hasRevengeNcpdMappin: Bool;
   private let m_revengeNcpdMappinID: NewMappinID;
   private let m_revengeRetryBackoffUntil: Float;
+  private let m_revengePssArmedByMod: Bool;
+  private let m_revengePssArmTime: Float;
+  private let m_revengeConsecutiveFailures: Int32;
+  private let m_revengeChaseEngaged: Bool;
+  private let m_revengeChaseEngageTime: Float;
+  private let m_revengeLastGateLogTime: Float;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersEncounterSystem";
@@ -317,6 +329,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_mainePsychoSpawned = false;
     this.m_maineDorioShardDropped = false;
     this.m_maineFaultShardDropped = false;
+    this.m_maineCombatRefreshTicks = 0;
+    this.m_maineMaxTacProvoked = false;
+    this.m_maineMaxTacStoodDown = false;
     this.m_hasRebeccaAllFoodsMappin = false;
     this.m_rebeccaAllFoodsSpawned = false;
     this.m_rebeccaAllFoodsCombatPresetSet = false;
@@ -324,6 +339,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_allFoodsRebeccaHostile = false;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
     this.m_allFoodsCombatRefreshTicks = 0;
+    this.m_allFoodsRebeccaRefreshTicks = 0;
     this.m_revengeState = 0;
     this.m_revengeVehicleRequestID = 0u;
     this.m_revengeSpawnRequestTime = 0.0;
@@ -337,6 +353,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_revengeHardUnmountDone = false;
     this.m_hasRevengeNcpdMappin = false;
     this.m_revengeRetryBackoffUntil = 0.0;
+    this.m_revengePssArmedByMod = false;
+    this.m_revengePssArmTime = 0.0;
+    this.m_revengeConsecutiveFailures = 0;
+    this.m_revengeChaseEngaged = false;
+    this.m_revengeChaseEngageTime = 0.0;
+    this.m_revengeLastGateLogTime = -999.0;
 
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if IsDefined(ps) {
@@ -365,6 +387,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ReleaseActiveMissionLock();
     this.CancelPendingLaunch();
     this.CancelMonitorTimer();
+    this.DisarmRevengePreventionSpawnIfOwned();
     this.ClearAllTrackingWithoutDespawn();
     this.SyncWatchesFromFacts();
   }
@@ -676,6 +699,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ActivateEdgerunnersJournalQuest();
     if via15Int {
       stateSys.RecordHoneypotExposed(true);
+      let qsPanam: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+      if IsDefined(qsPanam) && qsPanam.GetFact(EdgerunnersFacts.PanamDrinksSmsSent()) == 0 {
+        this.SendNativePhoneSms(
+          "contacts/panam",
+          "contacts/panam/edgerunners_panam_badlands",
+          "contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks"
+        );
+        qsPanam.SetFact(EdgerunnersFacts.PanamDrinksSmsSent(), 1);
+        FTLog("[Edgerunners2076] AttemptKiwiBDBreach: sent Panam Badlands drinks SMS (contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks).");
+      }
       if IsDefined(fb) {
         fb.ShowKiwiBdDecryptedBanner();
       }
@@ -1596,6 +1629,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if this.TryHandleMaineCorpseSpawnFinished(requestResult) {
         return true;
       }
+      if this.TryHandleMaineMaxTacSpawnFinished(requestResult) {
+        return true;
+      }
       if this.TryHandleAllFoodsCorpseSpawnFinished(requestResult) {
         return true;
       }
@@ -1654,6 +1690,28 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let i: Int32 = 0;
     while i < ArraySize(this.m_waveEnemies) {
       if IsDefined(this.m_waveEnemies[i]) && Equals(this.m_waveEnemies[i].entityID, entityID) {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  public static func IsTrackedMaineMaxTacEntity(gi: GameInstance, entityID: EntityID) -> Bool {
+    if !EntityID.IsDefined(entityID) {
+      return false;
+    }
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if !IsDefined(encSys) {
+      return false;
+    }
+    return encSys.HasMaineMaxTacEntity(entityID);
+  }
+
+  public const func HasMaineMaxTacEntity(entityID: EntityID) -> Bool {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_maineMaxTac) {
+      if IsDefined(this.m_maineMaxTac[i]) && Equals(this.m_maineMaxTac[i].entityID, entityID) {
         return true;
       }
       i += 1;
@@ -1788,6 +1846,22 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         return true;
       }
       ci += 1;
+    }
+    let mc: Int32 = 0;
+    while mc < ArraySize(this.m_maineCorpses) {
+      if Equals(this.m_maineCorpses[mc], entityID) {
+        ArrayErase(this.m_maineCorpses, mc);
+        return true;
+      }
+      mc += 1;
+    }
+    let mt: Int32 = 0;
+    while mt < ArraySize(this.m_maineMaxTac) {
+      if IsDefined(this.m_maineMaxTac[mt]) && Equals(this.m_maineMaxTac[mt].entityID, entityID) {
+        ArrayErase(this.m_maineMaxTac, mt);
+        return true;
+      }
+      mt += 1;
     }
     return false;
   }
@@ -3667,6 +3741,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_construction_ncpd/msg_regina_ncpd_alert", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_construction_ncpd/msg_regina_ncpd_alert_no_rebecca", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_construction_ncpd", "gameJournalPhoneConversation");
+    this.ResetJournalEntryInactive(jm, "contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/panam/edgerunners_panam_badlands", "gameJournalPhoneConversation");
   }
 
   private const func ProbeIndoorGroundZ(x: Float, y: Float, fallbackZ: Float) -> Float {
@@ -4542,6 +4618,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_maineFaultShardDropped = false;
     ArrayClear(this.m_pendingMaineCorpseRequests);
     ArrayClear(this.m_maineCorpses);
+    ArrayClear(this.m_pendingMaineMaxTacRequests);
+    ArrayClear(this.m_maineMaxTac);
+    this.m_maineCombatRefreshTicks = 0;
+    this.m_maineMaxTacProvoked = false;
+    this.m_maineMaxTacStoodDown = false;
     this.m_hasRebeccaAllFoodsMappin = false;
     this.m_rebeccaAllFoodsSpawned = false;
     this.m_rebeccaAllFoodsCombatPresetSet = false;
@@ -4549,6 +4630,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_allFoodsRebeccaHostile = false;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
     this.m_allFoodsCombatRefreshTicks = 0;
+    this.m_allFoodsRebeccaRefreshTicks = 0;
     ArrayClear(this.m_pendingAllFoodsCorpseRequests);
     ArrayClear(this.m_allFoodsCorpses);
     ArrayClear(this.m_pendingAllFoodsMaelstromRequests);
@@ -4573,6 +4655,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_revengeHardUnmountDone = false;
     this.m_hasRevengeNcpdMappin = false;
     this.m_revengeRetryBackoffUntil = 0.0;
+    this.m_revengePssArmedByMod = false;
+    this.m_revengePssArmTime = 0.0;
+    this.m_revengeConsecutiveFailures = 0;
+    this.m_revengeChaseEngaged = false;
+    this.m_revengeChaseEngageTime = 0.0;
+    this.m_revengeLastGateLogTime = -999.0;
   }
 
   // ---------------------------------------------------------------------------
@@ -4593,7 +4681,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       || qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone()) != 0
       || qs.GetFact(EdgerunnersFacts.RebeccaDead()) != 0
       || qs.GetFact(EdgerunnersFacts.MainePsychoDone()) != 1
-      || qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) != 1 {
+      || (qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) != 1
+        && qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) != 1) {
       return false;
     }
     if qs.GetFact(EdgerunnersFacts.DavidDead()) == 1
@@ -4761,6 +4850,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func SpawnConstructionSiteScene(qs: ref<QuestsSystem>, castSys: ref<EdgerunnersCastSystem>) -> Void {
+    // Clear any leftover All Foods Rebecca actor (e.g. after fast-travel/TP) before spawning the Construction Site trio.
+    if this.m_rebeccaAllFoodsSpawned {
+      this.DespawnRebeccaAllFoodsActors();
+    }
     let anchor: Vector4 = EdgerunnersConfig.ConstructionSiteAnchorPosition();
 
     this.m_constructionSiteSpawned = true;
@@ -4795,7 +4888,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.SpawnConstructionCorpseAt(t"Character.tyger_claws_gangster1_ranged1_nue_wa", anchor.X + 0.6, anchor.Y + 3.6, anchor.Z, anchor);
     this.SpawnConstructionCorpseAt(t"Character.tyger_claws_gangster1_melee1_knife_ma", anchor.X + 3.2, anchor.Y + 0.8, anchor.Z, anchor);
 
-    this.DebugLog("Spawned Northside Construction Site pre-Afterlife scene (David, Rebecca, Lucy + 4 dead Tyger Claws).");
+    FTLog("[Edgerunners2076] SpawnConstructionSiteScene: spawned Northside Construction Site trio (David, Rebecca, Lucy + 4 dead Tyger Claws).");
   }
 
   private func TickConstructionSiteEncounter(
@@ -5299,7 +5392,32 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       castSys.DespawnCastRole(EdgerunnersCastRole.Maine);
     }
     this.DespawnMainePsychoCorpses();
+    this.DespawnMainePsychoMaxTac();
     this.m_mainePsychoSpawned = false;
+  }
+
+  private func DespawnMainePsychoMaxTac() -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingMaineMaxTacRequests) {
+      if IsDefined(pss) && IsDefined(this.m_pendingMaineMaxTacRequests[i]) {
+        pss.CancelSpawnRequest(this.m_pendingMaineMaxTacRequests[i].requestID);
+      }
+      i += 1;
+    }
+    ArrayClear(this.m_pendingMaineMaxTacRequests);
+
+    let j: Int32 = 0;
+    while j < ArraySize(this.m_maineMaxTac) {
+      if IsDefined(pss) && IsDefined(this.m_maineMaxTac[j]) && EntityID.IsDefined(this.m_maineMaxTac[j].entityID) {
+        pss.RequestDespawn(this.m_maineMaxTac[j].entityID);
+      }
+      j += 1;
+    }
+    ArrayClear(this.m_maineMaxTac);
+    this.m_maineCombatRefreshTicks = 0;
+    this.m_maineMaxTacProvoked = false;
+    this.m_maineMaxTacStoodDown = false;
   }
 
   private func DespawnMainePsychoCorpses() -> Void {
@@ -5397,6 +5515,261 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return true;
   }
 
+  private func SpawnMainePsychoMaxTacAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
+    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(recordID)) {
+      return;
+    }
+    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
+    let faceDir: Vector4;
+    faceDir.X = faceTarget.X - spawnPos.X;
+    faceDir.Y = faceTarget.Y - spawnPos.Y;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
+    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
+    dirRot.Pitch = 0.0;
+    dirRot.Roll = 0.0;
+
+    let xform: WorldTransform;
+    WorldTransform.SetPosition(xform, spawnPos);
+    WorldTransform.SetOrientationFromDir(xform, normDir);
+
+    let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
+    if reqID != 0u {
+      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
+      pending.requestID = reqID;
+      pending.targetPos = spawnPos;
+      pending.targetRot = dirRot;
+      pending.hasTargetTransform = true;
+      ArrayPush(this.m_pendingMaineMaxTacRequests, pending);
+    }
+  }
+
+  private const func FindPendingMaineMaxTacIndex(requestID: Uint32) -> Int32 {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingMaineMaxTacRequests) {
+      if IsDefined(this.m_pendingMaineMaxTacRequests[i]) && this.m_pendingMaineMaxTacRequests[i].requestID == requestID {
+        return i;
+      }
+      i += 1;
+    }
+    return -1;
+  }
+
+  private func TryHandleMaineMaxTacSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
+    let idx: Int32 = this.FindPendingMaineMaxTacIndex(requestResult.requestID);
+    if idx < 0 {
+      return false;
+    }
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.m_pendingMaineMaxTacRequests[idx];
+    ArrayErase(this.m_pendingMaineMaxTacRequests, idx);
+    if !requestResult.success {
+      return true;
+    }
+
+    let gi: GameInstance = this.GetGameInstance();
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let maine: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Maine) : null;
+    let maineActive: Bool = IsDefined(qs)
+      && qs.GetFact(EdgerunnersFacts.MainePsychoDone()) == 0
+      && IsDefined(maine)
+      && !maine.IsDead()
+      && !ScriptedPuppet.IsDefeated(maine);
+
+    let i: Int32 = 0;
+    while i < ArraySize(requestResult.spawnedObjects) {
+      let npc: ref<NPCPuppet> = requestResult.spawnedObjects[i] as NPCPuppet;
+      if IsDefined(npc) {
+        if IsDefined(pending) && pending.hasTargetTransform && IsDefined(tp) {
+          tp.Teleport(npc, pending.targetPos, pending.targetRot);
+        }
+        AISquadHelper.LeaveAllSquads(npc);
+
+        let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+        if IsDefined(agent) {
+          agent.SetAttitudeGroup(n"neutral");
+          if !this.m_maineMaxTacProvoked && IsDefined(player) && IsDefined(player.GetAttitudeAgent()) {
+            agent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+          }
+        }
+
+        let rec: ref<EdgerunnersWaveEnemy> = new EdgerunnersWaveEnemy();
+        rec.entityID = npc.GetEntityID();
+        rec.puppet = npc;
+        ArrayPush(this.m_maineMaxTac, rec);
+
+        if maineActive {
+          this.PairMaineAndMaxTacCombat(maine, npc, player);
+        }
+      }
+      i += 1;
+    }
+    return true;
+  }
+
+  private func PairMaineAndMaxTacCombat(maine: ref<NPCPuppet>, maxtac: ref<NPCPuppet>, player: ref<GameObject>) -> Void {
+    if !IsDefined(maine) || maine.IsDead() || ScriptedPuppet.IsDefeated(maine)
+      || !IsDefined(maxtac) || maxtac.IsDead() || ScriptedPuppet.IsDefeated(maxtac) {
+      return;
+    }
+    let maineAgent: ref<AttitudeAgent> = maine.GetAttitudeAgent();
+    let mtAgent: ref<AttitudeAgent> = maxtac.GetAttitudeAgent();
+    let playerAgent: ref<AttitudeAgent> = IsDefined(player) ? player.GetAttitudeAgent() : null;
+    if IsDefined(maineAgent) && IsDefined(mtAgent) {
+      maineAgent.SetAttitudeTowards(mtAgent, EAIAttitude.AIA_Hostile);
+      mtAgent.SetAttitudeTowards(maineAgent, EAIAttitude.AIA_Hostile);
+      if !this.m_maineMaxTacProvoked && IsDefined(playerAgent) {
+        mtAgent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
+      }
+    }
+
+    if !maine.IsAggressive() {
+      let maineRmc: ref<ReactionManagerComponent> = maine.GetStimReactionComponent();
+      if IsDefined(maineRmc) {
+        maineRmc.EdgerunnersForceAggressivePreset();
+      }
+    }
+    if !maxtac.IsAggressive() {
+      let mtRmc: ref<ReactionManagerComponent> = maxtac.GetStimReactionComponent();
+      if IsDefined(mtRmc) {
+        mtRmc.EdgerunnersForceAggressivePreset();
+      }
+    }
+
+    let maineInCombat: Bool = Equals(maine.GetHighLevelStateFromBlackboard(), gamedataNPCHighLevelState.Combat);
+    let mtInCombat: Bool = Equals(maxtac.GetHighLevelStateFromBlackboard(), gamedataNPCHighLevelState.Combat);
+
+    if !maineInCombat {
+      SenseComponent.RequestMainPresetChange(maine, "Combat");
+      let maineTtc: ref<TargetTrackerComponent> = maine.GetTargetTrackerComponent();
+      if IsDefined(maineTtc) {
+        maineTtc.AddThreat(maxtac, true, maxtac.GetWorldPosition(), 1.0, 120.0, true);
+      }
+      TargetTrackingExtension.SetThreatPersistence(maine, maxtac, true, 1u);
+      NPCPuppet.ChangeHighLevelState(maine, gamedataNPCHighLevelState.Combat);
+      AIActionHelper.TryStartCombatWithTarget(maine, maxtac);
+      let maineAi: ref<AIHumanComponent> = maine.GetAIControllerComponent();
+      if IsDefined(maineAi) {
+        let curMaineTarget: wref<GameObject> = FromVariant<wref<GameObject>>(maineAi.GetBehaviorArgument(n"CombatTarget"));
+        let curMaineTargetNpc: ref<NPCPuppet> = curMaineTarget as NPCPuppet;
+        if !IsDefined(curMaineTarget) || (IsDefined(curMaineTargetNpc) && (curMaineTargetNpc.IsDead() || ScriptedPuppet.IsDefeated(curMaineTargetNpc))) {
+          let mtObj: wref<GameObject> = maxtac;
+          maineAi.SetBehaviorArgument(n"CombatTarget", ToVariant(mtObj));
+        }
+      }
+    }
+
+    if !mtInCombat {
+      SenseComponent.RequestMainPresetChange(maxtac, "Combat");
+      let maineTtc2: ref<TargetTrackerComponent> = maine.GetTargetTrackerComponent();
+      if IsDefined(maineTtc2) {
+        maineTtc2.AddThreat(maxtac, true, maxtac.GetWorldPosition(), 1.0, 120.0, true);
+      }
+      TargetTrackingExtension.SetThreatPersistence(maine, maxtac, true, 1u);
+      let mtTtc: ref<TargetTrackerComponent> = maxtac.GetTargetTrackerComponent();
+      if IsDefined(mtTtc) {
+        mtTtc.AddThreat(maine, true, maine.GetWorldPosition(), 1.0, 120.0, true);
+      }
+      TargetTrackingExtension.SetThreatPersistence(maxtac, maine, true, 1u);
+      NPCPuppet.ChangeHighLevelState(maxtac, gamedataNPCHighLevelState.Combat);
+      AIActionHelper.TryStartCombatWithTarget(maxtac, maine);
+      let mtAi: ref<AIHumanComponent> = maxtac.GetAIControllerComponent();
+      if IsDefined(mtAi) {
+        let curMtTarget: wref<GameObject> = FromVariant<wref<GameObject>>(mtAi.GetBehaviorArgument(n"CombatTarget"));
+        let curMtTargetNpc: ref<NPCPuppet> = curMtTarget as NPCPuppet;
+        if !IsDefined(curMtTarget) || (IsDefined(curMtTargetNpc) && (curMtTargetNpc.IsDead() || ScriptedPuppet.IsDefeated(curMtTargetNpc))) {
+          let maineObj: wref<GameObject> = maine;
+          mtAi.SetBehaviorArgument(n"CombatTarget", ToVariant(maineObj));
+        }
+      }
+    }
+  }
+
+  private func RefreshMaineAndMaxTacCombat(maine: ref<NPCPuppet>, player: ref<GameObject>) -> Void {
+    if !IsDefined(maine) || maine.IsDead() || ScriptedPuppet.IsDefeated(maine) {
+      return;
+    }
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_maineMaxTac) {
+      let rec: ref<EdgerunnersWaveEnemy> = this.m_maineMaxTac[i];
+      if IsDefined(rec) && IsDefined(rec.puppet) && !rec.puppet.IsDead() && !ScriptedPuppet.IsDefeated(rec.puppet) {
+        this.PairMaineAndMaxTacCombat(maine, rec.puppet, player);
+      }
+      i += 1;
+    }
+  }
+
+  public func OnMaineMaxTacDamagedByPlayer(npc: ref<NPCPuppet>) -> Void {
+    if !this.m_mainePsychoSpawned || !IsDefined(npc) {
+      return;
+    }
+    if !this.HasMaineMaxTacEntity(npc.GetEntityID()) {
+      return;
+    }
+    this.m_maineMaxTacProvoked = true;
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let playerAgent: ref<AttitudeAgent> = IsDefined(player) ? player.GetAttitudeAgent() : null;
+    if !IsDefined(player) || !IsDefined(playerAgent) {
+      return;
+    }
+    let vPos: Vector4 = player.GetWorldPosition();
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_maineMaxTac) {
+      let rec: ref<EdgerunnersWaveEnemy> = this.m_maineMaxTac[i];
+      if IsDefined(rec) && IsDefined(rec.puppet) && !rec.puppet.IsDead() && !ScriptedPuppet.IsDefeated(rec.puppet) {
+        let mtAgent: ref<AttitudeAgent> = rec.puppet.GetAttitudeAgent();
+        if IsDefined(mtAgent) {
+          mtAgent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Hostile);
+        }
+        let mtTtc: ref<TargetTrackerComponent> = rec.puppet.GetTargetTrackerComponent();
+        if IsDefined(mtTtc) {
+          mtTtc.AddThreat(player, true, vPos, 1.0, 120.0, true);
+        }
+        NPCPuppet.ChangeHighLevelState(rec.puppet, gamedataNPCHighLevelState.Combat);
+        AIActionHelper.TryStartCombatWithTarget(rec.puppet, player);
+      }
+      i += 1;
+    }
+  }
+
+  private func StandDownMaineMaxTac(player: ref<GameObject>, castSys: ref<EdgerunnersCastSystem>) -> Void {
+    if this.m_maineMaxTacStoodDown {
+      return;
+    }
+    this.m_maineMaxTacStoodDown = true;
+    let maine: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Maine) : null;
+    let playerAgent: ref<AttitudeAgent> = IsDefined(player) ? player.GetAttitudeAgent() : null;
+
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_maineMaxTac) {
+      let rec: ref<EdgerunnersWaveEnemy> = this.m_maineMaxTac[i];
+      if IsDefined(rec) && IsDefined(rec.puppet) && !rec.puppet.IsDead() && !ScriptedPuppet.IsDefeated(rec.puppet) {
+        let mtTtc: ref<TargetTrackerComponent> = rec.puppet.GetTargetTrackerComponent();
+        if IsDefined(maine) {
+          if IsDefined(mtTtc) {
+            mtTtc.RemoveThreat(mtTtc.MapThreat(maine));
+          }
+          TargetTrackingExtension.SetThreatPersistence(rec.puppet, maine, false, 1u);
+        }
+        if !this.m_maineMaxTacProvoked {
+          let mtAgent: ref<AttitudeAgent> = rec.puppet.GetAttitudeAgent();
+          if IsDefined(mtAgent) && IsDefined(playerAgent) {
+            mtAgent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
+          }
+          if IsDefined(player) && IsDefined(mtTtc) {
+            mtTtc.RemoveThreat(mtTtc.MapThreat(player));
+          }
+          NPCPuppet.ChangeHighLevelState(rec.puppet, gamedataNPCHighLevelState.Alerted);
+        }
+      }
+      i += 1;
+    }
+  }
+
   // Atomic GiveItem -> SpawnItemDropOfManyItems(..., n"playerDropBag", ...) with SpawnItemDrop fallback & RemoveItem rollback.
   private func SpawnMainePsychoShardAt(player: ref<GameObject>, itemTdbid: TweakDBID, journalPath: String, x: Float, y: Float, approxZ: Float) -> Bool {
     let gi: GameInstance = this.GetGameInstance();
@@ -5446,24 +5819,49 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let approach: Vector4 = EdgerunnersConfig.MainePsychoSafeApproachPosition();
 
     this.m_mainePsychoSpawned = true;
+    this.m_maineCombatRefreshTicks = 0;
+    this.m_maineMaxTacProvoked = false;
+    this.m_maineMaxTacStoodDown = false;
 
     let mainePos: Vector4 = this.MakeGroundPos(anchor.X, anchor.Y, anchor.Z);
     castSys.SpawnCastMemberAt(EdgerunnersCastRole.Maine, mainePos, approach, true, false);
 
-    // 3 fallen NCPD / Arasaka corpses framing the Arroyo West industrial yard.
-    let corpseRec1: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.ncpd_police_ranged1_lexington_ma"))
-      ? t"Character.ncpd_police_ranged1_lexington_ma"
-      : t"Character.arasaka_soldier_ranged2_masamune_ma";
-    let corpseRec2: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.ncpd_police_ranged1_lexington_wa"))
-      ? t"Character.ncpd_police_ranged1_lexington_wa"
-      : t"Character.arasaka_soldier_ranged1_shingen_wa";
-    let corpseRec3: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(t"Character.arasaka_soldier_ranged2_masamune_ma"))
-      ? t"Character.arasaka_soldier_ranged2_masamune_ma"
-      : corpseRec1;
+    // 4 fallen Trauma Team corpses in the inner kill zone (~2.8m-5.8m, clear of both shard spots).
+    this.SpawnMainePsychoCorpseAt(t"Character.trauma_soldier_ranged2_dian_ma", anchor.X - 0.4, anchor.Y + 3.6, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.trauma_soldier_ranged2_dian_ma", anchor.X + 3.2, anchor.Y + 2.8, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.trauma_soldier_shotgun2_zhuo_ma_rare", anchor.X - 3.8, anchor.Y - 1.8, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.trauma_rare_officer_chao_ma", anchor.X + 0.8, anchor.Y - 4.4, anchor.Z, anchor);
 
-    this.SpawnMainePsychoCorpseAt(corpseRec1, anchor.X - 3.2, anchor.Y + 2.4, anchor.Z, anchor);
-    this.SpawnMainePsychoCorpseAt(corpseRec2, anchor.X + 3.4, anchor.Y - 1.8, anchor.Z, anchor);
-    this.SpawnMainePsychoCorpseAt(corpseRec3, anchor.X - 1.8, anchor.Y - 3.6, anchor.Z, anchor);
+    // 10 fallen normal NCPD cop corpses fanned in a non-overlapping mid-ring (~6.5m-8.0m, >=3.2m separation).
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_lexington_ma", anchor.X - 5.6, anchor.Y + 3.4, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_lexington_wa", anchor.X - 2.8, anchor.Y + 6.2, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_saratoga_ma", anchor.X + 2.4, anchor.Y + 6.6, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_saratoga_wa", anchor.X + 6.4, anchor.Y + 3.8, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_copperhead_ma", anchor.X + 7.2, anchor.Y - 0.8, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_copperhead_wa", anchor.X + 5.4, anchor.Y - 5.2, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_melee2_baton_ma", anchor.X + 1.2, anchor.Y - 7.8, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_melee2_baton_wa", anchor.X - 3.6, anchor.Y - 6.6, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_constable_ranged1_lexington_ma", anchor.X - 7.2, anchor.Y - 3.4, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_inspector_ranged1_lexington_ma", anchor.X - 6.8, anchor.Y + 0.4, anchor.Z, anchor);
+
+    // 6 additional fallen normal NCPD cop corpses in the outer-mid ring (~9.4m-10.0m, WNW corridor clear; 16 NCPD + 4 Trauma Team = 20 total).
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_saratoga_ma", anchor.X - 0.8, anchor.Y + 9.4, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_copperhead_wa", anchor.X + 9.2, anchor.Y + 2.8, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_ranged2_lexington_wa", anchor.X + 8.8, anchor.Y - 4.6, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_police_melee2_baton_ma", anchor.X + 4.4, anchor.Y - 8.8, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_constable_melee1_baton_ma", anchor.X - 1.6, anchor.Y - 9.4, anchor.Z, anchor);
+    this.SpawnMainePsychoCorpseAt(t"Character.ncpd_inspector_melee1_baton_ma", anchor.X - 7.6, anchor.Y - 6.4, anchor.Z, anchor);
+
+    // 8 live MaxTac elites (all 6 Edgerunners2076_MaineMaxTac_* archetypes) in a well-spaced outer tactical ring (~11.5m-18.0m)
+    // facing Maine, leaving the WNW approach corridor toward MainePsychoSafeApproachPosition (-742, -1558) unobstructed.
+    this.SpawnMainePsychoMaxTacAt(t"Character.Edgerunners2076_MaineMaxTac_MeleeMa", anchor.X + 6.5, anchor.Y + 9.5, anchor.Z, mainePos);
+    this.SpawnMainePsychoMaxTacAt(t"Character.Edgerunners2076_MaineMaxTac_ShotgunMa", anchor.X + 11.8, anchor.Y - 3.2, anchor.Z, mainePos);
+    this.SpawnMainePsychoMaxTacAt(t"Character.Edgerunners2076_MaineMaxTac_ShotgunMa", anchor.X - 10.8, anchor.Y - 6.2, anchor.Z, mainePos);
+    this.SpawnMainePsychoMaxTacAt(t"Character.Edgerunners2076_MaineMaxTac_RifleMa", anchor.X - 3.5, anchor.Y + 14.2, anchor.Z, mainePos);
+    this.SpawnMainePsychoMaxTacAt(t"Character.Edgerunners2076_MaineMaxTac_RifleWa", anchor.X + 12.8, anchor.Y + 7.6, anchor.Z, mainePos);
+    this.SpawnMainePsychoMaxTacAt(t"Character.Edgerunners2076_MaineMaxTac_GunnerMb", anchor.X + 14.8, anchor.Y + 1.5, anchor.Z, mainePos);
+    this.SpawnMainePsychoMaxTacAt(t"Character.Edgerunners2076_MaineMaxTac_GunnerMb", anchor.X + 2.2, anchor.Y - 15.2, anchor.Z, mainePos);
+    this.SpawnMainePsychoMaxTacAt(t"Character.Edgerunners2076_MaineMaxTac_SniperWa", anchor.X + 7.8, anchor.Y - 16.8, anchor.Z, mainePos);
 
     // Drop the 2 readable shards at distinct ground spots near the fallen corpses (guarded against duplicate drops).
     if !this.m_maineDorioShardDropped {
@@ -5487,7 +5885,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       );
     }
 
-    this.DebugLog("Spawned Arroyo West Maine Cyberpsycho scene (hostile Maine, 3 corpses, 2 readable shards).");
+    this.DebugLog("Spawned Arroyo West Maine Cyberpsycho scene (hostile Maine, 4 Trauma Team + 16 NCPD corpses, 8 live MaxTac, 2 readable shards).");
   }
 
   private func CompleteMaineCyberpsycho(peaceful: Bool, player: ref<GameObject>, qs: ref<QuestsSystem>, stateSys: ref<EdgerunnersStateSystem>) -> Void {
@@ -5502,6 +5900,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.UnregisterMainePsychoMappin();
 
     let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    this.StandDownMaineMaxTac(player, castSys);
     let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
     let reward: Int32 = peaceful
       ? EdgerunnersConfig.MainePsychoPeacefulRewardEddies()
@@ -5561,6 +5961,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       if this.m_mainePsychoSpawned {
         if qs.GetFact(EdgerunnersFacts.MainePsychoDone()) == 1 {
+          if !this.m_maineMaxTacStoodDown {
+            this.StandDownMaineMaxTac(player, castSys);
+          }
           if dist2D > EdgerunnersConfig.MainePsychoDespawnRadius() {
             this.DespawnMainePsychoActors();
             return false;
@@ -5607,6 +6010,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           || StatusEffectSystem.ObjectHasStatusEffect(maine, t"BaseStatusEffect.Defeated")
           || StatusEffectSystem.ObjectHasStatusEffect(maine, t"BaseStatusEffect.Unconscious") {
           this.CompleteMaineCyberpsycho(true, player, qs, stateSys);
+        } else {
+          this.m_maineCombatRefreshTicks += 1;
+          if this.m_maineCombatRefreshTicks == 1 || this.m_maineCombatRefreshTicks % 2 == 1 {
+            this.RefreshMaineAndMaxTacCombat(maine, player);
+          }
         }
       }
     }
@@ -5688,6 +6096,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_allFoodsRebeccaHostile = false;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
     this.m_allFoodsCombatRefreshTicks = 0;
+    this.m_allFoodsRebeccaRefreshTicks = 0;
   }
 
   private func DespawnAllFoodsCorpses() -> Void {
@@ -6055,7 +6464,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       jm.ChangeEntryState("contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply/reply_regina_rebecca_not_psycho", "gameJournalPhoneChoiceEntry", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
       jm.ChangeEntryState("contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_checkin", "gameJournalPhoneMessage", gameJournalEntryState.Active, JournalNotifyOption.Notify);
     }
-    this.DebugLog("Triggered Rebecca All Foods confrontation -> fake sighting failed + Regina reply SMS armed.");
+    this.RefreshWorldProgressionWatches();
+    FTLog("[Edgerunners2076] TriggerRebeccaAllFoodsConfrontation: fake sighting failed + Regina reply SMS armed + world watches refreshed.");
   }
 
   public const func IsRebeccaAllFoodsActive() -> Bool {
@@ -6079,11 +6489,40 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     SenseComponent.RequestMainPresetChange(rebecca, "Combat");
     let ttc: ref<TargetTrackerComponent> = rebecca.GetTargetTrackerComponent();
     if IsDefined(ttc) {
-      ttc.AddThreat(player, true, vPos, 1.0, 120.0, true);
+      ttc.AddThreat(player, true, vPos, 1.0, 10.0, false);
     }
+    TargetTrackingExtension.SetThreatPersistence(rebecca, player, false, 1u);
+    this.m_allFoodsRebeccaRefreshTicks = 0;
     NPCPuppet.ChangeHighLevelState(rebecca, gamedataNPCHighLevelState.Combat);
     AIActionHelper.TryStartCombatWithTarget(rebecca, player);
-    FTLog("[Edgerunners2076] EscalateAllFoodsRebeccaHostile: V stayed in range or attacked -> Rebecca turned hostile.");
+    FTLog("[Edgerunners2076] EscalateAllFoodsRebeccaHostile: V stayed within 10m for 10s or attacked -> Rebecca turned hostile (leashed, non-persistent).");
+  }
+
+  private func DeescalateAllFoodsRebecca(rebecca: ref<NPCPuppet>, player: ref<GameObject>, aliveMaelstrom: Int32) -> Void {
+    if !IsDefined(rebecca) || rebecca.IsDead() {
+      return;
+    }
+    if IsDefined(player) {
+      TargetTrackingExtension.SetThreatPersistence(rebecca, player, false, 1u);
+      let ttc: ref<TargetTrackerComponent> = rebecca.GetTargetTrackerComponent();
+      if IsDefined(ttc) {
+        ttc.RemoveThreat(ttc.MapThreat(player));
+      }
+      let rebAgent: ref<AttitudeAgent> = rebecca.GetAttitudeAgent();
+      let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
+      if IsDefined(rebAgent) && IsDefined(playerAgent) {
+        rebAgent.SetAttitudeTowards(playerAgent, EAIAttitude.AIA_Neutral);
+      }
+    }
+    NPCPuppet.ChangeHighLevelState(
+      rebecca,
+      aliveMaelstrom > 0 ? gamedataNPCHighLevelState.Combat : gamedataNPCHighLevelState.Alerted
+    );
+    this.m_allFoodsRebeccaHostile = false;
+    this.m_allFoodsRebeccaHitByPlayer = false;
+    this.m_allFoodsRebeccaAlertElapsed = 0.0;
+    this.m_allFoodsRebeccaRefreshTicks = 0;
+    FTLog("[Edgerunners2076] DeescalateAllFoodsRebecca: V left leash range -> Rebecca de-aggroed and will not chase.");
   }
 
   public func OnAllFoodsRebeccaDamagedByPlayer(npc: ref<NPCPuppet>) -> Void {
@@ -6187,7 +6626,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       "contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_closed"
     );
     this.RefreshWorldProgressionWatches();
-    this.DebugLog("Regina Rebecca false-alarm reply selected -> Construction Site NCPD unlocked.");
+    FTLog("[Edgerunners2076] OnReginaRebeccaSmsReplySelected: Regina Rebecca false-alarm reply selected -> RebeccaPsychoDone=1.");
   }
 
   private func TickRebeccaAllFoodsEncounter(
@@ -6275,11 +6714,18 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(rebecca) && !rebecca.IsDead() {
       let rebPos: Vector4 = rebecca.GetWorldPosition();
       let distToReb: Float = Vector4.Distance(vPos, rebPos);
+      let distFromAnchor: Float = Vector4.Distance2D(rebPos, anchor);
+      let withinLeash: Bool = distToReb <= EdgerunnersConfig.AllFoodsLeashRadius()
+        && distFromAnchor <= EdgerunnersConfig.AllFoodsAnchorLeashRadius();
 
-      // Keep Rebecca strictly neutral to V until standoff expires or V attacks her.
+      // Keep Rebecca strictly neutral to V until standoff expires or V attacks her within leash range.
       if !this.m_allFoodsRebeccaHostile {
         if this.m_allFoodsRebeccaHitByPlayer {
-          this.EscalateAllFoodsRebeccaHostile(rebecca, player, vPos);
+          if withinLeash {
+            this.EscalateAllFoodsRebeccaHostile(rebecca, player, vPos);
+          } else {
+            this.m_allFoodsRebeccaHitByPlayer = false;
+          }
         } else {
           let rebAgent: ref<AttitudeAgent> = rebecca.GetAttitudeAgent();
           let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
@@ -6294,28 +6740,38 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         }
       }
 
-      if !failed && distToReb <= 20.0 {
+      if !failed && distToReb <= EdgerunnersConfig.AllFoodsSightingEndRadius() {
         this.TriggerRebeccaAllFoodsConfrontation(rebecca, vPos, stateSys, fb, aliveMaelstrom > 0);
         failed = true;
       }
 
       if failed && !this.m_allFoodsRebeccaHostile {
-        if distToReb <= 20.0 {
+        if distToReb <= EdgerunnersConfig.AllFoodsAggroRadius() {
           if aliveMaelstrom == 0 {
             NPCPuppet.ChangeHighLevelState(rebecca, gamedataNPCHighLevelState.Alerted);
           }
           this.m_allFoodsRebeccaAlertElapsed += 0.5;
-          if this.m_allFoodsRebeccaAlertElapsed >= 6.0 {
+          if this.m_allFoodsRebeccaAlertElapsed >= EdgerunnersConfig.AllFoodsWarningDurationSec() {
             this.EscalateAllFoodsRebeccaHostile(rebecca, player, vPos);
           }
         } else {
           this.m_allFoodsRebeccaAlertElapsed = 0.0;
         }
       } else if this.m_allFoodsRebeccaHostile {
-        this.m_allFoodsCombatRefreshTicks += 1;
-        if this.m_allFoodsCombatRefreshTicks >= 4 {
-          this.m_allFoodsCombatRefreshTicks = 0;
-          this.RefreshConstructionMemberCombatTarget(rebecca, player, vPos);
+        if !withinLeash {
+          this.DeescalateAllFoodsRebecca(rebecca, player, aliveMaelstrom);
+        } else {
+          this.m_allFoodsRebeccaRefreshTicks += 1;
+          if this.m_allFoodsRebeccaRefreshTicks >= 4 {
+            this.m_allFoodsRebeccaRefreshTicks = 0;
+            let hostTtc: ref<TargetTrackerComponent> = rebecca.GetTargetTrackerComponent();
+            if IsDefined(hostTtc) {
+              hostTtc.AddThreat(player, true, vPos, 1.0, 10.0, false);
+            }
+            TargetTrackingExtension.SetThreatPersistence(rebecca, player, false, 1u);
+            NPCPuppet.ChangeHighLevelState(rebecca, gamedataNPCHighLevelState.Combat);
+            AIActionHelper.TryStartCombatWithTarget(rebecca, player);
+          }
         }
       }
     }
@@ -6409,6 +6865,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.CleanupConstructionSiteEncounter();
     this.CleanupRevengeAmbushEncounter();
     this.m_revengeRetryBackoffUntil = 0.0;
+    this.m_revengeConsecutiveFailures = 0;
     this.EnsureMonitorRunning();
 
     if this.TryLaunchRevengeAmbush(player, qs, stateSys, castSys, true) {
@@ -6488,40 +6945,166 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
-  private const func CanSpawnRevengeAmbushHere(player: ref<GameObject>, vPos: Vector4) -> Bool {
+  private func LogRevengeGateBlocked(gateName: String, now: Float, isManualTest: Bool) -> Void {
+    if isManualTest || (now - this.m_revengeLastGateLogTime >= 5.0) {
+      this.m_revengeLastGateLogTime = now;
+      FTLog(s"[Edgerunners2076] RevengeAmbush: launch gated by \(gateName).");
+    }
+  }
+
+  private func ArmRevengePreventionSpawnIfNeeded(pss: ref<PreventionSpawnSystem>, now: Float) -> Bool {
+    if !IsDefined(pss) {
+      return false;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let ps: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+    let isZeroHeat: Bool = !IsDefined(ps) || Equals(ps.GetHeatStage(), EPreventionHeatStage.Heat_0);
+    if !isZeroHeat {
+      return false;
+    }
+    if this.m_revengePssArmedByMod && pss.IsAnyStrategyAvailable() {
+      return false;
+    }
+
+    let rTowards: Vector2;
+    rTowards.X = 60.0;
+    rTowards.Y = 95.0;
+    let rAway: Vector2;
+    rAway.X = 60.0;
+    rAway.Y = 100.0;
+    let rIntercept: Vector2;
+    rIntercept.X = 100.0;
+    rIntercept.Y = 200.0;
+    let rAnywhere: Vector2;
+    rAnywhere.X = 65.0;
+    rAnywhere.Y = 110.0;
+    let fullAngle: Vector2;
+    fullAngle.X = -180.0;
+    fullAngle.Y = 180.0;
+
+    let preCheckRequests: array<ref<BaseStrategyRequest>>;
+    ArrayPush(preCheckRequests, DriveTowardsPlayerStrategyRequest.Create(rTowards, 35.0));
+    ArrayPush(preCheckRequests, DriveAwayFromPlayerStrategyRequest.Create(rAway, 35.0));
+    ArrayPush(preCheckRequests, InterceptAtNextIntersectionStrategyRequest.Create(rIntercept, 35.0));
+    ArrayPush(preCheckRequests, GetToPlayerFromAnywhereStrategyRequest.Create(rAnywhere, 35.0));
+    ArrayPush(preCheckRequests, InitialSearchStrategyRequest.Create(rAnywhere, 35.0));
+    ArrayPush(preCheckRequests, SearchFromAnywhereStrategyRequest.Create(rAnywhere, fullAngle));
+    ArrayPush(preCheckRequests, PatrolNearbyStrategyRequest.Create(rAnywhere, fullAngle));
+
+    let newlyArmed: Bool = !this.m_revengePssArmedByMod;
+    pss.TogglePreventionActive(true);
+    pss.SetStrategyPreCheckRequests(preCheckRequests);
+    let vs: ref<VehicleSystem> = GameInstance.GetVehicleSystem(gi);
+    if IsDefined(vs) {
+      vs.SetChaseManagerLimit(4);
+    }
+    this.m_revengePssArmedByMod = true;
+    if newlyArmed {
+      this.m_revengePssArmTime = now;
+    }
+    FTLog(s"[Edgerunners2076] RevengeAmbush: armed PreventionSpawnSystem at Heat_0 (newlyArmed=\(newlyArmed), anyStratNow=\(pss.IsAnyStrategyAvailable())).");
+    return newlyArmed;
+  }
+
+  private func DisarmRevengePreventionSpawnIfOwned() -> Void {
+    if !this.m_revengePssArmedByMod {
+      return;
+    }
+    this.m_revengePssArmedByMod = false;
+    this.m_revengePssArmTime = 0.0;
+
+    let gi: GameInstance = this.GetGameInstance();
+    let ps: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+    let isZeroHeat: Bool = !IsDefined(ps) || Equals(ps.GetHeatStage(), EPreventionHeatStage.Heat_0);
+    if !isZeroHeat {
+      FTLog("[Edgerunners2076] RevengeAmbush: skipped PSS disarm because player has active wanted heat.");
+      return;
+    }
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if IsDefined(pss) {
+      pss.ClearStrategyPreCheckRequests();
+      pss.TogglePreventionActive(false);
+    }
+    let vs: ref<VehicleSystem> = GameInstance.GetVehicleSystem(gi);
+    if IsDefined(vs) {
+      vs.ResetChaseManager();
+    }
+    FTLog("[Edgerunners2076] RevengeAmbush: disarmed mod-owned PreventionSpawnSystem & reset chase manager at Heat_0.");
+  }
+
+  private func CanAttemptRevengeAmbushOutdoors(
+    player: ref<GameObject>,
+    vPos: Vector4,
+    now: Float,
+    isManualTest: Bool
+  ) -> Bool {
     let gi: GameInstance = this.GetGameInstance();
     let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
     if !IsDefined(playerPuppet) || playerPuppet.IsDead() {
+      this.LogRevengeGateBlocked("PlayerDeadOrMissing", now, isManualTest);
       return false;
     }
     if this.IsPlayerInAfterlife() {
+      this.LogRevengeGateBlocked("InAfterlife", now, isManualTest);
       return false;
     }
     if PlayerPuppet.GetSceneTier(playerPuppet) > EnumInt(GameplayTier.Tier1_FullGameplay) {
+      this.LogRevengeGateBlocked("SceneTierAboveTier1", now, isManualTest);
       return false;
     }
     if StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"NoCombat") {
+      this.LogRevengeGateBlocked("NoCombatStatus", now, isManualTest);
       return false;
     }
     let psmBB: ref<IBlackboard> = GameInstance.GetBlackboardSystem(gi).GetLocalInstanced(player.GetEntityID(), GetAllBlackboardDefs().PlayerStateMachine);
     if IsDefined(psmBB) && psmBB.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Zones) == EnumInt(gamePSMZones.Safe) {
+      this.LogRevengeGateBlocked("SafeZone", now, isManualTest);
       return false;
     }
 
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
-    if !IsDefined(pss) || pss.IsPointInPreventionFreeArea(vPos) {
+    if !IsDefined(pss) {
+      this.LogRevengeGateBlocked("NoPreventionSpawnSystem", now, isManualTest);
       return false;
     }
+    if pss.IsPointInPreventionFreeArea(vPos) {
+      this.LogRevengeGateBlocked("PreventionFreeArea", now, isManualTest);
+      return false;
+    }
+    return true;
+  }
 
+  private func CheckRevengeAmbushRoadInfo(
+    pss: ref<PreventionSpawnSystem>,
+    vPos: Vector4,
+    now: Float,
+    isManualTest: Bool,
+    suppressLog: Bool,
+    out outRoadLen: Float,
+    out outRoadDZ: Float
+  ) -> Bool {
+    outRoadLen = -1.0;
+    outRoadDZ = -1.0;
     let roadInfo: NearestRoadFromPlayerInfo;
     pss.GetNearestRoadFromPlayerInfo(roadInfo);
     if Vector4.IsXYZZero(roadInfo.point) {
+      if !suppressLog {
+        this.LogRevengeGateBlocked("NoNearestRoadPoint", now, isManualTest);
+      }
       return false;
     }
-    if roadInfo.pathLength < 0.0 || roadInfo.pathLength > 45.0 {
+    outRoadLen = roadInfo.pathLength;
+    outRoadDZ = AbsF(vPos.Z - roadInfo.point.Z);
+    if roadInfo.pathLength < 0.0 || roadInfo.pathLength > 80.0 {
+      if !suppressLog {
+        this.LogRevengeGateBlocked(s"RoadTooFar(pathLength=\(roadInfo.pathLength))", now, isManualTest);
+      }
       return false;
     }
-    if AbsF(vPos.Z - roadInfo.point.Z) > 12.0 {
+    if outRoadDZ > 20.0 {
+      if !suppressLog {
+        this.LogRevengeGateBlocked(s"RoadDeltaZTooHigh(dZ=\(outRoadDZ))", now, isManualTest);
+      }
       return false;
     }
     return true;
@@ -6538,11 +7121,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return false;
     }
     let gi: GameInstance = this.GetGameInstance();
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
     let vPos: Vector4 = player.GetWorldPosition();
-    if !this.CanSpawnRevengeAmbushHere(player, vPos) {
-      if isManualTest {
-        this.DebugLog("Revenge Ambush manual launch skipped: player not near an outdoor combat-allowed road.");
-      }
+    if !this.CanAttemptRevengeAmbushOutdoors(player, vPos, now, isManualTest) {
+      this.DisarmRevengePreventionSpawnIfOwned();
       return false;
     }
 
@@ -6567,33 +7149,100 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
     if ArraySize(passengers) == 0 {
+      this.DisarmRevengePreventionSpawnIfOwned();
+      return false;
+    }
+
+    // Arm PreventionSpawnSystem at 0 stars BEFORE querying GetNearestRoadFromPlayerInfo / strategies.
+    let justArmed: Bool = this.ArmRevengePreventionSpawnIfNeeded(pss, now);
+    let inWarmup: Bool = justArmed || (this.m_revengePssArmedByMod && (now - this.m_revengePssArmTime < 1.0));
+
+    let roadLen: Float = 0.0;
+    let roadDZ: Float = 0.0;
+    let roadOk: Bool = this.CheckRevengeAmbushRoadInfo(pss, vPos, now, isManualTest, inWarmup && !isManualTest, roadLen, roadDZ);
+    if !roadOk {
+      return false;
+    }
+    if inWarmup && !isManualTest && !pss.IsAnyStrategyAvailable() {
       return false;
     }
 
     let strategy: ref<BaseStrategyRequest>;
+    let chosenStratName: String = "";
     let distRange: Vector2;
-    if pss.IsStrategyAvailable(vehiclePoliceStrategy.DriveTowardsPlayer) {
+    let angleRange: Vector2;
+    angleRange.X = -180.0;
+    angleRange.Y = 180.0;
+
+    if this.m_revengeConsecutiveFailures >= 1 {
+      let rot: Int32 = this.m_revengeConsecutiveFailures % 4;
+      if rot == 1 {
+        distRange.X = 60.0;
+        distRange.Y = 95.0;
+        strategy = DriveTowardsPlayerStrategyRequest.Create(distRange, 35.0);
+        chosenStratName = "DriveTowardsPlayer(fallback)";
+      } else if rot == 2 {
+        distRange.X = 60.0;
+        distRange.Y = 100.0;
+        strategy = DriveAwayFromPlayerStrategyRequest.Create(distRange, 35.0);
+        chosenStratName = "DriveAwayFromPlayer(fallback)";
+      } else if rot == 3 {
+        distRange.X = 65.0;
+        distRange.Y = 110.0;
+        strategy = SearchFromAnywhereStrategyRequest.Create(distRange, angleRange);
+        chosenStratName = "SearchFromAnywhere(fallback)";
+      } else {
+        distRange.X = 65.0;
+        distRange.Y = 110.0;
+        strategy = GetToPlayerFromAnywhereStrategyRequest.Create(distRange, 35.0);
+        chosenStratName = "GetToPlayerFromAnywhere(fallback)";
+      }
+    } else if pss.IsStrategyAvailable(vehiclePoliceStrategy.DriveTowardsPlayer) {
       distRange.X = 60.0;
       distRange.Y = 95.0;
       strategy = DriveTowardsPlayerStrategyRequest.Create(distRange, 35.0);
+      chosenStratName = "DriveTowardsPlayer";
+    } else if pss.IsStrategyAvailable(vehiclePoliceStrategy.DriveAwayFromPlayer) {
+      distRange.X = 60.0;
+      distRange.Y = 100.0;
+      strategy = DriveAwayFromPlayerStrategyRequest.Create(distRange, 35.0);
+      chosenStratName = "DriveAwayFromPlayer";
+    } else if pss.IsStrategyAvailable(vehiclePoliceStrategy.InterceptAtNextIntersection) {
+      distRange.X = 100.0;
+      distRange.Y = 200.0;
+      strategy = InterceptAtNextIntersectionStrategyRequest.Create(distRange, 35.0);
+      chosenStratName = "InterceptAtNextIntersection";
+    } else if pss.IsStrategyAvailable(vehiclePoliceStrategy.GetToPlayerFromAnywhere) {
+      distRange.X = 65.0;
+      distRange.Y = 110.0;
+      strategy = GetToPlayerFromAnywhereStrategyRequest.Create(distRange, 35.0);
+      chosenStratName = "GetToPlayerFromAnywhere";
+    } else if pss.IsStrategyAvailable(vehiclePoliceStrategy.SearchFromAnywhere) {
+      distRange.X = 65.0;
+      distRange.Y = 110.0;
+      strategy = SearchFromAnywhereStrategyRequest.Create(distRange, angleRange);
+      chosenStratName = "SearchFromAnywhere";
     } else {
       distRange.X = 65.0;
       distRange.Y = 110.0;
       strategy = GetToPlayerFromAnywhereStrategyRequest.Create(distRange, 35.0);
+      chosenStratName = "GetToPlayerFromAnywhere(default)";
     }
 
+    let anyStratAvail: Bool = pss.IsAnyStrategyAvailable();
     let reqID: Uint32 = pss.RequestChaseVehicle(EdgerunnersConfig.RevengeAmbushVehicleRecordID(), passengers, strategy);
     if reqID == 0u {
-      let nowFail: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
-      this.m_revengeRetryBackoffUntil = nowFail + 12.0;
-      this.DebugLog("Revenge Ambush RequestChaseVehicle returned 0; backing off 12s without consuming attempt.");
+      this.m_revengeConsecutiveFailures += 1;
+      let backoffSec: Float = EdgerunnersConfig.RevengeAmbushRetryBackoffSec();
+      this.m_revengeRetryBackoffUntil = now + backoffSec;
+      FTLog(s"[Edgerunners2076] RevengeAmbush: RequestChaseVehicle returned 0 (strategy=\(chosenStratName), anyStrat=\(anyStratAvail), failCount=\(this.m_revengeConsecutiveFailures), pathLen=\(roadLen), dZ=\(roadDZ)); backing off \(backoffSec)s.");
       return false;
     }
 
     this.m_revengeVehicleRequestID = reqID;
-    this.m_revengeSpawnRequestTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    this.m_revengeSpawnRequestTime = now;
     this.m_revengeState = 1; // Spawning
-    this.DebugLog(s"Revenge Ambush RequestChaseVehicle issued (reqID=\(reqID), passengers=\(ArraySize(passengers))).");
+    FTLog(s"[Edgerunners2076] RevengeAmbush: RequestChaseVehicle issued (reqID=\(reqID), strategy=\(chosenStratName), anyStrat=\(anyStratAvail), passengers=\(ArraySize(passengers)), pathLen=\(roadLen), dZ=\(roadDZ)).");
     return true;
   }
 
@@ -6607,8 +7256,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
     if !requestResult.success || ArraySize(requestResult.spawnedObjects) == 0 {
       this.m_revengeState = 0;
-      this.m_revengeRetryBackoffUntil = now + 12.0;
-      this.DebugLog(s"Revenge Ambush spawn request \(requestResult.requestID) failed; retrying in 12s (attempt not consumed).");
+      this.m_revengeConsecutiveFailures += 1;
+      let backoffSec: Float = EdgerunnersConfig.RevengeAmbushRetryBackoffSec();
+      this.m_revengeRetryBackoffUntil = now + backoffSec;
+      FTLog(s"[Edgerunners2076] RevengeAmbush: spawn request \(requestResult.requestID) failed (success=\(requestResult.success), objs=\(ArraySize(requestResult.spawnedObjects)), failCount=\(this.m_revengeConsecutiveFailures)); retrying in \(backoffSec)s.");
       return true;
     }
 
@@ -6646,8 +7297,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     if !IsDefined(spawnedVeh) || ArraySize(spawnedNpcs) == 0 {
+      this.m_revengeConsecutiveFailures += 1;
+      let backoffSec: Float = EdgerunnersConfig.RevengeAmbushRetryBackoffSec();
       this.CleanupRevengeAmbushEncounter();
-      this.m_revengeRetryBackoffUntil = now + 12.0;
+      this.m_revengeRetryBackoffUntil = now + backoffSec;
+      FTLog(s"[Edgerunners2076] RevengeAmbush: spawn request \(requestResult.requestID) missing vehicle or NPCs (hasVeh=\(IsDefined(spawnedVeh)), npcs=\(ArraySize(spawnedNpcs)), failCount=\(this.m_revengeConsecutiveFailures)); retrying in \(backoffSec)s.");
       return true;
     }
 
@@ -6716,7 +7370,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     let attemptNum: Int32 = stateSys.IncrementRevengeAmbushAttempts();
+    this.m_revengeConsecutiveFailures = 0;
     this.m_revengeAmbushStartTime = now;
+    this.m_revengeChaseEngaged = false;
+    this.m_revengeChaseEngageTime = 0.0;
     this.m_revengeDismountStartTime = 0.0;
     this.m_revengeDisengageStartTime = 0.0;
     this.m_revengeStallElapsed = 0.0;
@@ -6732,7 +7389,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.RegisterRevengeNcpdMappin(spawnedVeh);
 
-    this.DebugLog(s"Revenge Ambush started (attempt \(attemptNum)/\(EdgerunnersConfig.RevengeAmbushMaxAttempts())): Type-66 chasing V.");
+    FTLog(s"[Edgerunners2076] RevengeAmbush: spawned & chasing (attempt=\(attemptNum)/\(EdgerunnersConfig.RevengeAmbushMaxAttempts()), reqID=\(requestResult.requestID), success=\(requestResult.success), objs=\(ArraySize(requestResult.spawnedObjects)), hasLucy=\(IsDefined(this.m_revengeLucy)), hasDavid=\(IsDefined(this.m_revengeDavid))).");
     return true;
   }
 
@@ -6960,7 +7617,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
 
-    this.DebugLog("Revenge Ambush: 30s elapsed -> disengaging and peeling off.");
+    FTLog("[Edgerunners2076] RevengeAmbush: 30s engaged chase elapsed -> disengaging and peeling off.");
   }
 
   private func FinishRevengeDisengageAndArmRetry(qs: ref<QuestsSystem>, stateSys: ref<EdgerunnersStateSystem>) -> Void {
@@ -6968,7 +7625,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(stateSys) {
       stateSys.CancelRevengeAmbushCooldown();
     }
-    this.DebugLog("Revenge Ambush despawned cleanly -> one-time event complete (no retry cooldown armed).");
+    FTLog("[Edgerunners2076] RevengeAmbush: despawned cleanly -> one-time event complete.");
   }
 
   public func OnRevengeAmbushMemberKilled(npc: ref<NPCPuppet>, role: EdgerunnersCastRole) -> Void {
@@ -7022,6 +7679,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_revengeLucyID = emptyID;
     this.m_revengeDavidID = emptyID;
     this.m_revengeAmbushStartTime = 0.0;
+    this.m_revengeChaseEngaged = false;
+    this.m_revengeChaseEngageTime = 0.0;
     this.m_revengeDismountStartTime = 0.0;
     this.m_revengeDisengageStartTime = 0.0;
     this.m_revengeStallElapsed = 0.0;
@@ -7029,9 +7688,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_revengeCombatRefreshTicks = 0;
     this.m_revengeWindowOpened = false;
     this.m_revengeHardUnmountDone = false;
+    this.m_revengeConsecutiveFailures = 0;
 
+    this.DisarmRevengePreventionSpawnIfOwned();
     this.RefreshWorldProgressionWatches();
-    this.DebugLog("Revenge Ambush completed (both Lucy & David killed): paid $2076 + queued NCPDJobDoneEvent.");
+    FTLog("[Edgerunners2076] RevengeAmbush: completed (both Lucy & David killed) -> paid $2076 + queued NCPDJobDoneEvent.");
   }
 
   public func CleanupRevengeAmbushEncounter() -> Void {
@@ -7086,6 +7747,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_revengeLucyID = emptyID;
     this.m_revengeDavidID = emptyID;
     this.m_revengeAmbushStartTime = 0.0;
+    this.m_revengeChaseEngaged = false;
+    this.m_revengeChaseEngageTime = 0.0;
     this.m_revengeDismountStartTime = 0.0;
     this.m_revengeDisengageStartTime = 0.0;
     this.m_revengeStallElapsed = 0.0;
@@ -7093,6 +7756,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_revengeCombatRefreshTicks = 0;
     this.m_revengeWindowOpened = false;
     this.m_revengeHardUnmountDone = false;
+    this.DisarmRevengePreventionSpawnIfOwned();
   }
 
   private func TickRevengeAmbushEncounter(
@@ -7142,8 +7806,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         }
         this.m_revengeVehicleRequestID = 0u;
         this.m_revengeState = 0;
-        this.m_revengeRetryBackoffUntil = now + 12.0;
-        this.DebugLog("Revenge Ambush spawn timed out after 10s; backing off 12s without consuming attempt.");
+        this.m_revengeConsecutiveFailures += 1;
+        let backoffSec: Float = EdgerunnersConfig.RevengeAmbushRetryBackoffSec();
+        this.m_revengeRetryBackoffUntil = now + backoffSec;
+        FTLog(s"[Edgerunners2076] RevengeAmbush: spawn timed out after 10s (failCount=\(this.m_revengeConsecutiveFailures)); retrying in \(backoffSec)s.");
       }
       return true;
     }
@@ -7179,13 +7845,30 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return true;
     }
 
-    // Active combat states (2=Chasing, 3=Dismounting, 4=OnFoot): check 30s give-up timer first.
+    // Active combat states (2=Chasing, 3=Dismounting, 4=OnFoot): gate 30s give-up timer on engagement (<=55m or 10s approach cap).
     if (!lucyAlive && !davidAlive) {
       // Both puppets vanished or dead without triggering completion yet.
       this.CleanupRevengeAmbushEncounter();
       return this.IsRevengeAmbushEligible();
     }
-    if now - this.m_revengeAmbushStartTime >= EdgerunnersConfig.RevengeAmbushActiveDurationSec() {
+    if !this.m_revengeChaseEngaged {
+      let withinEngageDist: Bool = false;
+      if IsDefined(this.m_revengeVehicle) && Vector4.Distance(vPos, this.m_revengeVehicle.GetWorldPosition()) <= 55.0 {
+        withinEngageDist = true;
+      }
+      if !withinEngageDist && lucyAlive && Vector4.Distance(vPos, this.m_revengeLucy.GetWorldPosition()) <= 55.0 {
+        withinEngageDist = true;
+      }
+      if !withinEngageDist && davidAlive && Vector4.Distance(vPos, this.m_revengeDavid.GetWorldPosition()) <= 55.0 {
+        withinEngageDist = true;
+      }
+      if withinEngageDist || (now - this.m_revengeAmbushStartTime >= 10.0) {
+        this.m_revengeChaseEngaged = true;
+        this.m_revengeChaseEngageTime = now;
+        FTLog(s"[Edgerunners2076] RevengeAmbush: engagement timer armed (within55m=\(withinEngageDist), approachElapsed=\(now - this.m_revengeAmbushStartTime)s).");
+      }
+    }
+    if this.m_revengeChaseEngaged && (now - this.m_revengeChaseEngageTime >= EdgerunnersConfig.RevengeAmbushActiveDurationSec()) {
       this.BeginRevengeDisengage(player, now);
       return true;
     }

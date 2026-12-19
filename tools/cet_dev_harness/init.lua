@@ -397,27 +397,48 @@ registerForEvent("onDraw", function()
         local hanakoEntry = jm:GetEntryByString("quests/meta/02_sickness/q115/02_meet_hanako", "gameJournalQuestObjective")
         local hanakoState = hanakoEntry and jm:GetEntryState(hanakoEntry) or nil
         local isHanakoActive = (hanakoState == gameJournalEntryState.Active)
+        local findWayEntry = jm:GetEntryByString("quests/meta/09_solo/404/00b_find_way", "gameJournalQuestObjective")
+        local findWayState = findWayEntry and jm:GetEntryState(findWayEntry) or nil
+        local toMikoshiEntry = jm:GetEntryByString("quests/meta/09_solo/404/01e_to_mikoshi", "gameJournalQuestObjective")
+        local toMikoshiState = toMikoshiEntry and jm:GetEntryState(toMikoshiEntry) or nil
+        local isReaperInTower = (findWayState == gameJournalEntryState.Active) or (toMikoshiState == gameJournalEntryState.Active)
         local trigReaper = qs:GetFactStr("edgerunners_trigger_direct_reaper")
         local sorryFact = qs:GetFactStr("im_sorry_little_one")
-        if (not isHanakoActive) or trigReaper ~= 0 or sorryFact ~= 0 then
-          local msg = "Requires an active 'Meet Hanako at Embers' (Nocturne Op55N1) save with trigger_direct_reaper=0."
-          print(string.format("[Edgerunners2076] Jump to Smasher Skip blocked: 02_meet_hanako=%s (Active=%s), trigger_direct_reaper=%d, im_sorry_little_one=%d — %s",
-            tostring(hanakoState), tostring(isHanakoActive), trigReaper, sorryFact, msg))
-          if fb then fb:ShowOnscreenMessage(msg, 5.0) end
+
+        if isHanakoActive and trigReaper == 0 and sorryFact == 0 then
+          print(string.format("[Edgerunners2076] Jump to Smasher Skip (pre-tower) pre-state: 02_meet_hanako=Active, trigger_direct_reaper=%d, im_sorry_little_one=%d", trigReaper, sorryFact))
+          qs:SetFactStr("edgerunners_smasher_defeated", 1)
+          qs:SetFactStr("q115_test_def_solo", 3)
+          qs:SetFactStr("edgerunners_trigger_direct_reaper", 1)
+          qs:SetFactStr("im_sorry_little_one", 1)
+          local e = getSystem(EdgerunnersDev.encounterSystemName)
+          if e then e:SyncWatchesFromFacts() end
+          print(string.format("[Edgerunners2076] Jump to Smasher Skip (pre-tower) post-state: smasher_defeated=%d, q115_test_def_solo=%d, trigger_direct_reaper=%d, im_sorry_little_one=%d",
+            qs:GetFactStr("edgerunners_smasher_defeated"),
+            qs:GetFactStr("q115_test_def_solo"),
+            qs:GetFactStr("edgerunners_trigger_direct_reaper"),
+            qs:GetFactStr("im_sorry_little_one")))
           return
         end
-        print(string.format("[Edgerunners2076] Jump to Smasher Skip pre-state: 02_meet_hanako=Active, trigger_direct_reaper=%d, im_sorry_little_one=%d", trigReaper, sorryFact))
-        qs:SetFactStr("edgerunners_smasher_defeated", 1)
-        qs:SetFactStr("q115_test_def_solo", 3)
-        qs:SetFactStr("edgerunners_trigger_direct_reaper", 1)
-        qs:SetFactStr("im_sorry_little_one", 1)
-        local e = getSystem(EdgerunnersDev.encounterSystemName)
-        if e then e:SyncWatchesFromFacts() end
-        print(string.format("[Edgerunners2076] Jump to Smasher Skip post-state: smasher_defeated=%d, q115_test_def_solo=%d, trigger_direct_reaper=%d, im_sorry_little_one=%d",
-          qs:GetFactStr("edgerunners_smasher_defeated"),
-          qs:GetFactStr("q115_test_def_solo"),
-          qs:GetFactStr("edgerunners_trigger_direct_reaper"),
-          qs:GetFactStr("im_sorry_little_one")))
+
+        if isReaperInTower or trigReaper >= 1 then
+          print(string.format("[Edgerunners2076] Jump to Smasher Skip (in-tower Reaper) pre-state: 00b_find_way=%s, 01e_to_mikoshi=%s, trigger_direct_reaper=%d",
+            tostring(findWayState), tostring(toMikoshiState), trigReaper))
+          qs:SetFactStr("edgerunners_smasher_defeated", 1)
+          qs:SetFactStr("edgerunners_dev_skip_to_mikoshi", 1)
+          local e = getSystem(EdgerunnersDev.encounterSystemName)
+          if e then e:SyncWatchesFromFacts() end
+          if fb then fb:ShowOnscreenMessage("Jumping to Mikoshi (Smasher Skip)...", 3.0) end
+          print(string.format("[Edgerunners2076] Jump to Smasher Skip (in-tower Reaper) post-state: smasher_defeated=%d, dev_skip_to_mikoshi=%d",
+            qs:GetFactStr("edgerunners_smasher_defeated"),
+            qs:GetFactStr("edgerunners_dev_skip_to_mikoshi")))
+          return
+        end
+
+        local msg = "Requires either 'Meet Hanako at Embers' (Nocturne Op55N1) OR active '(Don't Fear) The Reaper' inside Arasaka Tower."
+        print(string.format("[Edgerunners2076] Jump to Smasher Skip blocked: 02_meet_hanako=%s, 00b_find_way=%s, 01e_to_mikoshi=%s, trigger_direct_reaper=%d, im_sorry_little_one=%d — %s",
+          tostring(hanakoState), tostring(findWayState), tostring(toMikoshiState), trigReaper, sorryFact, msg))
+        if fb then fb:ShowOnscreenMessage(msg, 5.0) end
       end)
     end
 

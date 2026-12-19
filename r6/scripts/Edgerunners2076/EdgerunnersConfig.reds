@@ -355,7 +355,11 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func RevengeAmbushInitialDelaySec() -> Int32 {
-    return 15;
+    return 3;
+  }
+
+  public static func RevengeAmbushRetryBackoffSec() -> Float {
+    return 3.0;
   }
 
   public static func RevengeAmbushDismountRange() -> Float {
@@ -426,6 +430,18 @@ public abstract class EdgerunnersConfig {
     return 2076;
   }
 
+  public static func MainePsychoMaxTacDamageScale() -> Float {
+    return 0.20;
+  }
+
+  public static func MainePsychoMaxTacMinHpPercent() -> Float {
+    return 15.0;
+  }
+
+  public static func MainePsychoDamageMultiplier() -> Float {
+    return 10.0;
+  }
+
   // Verified Northside Watson All Foods Factory exterior loading apron (exterior_-12_33_0_0; flat Z=52.85,
   // >30m E of q003 locked exit door) for Rebecca's fake Cyberpsycho Sighting.
   public static func AllFoodsAnchorPosition() -> Vector4 {
@@ -460,6 +476,26 @@ public abstract class EdgerunnersConfig {
 
   public static func AllFoodsConfrontationRadius() -> Float {
     return 7.0;
+  }
+
+  public static func AllFoodsSightingEndRadius() -> Float {
+    return 20.0;
+  }
+
+  public static func AllFoodsAggroRadius() -> Float {
+    return 10.0;
+  }
+
+  public static func AllFoodsWarningDurationSec() -> Float {
+    return 10.0;
+  }
+
+  public static func AllFoodsLeashRadius() -> Float {
+    return 18.0;
+  }
+
+  public static func AllFoodsAnchorLeashRadius() -> Float {
+    return 22.0;
   }
 
   public static func AllFoodsMaelstromHealth() -> Float {

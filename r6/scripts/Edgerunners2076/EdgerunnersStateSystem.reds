@@ -144,10 +144,12 @@ public final class EdgerunnersFacts {
   public static func FaradayTraceKilled() -> CName { return n"edgerunners_faraday_trace_killed"; }
   public static func DevilTrapArmed() -> CName { return n"edgerunners_devil_trap_armed"; }
   public static func TriggerDirectReaper() -> CName { return n"edgerunners_trigger_direct_reaper"; }
+  public static func DevSkipToMikoshi() -> CName { return n"edgerunners_dev_skip_to_mikoshi"; }
   public static func SavedTrackedQuestHash() -> CName { return n"edgerunners_saved_tracked_quest_hash"; }
   public static func NocturneDisabled() -> CName { return n"edgerunners_nocturne_disabled"; }
   public static func NocturneQuestHash() -> CName { return n"edgerunners_nocturne_hash"; }
   public static func HudTrackerSeq() -> CName { return n"edgerunners_hud_tracker_seq"; }
+  public static func PanamDrinksSmsSent() -> CName { return n"edgerunners_panam_drinks_sms_sent"; }
   public static func CreditsSkipPanam() -> CName { return n"edgerunners_credits_skip_panam"; }
   public static func CreditsSkipMitch() -> CName { return n"edgerunners_credits_skip_mitch"; }
   public static func CreditsSkipRogue() -> CName { return n"edgerunners_credits_skip_rogue"; }
@@ -1851,10 +1853,12 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.FaradayTraceKilled(), 0);
     this.SetFact(EdgerunnersFacts.DevilTrapArmed(), 0);
     this.SetFact(EdgerunnersFacts.TriggerDirectReaper(), 0);
+    this.SetFact(EdgerunnersFacts.DevSkipToMikoshi(), 0);
     this.SetFact(EdgerunnersFacts.SavedTrackedQuestHash(), 0);
     this.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
     this.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
     this.SetFact(EdgerunnersFacts.HudTrackerSeq(), 0);
+    this.SetFact(EdgerunnersFacts.PanamDrinksSmsSent(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 

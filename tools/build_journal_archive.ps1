@@ -131,6 +131,12 @@ try {
     if ($null -eq $reginaContact -or $null -eq $reginaMaineBrief -or $null -eq $reginaMainePeaceful -or $null -eq $reginaMaineLethal -or $null -eq $reginaAfPin -or $null -eq $reginaAfCheckin -or $null -eq $reginaAfReply -or $null -eq $reginaAfClosed -or $null -eq $reginaAfKilled -or $null -eq $reginaAfLucyWarn -or $null -eq $reginaNcpdAlert -or $null -eq $reginaNcpdAlertNoReb) {
         throw "Source edgerunners2076.journal.json missing Regina Jones Cyberpsycho/NCPD conversations/messages/reply under 'contacts/regina_jones'."
     }
+    $panamContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "panam" } | Select-Object -First 1
+    $panamConv = if ($null -ne $panamContact) { $panamContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_panam_badlands" } | Select-Object -First 1 } else { $null }
+    $panamDrinksMsg = if ($null -ne $panamConv) { $panamConv.Data.entries | Where-Object { $_.Data.id -eq "msg_panam_badlands_drinks" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $panamContact -or $null -eq $panamConv -or $null -eq $panamDrinksMsg) {
+        throw "Source edgerunners2076.journal.json missing Panam Badlands drinks SMS ('contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks')."
+    }
     $onscreensFolder = $rootEntries | Where-Object { $_.Data.id -eq "onscreens" } | Select-Object -First 1
     $emailsFolder = if ($null -ne $onscreensFolder) { $onscreensFolder.Data.entries | Where-Object { $_.Data.id -eq "emails" } | Select-Object -First 1 } else { $null }
     $shardGroup = if ($null -ne $emailsFolder) { $emailsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners2076" } | Select-Object -First 1 } else { $null }
@@ -139,7 +145,7 @@ try {
     if ($null -eq $shardGroup -or $null -eq $shardDorio -or $null -eq $shardFault) {
         throw "Source edgerunners2076.journal.json missing readable shards under 'onscreens/emails/edgerunners2076' ('shard_maine_dorio' / 'shard_is_this_my_fault')."
     }
-    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, contacts='edgerunners_faraday'+'edgerunners_falco'+'edgerunners_kiwi'+'regina_jones', 2 readable shards, zero LocKey# prefixes)."
+    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, contacts='edgerunners_faraday'+'edgerunners_falco'+'edgerunners_kiwi'+'regina_jones'+'panam', 2 readable shards, zero LocKey# prefixes)."
 
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force
@@ -474,6 +480,12 @@ public static class EdgerunnersFnv1a64 {
     $rtReginaNcpdAlertNoReb = if ($null -ne $rtReginaNcpdConv) { $rtReginaNcpdConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_ncpd_alert_no_rebecca" } | Select-Object -First 1 } else { $null }
     if ($null -eq $rtReginaContact -or $null -eq $rtReginaMaineBrief -or $null -eq $rtReginaMainePeaceful -or $null -eq $rtReginaMaineLethal -or $null -eq $rtReginaAfPin -or $null -eq $rtReginaAfCheckin -or $null -eq $rtReginaAfReply -or $null -eq $rtReginaAfClosed -or $null -eq $rtReginaAfKilled -or $null -eq $rtReginaAfLucyWarn -or $null -eq $rtReginaNcpdAlert -or $null -eq $rtReginaNcpdAlertNoReb) {
         throw "Round-trip Regina Jones Cyberpsycho/NCPD contact mismatch under 'contacts/regina_jones'."
+    }
+    $rtPanamContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "panam" } | Select-Object -First 1
+    $rtPanamConv = if ($null -ne $rtPanamContact) { $rtPanamContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_panam_badlands" } | Select-Object -First 1 } else { $null }
+    $rtPanamDrinksMsg = if ($null -ne $rtPanamConv) { $rtPanamConv.Data.entries | Where-Object { $_.Data.id -eq "msg_panam_badlands_drinks" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtPanamContact -or $null -eq $rtPanamConv -or $null -eq $rtPanamDrinksMsg) {
+        throw "Round-trip Panam Badlands drinks SMS mismatch under 'contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks'."
     }
     $rtOnscreensFolder = $rtRootEntries | Where-Object { $_.Data.id -eq "onscreens" } | Select-Object -First 1
     $rtEmailsFolder = if ($null -ne $rtOnscreensFolder) { $rtOnscreensFolder.Data.entries | Where-Object { $_.Data.id -eq "emails" } | Select-Object -First 1 } else { $null }

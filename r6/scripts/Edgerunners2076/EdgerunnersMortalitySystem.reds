@@ -103,6 +103,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   private let m_mitchBleedoutDelayID: DelayID;
   private let m_lastPlayerHitSmasherTime: Float;
   private let m_isKillingSmasher: Bool;
+  private let m_lastGutsDropEntityID: EntityID;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersMortalitySystem";
@@ -120,6 +121,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_mitchBleedoutDelayID = GetInvalidDelayID();
     this.m_lastPlayerHitSmasherTime = -999.0;
     this.m_isKillingSmasher = false;
+    let emptyGutsID: EntityID;
+    this.m_lastGutsDropEntityID = emptyGutsID;
   }
 
   public func OnDetach() -> Void {
@@ -129,6 +132,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_mitchPuppet = null;
     this.m_lastPlayerHitSmasherTime = -999.0;
     this.m_isKillingSmasher = false;
+    let emptyGutsID: EntityID;
+    this.m_lastGutsDropEntityID = emptyGutsID;
   }
 
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
@@ -138,6 +143,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_mitchPuppet = null;
     this.m_lastPlayerHitSmasherTime = -999.0;
     this.m_isKillingSmasher = false;
+    let emptyGutsID: EntityID;
+    this.m_lastGutsDropEntityID = emptyGutsID;
   }
 
   // ---------------------------------------------------------------------------
@@ -536,6 +543,19 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Smasher);
     }
     return false;
+  }
+
+  public const func IsHostileMainePuppet(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if !IsDefined(castSys) {
+      return false;
+    }
+    let entID: EntityID = npc.GetEntityID();
+    return castSys.GetCastRoleByEntityID(entID) == EnumInt(EdgerunnersCastRole.Maine)
+      && castSys.IsCastEntityHostile(entID);
   }
 
   public func RecordPlayerHitSmasher() -> Void {
@@ -938,6 +958,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     if recID == EdgerunnersRecords.Rebecca() || roleIdx == EnumInt(EdgerunnersCastRole.Rebecca) {
       stateSys.RecordRebeccaDeath();
+      this.DropRebeccaGutsOnGround(npc);
       let encSysR: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
       if IsDefined(encSysR) {
         if encSysR.IsRebeccaAllFoodsActive() {
@@ -969,6 +990,127 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   // ---------------------------------------------------------------------------
   // Internal Helpers
   // ---------------------------------------------------------------------------
+
+  // Guarantees Rebecca always drops the actual 3D Guts shotgun onto the ground beside her body.
+  private func DropRebeccaGutsOnGround(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let npcID: EntityID = npc.GetEntityID();
+    if EntityID.IsDefined(this.m_lastGutsDropEntityID) && Equals(this.m_lastGutsDropEntityID, npcID) {
+      return;
+    }
+    this.m_lastGutsDropEntityID = npcID;
+
+    let gi: GameInstance = this.GetGameInstance();
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    let lm: ref<LootManager> = GameInstance.GetLootManager(gi);
+    if !IsDefined(ts) || !IsDefined(lm) {
+      FTLog("[Edgerunners2076] DropRebeccaGutsOnGround: failed (TransactionSystem or LootManager unavailable).");
+      return;
+    }
+
+    let gutsTdbid: TweakDBID = t"Items.Preset_Carnage_Edgerunners";
+    let dropPos: Vector4 = npc.GetWorldPosition() + npc.GetWorldForward() * 0.45 + npc.GetWorldRight() * 0.25;
+    dropPos.Z += 0.35;
+    dropPos.W = 1.0;
+    let rot: Quaternion = npc.GetWorldOrientation() * Quaternion.Rand(0.0, 360.0);
+
+    // Prefer Rebecca's live seeded Guts ItemID (unslotting cleanly and stripping any duplicate copies).
+    let slotItem: ref<ItemObject> = ts.GetItemInSlot(npc, t"AttachmentSlots.WeaponRight");
+    if IsDefined(slotItem) && ItemID.GetTDBID(slotItem.GetItemID()) == gutsTdbid {
+      ts.RemoveItemFromSlot(npc, t"AttachmentSlots.WeaponRight", true);
+    }
+
+    let npcItems: array<wref<gameItemData>>;
+    let liveGutsID: ItemID;
+    let liveFound: Bool = false;
+    ts.GetItemList(npc, npcItems);
+    let i: Int32 = 0;
+    while i < ArraySize(npcItems) {
+      let itemData: wref<gameItemData> = npcItems[i];
+      if IsDefined(itemData) && ItemID.GetTDBID(itemData.GetID()) == gutsTdbid {
+        if !liveFound {
+          liveGutsID = itemData.GetID();
+          liveFound = true;
+        } else {
+          ts.RemoveItem(npc, itemData.GetID(), itemData.GetQuantity());
+        }
+      }
+      i += 1;
+    }
+
+    let npcDropOk: Bool = false;
+    if liveFound {
+      npcDropOk = lm.SpawnItemDrop(npc, liveGutsID, dropPos, rot);
+      if npcDropOk {
+        FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=npc liveFound=true npcDropOk=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+        return;
+      }
+      ts.RemoveItemByTDBID(npc, gutsTdbid, 99, true);
+    }
+
+    // Seeded atomic player fallback: snapshot player's existing Guts IDs, GiveItemByTDBID, locate newly seeded ID, drop, rollback on failure.
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerMainGameObject() : null;
+    let playerGiveOk: Bool = false;
+    let playerDropOk: Bool = false;
+    if IsDefined(player) {
+      let beforeItems: array<wref<gameItemData>>;
+      let beforeGutsIDs: array<ItemID>;
+      ts.GetItemList(player, beforeItems);
+      let b: Int32 = 0;
+      while b < ArraySize(beforeItems) {
+        let bData: wref<gameItemData> = beforeItems[b];
+        if IsDefined(bData) && ItemID.GetTDBID(bData.GetID()) == gutsTdbid {
+          ArrayPush(beforeGutsIDs, bData.GetID());
+        }
+        b += 1;
+      }
+
+      playerGiveOk = ts.GiveItemByTDBID(player, gutsTdbid, 1);
+      if playerGiveOk {
+        let afterItems: array<wref<gameItemData>>;
+        ts.GetItemList(player, afterItems);
+        let newSeededID: ItemID;
+        let foundNew: Bool = false;
+        let a: Int32 = 0;
+        while a < ArraySize(afterItems) {
+          let aData: wref<gameItemData> = afterItems[a];
+          if IsDefined(aData) && ItemID.GetTDBID(aData.GetID()) == gutsTdbid {
+            let candID: ItemID = aData.GetID();
+            let existedBefore: Bool = false;
+            let k: Int32 = 0;
+            while k < ArraySize(beforeGutsIDs) {
+              if Equals(beforeGutsIDs[k], candID) {
+                existedBefore = true;
+                break;
+              }
+              k += 1;
+            }
+            if !existedBefore {
+              newSeededID = candID;
+              foundNew = true;
+              break;
+            }
+          }
+          a += 1;
+        }
+        if foundNew {
+          playerDropOk = lm.SpawnItemDrop(player, newSeededID, dropPos, rot);
+          if playerDropOk {
+            FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=player-fallback liveFound=\(liveFound) npcDropOk=\(npcDropOk) playerGiveOk=true playerDropOk=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+            return;
+          }
+          ts.RemoveItem(player, newSeededID, 1);
+        } else {
+          ts.RemoveItemByTDBID(player, gutsTdbid, 1, true);
+        }
+      }
+    }
+
+    FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=failed liveFound=\(liveFound) npcDropOk=\(npcDropOk) playerGiveOk=\(playerGiveOk) playerDropOk=\(playerDropOk) pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+  }
 
   private func ApplyBleedoutEffectToPuppet(npc: ref<NPCPuppet>) -> Void {
     let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(this.GetGameInstance());
@@ -1224,6 +1366,7 @@ private func SendDamageEvents(hitEvent: ref<gameHitEvent>, const resourcesLost: 
       if IsDefined(encSys) {
         encSys.OnConstructionSiteMemberDamagedByPlayer(targetPuppet);
         encSys.OnAllFoodsRebeccaDamagedByPlayer(targetPuppet);
+        encSys.OnMaineMaxTacDamagedByPlayer(targetPuppet);
       }
     }
   }
@@ -1238,16 +1381,74 @@ private func PreProcess(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> B
 
   let targetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
   if IsDefined(targetPuppet) {
-    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(targetPuppet.GetGame());
+    let gi: GameInstance = targetPuppet.GetGame();
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
     if IsDefined(mortSys) && mortSys.IsDavidPuppet(targetPuppet) && mortSys.IsDavidClampActive() {
       let clampPercent: Float = EdgerunnersConfig.DavidRescueHealthClampRatio() * 100.0;
       if hitEvent.attackData.GetMinimumHealthPercent() < clampPercent {
         hitEvent.attackData.SetMinimumHealthPercent(clampPercent);
       }
     }
+    let instigator: wref<GameObject> = hitEvent.attackData.GetInstigator();
+    if IsDefined(instigator)
+      && EdgerunnersEncounterSystem.IsTrackedMaineMaxTacEntity(gi, instigator.GetEntityID())
+      && IsDefined(mortSys)
+      && mortSys.IsHostileMainePuppet(targetPuppet) {
+      let maineMinPct: Float = EdgerunnersConfig.MainePsychoMaxTacMinHpPercent();
+      if hitEvent.attackData.GetMinimumHealthPercent() < maineMinPct {
+        hitEvent.attackData.SetMinimumHealthPercent(maineMinPct);
+      }
+    }
   }
 
   return shouldContinue;
+}
+
+@wrapMethod(DamageSystem)
+private func CalculateGlobalModifiers(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> Void {
+  wrappedMethod(hitEvent, cache);
+  if !IsDefined(hitEvent) || !IsDefined(hitEvent.attackData) || !IsDefined(hitEvent.attackComputed) || !IsDefined(hitEvent.target) {
+    return;
+  }
+  let instigator: wref<GameObject> = hitEvent.attackData.GetInstigator();
+  if !IsDefined(instigator) {
+    return;
+  }
+  let gi: GameInstance = hitEvent.target.GetGame();
+  let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+  if !IsDefined(mortSys) {
+    return;
+  }
+  let instigatorNpc: ref<NPCPuppet> = instigator as NPCPuppet;
+  if IsDefined(instigatorNpc) && mortSys.IsHostileMainePuppet(instigatorNpc) {
+    hitEvent.attackComputed.MultAttackValue(EdgerunnersConfig.MainePsychoDamageMultiplier());
+  }
+  let targetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
+  if !IsDefined(targetPuppet) {
+    return;
+  }
+  if EdgerunnersEncounterSystem.IsTrackedMaineMaxTacEntity(gi, instigator.GetEntityID()) && mortSys.IsHostileMainePuppet(targetPuppet) {
+    hitEvent.attackComputed.MultAttackValue(EdgerunnersConfig.MainePsychoMaxTacDamageScale());
+  }
+}
+
+// Prevent vanilla disarm/finisher/death-anim paths from double-dropping or breaking Rebecca's Guts.
+@wrapMethod(ScriptedPuppet)
+public static func DropItemFromSlot(obj: wref<GameObject>, slot: TweakDBID) -> Void {
+  let npc: ref<NPCPuppet> = obj as NPCPuppet;
+  if IsDefined(npc) && npc.GetRecordID() == EdgerunnersRecords.Rebecca() {
+    return;
+  }
+  wrappedMethod(obj, slot);
+}
+
+@wrapMethod(ScriptedPuppet)
+public static func DropWeaponFromSlot(obj: wref<GameObject>, slot: TweakDBID) -> Void {
+  let npc: ref<NPCPuppet> = obj as NPCPuppet;
+  if IsDefined(npc) && npc.GetRecordID() == EdgerunnersRecords.Rebecca() {
+    return;
+  }
+  wrappedMethod(obj, slot);
 }
 
 // =============================================================================
@@ -1373,6 +1574,9 @@ public const func IsPrevention() -> Bool {
   let gi: GameInstance = this.GetGame();
   let entID: EntityID = this.GetEntityID();
   if EdgerunnersEncounterSystem.IsTrackedWaveEnemyEntity(gi, entID) {
+    return false;
+  }
+  if EdgerunnersEncounterSystem.IsTrackedMaineMaxTacEntity(gi, entID) {
     return false;
   }
   let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);

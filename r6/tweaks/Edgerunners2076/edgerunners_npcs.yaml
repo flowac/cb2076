@@ -61,6 +61,7 @@ Character.Edgerunners2076_David:
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
   archetypeData: ArchetypeData.FastMeleeT3
+  lootDrop: LootTables.mq049_jacket_lt
   statModifierGroups:
     - !remove NPCStatPreset.Mq025_CesarDamage
   statModifiers:
@@ -307,6 +308,28 @@ Character.Edgerunners2076_Lucy:
     - !append-once Ability.CanBlindQuickHack
     - !append-once Ability.CanCyberwareMalfunctionQuickHack
 
+Loot.Edgerunners2076_Maine_Loot:
+  $type: gamedataLootTable_Record
+  minItemsToLoot: 2
+  maxItemsToLoot: 3
+  lootGenerationType: dropChance
+  lootItems:
+    - $type: gamedataLootItem_Record
+      itemID: Items.money
+      dropChance: 1.0
+      dropCountMin: 250
+      dropCountMax: 450
+    - $type: gamedataLootItem_Record
+      itemID: Ammo.ShotgunAmmo
+      dropChance: 1.0
+      dropCountMin: 16
+      dropCountMax: 28
+    - $type: gamedataLootItem_Record
+      itemID: Items.MemoryBooster
+      dropChance: 0.75
+      dropCountMin: 1
+      dropCountMax: 1
+
 Character.Edgerunners2076_Maine:
   $base: Character.Placide
   displayName: LocKey#Edgerunners2076_NPC_Maine_Name
@@ -315,6 +338,28 @@ Character.Edgerunners2076_Maine:
   uiNameplate: UINameplate.QuestSettings
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  lootDrop: Loot.Edgerunners2076_Maine_Loot
+  lootBagEntity: baseDropBag
+  bountyDrawTable:
+    $type: gamedataBountyDrawTable_Record
+    bountyChoices: []
+  primaryEquipment:
+    $type: gamedataNPCEquipmentGroup_Record
+    equipmentItems:
+      - $type: gamedataNPCEquipmentItem_Record
+        item: Items.Preset_Zhuo_Default
+        equipSlot: AttachmentSlots.WeaponRight
+        onBodySlot: AttachmentSlots.ItemSlotGenericRanged
+        equipCondition:
+          - WeaponConditions.BaseRangedPrimaryWeaponEquipCondition
+        unequipCondition:
+          - WeaponConditions.BaseRangedPrimaryWeaponUnequipCondition
+  secondaryEquipment:
+    $type: gamedataNPCEquipmentGroup_Record
+    equipmentItems:
+      - $type: gamedataNPCEquipmentItem_Record
+        item: Items.NPC_Strong_Arms
+        equipSlot: AttachmentSlots.WeaponRight
 
 Character.Edgerunners2076_Kiwi:
   $base: Character.q112_arasaka_netrunner
@@ -334,6 +379,7 @@ Character.Edgerunners2076_Rebecca:
   uiNameplate: UINameplate.QuestSettings
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  dropsWeaponOnDeath: false
   primaryEquipment:
     $type: gamedataNPCEquipmentGroup_Record
     equipmentItems:
@@ -392,6 +438,52 @@ Character.Edgerunners2076_NetWatch_Shotgun:
   $base: Character.mws_se5_06_netwatch_shotgun_ma
   baseAttitudeGroup: enemyHostile
   reactionPreset: ReactionPresets.Ganger_Aggressive
+
+# =============================================================================
+# 3B. Maine Cyberpsycho Scene MaxTac Clones (Neutral Group, Aggressive Combat AI)
+# =============================================================================
+
+Character.Edgerunners2076_MaineMaxTac_RifleMa:
+  $base: Character.maxtac_rifle_ma_elite
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MaineMaxTac_RifleWa:
+  $base: Character.maxtac_rifle_wa_elite
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MaineMaxTac_ShotgunMa:
+  $base: Character.maxtac_shotgun_ma_elite
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MaineMaxTac_SniperWa:
+  $base: Character.maxtac_sniper_wa_elite
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MaineMaxTac_GunnerMb:
+  $base: Character.maxtac_gunner_mb_elite
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MaineMaxTac_MeleeMa:
+  $base: Character.maxtac_melee_ma_elite
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  abilities:
+    - !append-once Ability.IsAggressive
 
 # =============================================================================
 # 4. Non-Prevention Badlands Wraith Goons (Save Kiwi Gas Station Ambush)

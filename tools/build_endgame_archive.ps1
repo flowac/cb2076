@@ -619,33 +619,38 @@ try {
     $HanakoDepot = "base\quest\main_quests\part1\q115\phases\q115_00_hanako.questphase"
     $SmasherDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_smasher.questphase"
     $MikoshiDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_the_mikoshi.questphase"
+    $DeathDepot = "base\quest\main_quests\part1\q115\phases\q115_death.questphase"
 
-    Write-Host "[2/5] Unbundling vanilla q115_afterlife, q115_00_hanako, q115_solo_smasher & q115_solo_the_mikoshi questphases into TEMP..."
-    Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", "q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$") | Out-Null
+    Write-Host "[2/5] Unbundling vanilla q115_afterlife, q115_00_hanako, q115_solo_smasher, q115_solo_the_mikoshi & q115_death questphases into TEMP..."
+    Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", "q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$|q115_death\.questphase$") | Out-Null
 
     $AfterlifeRaw = Join-Path $UnbDir $AfterlifeDepot
     $HanakoRaw = Join-Path $UnbDir $HanakoDepot
     $SmasherRaw = Join-Path $UnbDir $SmasherDepot
     $MikoshiRaw = Join-Path $UnbDir $MikoshiDepot
+    $DeathRaw = Join-Path $UnbDir $DeathDepot
     if (-not (Test-Path -LiteralPath $AfterlifeRaw)) { throw "Failed to extract '$AfterlifeDepot'." }
     if (-not (Test-Path -LiteralPath $HanakoRaw)) { throw "Failed to extract '$HanakoDepot'." }
     if (-not (Test-Path -LiteralPath $SmasherRaw)) { throw "Failed to extract '$SmasherDepot'." }
     if (-not (Test-Path -LiteralPath $MikoshiRaw)) { throw "Failed to extract '$MikoshiDepot'." }
+    if (-not (Test-Path -LiteralPath $DeathRaw)) { throw "Failed to extract '$DeathDepot'." }
 
     Invoke-Wkit -Arguments @("convert", "serialize", $AfterlifeRaw, "-o", $SerDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $HanakoRaw, "-o", $SerDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $SmasherRaw, "-o", $SerDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $MikoshiRaw, "-o", $SerDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $DeathRaw, "-o", $SerDir) | Out-Null
 
     $AfterlifeJsonPath = Join-Path $SerDir "q115_afterlife.questphase.json"
     $HanakoJsonPath = Join-Path $SerDir "q115_00_hanako.questphase.json"
     $SmasherJsonPath = Join-Path $SerDir "q115_solo_smasher.questphase.json"
     $MikoshiJsonPath = Join-Path $SerDir "q115_solo_the_mikoshi.questphase.json"
+    $DeathJsonPath = Join-Path $SerDir "q115_death.questphase.json"
 
     # -------------------------------------------------------------------------
     # Patch A: q115_afterlife.questphase (Direct Arasaka Tower Solo Assault Jump)
     # -------------------------------------------------------------------------
-    Write-Host "[3/5] Patching q115_afterlife, q115_00_hanako, q115_solo_smasher & q115_solo_the_mikoshi..."
+    Write-Host "[3/5] Patching q115_afterlife, q115_00_hanako, q115_solo_smasher, q115_solo_the_mikoshi & q115_death..."
     $aftObj = Get-Content -LiteralPath $AfterlifeJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $aftCtx = Build-GraphContext $aftObj
 
@@ -1222,21 +1227,137 @@ try {
     Connect-Sockets $mikCtx $mikWaitDoorOut $mikUnsealDoorIn
     Connect-Sockets $mikCtx $mikUnsealDoorOut $mikOpenDoorIn
 
+    # -------------------------------------------------------------------------
+    # Patch D: q115_death.questphase (In-Tower Reaper Dev Skip to Mikoshi Floor)
+    # -------------------------------------------------------------------------
+    $deathObj = Get-Content -LiteralPath $DeathJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $deathCtx = Build-GraphContext $deathObj
+
+    $deathN22 = Get-NodeById $deathCtx 22
+    $deathN36 = Get-NodeById $deathCtx 36
+    $deathN26 = Get-NodeById $deathCtx 26
+    $deathN27 = Get-NodeById $deathCtx 27
+    $deathN28 = Get-NodeById $deathCtx 28
+    if ($null -eq $deathN22 -or $null -eq $deathN36 -or $null -eq $deathN26 -or $null -eq $deathN27 -or $null -eq $deathN28) {
+        throw "q115_death.questphase structural assertion failed: missing nodes [22], [36], [26], [27], or [28]."
+    }
+    if ($deathN26.Data.phaseResource.DepotPath.'$value' -ne "base\quest\main_quests\part1\q115\phases\q115_solo_lobby.questphase") {
+        throw "q115_death [26] expected q115_solo_lobby.questphase, found '$($deathN26.Data.phaseResource.DepotPath.'$value')'."
+    }
+    if ($deathN27.Data.phaseResource.DepotPath.'$value' -ne "base\quest\main_quests\part1\q115\phases\q115_solo_nest.questphase") {
+        throw "q115_death [27] expected q115_solo_nest.questphase, found '$($deathN27.Data.phaseResource.DepotPath.'$value')'."
+    }
+    if ($deathN28.Data.phaseResource.DepotPath.'$value' -ne "base\quest\main_quests\part1\q115\phases\q115_solo_smasher.questphase") {
+        throw "q115_death [28] expected q115_solo_smasher.questphase, found '$($deathN28.Data.phaseResource.DepotPath.'$value')'."
+    }
+
+    $death22Out = Get-NodeSocket $deathCtx $deathN22 "Out" "Output"
+    $death36Out = Get-NodeSocket $deathCtx $deathN36 "Out" "Output"
+    $death26CutDest = Get-NodeSocket $deathCtx $deathN26 "CutDestination" "CutDestination"
+    $death27CutDest = Get-NodeSocket $deathCtx $deathN27 "CutDestination" "CutDestination"
+    $death28In2 = Get-NodeSocket $deathCtx $deathN28 "In2" "Input"
+    if ($null -eq $death22Out -or $null -eq $death36Out -or $null -eq $death26CutDest -or $null -eq $death27CutDest -or $null -eq $death28In2) {
+        throw "q115_death.questphase missing expected sockets ([22].Out, [36].Out, [26].CutDestination, [27].CutDestination, or [28].In2)."
+    }
+
+    # New node D1: questPauseConditionNodeDefinition (edgerunners_dev_skip_to_mikoshi == 1)
+    $deathPauseHId = Alloc-HandleId $deathCtx
+    $deathPauseId = Alloc-NodeId $deathCtx
+    $deathPauseCut = New-SocketObj $deathCtx "CutDestination" "CutDestination"
+    $deathPauseIn = New-SocketObj $deathCtx "In" "Input"
+    $deathPauseOut = New-SocketObj $deathCtx "Out" "Output"
+    $deathPauseNode = [PSCustomObject]@{
+        HandleId = $deathPauseHId
+        Data = [PSCustomObject]@{
+            '$type' = "questPauseConditionNodeDefinition"
+            condition = New-FactsConditionObj $deathCtx "edgerunners_dev_skip_to_mikoshi" "Equal" 1
+            id = $deathPauseId
+            sockets = @($deathPauseCut, $deathPauseIn, $deathPauseOut)
+        }
+    }
+    Add-GraphNode $deathCtx $deathPauseNode
+
+    # New node D1b: at-most-once guard (edgerunners_dev_skip_to_mikoshi == 1 -> setFact = 2)
+    $deathGuardHId = Alloc-HandleId $deathCtx
+    $deathGuardId = Alloc-NodeId $deathCtx
+    $deathGuardCut = New-SocketObj $deathCtx "CutDestination" "CutDestination"
+    $deathGuardIn = New-SocketObj $deathCtx "In" "Input"
+    $deathGuardTrue = New-SocketObj $deathCtx "True" "Output"
+    $deathGuardFalse = New-SocketObj $deathCtx "False" "Output"
+    $deathGuardNode = [PSCustomObject]@{
+        HandleId = $deathGuardHId
+        Data = [PSCustomObject]@{
+            '$type' = "questConditionNodeDefinition"
+            condition = New-FactsConditionObj $deathCtx "edgerunners_dev_skip_to_mikoshi" "Equal" 1
+            id = $deathGuardId
+            sockets = @($deathGuardCut, $deathGuardIn, $deathGuardTrue, $deathGuardFalse)
+        }
+    }
+    Add-GraphNode $deathCtx $deathGuardNode
+
+    # New node D2: questFactsDBManagerNodeDefinition (edgerunners_dev_skip_to_mikoshi = 2)
+    $deathMarkUsedNode = New-SetFactNode $deathCtx "edgerunners_dev_skip_to_mikoshi" 2
+    $deathMarkUsedIn = Get-NodeSocket $deathCtx $deathMarkUsedNode "In" "Input"
+    $deathMarkUsedOut = Get-NodeSocket $deathCtx $deathMarkUsedNode "Out" "Output"
+
+    # New node D3: questFactsDBManagerNodeDefinition (edgerunners_smasher_defeated = 1)
+    $deathSetSmasherNode = New-SetFactNode $deathCtx "edgerunners_smasher_defeated" 1
+    $deathSetSmasherIn = Get-NodeSocket $deathCtx $deathSetSmasherNode "In" "Input"
+    $deathSetSmasherOut = Get-NodeSocket $deathCtx $deathSetSmasherNode "Out" "Output"
+
+    # New node D4: questCutControlNodeDefinition (cuts [26] q115_solo_lobby and [27] q115_solo_nest cleanly)
+    $deathCutHId = Alloc-HandleId $deathCtx
+    $deathCutId = Alloc-NodeId $deathCtx
+    $deathCutDest = New-SocketObj $deathCtx "CutDestination" "CutDestination"
+    $deathCutIn = New-SocketObj $deathCtx "In" "Input"
+    $deathCutOut = New-SocketObj $deathCtx "Out" "Output"
+    $deathCutSrc = New-SocketObj $deathCtx "CutSource" "CutSource"
+    $deathCutNode = [PSCustomObject]@{
+        HandleId = $deathCutHId
+        Data = [PSCustomObject]@{
+            '$type' = "questCutControlNodeDefinition"
+            id = $deathCutId
+            permanent = 0
+            sockets = @($deathCutDest, $deathCutIn, $deathCutOut, $deathCutSrc)
+        }
+    }
+    Add-GraphNode $deathCtx $deathCutNode
+
+    # New node D5: questJournalNodeDefinition (marks quests/meta/09_solo/404/00b_find_way Inactive)
+    $deathCloseLobbyObjNode = New-JournalEntryNode $deathCtx "quests/meta/09_solo/404/00b_find_way" "gameJournalQuestObjective" 0 0
+    $deathCloseLobbyObjInactive = Get-NodeSocket $deathCtx $deathCloseLobbyObjNode "Inactive" "Input"
+    $deathCloseLobbyObjOut = Get-NodeSocket $deathCtx $deathCloseLobbyObjNode "Out" "Output"
+
+    # Wire parallel dev-skip branch off both [22].Out (In1) and [36].Out (In2) -> [28:q115_solo_smasher].In2
+    Connect-Sockets $deathCtx $death22Out $deathPauseIn
+    Connect-Sockets $deathCtx $death36Out $deathPauseIn
+    Connect-Sockets $deathCtx $deathPauseOut $deathGuardIn
+    Connect-Sockets $deathCtx $deathGuardTrue $deathMarkUsedIn
+    Connect-Sockets $deathCtx $deathMarkUsedOut $deathSetSmasherIn
+    Connect-Sockets $deathCtx $deathSetSmasherOut $deathCutIn
+    Connect-Sockets $deathCtx $deathCutSrc $death26CutDest
+    Connect-Sockets $deathCtx $deathCutSrc $death27CutDest
+    Connect-Sockets $deathCtx $deathCutOut $deathCloseLobbyObjInactive
+    Connect-Sockets $deathCtx $deathCloseLobbyObjOut $death28In2
+
     # Normalize HandleId/HandleRefId DFS document order (WolvenKit ReferenceResolver requires definitions before refs)
     $normAft = Normalize-HandleOrder $aftObj $aftCtx.Handles
     $normHan = Normalize-HandleOrder $hanObj $hanCtx.Handles
     $normSm = Normalize-HandleOrder $smObj $smCtx.Handles
     $normMik = Normalize-HandleOrder $mikObj $mikCtx.Handles
+    $normDeath = Normalize-HandleOrder $deathObj $deathCtx.Handles
 
     # Write patched JSON files
     $patchedAftJson = Join-Path $PatchDir "q115_afterlife.questphase.json"
     $patchedHanJson = Join-Path $PatchDir "q115_00_hanako.questphase.json"
     $patchedSmJson = Join-Path $PatchDir "q115_solo_smasher.questphase.json"
     $patchedMikJson = Join-Path $PatchDir "q115_solo_the_mikoshi.questphase.json"
+    $patchedDeathJson = Join-Path $PatchDir "q115_death.questphase.json"
     [System.IO.File]::WriteAllText($patchedAftJson, ($normAft | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($patchedHanJson, ($normHan | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($patchedSmJson, ($normSm | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($patchedMikJson, ($normMik | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($patchedDeathJson, ($normDeath | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
 
     # Deserialize back to CR2W into exact vanilla depot hierarchy
     $StageAftDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115"
@@ -1252,15 +1373,19 @@ try {
     if ($d3 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_solo_smasher deserialize error:`n$d3" }
     $d4 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedMikJson, "-o", $StagePhasesDir)
     if ($d4 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_solo_the_mikoshi deserialize error:`n$d4" }
+    $d5 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedDeathJson, "-o", $StagePhasesDir)
+    if ($d5 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_death deserialize error:`n$d5" }
 
     $cookedAft = Join-Path $StageAftDir "q115_afterlife.questphase"
     $cookedHan = Join-Path $StagePhasesDir "q115_00_hanako.questphase"
     $cookedSm = Join-Path $StagePhasesDir "q115_solo_smasher.questphase"
     $cookedMik = Join-Path $StagePhasesDir "q115_solo_the_mikoshi.questphase"
+    $cookedDeath = Join-Path $StagePhasesDir "q115_death.questphase"
     if (-not (Test-Path -LiteralPath $cookedAft)) { throw "Missing cooked '$cookedAft'." }
     if (-not (Test-Path -LiteralPath $cookedHan)) { throw "Missing cooked '$cookedHan'." }
     if (-not (Test-Path -LiteralPath $cookedSm)) { throw "Missing cooked '$cookedSm'." }
     if (-not (Test-Path -LiteralPath $cookedMik)) { throw "Missing cooked '$cookedMik'." }
+    if (-not (Test-Path -LiteralPath $cookedDeath)) { throw "Missing cooked '$cookedDeath'." }
 
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
         New-Item -ItemType Directory -Path $OutArchiveDir -Force | Out-Null
@@ -1282,7 +1407,7 @@ try {
     # -------------------------------------------------------------------------
     Write-Host "[5/5] Running archiveinfo + unbundle + CR2W serialize round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
-    foreach ($dep in @($AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot)) {
+    foreach ($dep in @($AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot, $DeathDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
@@ -1296,6 +1421,7 @@ try {
     Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $HanakoDepot), "-o", $rtSer) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $SmasherDepot), "-o", $rtSer) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $MikoshiDepot), "-o", $rtSer) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $DeathDepot), "-o", $rtSer) | Out-Null
 
     # Verify round-tripped q115_afterlife.questphase
     $rtAftRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_afterlife.questphase.json") -Raw -Encoding UTF8
@@ -1476,8 +1602,26 @@ try {
         }
     }
 
+    # Verify round-tripped q115_death.questphase (Patch D: in-tower Reaper Dev Skip -> q115_solo_smasher.In2)
+    $rtDeathRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_death.questphase.json") -Raw -Encoding UTF8
+    if ($rtDeathRaw -notmatch '"edgerunners_dev_skip_to_mikoshi"' -or $rtDeathRaw -notmatch '"edgerunners_smasher_defeated"' -or $rtDeathRaw -notmatch 'quests/meta/09_solo/404/00b_find_way') {
+        throw "Round-trip q115_death.questphase missing injected dev-skip fact or 00b_find_way journal strings."
+    }
+    $rtDeathObj = $rtDeathRaw | ConvertFrom-Json
+    $rtDeathEdges = Build-ResolvedEdgeList $rtDeathObj
+    $dHas22ToPause = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq 22 -and $_.Dst.NodeId -eq $deathPauseId }).Count -eq 1
+    $dHas36ToPause = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq 36 -and $_.Dst.NodeId -eq $deathPauseId }).Count -eq 1
+    $dHasPauseToGuard = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathPauseId -and $_.Dst.NodeId -eq $deathGuardId }).Count -eq 1
+    $dHasGuardTrueToMark = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathGuardId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $deathMarkUsedNode.Data.id }).Count -eq 1
+    $dHasCutTo26 = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathCutId -and $_.Dst.NodeId -eq 26 -and $_.Dst.SockName -eq "CutDestination" }).Count -eq 1
+    $dHasCutTo27 = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathCutId -and $_.Dst.NodeId -eq 27 -and $_.Dst.SockName -eq "CutDestination" }).Count -eq 1
+    $dHasCloseTo28In2 = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathCloseLobbyObjNode.Data.id -and $_.Dst.NodeId -eq 28 -and $_.Dst.SockName -eq "In2" }).Count -eq 1
+    if (-not ($dHas22ToPause -and $dHas36ToPause -and $dHasPauseToGuard -and $dHasGuardTrueToMark -and $dHasCutTo26 -and $dHasCutTo27 -and $dHasCloseTo28In2)) {
+        throw "Round-trip q115_death.questphase edge verification failed (22->pause=$dHas22ToPause, 36->pause=$dHas36ToPause, pause->guard=$dHasPauseToGuard, guardTrue->mark=$dHasGuardTrueToMark, cut->26=$dHasCutTo26, cut->27=$dHasCutTo27, close->28.In2=$dHasCloseTo28In2)."
+    }
+
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115_afterlife + q115_00_hanako + q115_solo_smasher + q115_solo_the_mikoshi)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115_afterlife + q115_00_hanako + q115_solo_smasher + q115_solo_the_mikoshi + q115_death)." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

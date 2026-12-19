@@ -1640,8 +1640,18 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       ts.RemoveItemFromSlot(npc, slotID, true);
       NPCPuppet.SetAnimWrapperBasedOnEquippedItem(npc, slotID, curID, 0.0);
     }
-    let gutsID: ItemID = ItemID.FromTDBID(gutsTdbid);
-    ts.GiveItem(npc, gutsID, 1);
+    let existingData: wref<gameItemData> = ts.GetItemDataByTDBID(npc, gutsTdbid);
+    let gutsID: ItemID;
+    if IsDefined(existingData) {
+      gutsID = existingData.GetID();
+    } else {
+      gutsID = ItemID.FromTDBID(gutsTdbid);
+      ts.GiveItem(npc, gutsID, 1);
+      let createdData: wref<gameItemData> = ts.GetItemDataByTDBID(npc, gutsTdbid);
+      if IsDefined(createdData) {
+        gutsID = createdData.GetID();
+      }
+    }
     ts.AddItemToSlot(npc, slotID, gutsID, true);
     NPCPuppet.SetAnimWrapperBasedOnEquippedItem(npc, slotID, gutsID, 1.0);
   }
