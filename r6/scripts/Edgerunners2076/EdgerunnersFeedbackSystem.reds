@@ -68,6 +68,54 @@ public class EdgerunnersPostUnmountFlatlineCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersFaradayEndingDelayCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersFeedbackSystem>;
+
+  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFaradayEndingDelayCallback> {
+    let cb: ref<EdgerunnersFaradayEndingDelayCallback> = new EdgerunnersFaradayEndingDelayCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnFaradayEndingDelayTick();
+    }
+  }
+}
+
+public class EdgerunnersFaradayUnlockPulseCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersFeedbackSystem>;
+
+  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFaradayUnlockPulseCallback> {
+    let cb: ref<EdgerunnersFaradayUnlockPulseCallback> = new EdgerunnersFaradayUnlockPulseCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnFaradayUnlockPulseTick();
+    }
+  }
+}
+
+public class EdgerunnersFaradayEndingWatchdogCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersFeedbackSystem>;
+
+  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFaradayEndingWatchdogCallback> {
+    let cb: ref<EdgerunnersFaradayEndingWatchdogCallback> = new EdgerunnersFaradayEndingWatchdogCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnFaradayEndingWatchdogTick();
+    }
+  }
+}
+
 // =============================================================================
 // Feedback, Relic Seizure, Faraday 3s Trace -> Synapse Burnout & HUD Presentation
 // Zero persistent fields; QuestsSystem facts remain sole persisted state.
@@ -78,12 +126,17 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_playerAttachedCallbackID: Uint32;
   private let m_relicSeizureClearDelayID: DelayID;
   private let m_faradayTraceActive: Bool;
+  private let m_faradayTraceStartTime: Float;
   private let m_faradayTraceElapsed: Float;
   private let m_faradayTraceDelayID: DelayID;
   private let m_postUnmountFlatlineDelayID: DelayID;
   private let m_flatlineRetryDelayID: DelayID;
+  private let m_faradayEndingDelayID: DelayID;
+  private let m_faradayUnlockPulseDelayID: DelayID;
+  private let m_faradaySafetyWatchdogDelayID: DelayID;
   private let m_faradaySuicideEndingPending: Bool;
   private let m_faradayCreditsActive: Bool;
+  private let m_faradayCreditsShown: Bool;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersFeedbackSystem";
@@ -99,12 +152,17 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   public func OnAttach() -> Void {
     this.m_relicSeizureClearDelayID = GetInvalidDelayID();
     this.m_faradayTraceActive = false;
+    this.m_faradayTraceStartTime = 0.0;
     this.m_faradayTraceElapsed = 0.0;
     this.m_faradayTraceDelayID = GetInvalidDelayID();
     this.m_postUnmountFlatlineDelayID = GetInvalidDelayID();
     this.m_flatlineRetryDelayID = GetInvalidDelayID();
+    this.m_faradayEndingDelayID = GetInvalidDelayID();
+    this.m_faradayUnlockPulseDelayID = GetInvalidDelayID();
+    this.m_faradaySafetyWatchdogDelayID = GetInvalidDelayID();
     this.m_faradaySuicideEndingPending = false;
     this.m_faradayCreditsActive = false;
+    this.m_faradayCreditsShown = false;
 
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if IsDefined(ps) {
@@ -131,8 +189,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   }
 
   public func OnPlayerPuppetAttached(playerPuppet: ref<GameObject>) -> Void {
+    this.CancelFaradayEndingTimer();
+    this.CancelFaradayUnlockPulseTimer();
+    this.CancelFaradaySafetyWatchdogTimer();
     this.m_faradaySuicideEndingPending = false;
     this.m_faradayCreditsActive = false;
+    this.m_faradayCreditsShown = false;
     this.SanitizePlayerRestrictionsOnLoad();
   }
 
@@ -230,6 +292,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     }
 
     this.m_faradayTraceActive = true;
+    this.m_faradayTraceStartTime = EngineTime.ToFloat(GameInstance.GetEngineTime(gi));
     this.m_faradayTraceElapsed = 0.0;
     SaveLocksManager.RequestSaveLockAdd(gi, n"PlayerBeingHacked");
 
@@ -256,14 +319,8 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     GameObject.PlaySoundEvent(player, n"ui_focus_mode_scanning_qh");
     GameObjectEffectHelper.StartEffectEvent(player, n"hacking_glitch_low");
 
-    let banner: String = this.ResolveLocalizedOrFallback(
-      n"Edgerunners2076_HUD_EmbersTrap",
-      "ENEMY NETRUNNER TRACE — SYNAPSE BURNOUT"
-    );
-    this.ShowWarningBanner(banner, 3.0, SimpleMessageType.Negative, true);
-
     this.ScheduleNextFaradayTraceTick();
-    this.DebugLog("Faraday 3.0s enemy netrunner trace started.");
+    FTLog("[Edgerunners2076:Feedback] StartFaradayNetrunnerTraceSequence: 3.0s netrunner trace started.");
   }
 
   private func ScheduleNextFaradayTraceTick() -> Void {
@@ -284,7 +341,8 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       return;
     }
     let gi: GameInstance = this.GetGameInstance();
-    this.m_faradayTraceElapsed += 0.05;
+    let now: Float = EngineTime.ToFloat(GameInstance.GetEngineTime(gi));
+    this.m_faradayTraceElapsed = now - this.m_faradayTraceStartTime;
     let progress: Float = ClampF(this.m_faradayTraceElapsed / 3.0, 0.0, 1.0);
 
     let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(gi);
@@ -296,7 +354,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       }
     }
 
-    if progress >= 1.0 {
+    if this.m_faradayTraceElapsed >= 3.0 {
       this.FinalizeFaradaySynapseBurnout();
     } else {
       this.ScheduleNextFaradayTraceTick();
@@ -432,8 +490,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
 
     this.ExecutePlayerFlatlineNow(player);
 
-    // Schedule a 0.25s retry fallback in case a transient guard overlapped.
+    // Wait 2.0s after Synapse Burnout flatline before launching the N54 TV News end screen,
+    // while keeping a 0.25s flatline retry fallback active.
+    this.CancelFaradayEndingTimer();
+    this.CancelFaradayUnlockPulseTimer();
     this.CancelFlatlineRetryTimer();
+    this.CancelFaradaySafetyWatchdogTimer();
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_flatlineRetryDelayID = ds.DelayCallback(
@@ -441,8 +503,142 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
         0.25,
         false
       );
+      this.m_faradayEndingDelayID = ds.DelayCallback(
+        EdgerunnersFaradayEndingDelayCallback.Create(this),
+        2.0,
+        false
+      );
     }
-    this.DebugLog("Faraday Synapse Burnout executed -> V FLATLINED (Suicide ending screen armed).");
+    FTLog("[Edgerunners2076:Feedback] ApplyBurnoutAndFlatlineNow: V flatlined at 3.0s; FinalBoards ending scheduled in +2.0s.");
+  }
+
+  public func OnFaradayEndingDelayTick() -> Void {
+    this.m_faradayEndingDelayID = GetInvalidDelayID();
+    if !this.m_faradaySuicideEndingPending {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    this.TriggerFaradaySuicideEndingNow(player);
+
+    // Schedule a 0.15s unlock pulse (countering deferred PlayerPuppet.OnDeath BlockAllMenu)
+    // and a 2.0s fail-safe watchdog to vanilla DeathMenu.
+    this.CancelFaradayUnlockPulseTimer();
+    this.CancelFaradaySafetyWatchdogTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if IsDefined(ds) {
+      this.m_faradayUnlockPulseDelayID = ds.DelayCallback(
+        EdgerunnersFaradayUnlockPulseCallback.Create(this),
+        0.15,
+        false
+      );
+      this.m_faradaySafetyWatchdogDelayID = ds.DelayCallback(
+        EdgerunnersFaradayEndingWatchdogCallback.Create(this),
+        2.0,
+        false
+      );
+    }
+  }
+
+  private func TriggerFaradaySuicideEndingNow(player: ref<GameObject>) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) && IsDefined(player) {
+      ses.RemoveStatusEffect(player.GetEntityID(), t"GameplayRestriction.BlockAllMenu");
+    }
+    let ts: ref<TimeSystem> = GameInstance.GetTimeSystem(gi);
+    if IsDefined(ts) {
+      ts.UnsetTimeDilation(n"radial");
+      ts.UnsetTimeDilation(n"hubMenu");
+    }
+
+    this.m_faradayCreditsActive = true;
+    this.m_faradayCreditsShown = false;
+
+    let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if IsDefined(uiSys) {
+      let unlockEvt: ref<inkMenuInstance_SpawnAddressedEvent> = new inkMenuInstance_SpawnAddressedEvent();
+      unlockEvt.Init(n"MenuScenario_Idle", n"OnUnlockAll");
+      uiSys.QueueEvent(unlockEvt);
+
+      let creditsData: ref<CreditsData> = new CreditsData();
+      creditsData.isFinalBoards = false;
+      creditsData.showRewardPrompt = false;
+      let showEvt: ref<inkMenuInstance_SpawnEvent> = new inkMenuInstance_SpawnEvent();
+      showEvt.Init(n"OnShowFaradaySuicideEnding", creditsData);
+      uiSys.QueueEvent(showEvt);
+    }
+    FTLog("[Edgerunners2076:Feedback] TriggerFaradaySuicideEndingNow: removed BlockAllMenu and queued OnUnlockAll + OnShowFaradaySuicideEnding.");
+  }
+
+  public func OnFaradayUnlockPulseTick() -> Void {
+    this.m_faradayUnlockPulseDelayID = GetInvalidDelayID();
+    if !this.m_faradayCreditsActive && !this.m_faradaySuicideEndingPending {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) && IsDefined(player) {
+      ses.RemoveStatusEffect(player.GetEntityID(), t"GameplayRestriction.BlockAllMenu");
+    }
+    let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if IsDefined(uiSys) {
+      let unlockEvt: ref<inkMenuInstance_SpawnAddressedEvent> = new inkMenuInstance_SpawnAddressedEvent();
+      unlockEvt.Init(n"MenuScenario_Idle", n"OnUnlockAll");
+      uiSys.QueueEvent(unlockEvt);
+
+      if !this.m_faradayCreditsShown {
+        let creditsData: ref<CreditsData> = new CreditsData();
+        creditsData.isFinalBoards = false;
+        creditsData.showRewardPrompt = false;
+        let showEvt: ref<inkMenuInstance_SpawnEvent> = new inkMenuInstance_SpawnEvent();
+        showEvt.Init(n"OnShowFaradaySuicideEnding", creditsData);
+        uiSys.QueueEvent(showEvt);
+      }
+    }
+    FTLog(s"[Edgerunners2076:Feedback] OnFaradayUnlockPulseTick: unlocked menus (creditsShown=\(this.m_faradayCreditsShown)).");
+  }
+
+  public func OnFaradayEndingWatchdogTick() -> Void {
+    this.m_faradaySafetyWatchdogDelayID = GetInvalidDelayID();
+    if this.m_faradayCreditsShown || (!this.m_faradayCreditsActive && !this.m_faradaySuicideEndingPending) {
+      return;
+    }
+    FTLog("[Edgerunners2076:Feedback] WARNING: FinalBoards did not appear within 2.0s; falling back to vanilla DeathMenu.");
+    this.m_faradaySuicideEndingPending = false;
+    this.m_faradayCreditsActive = false;
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) && IsDefined(player) {
+      ses.RemoveStatusEffect(player.GetEntityID(), t"GameplayRestriction.BlockAllMenu");
+    }
+    let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if IsDefined(uiSys) {
+      let unlockEvt: ref<inkMenuInstance_SpawnAddressedEvent> = new inkMenuInstance_SpawnAddressedEvent();
+      unlockEvt.Init(n"MenuScenario_Idle", n"OnUnlockAll");
+      uiSys.QueueEvent(unlockEvt);
+
+      let deathEvt: ref<inkMenuInstance_SpawnEvent> = new inkMenuInstance_SpawnEvent();
+      deathEvt.Init(n"OnShowDeathMenu");
+      uiSys.QueueEvent(deathEvt);
+    }
+  }
+
+  public func MarkFaradayCreditsShown() -> Void {
+    this.m_faradayCreditsShown = true;
+    this.m_faradaySuicideEndingPending = false;
+    this.CancelFaradaySafetyWatchdogTimer();
+  }
+
+  public func ClearFaradayCreditsState() -> Void {
+    this.m_faradaySuicideEndingPending = false;
+    this.m_faradayCreditsActive = false;
+    this.m_faradayCreditsShown = false;
+    this.CancelFaradayEndingTimer();
+    this.CancelFaradayUnlockPulseTimer();
+    this.CancelFaradaySafetyWatchdogTimer();
   }
 
   public func OnFlatlineRetryTick() -> Void {
@@ -453,6 +649,10 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       this.ExecutePlayerFlatlineNow(player);
       this.DebugLog("Faraday Synapse Burnout 0.25s retry executed.");
     }
+  }
+
+  public const func IsFaradaySuicideEndingPending() -> Bool {
+    return this.m_faradaySuicideEndingPending;
   }
 
   public func ConsumeFaradaySuicideEndingPending() -> Bool {
@@ -543,12 +743,17 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
 
   public func ClearFaradayTraceEffects() -> Void {
     this.m_faradayTraceActive = false;
+    this.m_faradayTraceStartTime = 0.0;
     this.m_faradayTraceElapsed = 0.0;
     this.m_faradaySuicideEndingPending = false;
     this.m_faradayCreditsActive = false;
+    this.m_faradayCreditsShown = false;
     this.CancelFaradayTraceTimer();
     this.CancelPostUnmountFlatlineTimer();
     this.CancelFlatlineRetryTimer();
+    this.CancelFaradayEndingTimer();
+    this.CancelFaradayUnlockPulseTimer();
+    this.CancelFaradaySafetyWatchdogTimer();
     let gi: GameInstance = this.GetGameInstance();
     let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(gi);
     if IsDefined(bbSys) {
@@ -846,6 +1051,36 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     }
   }
 
+  private func CancelFaradayEndingTimer() -> Void {
+    if this.m_faradayEndingDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_faradayEndingDelayID);
+      }
+      this.m_faradayEndingDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private func CancelFaradayUnlockPulseTimer() -> Void {
+    if this.m_faradayUnlockPulseDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_faradayUnlockPulseDelayID);
+      }
+      this.m_faradayUnlockPulseDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private func CancelFaradaySafetyWatchdogTimer() -> Void {
+    if this.m_faradaySafetyWatchdogDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_faradaySafetyWatchdogDelayID);
+      }
+      this.m_faradaySafetyWatchdogDelayID = GetInvalidDelayID();
+    }
+  }
+
   private const func DebugLog(msg: String) -> Void {
     if EdgerunnersConfig.EnableDebugLogging() {
       ScriptLog(s"[Edgerunners2076:Feedback] \(msg)");
@@ -859,27 +1094,25 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
 // =============================================================================
 
 @wrapMethod(gameuiInGameMenuGameController)
+protected cb func OnDisplayDeathMenu(value: Bool) -> Bool {
+  if value {
+    let player: ref<GameObject> = this.GetPlayerControlledObject();
+    if IsDefined(player) {
+      let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(player.GetGame());
+      if IsDefined(fb) && (fb.IsFaradaySuicideEndingPending() || fb.IsFaradayCreditsActive()) {
+        return true;
+      }
+    }
+  }
+  return wrappedMethod(value);
+}
+
+@wrapMethod(gameuiInGameMenuGameController)
 protected cb func OnDeathScreenDelayEvent(evt: ref<DeathMenuDelayEvent>) -> Bool {
   let player: ref<GameObject> = this.GetPlayerControlledObject();
   if IsDefined(player) {
-    let gi: GameInstance = player.GetGame();
-    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
-    if IsDefined(fb) && fb.ConsumeFaradaySuicideEndingPending() {
-      let ts: ref<TimeSystem> = GameInstance.GetTimeSystem(gi);
-      if IsDefined(ts) {
-        ts.UnsetTimeDilation(n"radial");
-        ts.UnsetTimeDilation(n"hubMenu");
-      }
-      let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
-      if IsDefined(uiSys) {
-        uiSys.QueueEvent(new ForceCloseHubMenuEvent());
-      }
-      player.QueueEvent(new ForceCloseHubMenuEvent());
-      fb.SetFaradayCreditsActive(true);
-      let creditsData: ref<CreditsData> = new CreditsData();
-      creditsData.isFinalBoards = false;
-      creditsData.showRewardPrompt = false;
-      this.SpawnMenuInstanceDataEvent(n"OnShowFaradaySuicideEnding", creditsData);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(player.GetGame());
+    if IsDefined(fb) && (fb.IsFaradaySuicideEndingPending() || fb.IsFaradayCreditsActive()) {
       return true;
     }
   }
@@ -888,8 +1121,41 @@ protected cb func OnDeathScreenDelayEvent(evt: ref<DeathMenuDelayEvent>) -> Bool
 
 @addMethod(MenuScenario_Idle)
 protected cb func OnShowFaradaySuicideEnding(userData: ref<IScriptable>) -> Bool {
+  FTLog("[Edgerunners2076:Feedback] MenuScenario_Idle.OnShowFaradaySuicideEnding -> MenuScenario_FinalBoards.");
   this.SwitchToScenario(n"MenuScenario_FinalBoards", userData);
   return true;
+}
+
+@addMethod(MenuScenario_BaseMenu)
+protected cb func OnShowFaradaySuicideEnding(userData: ref<IScriptable>) -> Bool {
+  FTLog("[Edgerunners2076:Feedback] MenuScenario_BaseMenu.OnShowFaradaySuicideEnding -> CloseMenu + MenuScenario_FinalBoards.");
+  this.CloseMenu();
+  this.SwitchToScenario(n"MenuScenario_FinalBoards", userData);
+  return true;
+}
+
+@addMethod(CreditsGameController)
+private func ApplyFaradaySuicideVideoOverride() -> Void {
+  this.isInFinalBoardsMode = false;
+  this.isPreVideoFinished = true;
+  inkWidgetRef.SetVisible(this.m_sceneTexture, false);
+  inkVideoRef.Stop(this.m_backgroundVideo);
+  inkWidgetRef.SetVisible(this.m_backgroundVideo, false);
+  inkVideoRef.Stop(this.m_musicVideoEp1);
+  inkWidgetRef.SetVisible(this.m_musicVideoEp1, false);
+  inkWidgetRef.SetVisible(this.m_creditsAnimEp1, false);
+  inkWidgetRef.SetVisible(this.m_binkVideo, true);
+  inkWidgetRef.SetTranslation(this.m_binkVideo, 0.0, 0.0);
+  let containerSize: Vector2 = inkWidgetRef.GetSize(this.m_videoContainer);
+  if containerSize.X > 0.0 {
+    inkWidgetRef.SetSize(this.m_binkVideo, containerSize.X, containerSize.X / (16.0 / 9.0));
+  }
+  inkVideoRef.SetVideoPath(this.m_binkVideo, r"base\\movies\\tv\\n54_news\\tv_n54_news_01.bk2");
+  inkVideoRef.SetLoop(this.m_binkVideo, true);
+  if !inkVideoRef.IsPlayingVideo(this.m_binkVideo) {
+    inkVideoRef.Play(this.m_binkVideo);
+  }
+  inkWidgetRef.SetVisible(this.exitTooltipContainer, true);
 }
 
 @wrapMethod(CreditsGameController)
@@ -897,19 +1163,31 @@ protected cb func OnSetUserData(data: ref<IScriptable>) -> Bool {
   let res: Bool = wrappedMethod(data);
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
   if IsDefined(fb) && fb.IsFaradayCreditsActive() {
-    inkWidgetRef.SetVisible(this.m_sceneTexture, false);
-    inkWidgetRef.SetVisible(this.m_binkVideo, true);
-    inkVideoRef.SetVideoPath(this.m_binkVideo, r"base\\movies\\fullscreen\\q115\\q115_ending_final_shots.bk2");
-    inkVideoRef.Play(this.m_binkVideo);
+    fb.MarkFaradayCreditsShown();
+    this.ApplyFaradaySuicideVideoOverride();
+    FTLog("[Edgerunners2076:Feedback] CreditsGameController.OnSetUserData: playing tv_n54_news_01.bk2 fullscreen.");
   }
   return res;
+}
+
+@wrapMethod(CreditsGameController)
+private func PlayCredits() -> Void {
+  wrappedMethod();
+  let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
+  if IsDefined(fb) && fb.IsFaradayCreditsActive() {
+    fb.MarkFaradayCreditsShown();
+    this.ApplyFaradaySuicideVideoOverride();
+    FTLog("[Edgerunners2076:Feedback] CreditsGameController.PlayCredits: enforced fullscreen tv_n54_news_01.bk2 layout.");
+  }
 }
 
 @wrapMethod(MenuScenario_FinalBoards)
 protected cb func OnCloseFinalBoardsRequest() -> Bool {
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
   if IsDefined(fb) && fb.IsFaradayCreditsActive() {
-    fb.SetFaradayCreditsActive(false);
+    fb.ClearFaradayCreditsState();
+    FTLog("[Edgerunners2076:Feedback] MenuScenario_FinalBoards.OnCloseFinalBoardsRequest -> MenuScenario_DeathMenu.");
+    this.CloseMenu();
     this.SwitchToScenario(n"MenuScenario_DeathMenu");
     return true;
   }
@@ -920,7 +1198,9 @@ protected cb func OnCloseFinalBoardsRequest() -> Bool {
 protected cb func OnBack() -> Bool {
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
   if IsDefined(fb) && fb.IsFaradayCreditsActive() {
-    fb.SetFaradayCreditsActive(false);
+    fb.ClearFaradayCreditsState();
+    FTLog("[Edgerunners2076:Feedback] MenuScenario_FinalBoards.OnBack -> MenuScenario_DeathMenu.");
+    this.CloseMenu();
     this.SwitchToScenario(n"MenuScenario_DeathMenu");
     return true;
   }

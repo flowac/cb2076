@@ -429,6 +429,146 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_StormArasakaTower"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Regina Jones",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Contact_Regina"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Cyberpsycho Sighting: End of the Line",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Conv_ReginaMainePsycho"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V, got a hot Cyberpsycho sighting in Arroyo West. Massive chrome-heavy solo tore through an NCPD response squad in an industrial yard — witnesses say he's raving about someone named Dorio and losing track of where he is. Try to bring him in alive if you can. Peaceful takedown pays extra.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaMaineBrief"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Clean work, V. You kept him breathing — sending a med-evac team to Arroyo right now to pull him into rehab before MaxTac sweeps the block. Transferring the full fee plus your peaceful-takedown bonus.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaMainePeaceful"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Damn shame he didn't make it out alive, V — sounded like he was already halfway gone before you even got there. Still, the streets in Arroyo are safer tonight. Transferring your base fee now.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaMaineLethal"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Cyberpsycho Sighting: All Foods",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Conv_ReginaRebeccaAllFoods"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V, another Cyberpsycho ping just lit up Northside — right outside the All Foods factory yard. Scanners are picking up heavy shotgun blasts and Maelstrom bodies piling up fast. Sending you the coords now. Check it out.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaAllFoodsPin"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V? Firing stopped outside All Foods and the bio-monitor feed went quiet. Did you get eyes on the cyberpsycho?",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaAllFoodsCheckin"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "False alarm, Regina. Not a cyberpsycho — just a loud solo named Rebecca wiping out Maelstrom.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Reply_ReginaRebeccaNotPsycho"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Ha — should've figured a heavy shotgun in Watson didn't automatically mean psychosis. Thanks for checking it out, V. Closing the sighting ticket now.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaAllFoodsClosed"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "High-Priority NCPD Alert: Northside Yard",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Conv_ReginaConstructionNcpd"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V, NCPD just flagged a special high-priority scanner alert at the Northside construction yard — heavy chrome signatures matching that loud solo Rebecca plus two runners, David and Lucy. Check the pin if you want the bounty.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaNcpdAlert"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "For Dorio",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_ShardMaineDorio_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "A cracked personal datashard dropped in the Arroyo industrial yard, its casing scorched by neural-link feedback.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_ShardMaineDorio_Desc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Is this my fault?",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_ShardIsThisMyFault_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "An unsent audio-to-text draft recovered from the Arroyo cyberpsycho scene, timestamped minutes before NCPD arrived.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Item_ShardIsThisMyFault_Desc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "For Dorio",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Shard_MaineDorio_Title"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Dorio — if I black out again, don't let the kid see me. When the static hits, I still hear you telling me to slow down. Wait for me at the end.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Shard_MaineDorio_Desc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Is this my fault?",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Shard_IsThisMyFault_Title"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Hands won't stop shaking. Blockers failed, Dorio's gone, and I told David to keep chroming up. Everything burning... is this my fault?",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Shard_IsThisMyFault_Desc"
           }
         ]
       }

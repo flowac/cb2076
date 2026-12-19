@@ -436,6 +436,11 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     let entID: EntityID = npc.GetEntityID();
     let statsID: StatsObjectID = Cast<StatsObjectID>(entID);
 
+    let castSysStats: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let isHostileMaine: Bool = Equals(role, EdgerunnersCastRole.Maine)
+      && IsDefined(castSysStats)
+      && castSysStats.IsCastEntityHostile(entID);
+
     let targetHP: Float = 550.0;
     if Equals(role, EdgerunnersCastRole.Panam) { targetHP = EdgerunnersConfig.PanamMaxHealth(); }
     else if Equals(role, EdgerunnersCastRole.Mitch) { targetHP = EdgerunnersConfig.MitchMaxHealth(); }
@@ -443,7 +448,9 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     else if Equals(role, EdgerunnersCastRole.Weyland) { targetHP = EdgerunnersConfig.WeylandMaxHealth(); }
     else if Equals(role, EdgerunnersCastRole.David) { targetHP = EdgerunnersConfig.DavidMaxHealth(); }
     else if Equals(role, EdgerunnersCastRole.Lucy) { targetHP = EdgerunnersConfig.LucyMaxHealth(); }
-    else if Equals(role, EdgerunnersCastRole.Maine) { targetHP = EdgerunnersConfig.MaineMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Maine) {
+      targetHP = isHostileMaine ? EdgerunnersConfig.MainePsychoMaxHealth() : EdgerunnersConfig.MaineMaxHealth();
+    }
     else if Equals(role, EdgerunnersCastRole.Kiwi) { targetHP = EdgerunnersConfig.KiwiMaxHealth(); }
     else if Equals(role, EdgerunnersCastRole.Rebecca) { targetHP = EdgerunnersConfig.RebeccaMaxHealth(); }
 
@@ -452,6 +459,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       targetArmor = EdgerunnersConfig.DavidCyberskeletonArmor();
     } else if Equals(role, EdgerunnersCastRole.Kiwi) {
       targetArmor = EdgerunnersConfig.KiwiArmor();
+    } else if isHostileMaine {
+      targetArmor = EdgerunnersConfig.MainePsychoArmor();
     } else if Equals(role, EdgerunnersCastRole.Panam) || Equals(role, EdgerunnersCastRole.Mitch) {
       targetArmor = EdgerunnersConfig.AldecaldoAllyArmor();
     }
@@ -469,6 +478,11 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.IsInvulnerable, gameStatModifierType.Additive, 0.0));
       ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.BurningImmunity, gameStatModifierType.Additive, 0.0));
       ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.SystemCollapseImmunity, gameStatModifierType.Additive, 0.0));
+      if isHostileMaine {
+        // Clear Placide's inherited non-lethal immunities so Pax/blunt/quickhack/non-lethal takedowns work reliably.
+        ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.TranquilizerImmunity, gameStatModifierType.Additive, 0.0));
+        ss.ForceModifier(statsID, RPGManager.CreateStatModifier(gamedataStatType.UnconsciousImmunity, gameStatModifierType.Additive, 0.0));
+      }
     }
 
     let startPct: Float = (initialHpPct > 0.0 && initialHpPct <= 100.0) ? initialHpPct : 100.0;
@@ -478,8 +492,11 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
 
     // Rogue and Weyland die cleanly without a bleed-out window; disable 0.1% defeat clamp.
+    // Hostile Cyberpsycho Maine explicitly keeps SetIsDefeatMechanicActive(true) for peaceful takedowns.
     if Equals(role, EdgerunnersCastRole.Rogue) || Equals(role, EdgerunnersCastRole.Weyland) {
       npc.SetIsDefeatMechanicActive(false);
+    } else if isHostileMaine {
+      npc.SetIsDefeatMechanicActive(true);
     }
 
     this.DebugLog(s"Applied mortal stats to role \(EnumInt(role)): MaxHP=\(targetHP), Armor=\(targetArmor).");
@@ -936,6 +953,10 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     if recID == EdgerunnersRecords.Maine() || roleIdx == EnumInt(EdgerunnersCastRole.Maine) {
       stateSys.RecordMaineDeath();
+      let encSysM: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(encSysM) {
+        encSysM.OnMaineCyberpsychoKilled(npc);
+      }
     }
   }
 

@@ -396,6 +396,90 @@ function New-JournalEntryNode {
     return $node
 }
 
+function New-DoorActionNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [string]$ObjectRef,
+        [string]$DeviceAction
+    )
+    $doorHId = Alloc-HandleId $Ctx
+    $doorId = Alloc-NodeId $Ctx
+    $doorTypeHId = Alloc-HandleId $Ctx
+    $doorParamHId = Alloc-HandleId $Ctx
+    $doorCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $doorIn = New-SocketObj $Ctx "In" "Input"
+    $doorOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $doorHId
+        Data = [PSCustomObject]@{
+            '$type' = "questInteractiveObjectManagerNodeDefinition"
+            id = $doorId
+            sockets = @($doorCut, $doorIn, $doorOut)
+            type = [PSCustomObject]@{
+                HandleId = $doorTypeHId
+                Data = [PSCustomObject]@{
+                    '$type' = "questDeviceManager_NodeType"
+                    params = @(
+                        [PSCustomObject]@{
+                            HandleId = $doorParamHId
+                            Data = [PSCustomObject]@{
+                                '$type' = "questDeviceManager_NodeTypeParams"
+                                actionProperties = @()
+                                deviceAction = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $DeviceAction }
+                                deviceControllerClass = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "DoorControllerPS" }
+                                entityRef = [PSCustomObject]@{
+                                    '$type' = "gameEntityReference"
+                                    dynamicEntityUniqueName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                                    names = @()
+                                    reference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                                    sceneActorContextName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                                    slotName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                                    type = "EntityRef"
+                                }
+                                objectRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $ObjectRef }
+                                slotName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-NodeLoadingPauseNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [string]$ObjectRef
+    )
+    $nodeHId = Alloc-HandleId $Ctx
+    $nodeId = Alloc-NodeId $Ctx
+    $condHId = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $nodeHId
+        Data = [PSCustomObject]@{
+            '$type' = "questPauseConditionNodeDefinition"
+            condition = [PSCustomObject]@{
+                HandleId = $condHId
+                Data = [PSCustomObject]@{
+                    '$type' = "questNodeLoadingCondition"
+                    inverted = 0
+                    objectRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $ObjectRef }
+                }
+            }
+            id = $nodeId
+            sockets = @($sCut, $sIn, $sOut)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
 function Normalize-HandleOrder {
     param([PSCustomObject]$JsonObj, [hashtable]$SeedHandles = $null)
 
@@ -534,29 +618,34 @@ try {
     $AfterlifeDepot = "base\quest\main_quests\part1\q115\q115_afterlife.questphase"
     $HanakoDepot = "base\quest\main_quests\part1\q115\phases\q115_00_hanako.questphase"
     $SmasherDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_smasher.questphase"
+    $MikoshiDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_the_mikoshi.questphase"
 
-    Write-Host "[2/5] Unbundling vanilla q115_afterlife, q115_00_hanako & q115_solo_smasher questphases into TEMP..."
-    Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", "q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$") | Out-Null
+    Write-Host "[2/5] Unbundling vanilla q115_afterlife, q115_00_hanako, q115_solo_smasher & q115_solo_the_mikoshi questphases into TEMP..."
+    Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", "q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$") | Out-Null
 
     $AfterlifeRaw = Join-Path $UnbDir $AfterlifeDepot
     $HanakoRaw = Join-Path $UnbDir $HanakoDepot
     $SmasherRaw = Join-Path $UnbDir $SmasherDepot
+    $MikoshiRaw = Join-Path $UnbDir $MikoshiDepot
     if (-not (Test-Path -LiteralPath $AfterlifeRaw)) { throw "Failed to extract '$AfterlifeDepot'." }
     if (-not (Test-Path -LiteralPath $HanakoRaw)) { throw "Failed to extract '$HanakoDepot'." }
     if (-not (Test-Path -LiteralPath $SmasherRaw)) { throw "Failed to extract '$SmasherDepot'." }
+    if (-not (Test-Path -LiteralPath $MikoshiRaw)) { throw "Failed to extract '$MikoshiDepot'." }
 
     Invoke-Wkit -Arguments @("convert", "serialize", $AfterlifeRaw, "-o", $SerDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $HanakoRaw, "-o", $SerDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $SmasherRaw, "-o", $SerDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $MikoshiRaw, "-o", $SerDir) | Out-Null
 
     $AfterlifeJsonPath = Join-Path $SerDir "q115_afterlife.questphase.json"
     $HanakoJsonPath = Join-Path $SerDir "q115_00_hanako.questphase.json"
     $SmasherJsonPath = Join-Path $SerDir "q115_solo_smasher.questphase.json"
+    $MikoshiJsonPath = Join-Path $SerDir "q115_solo_the_mikoshi.questphase.json"
 
     # -------------------------------------------------------------------------
     # Patch A: q115_afterlife.questphase (Direct Arasaka Tower Solo Assault Jump)
     # -------------------------------------------------------------------------
-    Write-Host "[3/5] Patching q115_afterlife, q115_00_hanako (Existing-Save Direct Reaper) & q115_solo_smasher (Smasher Skip)..."
+    Write-Host "[3/5] Patching q115_afterlife, q115_00_hanako, q115_solo_smasher & q115_solo_the_mikoshi..."
     $aftObj = Get-Content -LiteralPath $AfterlifeJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $aftCtx = Build-GraphContext $aftObj
 
@@ -858,13 +947,14 @@ try {
     }
     Add-GraphNode $smCtx $condNode
 
-    # New node B2 (True branch): dedicated isolated prefab toggle (ONLY mikoshi_port_bottom=1, NO smasher_first_door_blocker!)
+    # New node B2 (True branch): dedicated isolated prefab toggle (mikoshi_port_bottom=1, alt_emitters=1, q116_04_mikoshi_intro=1; NO smasher_first_door_blocker!)
     $prefabHId = Alloc-HandleId $smCtx
     $prefabId = Alloc-NodeId $smCtx
     $prefabTypeHId = Alloc-HandleId $smCtx
     $prefabCut = New-SocketObj $smCtx "CutDestination" "CutDestination"
     $prefabIn = New-SocketObj $smCtx "In" "Input"
     $prefabOut = New-SocketObj $smCtx "Out" "Output"
+    $mikoshiGameplayPrefabRef = '$/03_night_city/#c_city_center/corpo_plaza/#loc_arasaka_tower/loc_arasaka_tower_mikoshi_port_prefab5Y7BSJY/loc_arasaka_tower_mikoshi_port_gameplay_prefabVZEVRAI'
     $prefabNode = [PSCustomObject]@{
         HandleId = $prefabHId
         Data = [PSCustomObject]@{
@@ -886,6 +976,39 @@ try {
                                     show = 1
                                 }
                             )
+                        },
+                        [PSCustomObject]@{
+                            '$type' = "questTogglePrefabVariant_NodeTypeParams"
+                            prefabNodeRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = "#loc_arasaka_tower_devices_mikoshi" }
+                            variantStates = @(
+                                [PSCustomObject]@{
+                                    '$type' = "questVariantState"
+                                    name = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "alt_emitters" }
+                                    show = 1
+                                }
+                            )
+                        },
+                        [PSCustomObject]@{
+                            '$type' = "questTogglePrefabVariant_NodeTypeParams"
+                            prefabNodeRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $mikoshiGameplayPrefabRef }
+                            variantStates = @(
+                                [PSCustomObject]@{
+                                    '$type' = "questVariantState"
+                                    name = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "q116_04_mikoshi_intro" }
+                                    show = 1
+                                }
+                            )
+                        },
+                        [PSCustomObject]@{
+                            '$type' = "questTogglePrefabVariant_NodeTypeParams"
+                            prefabNodeRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = "#q116_pr_mikoshi_new" }
+                            variantStates = @(
+                                [PSCustomObject]@{
+                                    '$type' = "questVariantState"
+                                    name = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "smasher_first_door_blocker" }
+                                    show = 0
+                                }
+                            )
                         }
                     )
                 }
@@ -899,51 +1022,30 @@ try {
     $setDefeatedIn = Get-NodeSocket $smCtx $setDefeatedNode "In" "Input"
     $setDefeatedOut = Get-NodeSocket $smCtx $setDefeatedNode "Out" "Output"
 
-    # New node B4 (True branch): dedicated isolated ForceUnseal on #q116_dvc_mikoshi_room_door
-    $doorHId = Alloc-HandleId $smCtx
-    $doorId = Alloc-NodeId $smCtx
-    $doorTypeHId = Alloc-HandleId $smCtx
-    $doorParamHId = Alloc-HandleId $smCtx
-    $doorCut = New-SocketObj $smCtx "CutDestination" "CutDestination"
-    $doorIn = New-SocketObj $smCtx "In" "Input"
-    $doorOut = New-SocketObj $smCtx "Out" "Output"
-    $unsealDoorNode = [PSCustomObject]@{
-        HandleId = $doorHId
-        Data = [PSCustomObject]@{
-            '$type' = "questInteractiveObjectManagerNodeDefinition"
-            id = $doorId
-            sockets = @($doorCut, $doorIn, $doorOut)
-            type = [PSCustomObject]@{
-                HandleId = $doorTypeHId
-                Data = [PSCustomObject]@{
-                    '$type' = "questDeviceManager_NodeType"
-                    params = @(
-                        [PSCustomObject]@{
-                            HandleId = $doorParamHId
-                            Data = [PSCustomObject]@{
-                                '$type' = "questDeviceManager_NodeTypeParams"
-                                actionProperties = @()
-                                deviceAction = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "ForceUnseal" }
-                                deviceControllerClass = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "DoorControllerPS" }
-                                entityRef = [PSCustomObject]@{
-                                    '$type' = "gameEntityReference"
-                                    dynamicEntityUniqueName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
-                                    names = @()
-                                    reference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-                                    sceneActorContextName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
-                                    slotName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
-                                    type = "EntityRef"
-                                }
-                                objectRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = "#q116_dvc_mikoshi_room_door" }
-                                slotName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
-                            }
-                        }
-                    )
-                }
-            }
-        }
-    }
-    Add-GraphNode $smCtx $unsealDoorNode
+    # New nodes B4a..B4f (True branch): ForceUnseal + ForceOpen on #q116_dvc_smasher_lockdown_gate, #q116_dvc_smasher_lockdown_gate_002, and #q116_dvc_mikoshi_room_door
+    $unsealGate1Node = New-DoorActionNode $smCtx "#q116_dvc_smasher_lockdown_gate" "ForceUnseal"
+    $unsealGate1In = Get-NodeSocket $smCtx $unsealGate1Node "In" "Input"
+    $unsealGate1Out = Get-NodeSocket $smCtx $unsealGate1Node "Out" "Output"
+
+    $openGate1Node = New-DoorActionNode $smCtx "#q116_dvc_smasher_lockdown_gate" "ForceOpen"
+    $openGate1In = Get-NodeSocket $smCtx $openGate1Node "In" "Input"
+    $openGate1Out = Get-NodeSocket $smCtx $openGate1Node "Out" "Output"
+
+    $unsealGateNode = New-DoorActionNode $smCtx "#q116_dvc_smasher_lockdown_gate_002" "ForceUnseal"
+    $unsealGateIn = Get-NodeSocket $smCtx $unsealGateNode "In" "Input"
+    $unsealGateOut = Get-NodeSocket $smCtx $unsealGateNode "Out" "Output"
+
+    $openGateNode = New-DoorActionNode $smCtx "#q116_dvc_smasher_lockdown_gate_002" "ForceOpen"
+    $openGateIn = Get-NodeSocket $smCtx $openGateNode "In" "Input"
+    $openGateOut = Get-NodeSocket $smCtx $openGateNode "Out" "Output"
+
+    $unsealDoorNode = New-DoorActionNode $smCtx "#q116_dvc_mikoshi_room_door" "ForceUnseal"
+    $unsealDoorIn = Get-NodeSocket $smCtx $unsealDoorNode "In" "Input"
+    $unsealDoorOut = Get-NodeSocket $smCtx $unsealDoorNode "Out" "Output"
+
+    $openDoorNode = New-DoorActionNode $smCtx "#q116_dvc_mikoshi_room_door" "ForceOpen"
+    $openDoorIn = Get-NodeSocket $smCtx $openDoorNode "In" "Input"
+    $openDoorOut = Get-NodeSocket $smCtx $openDoorNode "Out" "Output"
 
     # New node B5 (True branch): dedicated isolated journal objective Succeeded (01e_to_mikoshi)
     $jDoneNode = New-JournalEntryNode $smCtx "quests/meta/09_solo/404/01e_to_mikoshi" "gameJournalQuestObjective" 1 1
@@ -959,22 +1061,105 @@ try {
     # True branch -> isolated sequential chain strictly ending at [1].In (Out1)
     Connect-Sockets $smCtx $condTrue $prefabIn
     Connect-Sockets $smCtx $prefabOut $setDefeatedIn
-    Connect-Sockets $smCtx $setDefeatedOut $doorIn
-    Connect-Sockets $smCtx $doorOut $jDoneSucceeded
+    Connect-Sockets $smCtx $setDefeatedOut $unsealGate1In
+    Connect-Sockets $smCtx $unsealGate1Out $openGate1In
+    Connect-Sockets $smCtx $openGate1Out $unsealGateIn
+    Connect-Sockets $smCtx $unsealGateOut $openGateIn
+    Connect-Sockets $smCtx $openGateOut $unsealDoorIn
+    Connect-Sockets $smCtx $unsealDoorOut $openDoorIn
+    Connect-Sockets $smCtx $openDoorOut $jDoneSucceeded
     Connect-Sockets $smCtx $jDoneOut $sm1In
+
+    # -------------------------------------------------------------------------
+    # Patch C: q115_solo_the_mikoshi.questphase (Late-Streaming Safe Door Unseal/Open)
+    # -------------------------------------------------------------------------
+    $mikObj = Get-Content -LiteralPath $MikoshiJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $mikCtx = Build-GraphContext $mikObj
+
+    $mikN0 = Get-NodeById $mikCtx 0
+    if ($null -eq $mikN0 -or $mikN0.Data.'$type' -ne "questInputNodeDefinition") {
+        throw "q115_solo_the_mikoshi.questphase structural assertion failed: missing input node [0]."
+    }
+    $mik0Out = Get-NodeSocket $mikCtx $mikN0 "Out" "Output"
+    if ($null -eq $mik0Out) {
+        throw "q115_solo_the_mikoshi.questphase missing expected socket [0].Out."
+    }
+
+    # New node C1: parallel non-blocking condition (edgerunners_smasher_defeated == 1); False branch no-op
+    $mikCondHId = Alloc-HandleId $mikCtx
+    $mikCondId = Alloc-NodeId $mikCtx
+    $mikCondCut = New-SocketObj $mikCtx "CutDestination" "CutDestination"
+    $mikCondIn = New-SocketObj $mikCtx "In" "Input"
+    $mikCondTrue = New-SocketObj $mikCtx "True" "Output"
+    $mikCondFalse = New-SocketObj $mikCtx "False" "Output"
+    $mikCondNode = [PSCustomObject]@{
+        HandleId = $mikCondHId
+        Data = [PSCustomObject]@{
+            '$type' = "questConditionNodeDefinition"
+            condition = New-FactsConditionObj $mikCtx "edgerunners_smasher_defeated" "Equal" 1
+            id = $mikCondId
+            sockets = @($mikCondCut, $mikCondIn, $mikCondTrue, $mikCondFalse)
+        }
+    }
+    Add-GraphNode $mikCtx $mikCondNode
+
+    # Parallel loading-guarded branch 0: #q116_dvc_smasher_lockdown_gate
+    $mikWaitGate1Node = New-NodeLoadingPauseNode $mikCtx "#q116_dvc_smasher_lockdown_gate"
+    $mikWaitGate1In = Get-NodeSocket $mikCtx $mikWaitGate1Node "In" "Input"
+    $mikWaitGate1Out = Get-NodeSocket $mikCtx $mikWaitGate1Node "Out" "Output"
+    $mikUnsealGate1Node = New-DoorActionNode $mikCtx "#q116_dvc_smasher_lockdown_gate" "ForceUnseal"
+    $mikUnsealGate1In = Get-NodeSocket $mikCtx $mikUnsealGate1Node "In" "Input"
+    $mikUnsealGate1Out = Get-NodeSocket $mikCtx $mikUnsealGate1Node "Out" "Output"
+    $mikOpenGate1Node = New-DoorActionNode $mikCtx "#q116_dvc_smasher_lockdown_gate" "ForceOpen"
+    $mikOpenGate1In = Get-NodeSocket $mikCtx $mikOpenGate1Node "In" "Input"
+
+    # Parallel loading-guarded branch 1: #q116_dvc_smasher_lockdown_gate_002
+    $mikWaitGateNode = New-NodeLoadingPauseNode $mikCtx "#q116_dvc_smasher_lockdown_gate_002"
+    $mikWaitGateIn = Get-NodeSocket $mikCtx $mikWaitGateNode "In" "Input"
+    $mikWaitGateOut = Get-NodeSocket $mikCtx $mikWaitGateNode "Out" "Output"
+    $mikUnsealGateNode = New-DoorActionNode $mikCtx "#q116_dvc_smasher_lockdown_gate_002" "ForceUnseal"
+    $mikUnsealGateIn = Get-NodeSocket $mikCtx $mikUnsealGateNode "In" "Input"
+    $mikUnsealGateOut = Get-NodeSocket $mikCtx $mikUnsealGateNode "Out" "Output"
+    $mikOpenGateNode = New-DoorActionNode $mikCtx "#q116_dvc_smasher_lockdown_gate_002" "ForceOpen"
+    $mikOpenGateIn = Get-NodeSocket $mikCtx $mikOpenGateNode "In" "Input"
+
+    # Parallel loading-guarded branch 2: #q116_dvc_mikoshi_room_door
+    $mikWaitDoorNode = New-NodeLoadingPauseNode $mikCtx "#q116_dvc_mikoshi_room_door"
+    $mikWaitDoorIn = Get-NodeSocket $mikCtx $mikWaitDoorNode "In" "Input"
+    $mikWaitDoorOut = Get-NodeSocket $mikCtx $mikWaitDoorNode "Out" "Output"
+    $mikUnsealDoorNode = New-DoorActionNode $mikCtx "#q116_dvc_mikoshi_room_door" "ForceUnseal"
+    $mikUnsealDoorIn = Get-NodeSocket $mikCtx $mikUnsealDoorNode "In" "Input"
+    $mikUnsealDoorOut = Get-NodeSocket $mikCtx $mikUnsealDoorNode "Out" "Output"
+    $mikOpenDoorNode = New-DoorActionNode $mikCtx "#q116_dvc_mikoshi_room_door" "ForceOpen"
+    $mikOpenDoorIn = Get-NodeSocket $mikCtx $mikOpenDoorNode "In" "Input"
+
+    # Tap [0].Out in parallel (vanilla [0]->[1] and [0]->[13] remain 100% untouched)
+    Connect-Sockets $mikCtx $mik0Out $mikCondIn
+    Connect-Sockets $mikCtx $mikCondTrue $mikWaitGate1In
+    Connect-Sockets $mikCtx $mikWaitGate1Out $mikUnsealGate1In
+    Connect-Sockets $mikCtx $mikUnsealGate1Out $mikOpenGate1In
+    Connect-Sockets $mikCtx $mikCondTrue $mikWaitGateIn
+    Connect-Sockets $mikCtx $mikWaitGateOut $mikUnsealGateIn
+    Connect-Sockets $mikCtx $mikUnsealGateOut $mikOpenGateIn
+    Connect-Sockets $mikCtx $mikCondTrue $mikWaitDoorIn
+    Connect-Sockets $mikCtx $mikWaitDoorOut $mikUnsealDoorIn
+    Connect-Sockets $mikCtx $mikUnsealDoorOut $mikOpenDoorIn
 
     # Normalize HandleId/HandleRefId DFS document order (WolvenKit ReferenceResolver requires definitions before refs)
     $normAft = Normalize-HandleOrder $aftObj $aftCtx.Handles
     $normHan = Normalize-HandleOrder $hanObj $hanCtx.Handles
     $normSm = Normalize-HandleOrder $smObj $smCtx.Handles
+    $normMik = Normalize-HandleOrder $mikObj $mikCtx.Handles
 
     # Write patched JSON files
     $patchedAftJson = Join-Path $PatchDir "q115_afterlife.questphase.json"
     $patchedHanJson = Join-Path $PatchDir "q115_00_hanako.questphase.json"
     $patchedSmJson = Join-Path $PatchDir "q115_solo_smasher.questphase.json"
+    $patchedMikJson = Join-Path $PatchDir "q115_solo_the_mikoshi.questphase.json"
     [System.IO.File]::WriteAllText($patchedAftJson, ($normAft | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($patchedHanJson, ($normHan | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($patchedSmJson, ($normSm | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($patchedMikJson, ($normMik | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
 
     # Deserialize back to CR2W into exact vanilla depot hierarchy
     $StageAftDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115"
@@ -988,13 +1173,17 @@ try {
     if ($d2 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_00_hanako deserialize error:`n$d2" }
     $d3 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedSmJson, "-o", $StagePhasesDir)
     if ($d3 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_solo_smasher deserialize error:`n$d3" }
+    $d4 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedMikJson, "-o", $StagePhasesDir)
+    if ($d4 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_solo_the_mikoshi deserialize error:`n$d4" }
 
     $cookedAft = Join-Path $StageAftDir "q115_afterlife.questphase"
     $cookedHan = Join-Path $StagePhasesDir "q115_00_hanako.questphase"
     $cookedSm = Join-Path $StagePhasesDir "q115_solo_smasher.questphase"
+    $cookedMik = Join-Path $StagePhasesDir "q115_solo_the_mikoshi.questphase"
     if (-not (Test-Path -LiteralPath $cookedAft)) { throw "Missing cooked '$cookedAft'." }
     if (-not (Test-Path -LiteralPath $cookedHan)) { throw "Missing cooked '$cookedHan'." }
     if (-not (Test-Path -LiteralPath $cookedSm)) { throw "Missing cooked '$cookedSm'." }
+    if (-not (Test-Path -LiteralPath $cookedMik)) { throw "Missing cooked '$cookedMik'." }
 
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
         New-Item -ItemType Directory -Path $OutArchiveDir -Force | Out-Null
@@ -1016,7 +1205,7 @@ try {
     # -------------------------------------------------------------------------
     Write-Host "[5/5] Running archiveinfo + unbundle + CR2W serialize round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
-    foreach ($dep in @($AfterlifeDepot, $HanakoDepot, $SmasherDepot)) {
+    foreach ($dep in @($AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
@@ -1029,6 +1218,7 @@ try {
     Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $AfterlifeDepot), "-o", $rtSer) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $HanakoDepot), "-o", $rtSer) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $SmasherDepot), "-o", $rtSer) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $MikoshiDepot), "-o", $rtSer) | Out-Null
 
     # Verify round-tripped q115_afterlife.questphase
     $rtAftRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_afterlife.questphase.json") -Raw -Encoding UTF8
@@ -1078,10 +1268,11 @@ try {
 
     # Verify round-tripped q115_solo_smasher.questphase + strict True-branch edge isolation
     $rtSmRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_solo_smasher.questphase.json") -Raw -Encoding UTF8
-    if ($rtSmRaw -notmatch '"edgerunners_smasher_defeated"') {
-        throw "Round-trip q115_solo_smasher.questphase missing 'edgerunners_smasher_defeated' condition."
+    if ($rtSmRaw -notmatch '"edgerunners_smasher_defeated"' -or $rtSmRaw -notmatch '"alt_emitters"' -or $rtSmRaw -notmatch '"q116_04_mikoshi_intro"') {
+        throw "Round-trip q115_solo_smasher.questphase missing expected condition or prefab toggle strings."
     }
     $rtSmObj = $rtSmRaw | ConvertFrom-Json
+    $rtSmCtx = Build-GraphContext $rtSmObj
     $rtSmEdges = Build-ResolvedEdgeList $rtSmObj
     $sm6Outs = @($rtSmEdges | Where-Object { $_.Src.NodeId -eq 6 })
     if ($sm6Outs.Count -ne 1 -or $sm6Outs[0].Dst.NodeId -ne $condId) {
@@ -1111,9 +1302,91 @@ try {
             throw "Round-trip q115_solo_smasher edge-isolation violation: True branch reached forbidden vanilla node [$forbidden]."
         }
     }
+    # Verify both ForceUnseal + ForceOpen actions on both doors are visited on the True branch
+    $smDoorActions = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($nid in $trueVisited) {
+        $nObj = Get-NodeById $rtSmCtx $nid
+        if ($null -ne $nObj -and $nObj.Data.'$type' -eq "questInteractiveObjectManagerNodeDefinition") {
+            foreach ($p in @($nObj.Data.type.Data.params)) {
+                $rp = Resolve-HandleObj $rtSmCtx $p
+                if ($null -ne $rp) {
+                    [void]$smDoorActions.Add("$($rp.Data.objectRef.'$value')|$($rp.Data.deviceAction.'$value')")
+                }
+            }
+        }
+    }
+    foreach ($reqAction in @(
+        "#q116_dvc_smasher_lockdown_gate|ForceUnseal",
+        "#q116_dvc_smasher_lockdown_gate|ForceOpen",
+        "#q116_dvc_smasher_lockdown_gate_002|ForceUnseal",
+        "#q116_dvc_smasher_lockdown_gate_002|ForceOpen",
+        "#q116_dvc_mikoshi_room_door|ForceUnseal",
+        "#q116_dvc_mikoshi_room_door|ForceOpen"
+    )) {
+        if (-not $smDoorActions.Contains($reqAction)) {
+            throw "Round-trip q115_solo_smasher True branch missing door action '$reqAction'."
+        }
+    }
+
+    # Verify round-tripped q115_solo_the_mikoshi.questphase (parallel loading-guarded door open branch)
+    $rtMikRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_solo_the_mikoshi.questphase.json") -Raw -Encoding UTF8
+    if ($rtMikRaw -notmatch '"edgerunners_smasher_defeated"' -or $rtMikRaw -notmatch '"questNodeLoadingCondition"') {
+        throw "Round-trip q115_solo_the_mikoshi.questphase missing expected condition or loading guard."
+    }
+    $rtMikObj = $rtMikRaw | ConvertFrom-Json
+    $rtMikCtx = Build-GraphContext $rtMikObj
+    $rtMikEdges = Build-ResolvedEdgeList $rtMikObj
+    $mik0Targets = @($rtMikEdges | Where-Object { $_.Src.NodeId -eq 0 } | ForEach-Object { $_.Dst.NodeId })
+    if (($mik0Targets -notcontains 1) -or ($mik0Targets -notcontains 13) -or ($mik0Targets -notcontains $mikCondId)) {
+        throw "Round-trip q115_solo_the_mikoshi [0].Out targets mismatch (found: $($mik0Targets -join ','); expected 1, 13, $mikCondId)."
+    }
+    $mikTrueVisited = New-Object 'System.Collections.Generic.HashSet[int]'
+    $mq = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtMikEdges | Where-Object { $_.Src.NodeId -eq $mikCondId -and $_.Src.SockName -eq "True" })) {
+        if ($mikTrueVisited.Add($e.Dst.NodeId)) { $mq.Enqueue($e.Dst.NodeId) }
+    }
+    while ($mq.Count -gt 0) {
+        $cur = $mq.Dequeue()
+        foreach ($e in @($rtMikEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($mikTrueVisited.Add($e.Dst.NodeId)) { $mq.Enqueue($e.Dst.NodeId) }
+        }
+    }
+    $mikLoadedRefs = New-Object 'System.Collections.Generic.HashSet[string]'
+    $mikDoorActions = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($nid in $mikTrueVisited) {
+        $nObj = Get-NodeById $rtMikCtx $nid
+        if ($null -eq $nObj) { continue }
+        if ($nObj.Data.'$type' -eq "questPauseConditionNodeDefinition" -and $nObj.Data.condition.Data.'$type' -eq "questNodeLoadingCondition") {
+            [void]$mikLoadedRefs.Add([string]$nObj.Data.condition.Data.objectRef.'$value')
+        } elseif ($nObj.Data.'$type' -eq "questInteractiveObjectManagerNodeDefinition") {
+            foreach ($p in @($nObj.Data.type.Data.params)) {
+                $rp = Resolve-HandleObj $rtMikCtx $p
+                if ($null -ne $rp) {
+                    [void]$mikDoorActions.Add("$($rp.Data.objectRef.'$value')|$($rp.Data.deviceAction.'$value')")
+                }
+            }
+        }
+    }
+    foreach ($reqRef in @("#q116_dvc_smasher_lockdown_gate", "#q116_dvc_smasher_lockdown_gate_002", "#q116_dvc_mikoshi_room_door")) {
+        if (-not $mikLoadedRefs.Contains($reqRef)) {
+            throw "Round-trip q115_solo_the_mikoshi True branch missing questNodeLoadingCondition for '$reqRef'."
+        }
+    }
+    foreach ($reqAction in @(
+        "#q116_dvc_smasher_lockdown_gate|ForceUnseal",
+        "#q116_dvc_smasher_lockdown_gate|ForceOpen",
+        "#q116_dvc_smasher_lockdown_gate_002|ForceUnseal",
+        "#q116_dvc_smasher_lockdown_gate_002|ForceOpen",
+        "#q116_dvc_mikoshi_room_door|ForceUnseal",
+        "#q116_dvc_mikoshi_room_door|ForceOpen"
+    )) {
+        if (-not $mikDoorActions.Contains($reqAction)) {
+            throw "Round-trip q115_solo_the_mikoshi True branch missing door action '$reqAction'."
+        }
+    }
 
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115_afterlife + q115_00_hanako Direct Reaper + q115_solo_smasher isolated Smasher skip)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115_afterlife + q115_00_hanako + q115_solo_smasher + q115_solo_the_mikoshi)." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

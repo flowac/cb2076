@@ -112,7 +112,31 @@ try {
     if ($null -eq $kiwiSosMsg -or $null -eq $kiwiSavedMsg) {
         throw "Source edgerunners2076.journal.json missing Kiwi contact messages ('edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos' or 'msg_kiwi_saved_thanks')."
     }
-    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, contacts='edgerunners_faraday' + 'edgerunners_falco' + 'edgerunners_kiwi', zero LocKey# prefixes)."
+    $reginaContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "regina_jones" } | Select-Object -First 1
+    $reginaMaineConv = if ($null -ne $reginaContact) { $reginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_maine_psycho" } | Select-Object -First 1 } else { $null }
+    $reginaMaineBrief = if ($null -ne $reginaMaineConv) { $reginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_brief" } | Select-Object -First 1 } else { $null }
+    $reginaMainePeaceful = if ($null -ne $reginaMaineConv) { $reginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_peaceful" } | Select-Object -First 1 } else { $null }
+    $reginaMaineLethal = if ($null -ne $reginaMaineConv) { $reginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_lethal" } | Select-Object -First 1 } else { $null }
+    $reginaAllFoodsConv = if ($null -ne $reginaContact) { $reginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_rebecca_allfoods" } | Select-Object -First 1 } else { $null }
+    $reginaAfPin = if ($null -ne $reginaAllFoodsConv) { $reginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_pin" } | Select-Object -First 1 } else { $null }
+    $reginaAfCheckin = if ($null -ne $reginaAllFoodsConv) { $reginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_checkin" } | Select-Object -First 1 } else { $null }
+    $reginaAfGroup = if ($null -ne $reginaAllFoodsConv) { $reginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "ch_regina_allfoods_reply" } | Select-Object -First 1 } else { $null }
+    $reginaAfReply = if ($null -ne $reginaAfGroup) { $reginaAfGroup.Data.entries | Where-Object { $_.Data.id -eq "reply_regina_rebecca_not_psycho" } | Select-Object -First 1 } else { $null }
+    $reginaAfClosed = if ($null -ne $reginaAllFoodsConv) { $reginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_closed" } | Select-Object -First 1 } else { $null }
+    $reginaNcpdConv = if ($null -ne $reginaContact) { $reginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_construction_ncpd" } | Select-Object -First 1 } else { $null }
+    $reginaNcpdAlert = if ($null -ne $reginaNcpdConv) { $reginaNcpdConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_ncpd_alert" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $reginaContact -or $null -eq $reginaMaineBrief -or $null -eq $reginaMainePeaceful -or $null -eq $reginaMaineLethal -or $null -eq $reginaAfPin -or $null -eq $reginaAfCheckin -or $null -eq $reginaAfReply -or $null -eq $reginaAfClosed -or $null -eq $reginaNcpdAlert) {
+        throw "Source edgerunners2076.journal.json missing Regina Jones Cyberpsycho/NCPD conversations/messages/reply under 'contacts/regina_jones'."
+    }
+    $onscreensFolder = $rootEntries | Where-Object { $_.Data.id -eq "onscreens" } | Select-Object -First 1
+    $emailsFolder = if ($null -ne $onscreensFolder) { $onscreensFolder.Data.entries | Where-Object { $_.Data.id -eq "emails" } | Select-Object -First 1 } else { $null }
+    $shardGroup = if ($null -ne $emailsFolder) { $emailsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners2076" } | Select-Object -First 1 } else { $null }
+    $shardDorio = if ($null -ne $shardGroup) { $shardGroup.Data.entries | Where-Object { $_.Data.id -eq "shard_maine_dorio" } | Select-Object -First 1 } else { $null }
+    $shardFault = if ($null -ne $shardGroup) { $shardGroup.Data.entries | Where-Object { $_.Data.id -eq "shard_is_this_my_fault" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $shardGroup -or $null -eq $shardDorio -or $null -eq $shardFault) {
+        throw "Source edgerunners2076.journal.json missing readable shards under 'onscreens/emails/edgerunners2076' ('shard_maine_dorio' / 'shard_is_this_my_fault')."
+    }
+    Write-Host "[1/4] Validated source edgerunners2076.journal.json (quest='$($questNode.id)', $srcObjCount objectives, contacts='edgerunners_faraday'+'edgerunners_falco'+'edgerunners_kiwi'+'regina_jones', 2 readable shards, zero LocKey# prefixes)."
 
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force
@@ -428,6 +452,30 @@ public static class EdgerunnersFnv1a64 {
     $rtKiwiSavedMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_saved_thanks" } | Select-Object -First 1 } else { $null }
     if ($null -eq $rtKiwiSosMsg -or $null -eq $rtKiwiSavedMsg) {
         throw "Round-trip Kiwi SMS contact mismatch (missing 'edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos' or 'msg_kiwi_saved_thanks')."
+    }
+    $rtReginaContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "regina_jones" } | Select-Object -First 1
+    $rtReginaMaineConv = if ($null -ne $rtReginaContact) { $rtReginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_maine_psycho" } | Select-Object -First 1 } else { $null }
+    $rtReginaMaineBrief = if ($null -ne $rtReginaMaineConv) { $rtReginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_brief" } | Select-Object -First 1 } else { $null }
+    $rtReginaMainePeaceful = if ($null -ne $rtReginaMaineConv) { $rtReginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_peaceful" } | Select-Object -First 1 } else { $null }
+    $rtReginaMaineLethal = if ($null -ne $rtReginaMaineConv) { $rtReginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_lethal" } | Select-Object -First 1 } else { $null }
+    $rtReginaAllFoodsConv = if ($null -ne $rtReginaContact) { $rtReginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_rebecca_allfoods" } | Select-Object -First 1 } else { $null }
+    $rtReginaAfPin = if ($null -ne $rtReginaAllFoodsConv) { $rtReginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_pin" } | Select-Object -First 1 } else { $null }
+    $rtReginaAfCheckin = if ($null -ne $rtReginaAllFoodsConv) { $rtReginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_checkin" } | Select-Object -First 1 } else { $null }
+    $rtReginaAfGroup = if ($null -ne $rtReginaAllFoodsConv) { $rtReginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "ch_regina_allfoods_reply" } | Select-Object -First 1 } else { $null }
+    $rtReginaAfReply = if ($null -ne $rtReginaAfGroup) { $rtReginaAfGroup.Data.entries | Where-Object { $_.Data.id -eq "reply_regina_rebecca_not_psycho" } | Select-Object -First 1 } else { $null }
+    $rtReginaAfClosed = if ($null -ne $rtReginaAllFoodsConv) { $rtReginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_closed" } | Select-Object -First 1 } else { $null }
+    $rtReginaNcpdConv = if ($null -ne $rtReginaContact) { $rtReginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_construction_ncpd" } | Select-Object -First 1 } else { $null }
+    $rtReginaNcpdAlert = if ($null -ne $rtReginaNcpdConv) { $rtReginaNcpdConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_ncpd_alert" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtReginaContact -or $null -eq $rtReginaMaineBrief -or $null -eq $rtReginaMainePeaceful -or $null -eq $rtReginaMaineLethal -or $null -eq $rtReginaAfPin -or $null -eq $rtReginaAfCheckin -or $null -eq $rtReginaAfReply -or $null -eq $rtReginaAfClosed -or $null -eq $rtReginaNcpdAlert) {
+        throw "Round-trip Regina Jones Cyberpsycho/NCPD contact mismatch under 'contacts/regina_jones'."
+    }
+    $rtOnscreensFolder = $rtRootEntries | Where-Object { $_.Data.id -eq "onscreens" } | Select-Object -First 1
+    $rtEmailsFolder = if ($null -ne $rtOnscreensFolder) { $rtOnscreensFolder.Data.entries | Where-Object { $_.Data.id -eq "emails" } | Select-Object -First 1 } else { $null }
+    $rtShardGroup = if ($null -ne $rtEmailsFolder) { $rtEmailsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners2076" } | Select-Object -First 1 } else { $null }
+    $rtShardDorio = if ($null -ne $rtShardGroup) { $rtShardGroup.Data.entries | Where-Object { $_.Data.id -eq "shard_maine_dorio" } | Select-Object -First 1 } else { $null }
+    $rtShardFault = if ($null -ne $rtShardGroup) { $rtShardGroup.Data.entries | Where-Object { $_.Data.id -eq "shard_is_this_my_fault" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtShardGroup -or $null -eq $rtShardDorio -or $null -eq $rtShardFault) {
+        throw "Round-trip readable shards mismatch under 'onscreens/emails/edgerunners2076'."
     }
     $gpsPins = 0
     foreach ($objEntry in $rtObjectives) {
