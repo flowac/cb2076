@@ -639,7 +639,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     return null;
   }
 
-  // Computes dynamic status-aware label for a tracked EntityID ([DOWNED Ns] / [DEAD] / [MORTAL]).
+  // Computes dynamic status-aware label for a tracked EntityID ([DOWNED Ns] / [DEAD]).
   public const func GetCastLabelByEntityID(entityID: EntityID) -> String {
     let idx: Int32 = this.FindSpawnedIndex(entityID);
     if idx < 0 || !IsDefined(this.m_spawnedCast[idx]) {
@@ -757,11 +757,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       if isPuppetDead || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.PanamDead()) == 1) {
         return "PANAM [DEAD]";
       }
-      if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.PanamDowned()) == 1 {
-        let sec: Int32 = qs.GetFact(EdgerunnersFacts.PanamBleedoutSec());
-        return s"PANAM [DOWNED \(sec)S]";
-      }
-      return "PANAM [MORTAL]";
+      return "PANAM";
     }
     if Equals(role, EdgerunnersCastRole.Mitch) {
       if isPuppetDead || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.MitchDead()) == 1) {
@@ -771,19 +767,19 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         let sec: Int32 = qs.GetFact(EdgerunnersFacts.MitchBleedoutSec());
         return s"MITCH [DOWNED \(sec)S]";
       }
-      return "MITCH [MORTAL]";
+      return "MITCH";
     }
     if Equals(role, EdgerunnersCastRole.Rogue) {
       if isPuppetDead || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.RogueDead()) == 1) {
         return "ROGUE [DEAD]";
       }
-      return "ROGUE [MORTAL]";
+      return "ROGUE";
     }
     if Equals(role, EdgerunnersCastRole.Weyland) {
       if isPuppetDead || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.WeylandDead()) == 1) {
         return "WEYLAND [DEAD]";
       }
-      return "WEYLAND [MORTAL]";
+      return "WEYLAND";
     }
     if Equals(role, EdgerunnersCastRole.David) {
       if isPuppetDead || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.DavidDead()) == 1) {
@@ -801,12 +797,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   public func KillCastRole(role: EdgerunnersCastRole) -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
-    if IsDefined(mortSys) {
-      if Equals(role, EdgerunnersCastRole.Panam) {
-        mortSys.CancelBleedoutForAlly(EdgerunnersAllyId.Panam);
-      } else if Equals(role, EdgerunnersCastRole.Mitch) {
-        mortSys.CancelBleedoutForAlly(EdgerunnersAllyId.Mitch);
-      }
+    if IsDefined(mortSys) && Equals(role, EdgerunnersCastRole.Mitch) {
+      mortSys.CancelBleedoutForAlly(EdgerunnersAllyId.Mitch);
     }
 
     let i: Int32 = 0;
@@ -1718,10 +1710,10 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if Equals(role, EdgerunnersCastRole.Maine) { return "MAINE"; }
     if Equals(role, EdgerunnersCastRole.Kiwi) { return "KIWI"; }
     if Equals(role, EdgerunnersCastRole.Rebecca) { return "REBECCA"; }
-    if Equals(role, EdgerunnersCastRole.Panam) { return "PANAM [MORTAL]"; }
-    if Equals(role, EdgerunnersCastRole.Mitch) { return "MITCH [MORTAL]"; }
-    if Equals(role, EdgerunnersCastRole.Rogue) { return "ROGUE [MORTAL]"; }
-    if Equals(role, EdgerunnersCastRole.Weyland) { return "WEYLAND [MORTAL]"; }
+    if Equals(role, EdgerunnersCastRole.Panam) { return "PANAM"; }
+    if Equals(role, EdgerunnersCastRole.Mitch) { return "MITCH"; }
+    if Equals(role, EdgerunnersCastRole.Rogue) { return "ROGUE"; }
+    if Equals(role, EdgerunnersCastRole.Weyland) { return "WEYLAND"; }
     if Equals(role, EdgerunnersCastRole.Smasher) { return "ADAM SMASHER"; }
     if Equals(role, EdgerunnersCastRole.Johnny) { return "JOHNNY SILVERHAND"; }
     return "";
@@ -2287,8 +2279,6 @@ private func ApplyEdgerunnersCastTag() -> Bool {
       tint.Red = 1.0; tint.Green = 0.25; tint.Blue = 0.25; tint.Alpha = 1.0;
     } else if StrContains(label, "[DOWNED") {
       tint.Red = 1.0; tint.Green = 0.65; tint.Blue = 0.15; tint.Alpha = 1.0;
-    } else if StrContains(label, "[MORTAL]") {
-      tint.Red = 1.0; tint.Green = 0.88; tint.Blue = 0.30; tint.Alpha = 1.0;
     } else {
       tint.Red = 0.32; tint.Green = 0.92; tint.Blue = 1.0; tint.Alpha = 1.0;
     }

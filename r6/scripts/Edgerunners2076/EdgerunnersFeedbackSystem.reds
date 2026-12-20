@@ -170,6 +170,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_faradayCreditsActive: Bool;
   private let m_faradayCreditsShown: Bool;
   private let m_faradayFinalBoardsEntered: Bool;
+  private let m_reaperDeathCreditsActive: Bool;
   private let m_epilogueRestorePollDelayID: DelayID;
   private let m_epilogueRestoreSettleDelayID: DelayID;
   private let m_epilogueRestoreAttemptsLeft: Int32;
@@ -209,6 +210,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
+    this.m_reaperDeathCreditsActive = false;
     this.m_epilogueRestorePollDelayID = GetInvalidDelayID();
     this.m_epilogueRestoreSettleDelayID = GetInvalidDelayID();
     this.m_epilogueRestoreAttemptsLeft = 0;
@@ -261,6 +263,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
+    this.m_reaperDeathCreditsActive = false;
     this.SanitizePlayerRestrictionsOnLoad();
   }
 
@@ -726,9 +729,33 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
+    this.m_reaperDeathCreditsActive = false;
     this.CancelFaradayEndingTimer();
     this.CancelFaradayUnlockPulseTimer();
     this.CancelFaradaySafetyWatchdogTimer();
+  }
+
+  public const func IsReaperDeathCreditsActive() -> Bool {
+    if this.m_reaperDeathCreditsActive {
+      return true;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    return IsDefined(qs)
+      && qs.GetFact(EdgerunnersFacts.ReaperDeathCredits()) == 1
+      && qs.GetFact(n"q115_done") == 0
+      && qs.GetFact(n"q115_did_it_solo") == 0;
+  }
+
+  public func SetReaperDeathCreditsActive(active: Bool) -> Void {
+    this.m_reaperDeathCreditsActive = active;
+  }
+
+  public func ClearReaperDeathCreditsState() -> Void {
+    this.m_reaperDeathCreditsActive = false;
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.ReaperDeathCredits()) != 0 {
+      qs.SetFact(EdgerunnersFacts.ReaperDeathCredits(), 0);
+    }
   }
 
   public func OnFlatlineRetryTick() -> Void {
@@ -839,6 +866,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
+    this.m_reaperDeathCreditsActive = false;
     this.CancelFaradayTraceTimer();
     this.CancelPostUnmountFlatlineTimer();
     this.CancelFlatlineRetryTimer();
@@ -997,6 +1025,57 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       "Spiked BD defused — retrieve the experimental immunoblockers in the Badlands and deliver them to David"
     );
     this.ShowWarningBanner(text, 5.0, SimpleMessageType.Relic, true);
+  }
+
+  public func ShowSeveredThreadBanner(romance: EdgerunnersRomanceId) -> Void {
+    if Equals(romance, EdgerunnersRomanceId.Panam) {
+      let text: String = this.ResolveLocalizedOrFallback(
+        n"Edgerunners2076_HUD_SeveredThread_Panam",
+        "With Panam Palmer's death, the thread of fate is severed. Restore a saved game, or persist in the doomed world you have created."
+      );
+      this.ShowWarningBanner(text, 10.0, SimpleMessageType.Negative, true);
+    } else if Equals(romance, EdgerunnersRomanceId.Judy) {
+      let text: String = this.ResolveLocalizedOrFallback(
+        n"Edgerunners2076_HUD_SeveredThread_Judy",
+        "With Judy Alvarez's death, the thread of fate is severed. Restore a saved game, or persist in the doomed world you have created."
+      );
+      this.ShowWarningBanner(text, 10.0, SimpleMessageType.Negative, true);
+    }
+  }
+
+  // Strips lingering quest locks, clears scene/dialog time dilations, and closes modal UI
+  // after an active romance quest fails (only when V is not in an unrelated Tier3+ scene).
+  public func CleanupRomanceQuestFailRestrictions() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    if !IsDefined(player) || !IsDefined(playerPuppet) {
+      return;
+    }
+    if PlayerPuppet.GetSceneTier(playerPuppet) > EnumInt(GameplayTier.Tier2_StagedGameplay) {
+      return;
+    }
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) {
+      let pid: EntityID = player.GetEntityID();
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoWeapons");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoCombat");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoMovement");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.ForceCrouch");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.BlockFastTravelQuest");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoPhone");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoDriving");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.BlockAllHubMenu");
+    }
+    let ts: ref<TimeSystem> = GameInstance.GetTimeSystem(gi);
+    if IsDefined(ts) {
+      ts.UnsetTimeDilation(n"scene");
+      ts.UnsetTimeDilation(n"dialog");
+    }
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if IsDefined(encSys) {
+      encSys.ForceClosePhoneAndModalUI();
+    }
   }
 
   // Raw text banner via UI_Notifications.WarningMessage (always pass pre-resolved string).
@@ -1491,14 +1570,21 @@ protected cb func OnShowFaradaySuicideEnding(userData: ref<IScriptable>) -> Bool
 @wrapMethod(MenuScenario_FinalBoards)
 protected cb func OnEnterScenario(prevScenario: CName, userData: ref<IScriptable>) -> Bool {
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
+  let creditsData: ref<CreditsData> = userData as CreditsData;
   let isFaraday: Bool = IsDefined(fb) && fb.IsFaradayCreditsActive();
+  let isReaperDeath: Bool = IsDefined(fb)
+    && fb.IsReaperDeathCreditsActive()
+    && (!IsDefined(creditsData) || !creditsData.isFinalBoards);
   if isFaraday {
     fb.MarkFaradayFinalBoardsEntered();
   }
+  if isReaperDeath {
+    fb.SetReaperDeathCreditsActive(true);
+  }
   let res: Bool = wrappedMethod(prevScenario, userData);
-  if isFaraday {
-    let isCreditsData: Bool = IsDefined(userData as CreditsData);
-    FTLog(s"[Edgerunners2076:Feedback] MenuScenario_FinalBoards.OnEnterScenario: prev=\(NameToString(prevScenario)) isCreditsData=\(isCreditsData) currMenu=\(NameToString(this.m_currMenuName)).");
+  if isFaraday || isReaperDeath {
+    let isCreditsData: Bool = IsDefined(creditsData);
+    FTLog(s"[Edgerunners2076:Feedback] MenuScenario_FinalBoards.OnEnterScenario: prev=\(NameToString(prevScenario)) isFaraday=\(isFaraday) isReaperDeath=\(isReaperDeath) isCreditsData=\(isCreditsData) currMenu=\(NameToString(this.m_currMenuName)).");
   }
   return res;
 }
@@ -1553,10 +1639,19 @@ private func ApplyFaradaySuicideVideoOverride() -> Void {
 protected cb func OnSetUserData(data: ref<IScriptable>) -> Bool {
   let res: Bool = wrappedMethod(data);
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
-  if IsDefined(fb) && fb.IsFaradayCreditsActive() {
+  let creditsData: ref<CreditsData> = data as CreditsData;
+  let isFaraday: Bool = IsDefined(fb) && fb.IsFaradayCreditsActive();
+  let isReaperDeath: Bool = IsDefined(fb)
+    && fb.IsReaperDeathCreditsActive()
+    && (!IsDefined(creditsData) || !creditsData.isFinalBoards);
+  if isFaraday || isReaperDeath {
     this.isInFinalBoardsMode = false;
-    fb.MarkFaradayCreditsShown();
-    FTLog("[Edgerunners2076:Feedback] CreditsGameController.OnSetUserData: armed Faraday N54 TV credits mode (deferred playback to PlayCredits).");
+    if isFaraday {
+      fb.MarkFaradayCreditsShown();
+    } else {
+      fb.SetReaperDeathCreditsActive(true);
+    }
+    FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnSetUserData: armed N54 TV credits mode (isFaraday=\(isFaraday), isReaperDeath=\(isReaperDeath); deferred playback to PlayCredits).");
   }
   return res;
 }
@@ -1565,17 +1660,21 @@ protected cb func OnSetUserData(data: ref<IScriptable>) -> Bool {
 private func PlayCredits() -> Void {
   wrappedMethod();
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
-  if IsDefined(fb) && fb.IsFaradayCreditsActive() {
-    fb.MarkFaradayCreditsShown();
+  let isFaraday: Bool = IsDefined(fb) && fb.IsFaradayCreditsActive();
+  let isReaperDeath: Bool = IsDefined(fb) && fb.IsReaperDeathCreditsActive() && !this.isInFinalBoardsMode;
+  if isFaraday || isReaperDeath {
+    if isFaraday {
+      fb.MarkFaradayCreditsShown();
+    }
     this.ApplyFaradaySuicideVideoOverride();
-    FTLog("[Edgerunners2076:Feedback] CreditsGameController.PlayCredits: enforced fullscreen m_backgroundVideo tv_n54_news_01.bk2.");
+    FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.PlayCredits: enforced fullscreen m_backgroundVideo tv_n54_news_01.bk2 (isFaraday=\(isFaraday), isReaperDeath=\(isReaperDeath)).");
   }
 }
 
 @wrapMethod(CreditsGameController)
 private func PlayNextVideo() -> Void {
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
-  if IsDefined(fb) && fb.IsFaradayCreditsActive() {
+  if IsDefined(fb) && (fb.IsFaradayCreditsActive() || (fb.IsReaperDeathCreditsActive() && !this.isInFinalBoardsMode)) {
     return;
   }
   wrappedMethod();
@@ -1584,8 +1683,9 @@ private func PlayNextVideo() -> Void {
 @wrapMethod(MenuScenario_FinalBoards)
 protected cb func OnCloseFinalBoardsRequest() -> Bool {
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
-  if IsDefined(fb) && fb.IsFaradayCreditsActive() {
+  if IsDefined(fb) && (fb.IsFaradayCreditsActive() || fb.IsReaperDeathCreditsActive()) {
     fb.ClearFaradayCreditsState();
+    fb.ClearReaperDeathCreditsState();
     FTLog("[Edgerunners2076:Feedback] MenuScenario_FinalBoards.OnCloseFinalBoardsRequest -> MenuScenario_DeathMenu.");
     this.CloseMenu();
     this.SwitchToScenario(n"MenuScenario_DeathMenu");
@@ -1597,8 +1697,9 @@ protected cb func OnCloseFinalBoardsRequest() -> Bool {
 @wrapMethod(MenuScenario_FinalBoards)
 protected cb func OnBack() -> Bool {
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
-  if IsDefined(fb) && fb.IsFaradayCreditsActive() {
+  if IsDefined(fb) && (fb.IsFaradayCreditsActive() || fb.IsReaperDeathCreditsActive()) {
     fb.ClearFaradayCreditsState();
+    fb.ClearReaperDeathCreditsState();
     FTLog("[Edgerunners2076:Feedback] MenuScenario_FinalBoards.OnBack -> MenuScenario_DeathMenu.");
     this.CloseMenu();
     this.SwitchToScenario(n"MenuScenario_DeathMenu");

@@ -36,6 +36,13 @@ public enum EdgerunnersAllyId {
   Weyland = 3
 }
 
+public enum EdgerunnersRomanceId {
+  Panam = 0,
+  Judy = 1,
+  River = 2,
+  Kerry = 3
+}
+
 // =============================================================================
 // Canonical QuestFact Name Registry
 // Single source of truth for all QuestsSystem fact names (no module-level const CName).
@@ -104,11 +111,12 @@ public final class EdgerunnersFacts {
   public static func AldecaldoDeploy() -> CName { return n"edgerunners_aldec_deploy"; }
   public static func RogueDeploy() -> CName { return n"edgerunners_rogue_deploy"; }
   public static func RogueDeployInit() -> CName { return n"edgerunners_rogue_deploy_init"; }
-  public static func PanamDowned() -> CName { return n"edgerunners_panam_downed"; }
   public static func MitchDowned() -> CName { return n"edgerunners_mitch_downed"; }
-  public static func PanamBleedoutSec() -> CName { return n"edgerunners_panam_bleedout_sec"; }
   public static func MitchBleedoutSec() -> CName { return n"edgerunners_mitch_bleedout_sec"; }
   public static func PanamDead() -> CName { return n"edgerunners_panam_dead"; }
+  public static func JudyDead() -> CName { return n"edgerunners_judy_dead"; }
+  public static func RiverDead() -> CName { return n"edgerunners_river_dead"; }
+  public static func KerryDead() -> CName { return n"edgerunners_kerry_dead"; }
   public static func MitchDead() -> CName { return n"edgerunners_mitch_dead"; }
   public static func WeylandDead() -> CName { return n"edgerunners_weyland_dead"; }
   public static func CfgFriendlyFire() -> CName { return n"edgerunners_cfg_friendly_fire"; }
@@ -155,6 +163,7 @@ public final class EdgerunnersFacts {
   public static func SpikedBdLockActive() -> CName { return n"edgerunners_spiked_bd_lock_active"; }
   public static func DevilTrapArmed() -> CName { return n"edgerunners_devil_trap_armed"; }
   public static func TriggerDirectReaper() -> CName { return n"edgerunners_trigger_direct_reaper"; }
+  public static func ReaperDeathCredits() -> CName { return n"edgerunners_reaper_death_credits"; }
   public static func DevSkipToMikoshi() -> CName { return n"edgerunners_dev_skip_to_mikoshi"; }
   public static func SavedTrackedQuestHash() -> CName { return n"edgerunners_saved_tracked_quest_hash"; }
   public static func NocturneDisabled() -> CName { return n"edgerunners_nocturne_disabled"; }
@@ -386,6 +395,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
     this.BackfillDavidStatusFacts();
     this.SyncPostMikoshiJohnnySuppression();
+    this.SyncDeadRomanceStayDeadState();
 
     let gi: GameInstance = this.GetGameInstance();
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
@@ -414,7 +424,6 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   public func IsSavingLocked() -> Bool {
     return this.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1
       || this.GetFact(EdgerunnersFacts.TriageActive()) == 1
-      || this.GetFact(EdgerunnersFacts.PanamDowned()) == 1
       || this.GetFact(EdgerunnersFacts.MitchDowned()) == 1;
   }
 
@@ -448,6 +457,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
     // Recompute all derived q115 / credits / Embers trap facts from current state.
     this.SyncRooftopAndCreditsFacts();
+    this.SyncDeadRomanceStayDeadState();
 
     // Defensive re-arm: if a save somehow occurred during an active countdown, resume from facts.
     if this.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1
@@ -1131,9 +1141,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
   public func SetAllyDowned(ally: EdgerunnersAllyId, downed: Bool) -> Void {
     let val: Int32 = this.BoolToInt(downed);
-    if Equals(ally, EdgerunnersAllyId.Panam) {
-      this.SetFact(EdgerunnersFacts.PanamDowned(), val);
-    } else if Equals(ally, EdgerunnersAllyId.Mitch) {
+    if Equals(ally, EdgerunnersAllyId.Mitch) {
       this.SetFact(EdgerunnersFacts.MitchDowned(), val);
     }
   }
@@ -1146,10 +1154,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   public func RecordAllyDeath(ally: EdgerunnersAllyId) -> Void {
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
     if Equals(ally, EdgerunnersAllyId.Panam) {
-      this.SetFact(EdgerunnersFacts.PanamDowned(), 0);
-      this.SetFact(EdgerunnersFacts.PanamDead(), 1);
       if IsDefined(castSys) { castSys.KillCastRole(EdgerunnersCastRole.Panam); }
-      this.SyncRooftopAndCreditsFacts();
+      this.RecordRomanceDeath(EdgerunnersRomanceId.Panam);
       this.DebugLog("Panam died -> The Star locked out in q115; credits voicemail suppressed.");
     } else if Equals(ally, EdgerunnersAllyId.Mitch) {
       this.SetFact(EdgerunnersFacts.MitchDowned(), 0);
@@ -1170,6 +1176,341 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
   public func RecordMitchDeath() -> Void {
     this.RecordAllyDeath(EdgerunnersAllyId.Mitch);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3B. Non-Essential Romance Interests (Option B): Permanent Death, Quest-Fail & Stay-Dead
+  // ---------------------------------------------------------------------------
+
+  public static func GetRomanceDeathFact(romance: EdgerunnersRomanceId) -> CName {
+    if Equals(romance, EdgerunnersRomanceId.Panam) { return EdgerunnersFacts.PanamDead(); }
+    if Equals(romance, EdgerunnersRomanceId.Judy) { return EdgerunnersFacts.JudyDead(); }
+    if Equals(romance, EdgerunnersRomanceId.River) { return EdgerunnersFacts.RiverDead(); }
+    return EdgerunnersFacts.KerryDead();
+  }
+
+  public static func ResolveRomanceByContactId(contactId: String, out romance: EdgerunnersRomanceId) -> Bool {
+    let lower: String = StrLower(contactId);
+    if Equals(lower, "panam") {
+      romance = EdgerunnersRomanceId.Panam;
+      return true;
+    }
+    if Equals(lower, "judy") {
+      romance = EdgerunnersRomanceId.Judy;
+      return true;
+    }
+    if Equals(lower, "river_ward") {
+      romance = EdgerunnersRomanceId.River;
+      return true;
+    }
+    if Equals(lower, "kerry_eurodyne") {
+      romance = EdgerunnersRomanceId.Kerry;
+      return true;
+    }
+    return false;
+  }
+
+  public const func IsRomanceDead(romance: EdgerunnersRomanceId) -> Bool {
+    return this.GetFact(EdgerunnersStateSystem.GetRomanceDeathFact(romance)) == 1;
+  }
+
+  public static func IsRomanceDeadStatic(gi: GameInstance, romance: EdgerunnersRomanceId) -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return false;
+    }
+    return qs.GetFact(EdgerunnersStateSystem.GetRomanceDeathFact(romance)) == 1;
+  }
+
+  public static func IsDeadRomanceContactId(gi: GameInstance, contactId: String) -> Bool {
+    let romance: EdgerunnersRomanceId;
+    if !EdgerunnersStateSystem.ResolveRomanceByContactId(contactId, romance) {
+      return false;
+    }
+    return EdgerunnersStateSystem.IsRomanceDeadStatic(gi, romance);
+  }
+
+  public static func IsAnyRomanceDeadStatic(gi: GameInstance) -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return false;
+    }
+    return qs.GetFact(EdgerunnersFacts.PanamDead()) == 1
+      || qs.GetFact(EdgerunnersFacts.JudyDead()) == 1
+      || qs.GetFact(EdgerunnersFacts.RiverDead()) == 1
+      || qs.GetFact(EdgerunnersFacts.KerryDead()) == 1;
+  }
+
+  public static func IsAnyLivingRomanceActiveInMq055Static(gi: GameInstance) -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.PanamDead()) == 0
+      && (qs.GetFact(n"mq055_panam") >= 1 || qs.GetFact(n"mq055_01_panam_active") >= 1) {
+      return true;
+    }
+    if qs.GetFact(EdgerunnersFacts.JudyDead()) == 0
+      && (qs.GetFact(n"mq055_judy") >= 1 || qs.GetFact(n"mq055_01_judy_active") >= 1) {
+      return true;
+    }
+    if qs.GetFact(EdgerunnersFacts.RiverDead()) == 0
+      && (qs.GetFact(n"mq055_river") >= 1 || qs.GetFact(n"mq055_01_river_active") >= 1) {
+      return true;
+    }
+    if qs.GetFact(EdgerunnersFacts.KerryDead()) == 0
+      && (qs.GetFact(n"mq055_kerry") >= 1 || qs.GetFact(n"mq055_01_kerry_active") >= 1) {
+      return true;
+    }
+    return false;
+  }
+
+  public func RecordRomanceDeath(romance: EdgerunnersRomanceId) -> Void {
+    let fact: CName = EdgerunnersStateSystem.GetRomanceDeathFact(romance);
+    if this.GetFact(fact) == 1 {
+      return;
+    }
+    this.SetFact(fact, 1);
+
+    if Equals(romance, EdgerunnersRomanceId.Panam) {
+      this.SyncRooftopAndCreditsFacts();
+    }
+
+    this.SyncDeadRomanceStayDeadState();
+    let failedAny: Bool = this.FailActiveQuestsForRomance(romance);
+
+    let gi: GameInstance = this.GetGameInstance();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if failedAny && IsDefined(fb) {
+      fb.CleanupRomanceQuestFailRestrictions();
+    }
+
+    // Morrowind severed-thread warning banner: fire ONLY when Panam dies with q104_done != 1
+    // OR Judy dies with q105_done != 1.
+    if IsDefined(fb) {
+      if Equals(romance, EdgerunnersRomanceId.Panam) && this.GetFact(n"q104_done") != 1 {
+        fb.ShowSeveredThreadBanner(EdgerunnersRomanceId.Panam);
+      } else if Equals(romance, EdgerunnersRomanceId.Judy) && this.GetFact(n"q105_done") != 1 {
+        fb.ShowSeveredThreadBanner(EdgerunnersRomanceId.Judy);
+      }
+    }
+
+    this.DebugLog(s"Recorded permanent romance death (\(EnumInt(romance))); failedActiveQuests=\(failedAny).");
+  }
+
+  public const func MatchesRomanceQuestId(romance: EdgerunnersRomanceId, questId: String) -> Bool {
+    if Equals(romance, EdgerunnersRomanceId.Panam) {
+      return Equals(questId, "q103_warhead")
+        || Equals(questId, "q104_01_sabotage")
+        || Equals(questId, "q104_02_av_chase")
+        || Equals(questId, "q114_01_nomad_initiation")
+        || Equals(questId, "q114_02_maglev_line_assault")
+        || Equals(questId, "q114_03_attack_on_arasaka_tower")
+        || Equals(questId, "q202_nomads")
+        || Equals(questId, "sq004_riders_on_the_storm")
+        || Equals(questId, "sq027_01_basilisk_convoy")
+        || Equals(questId, "sq027_02_raffen_shiv_attack");
+    }
+    if Equals(romance, EdgerunnersRomanceId.Judy) {
+      return Equals(questId, "q004_braindance")
+        || Equals(questId, "q105_dollhouse")
+        || Equals(questId, "q105_02_jigjig")
+        || Equals(questId, "q105_03_braindance_studio")
+        || Equals(questId, "q105_04_judys")
+        || Equals(questId, "sq026_01_suicide")
+        || Equals(questId, "sq026_02_maiko")
+        || Equals(questId, "sq026_03_pizza")
+        || Equals(questId, "sq026_04_hiromi")
+        || Equals(questId, "sq030_judy_romance");
+    }
+    if Equals(romance, EdgerunnersRomanceId.River) {
+      // Explicitly excludes sq006_dream_on (Peralez quest).
+      return Equals(questId, "sq012_lost_girl")
+        || Equals(questId, "sq021_sick_dreams")
+        || Equals(questId, "sq029_sobchak_romance");
+    }
+    return Equals(questId, "sq011_johnny")
+      || Equals(questId, "sq011_kerry")
+      || Equals(questId, "sq011_concert")
+      || Equals(questId, "sq017_kerry")
+      || Equals(questId, "sq017_01_riot_club")
+      || Equals(questId, "sq017_02_lounge")
+      || Equals(questId, "sq028_kerry_romance");
+  }
+
+  private func UntrackIfEntryOrAncestorTracked(jm: ref<JournalManager>, targetEntry: wref<JournalEntry>) -> Void {
+    if !IsDefined(jm) || !IsDefined(targetEntry) {
+      return;
+    }
+    if jm.IsEntryTracked(targetEntry) {
+      jm.UntrackEntry();
+      return;
+    }
+    let targetHash: Int32 = jm.GetEntryHash(targetEntry);
+    if targetHash == 0 {
+      return;
+    }
+    let cur: wref<JournalEntry> = jm.GetTrackedEntry();
+    let hops: Int32 = 0;
+    while IsDefined(cur) && hops < 6 {
+      if jm.GetEntryHash(cur) == targetHash {
+        jm.UntrackEntry();
+        return;
+      }
+      cur = jm.GetParentEntry(cur);
+      hops += 1;
+    }
+  }
+
+  private func DeactivateJournalDescendants(jm: ref<JournalManager>, parent: wref<JournalEntry>, depth: Int32, onlyPrefix: String) -> Void {
+    if !IsDefined(jm) || !IsDefined(parent) || depth > 4 {
+      return;
+    }
+    let filter: JournalRequestStateFilter;
+    filter.active = true;
+    let children: array<wref<JournalEntry>>;
+    jm.GetChildren(parent, filter, children);
+    let i: Int32 = 0;
+    while i < ArraySize(children) {
+      let child: wref<JournalEntry> = children[i];
+      if IsDefined(child) {
+        let matchPrefix: Bool = Equals(onlyPrefix, "") || StrContains(StrLower(child.GetId()), onlyPrefix);
+        this.DeactivateJournalDescendants(jm, child, depth + 1, matchPrefix ? "" : onlyPrefix);
+        if matchPrefix {
+          this.UntrackIfEntryOrAncestorTracked(jm, child);
+          let chHash: Int32 = jm.GetEntryHash(child);
+          if chHash != 0 {
+            jm.ChangeEntryStateByHash(Cast<Uint32>(chHash), gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+          }
+        }
+      }
+      i += 1;
+    }
+  }
+
+  // Idempotent active quest-fail sweep (never invoked synchronously inside QuestTrackerGameController).
+  public func FailActiveQuestsForRomance(romance: EdgerunnersRomanceId) -> Bool {
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(this.GetGameInstance());
+    if !IsDefined(jm) {
+      return false;
+    }
+    let ctx: JournalRequestContext;
+    ctx.stateFilter.active = true;
+    let entries: array<wref<JournalEntry>>;
+    jm.GetQuests(ctx, entries);
+
+    let failedAny: Bool = false;
+    let i: Int32 = 0;
+    while i < ArraySize(entries) {
+      let q: wref<JournalEntry> = entries[i];
+      if IsDefined(q) && this.MatchesRomanceQuestId(romance, q.GetId()) {
+        let qHash: Int32 = jm.GetEntryHash(q);
+        if qHash != 0 {
+          this.UntrackIfEntryOrAncestorTracked(jm, q);
+          this.DeactivateJournalDescendants(jm, q, 0, "");
+          jm.ChangeEntryStateByHash(Cast<Uint32>(qHash), gameJournalEntryState.Failed, JournalNotifyOption.Notify);
+          failedAny = true;
+        }
+      }
+      i += 1;
+    }
+    return failedAny;
+  }
+
+  private func SuppressDeadContactMq055Conversation(jm: ref<JournalManager>, contactId: String, convId: String) -> Void {
+    if !IsDefined(jm) {
+      return;
+    }
+    let conv: wref<JournalEntry> = jm.GetEntryByString(s"contacts/\(contactId)/\(convId)", "gameJournalPhoneConversation");
+    if !IsDefined(conv) {
+      return;
+    }
+    let filter: JournalRequestStateFilter;
+    filter.active = true;
+    let children: array<wref<JournalEntry>>;
+    jm.GetChildren(conv, filter, children);
+    let i: Int32 = 0;
+    while i < ArraySize(children) {
+      let msg: wref<JournalEntry> = children[i];
+      if IsDefined(msg) {
+        jm.SetEntryVisited(msg, true);
+        let msgHash: Int32 = jm.GetEntryHash(msg);
+        if msgHash != 0 {
+          jm.ChangeEntryStateByHash(Cast<Uint32>(msgHash), gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+        }
+      }
+      i += 1;
+    }
+    jm.SetEntryVisited(conv, true);
+  }
+
+  // Idempotent per-lover stay-dead & mq055 cleanup (invoked on death and save load).
+  public func SyncDeadRomanceStayDeadState() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    let panamDead: Bool = this.GetFact(EdgerunnersFacts.PanamDead()) == 1;
+    let judyDead: Bool = this.GetFact(EdgerunnersFacts.JudyDead()) == 1;
+    let riverDead: Bool = this.GetFact(EdgerunnersFacts.RiverDead()) == 1;
+    let kerryDead: Bool = this.GetFact(EdgerunnersFacts.KerryDead()) == 1;
+
+    if !panamDead && !judyDead && !riverDead && !kerryDead {
+      return;
+    }
+
+    if panamDead {
+      this.SetFact(n"sq027_panam_lover", 0);
+      this.SetFact(n"mq055_panam", 0);
+      this.SetFact(n"mq055_01_panam_active", 0);
+      this.SuppressDeadContactMq055Conversation(jm, "panam", "mq055_invite");
+      this.SuppressDeadContactMq055Conversation(jm, "panam", "mq055_gift");
+    }
+    if judyDead {
+      this.SetFact(n"sq030_judy_lover", 0);
+      this.SetFact(n"mq055_judy", 0);
+      this.SetFact(n"mq055_01_judy_active", 0);
+      this.SuppressDeadContactMq055Conversation(jm, "judy", "mq055_invite");
+      this.SuppressDeadContactMq055Conversation(jm, "judy", "mq055_gift");
+    }
+    if riverDead {
+      this.SetFact(n"sq029_river_lover", 0);
+      this.SetFact(n"mq055_river", 0);
+      this.SetFact(n"mq055_01_river_active", 0);
+      this.SuppressDeadContactMq055Conversation(jm, "river_ward", "mq055_invite");
+      this.SuppressDeadContactMq055Conversation(jm, "river_ward", "mq055_gift");
+    }
+    if kerryDead {
+      this.SetFact(n"sq028_kerry_relationship", 0);
+      this.SetFact(n"mq055_kerry", 0);
+      this.SetFact(n"mq055_01_kerry_active", 0);
+      this.SuppressDeadContactMq055Conversation(jm, "kerry_eurodyne", "mq055_invite");
+      this.SuppressDeadContactMq055Conversation(jm, "kerry_eurodyne", "mq055_gift");
+    }
+
+    let mq055Quest: wref<JournalEntry> = IsDefined(jm)
+      ? jm.GetEntryByString("quests/minor_quest/mq055_romance_apartment", "gameJournalQuest")
+      : null;
+
+    if !EdgerunnersStateSystem.IsAnyLivingRomanceActiveInMq055Static(gi) {
+      this.SetFact(n"mq055_active", 0);
+      this.SetFact(n"mq055_01_active", 0);
+      if IsDefined(jm) && IsDefined(mq055Quest) {
+        let state: gameJournalEntryState = jm.GetEntryState(mq055Quest);
+        if Equals(state, gameJournalEntryState.Active) {
+          this.UntrackIfEntryOrAncestorTracked(jm, mq055Quest);
+          this.DeactivateJournalDescendants(jm, mq055Quest, 0, "");
+          let qHash: Int32 = jm.GetEntryHash(mq055Quest);
+          if qHash != 0 {
+            jm.ChangeEntryStateByHash(Cast<Uint32>(qHash), gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+          }
+        }
+      }
+    } else if IsDefined(jm) && IsDefined(mq055Quest) {
+      // A living lover's hangout is active: deactivate ONLY dead lovers' mq055 objectives.
+      if panamDead { this.DeactivateJournalDescendants(jm, mq055Quest, 0, "panam_"); }
+      if judyDead { this.DeactivateJournalDescendants(jm, mq055Quest, 0, "judy_"); }
+      if riverDead { this.DeactivateJournalDescendants(jm, mq055Quest, 0, "river_"); }
+      if kerryDead { this.DeactivateJournalDescendants(jm, mq055Quest, 0, "kerry_"); }
+    }
   }
 
   public func RecordWeylandCrashDeath() -> Void {
@@ -1998,11 +2339,12 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
     // Allies & Casualties
     this.SetFact(EdgerunnersFacts.AldecaldoDeploy(), 0);
-    this.SetFact(EdgerunnersFacts.PanamDowned(), 0);
     this.SetFact(EdgerunnersFacts.MitchDowned(), 0);
-    this.SetFact(EdgerunnersFacts.PanamBleedoutSec(), 0);
     this.SetFact(EdgerunnersFacts.MitchBleedoutSec(), 0);
     this.SetFact(EdgerunnersFacts.PanamDead(), 0);
+    this.SetFact(EdgerunnersFacts.JudyDead(), 0);
+    this.SetFact(EdgerunnersFacts.RiverDead(), 0);
+    this.SetFact(EdgerunnersFacts.KerryDead(), 0);
     this.SetFact(EdgerunnersFacts.MitchDead(), 0);
     this.SetFact(EdgerunnersFacts.WeylandDead(), 0);
     this.SetFact(EdgerunnersFacts.RogueIncapacitated(), 0);
@@ -2042,6 +2384,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.SpikedBdLockActive(), 0);
     this.SetFact(EdgerunnersFacts.DevilTrapArmed(), 0);
     this.SetFact(EdgerunnersFacts.TriggerDirectReaper(), 0);
+    this.SetFact(EdgerunnersFacts.ReaperDeathCredits(), 0);
     this.SetFact(EdgerunnersFacts.DevSkipToMikoshi(), 0);
     this.SetFact(EdgerunnersFacts.SavedTrackedQuestHash(), 0);
     this.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);

@@ -667,6 +667,20 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_EndingOptOutRestored"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "With Panam Palmer's death, the thread of fate is severed. Restore a saved game, or persist in the doomed world you have created.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_SeveredThread_Panam"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "With Judy Alvarez's death, the thread of fate is severed. Restore a saved game, or persist in the doomed world you have created.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_SeveredThread_Judy"
           }
         ]
       }

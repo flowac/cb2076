@@ -26,7 +26,6 @@ local EdgerunnersDev = {
     extOutcome = 0,
     ghostPing = 0,
     questFailed = 0,
-    panamBleed = 0,
     mitchBleed = 0,
     davidClamp = false,
     canPanam = true,
@@ -208,7 +207,6 @@ function EdgerunnersDev.DumpState()
   end
   if mortSys then
     print("mortality DavidClamp=" .. tostring(mortSys:IsDavidClampActive())
-      .. " PanamBleed=" .. tostring(mortSys:GetPanamBleedoutRemaining())
       .. " MitchBleed=" .. tostring(mortSys:GetMitchBleedoutRemaining()))
   end
   local encSys = getSystem(EdgerunnersDev.encounterSystemName)
@@ -248,7 +246,6 @@ local function refreshUiState()
   s.extOutcome = getFact("edgerunners_extraction_outcome")
   s.ghostPing = getFact("edgerunners_ghost_ping_active")
   s.questFailed = getFact("edgerunners_quest_failed")
-  s.panamBleed = mortSys:GetPanamBleedoutRemaining()
   s.mitchBleed = mortSys:GetMitchBleedoutRemaining()
   s.davidClamp = mortSys:IsDavidClampActive()
   s.canPanam = stateSys:CanCallPanamOnRooftop()
@@ -577,8 +574,8 @@ registerForEvent("onDraw", function()
       ))
     end
     ImGui.Text(string.format(
-      "Pos: %.1f, %.1f, %.1f | Ext: %ds (Out:%d Ghost:%d Fail:%d) | Bleed P:%ds M:%ds",
-      s.posX, s.posY, s.posZ, s.extSec, s.extOutcome, s.ghostPing, s.questFailed, s.panamBleed, s.mitchBleed
+      "Pos: %.1f, %.1f, %.1f | Ext: %ds (Out:%d Ghost:%d Fail:%d) | Bleed M:%ds",
+      s.posX, s.posY, s.posZ, s.extSec, s.extOutcome, s.ghostPing, s.questFailed, s.mitchBleed
     ))
     ImGui.Text(string.format(
       "q115 Panam:%s Rogue:%s Reaper:%s | DevilTrap:%d DirectReaper:%d | RogueJoin:%s | FF:%s",

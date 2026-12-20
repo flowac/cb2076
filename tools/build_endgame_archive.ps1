@@ -193,18 +193,39 @@ function Build-GraphContext {
         if ($nid -gt $maxNodeId) { $maxNodeId = $nid }
     }
 
+    $handleAlloc = [PSCustomObject]@{ Next = $maxHandle + 10 }
     return [PSCustomObject]@{
         JsonObj = $JsonObj
+        GraphObj = $JsonObj.Data.RootChunk.graph
         Handles = $handles
-        NextHandleId = $maxHandle + 10
+        HandleAlloc = $handleAlloc
+        NextNodeId = $maxNodeId + 10
+    }
+}
+
+function Build-SubgraphContext {
+    param([PSCustomObject]$ParentCtx, $PhaseGraphObj)
+    if ($null -eq $PhaseGraphObj -or $null -eq $PhaseGraphObj.Data) {
+        throw "Build-SubgraphContext: PhaseGraphObj is null or missing Data."
+    }
+    $maxNodeId = 0
+    foreach ($n in @($PhaseGraphObj.Data.nodes)) {
+        $nid = [int]$n.Data.id
+        if ($nid -gt $maxNodeId) { $maxNodeId = $nid }
+    }
+    return [PSCustomObject]@{
+        JsonObj = $ParentCtx.JsonObj
+        GraphObj = $PhaseGraphObj
+        Handles = $ParentCtx.Handles
+        HandleAlloc = $ParentCtx.HandleAlloc
         NextNodeId = $maxNodeId + 10
     }
 }
 
 function Alloc-HandleId {
     param([PSCustomObject]$Ctx)
-    $id = [string]$Ctx.NextHandleId
-    $Ctx.NextHandleId++
+    $id = [string]$Ctx.HandleAlloc.Next
+    $Ctx.HandleAlloc.Next++
     return $id
 }
 
@@ -228,7 +249,7 @@ function Resolve-HandleObj {
 
 function Get-NodeById {
     param([PSCustomObject]$Ctx, [int]$NodeId)
-    foreach ($n in @($Ctx.JsonObj.Data.RootChunk.graph.Data.nodes)) {
+    foreach ($n in @($Ctx.GraphObj.Data.nodes)) {
         if ([int]$n.Data.id -eq $NodeId) { return $n }
     }
     return $null
@@ -290,10 +311,107 @@ function Connect-Sockets {
 function Add-GraphNode {
     param([PSCustomObject]$Ctx, $NodeObj)
     $list = New-Object System.Collections.ArrayList
-    foreach ($n in @($Ctx.JsonObj.Data.RootChunk.graph.Data.nodes)) { [void]$list.Add($n) }
+    foreach ($n in @($Ctx.GraphObj.Data.nodes)) { [void]$list.Add($n) }
     [void]$list.Add($NodeObj)
-    $Ctx.JsonObj.Data.RootChunk.graph.Data.nodes = @($list)
+    $Ctx.GraphObj.Data.nodes = @($list)
     $Ctx.Handles[[string]$NodeObj.HandleId] = $NodeObj
+}
+
+function Add-SocketToNode {
+    param([PSCustomObject]$Ctx, $NodeObj, [string]$SockName, [string]$SockType)
+    $sock = New-SocketObj $Ctx $SockName $SockType
+    $list = New-Object System.Collections.ArrayList
+    foreach ($s in @($NodeObj.Data.sockets)) { [void]$list.Add($s) }
+    [void]$list.Add($sock)
+    $NodeObj.Data.sockets = @($list)
+    return $sock
+}
+
+function New-InputNode {
+    param([PSCustomObject]$Ctx, [string]$SocketName)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questInputNodeDefinition"
+            id = $nid
+            socketName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $SocketName }
+            sockets = @($sCut, $sOut)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-LogicalConditionObj {
+    param([PSCustomObject]$Ctx, [string]$Operation, [object[]]$Conditions)
+    $hid = Alloc-HandleId $Ctx
+    $obj = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questLogicalCondition"
+            conditions = @($Conditions)
+            operation = $Operation
+        }
+    }
+    $Ctx.Handles[$hid] = $obj
+    return $obj
+}
+
+function New-JournalQuestConditionObj {
+    param([PSCustomObject]$Ctx, [string]$RealPath, [string]$State = "Succeeded")
+    $condHId = Alloc-HandleId $Ctx
+    $typeHId = Alloc-HandleId $Ctx
+    $pathHId = Alloc-HandleId $Ctx
+    $obj = [PSCustomObject]@{
+        HandleId = $condHId
+        Data = [PSCustomObject]@{
+            '$type' = "questJournalCondition"
+            type = [PSCustomObject]@{
+                HandleId = $typeHId
+                Data = [PSCustomObject]@{
+                    '$type' = "questJournalEntryState_ConditionType"
+                    inverted = 0
+                    path = [PSCustomObject]@{
+                        HandleId = $pathHId
+                        Data = [PSCustomObject]@{
+                            '$type' = "gameJournalPath"
+                            className = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "gameJournalQuest" }
+                            editorPath = ""
+                            fileEntryIndex = 2
+                            realPath = $RealPath
+                        }
+                    }
+                    state = $State
+                }
+            }
+        }
+    }
+    $Ctx.Handles[$condHId] = $obj
+    return $obj
+}
+
+function New-PauseCustomConditionNode {
+    param([PSCustomObject]$Ctx, $ConditionObj)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questPauseConditionNodeDefinition"
+            condition = $ConditionObj
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
 }
 
 function New-FactsConditionObj {
@@ -558,10 +676,11 @@ function Normalize-HandleOrder {
 }
 
 function Build-ResolvedEdgeList {
-    param([PSCustomObject]$JsonObj)
+    param([PSCustomObject]$JsonObj, $GraphObj = $null)
     $ctx = Build-GraphContext $JsonObj
+    $targetGraph = if ($null -ne $GraphObj) { $GraphObj } else { $JsonObj.Data.RootChunk.graph }
     $sockOwner = @{}
-    foreach ($n in @($JsonObj.Data.RootChunk.graph.Data.nodes)) {
+    foreach ($n in @($targetGraph.Data.nodes)) {
         $nd = $n.Data
         foreach ($s in @($nd.sockets)) {
             $rs = Resolve-HandleObj $ctx $s
@@ -576,7 +695,7 @@ function Build-ResolvedEdgeList {
         }
     }
     $edges = New-Object System.Collections.Generic.List[PSCustomObject]
-    foreach ($n in @($JsonObj.Data.RootChunk.graph.Data.nodes)) {
+    foreach ($n in @($targetGraph.Data.nodes)) {
         $nd = $n.Data
         foreach ($s in @($nd.sockets)) {
             $rs = Resolve-HandleObj $ctx $s
@@ -1658,6 +1777,9 @@ try {
     $VerifyDir = Join-Path $WorkDir "verify"
     New-Item -ItemType Directory -Path $UnbDir, $SerDir, $PatchDir, $StageRoot, $VerifyDir -Force | Out-Null
 
+    $Cp2077Depot = "base\quest\cyberpunk2077.questphase"
+    $Act1Depot = "base\quest\main_quests\part1\act_1.questphase"
+    $FinalBoardsDepot = "base\quest\main_quests\epilogue\final_boards.questphase"
     $AfterlifeDepot = "base\quest\main_quests\part1\q115\q115_afterlife.questphase"
     $HanakoDepot = "base\quest\main_quests\part1\q115\phases\q115_00_hanako.questphase"
     $SmasherDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_smasher.questphase"
@@ -1678,11 +1800,14 @@ try {
     $Q204SubDepot = "base\localization\en-us\subtitles\quest\q204\q204_09_bus_station.json"
     $Q204DadSubDepot = "base\localization\en-us\subtitles\quest\q204\q204_03_steves_dad.json"
 
-    Write-Host "[2/5] Unbundling vanilla q115 + q203/q204 epilogue questphases, scenes & subtitles into TEMP..."
-    $unbRegex = "q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$|q115_death\.questphase$|q115_12d_mikoshi\.scene$|q203\\scenes\\q203_05_afterlife\.scene$|q203\\phase\\q203_afterlife\.questphase$|q203\\q203_legend\.questphase$|q204\\scenes\\q204_09_bus_station\.scene$|q204\\scenes\\q204_03_steves_dad\.scene$|q204\\phases\\q204_02_corridor\.questphase$|q204\\phases\\q204_05_bus_station\.questphase$|q204\\q204_reborn\.questphase$"
+    Write-Host "[2/5] Unbundling vanilla cyberpunk2077, act_1, final_boards, q115 + q203/q204 epilogue questphases, scenes & subtitles into TEMP..."
+    $unbRegex = "base\\quest\\cyberpunk2077\.questphase$|part1\\act_1\.questphase$|epilogue\\final_boards\.questphase$|q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$|q115_death\.questphase$|q115_12d_mikoshi\.scene$|q203\\scenes\\q203_05_afterlife\.scene$|q203\\phase\\q203_afterlife\.questphase$|q203\\q203_legend\.questphase$|q204\\scenes\\q204_09_bus_station\.scene$|q204\\scenes\\q204_03_steves_dad\.scene$|q204\\phases\\q204_02_corridor\.questphase$|q204\\phases\\q204_05_bus_station\.questphase$|q204\\q204_reborn\.questphase$"
     Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", $unbRegex) | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $LangEnArchive, "-o", $UnbDir, "-r", "subtitles\\quest\\q203\\q203_05_afterlife\.json$|subtitles\\quest\\q204\\q204_09_bus_station\.json$|subtitles\\quest\\q204\\q204_03_steves_dad\.json$") | Out-Null
 
+    $Cp2077Raw = Join-Path $UnbDir $Cp2077Depot
+    $Act1Raw = Join-Path $UnbDir $Act1Depot
+    $FinalBoardsRaw = Join-Path $UnbDir $FinalBoardsDepot
     $AfterlifeRaw = Join-Path $UnbDir $AfterlifeDepot
     $HanakoRaw = Join-Path $UnbDir $HanakoDepot
     $SmasherRaw = Join-Path $UnbDir $SmasherDepot
@@ -1702,6 +1827,9 @@ try {
     $Q204DadSubRaw = Join-Path $UnbDir $Q204DadSubDepot
 
     foreach ($pair in @(
+        @($Cp2077Depot, $Cp2077Raw),
+        @($Act1Depot, $Act1Raw),
+        @($FinalBoardsDepot, $FinalBoardsRaw),
         @($AfterlifeDepot, $AfterlifeRaw),
         @($HanakoDepot, $HanakoRaw),
         @($SmasherDepot, $SmasherRaw),
@@ -1724,6 +1852,7 @@ try {
     }
 
     foreach ($rawPath in @(
+        $Cp2077Raw, $Act1Raw, $FinalBoardsRaw,
         $AfterlifeRaw, $HanakoRaw, $SmasherRaw, $MikoshiRaw, $DeathRaw, $MikoshiSceneRaw,
         $Q203SceneRaw, $Q203AfterlifeRaw, $Q203LegendRaw,
         $Q204SceneRaw, $Q204DadSceneRaw, $Q204CorridorRaw, $Q204BusRaw, $Q204RebornRaw,
@@ -1732,6 +1861,9 @@ try {
         Invoke-Wkit -Arguments @("convert", "serialize", $rawPath, "-o", $SerDir) | Out-Null
     }
 
+    $Cp2077JsonPath = Join-Path $SerDir "cyberpunk2077.questphase.json"
+    $Act1JsonPath = Join-Path $SerDir "act_1.questphase.json"
+    $FinalBoardsJsonPath = Join-Path $SerDir "final_boards.questphase.json"
     $AfterlifeJsonPath = Join-Path $SerDir "q115_afterlife.questphase.json"
     $HanakoJsonPath = Join-Path $SerDir "q115_00_hanako.questphase.json"
     $SmasherJsonPath = Join-Path $SerDir "q115_solo_smasher.questphase.json"
@@ -1751,9 +1883,138 @@ try {
     $Q204DadSubJsonPath = Join-Path $SerDir "q204_03_steves_dad.json.json"
 
     # -------------------------------------------------------------------------
+    # Patch A0: cyberpunk2077.questphase (Any-Act New + Existing Save Solo Entry)
+    # -------------------------------------------------------------------------
+    Write-Host "[3/5] Patching cyberpunk2077, act_1, final_boards, q115_afterlife, q115_00_hanako, q115_solo_smasher, q115_solo_the_mikoshi & q115_death..."
+    $cpObj = Get-Content -LiteralPath $Cp2077JsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $cpCtx = Build-GraphContext $cpObj
+
+    $cpN0 = Get-NodeById $cpCtx 0
+    $cpN33 = Get-NodeById $cpCtx 33
+    $cpN106 = Get-NodeById $cpCtx 106
+    $cpN109 = Get-NodeById $cpCtx 109
+    if ($null -eq $cpN0 -or $null -eq $cpN33 -or $null -eq $cpN106 -or $null -eq $cpN109) {
+        throw "cyberpunk2077.questphase structural assertion failed: missing nodes [0], [33], [106], or [109]."
+    }
+    if ($cpN33.Data.phaseResource.DepotPath.'$value' -ne "base\quest\main_quests\part1\act_1.questphase") {
+        throw "cyberpunk2077 [33] expected act_1.questphase, found '$($cpN33.Data.phaseResource.DepotPath.'$value')'."
+    }
+    $cp106OrigCond = Resolve-HandleObj $cpCtx $cpN106.Data.condition
+    if ($null -eq $cp106OrigCond -or $cp106OrigCond.Data.'$type' -ne "questJournalCondition" -or $cp106OrigCond.Data.type.Data.path.Data.realPath -ne "ep1/quests/main_quest/q307_before_tomorrow") {
+        throw "cyberpunk2077 [106] expected questJournalCondition on ep1/quests/main_quest/q307_before_tomorrow."
+    }
+
+    $cp0Out = Get-NodeSocket $cpCtx $cpN0 "Out" "Output"
+    $cp106Out = Get-NodeSocket $cpCtx $cpN106 "Out" "Output"
+    $cp109In = Get-NodeSocket $cpCtx $cpN109 "In" "Input"
+    if ($null -eq $cp0Out -or $null -eq $cp106Out -or $null -eq $cp109In) {
+        throw "cyberpunk2077.questphase missing expected sockets ([0].Out, [106].Out, or [109].In)."
+    }
+
+    # Add Input socket "InDirectSolo" on [33] (act_1.questphase)
+    $cp33InDirectSolo = Add-SocketToNode $cpCtx $cpN33 "InDirectSolo" "Input"
+
+    # New-save hook: parallel pause off [0].Out waiting for edgerunners_trigger_direct_reaper == 1 -> [33].InDirectSolo
+    $cpNewPauseNode = New-PauseFactNode $cpCtx "edgerunners_trigger_direct_reaper" "Equal" 1
+    $cpNewPauseId = [int]$cpNewPauseNode.Data.id
+    Connect-Sockets $cpCtx $cp0Out (Get-NodeSocket $cpCtx $cpNewPauseNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpNewPauseNode "Out" "Output") $cp33InDirectSolo
+
+    # Existing-save hook: wrap live waiting pause [106] (fed by [108] XOR from [0].Out / [82] / [95]) in OR(q307_before_tomorrow, edgerunners_trigger_direct_reaper == 1)
+    $cp106ReaperCond = New-FactsConditionObj $cpCtx "edgerunners_trigger_direct_reaper" "Equal" 1
+    $cpN106.Data.condition = New-LogicalConditionObj $cpCtx "OR" @($cp106OrigCond, $cp106ReaperCond)
+
+    $orig106Dsts = Detach-SocketAll $cpCtx $cp106Out
+    if ($orig106Dsts.Count -ne 1 -or [string]$orig106Dsts[0].HandleId -ne [string]$cp109In.HandleId) {
+        throw "cyberpunk2077 [106].Out expected 1 vanilla target ([109].In), found $($orig106Dsts.Count)."
+    }
+    $cp106CondNode = New-ConditionNode $cpCtx "edgerunners_trigger_direct_reaper" "Equal" 1
+    $cp106CondId = [int]$cp106CondNode.Data.id
+    # Re-arm clone of vanilla [106] so Phantom Liberty q307 Tower ending still fires [109] if played later
+    $cp106RearmNode = New-PauseCustomConditionNode $cpCtx (New-JournalQuestConditionObj $cpCtx "ep1/quests/main_quest/q307_before_tomorrow" "Succeeded")
+    $cp106RearmId = [int]$cp106RearmNode.Data.id
+
+    Connect-Sockets $cpCtx $cp106Out (Get-NodeSocket $cpCtx $cp106CondNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "False" "Output") $cp109In
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") $cp33InDirectSolo
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") (Get-NodeSocket $cpCtx $cp106RearmNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106RearmNode "Out" "Output") $cp109In
+
+    # -------------------------------------------------------------------------
+    # Patch A1: act_1.questphase + embedded [161] (Canonical Pre-q115 Solo Entry Pipeline)
+    # -------------------------------------------------------------------------
+    $a1Obj = Get-Content -LiteralPath $Act1JsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $a1Ctx = Build-GraphContext $a1Obj
+
+    $a1N149 = Get-NodeById $a1Ctx 149
+    $a1N161 = Get-NodeById $a1Ctx 161
+    $a1N160 = Get-NodeById $a1Ctx 160
+    if ($null -eq $a1N149 -or $null -eq $a1N161 -or $null -eq $a1N160 -or $null -eq $a1N161.Data.phaseGraph) {
+        throw "act_1.questphase structural assertion failed: missing nodes [149], [160], or embedded [161]."
+    }
+    $a1_149Out1 = Get-NodeSocket $a1Ctx $a1N149 "Out1" "Output"
+    $a1_161In1 = Get-NodeSocket $a1Ctx $a1N161 "In1" "Input"
+    if ($null -eq $a1_149Out1 -or $null -eq $a1_161In1) {
+        throw "act_1.questphase missing expected sockets ([149].Out1 or [161].In1)."
+    }
+
+    # Add InDirectSolo input node & wire -> [161].InDirectSolo
+    $a1InDirectSoloNode = New-InputNode $a1Ctx "InDirectSolo"
+    $a1InDirectSoloId = [int]$a1InDirectSoloNode.Data.id
+    $a1_161InDirectSolo = Add-SocketToNode $a1Ctx $a1N161 "InDirectSolo" "Input"
+    Connect-Sockets $a1Ctx (Get-NodeSocket $a1Ctx $a1InDirectSoloNode "Out" "Output") $a1_161InDirectSolo
+
+    # Gate [149].Out1 -> [161].In1 on edgerunners_trigger_direct_reaper == 0 so Act 2 completion never double-starts q115_afterlife
+    $orig149Dsts = Detach-SocketAll $a1Ctx $a1_149Out1
+    if ($orig149Dsts.Count -ne 1 -or [string]$orig149Dsts[0].HandleId -ne [string]$a1_161In1.HandleId) {
+        throw "act_1 [149].Out1 expected 1 vanilla target ([161].In1), found $($orig149Dsts.Count)."
+    }
+    $a1Gate149Node = New-ConditionNode $a1Ctx "edgerunners_trigger_direct_reaper" "Equal" 0
+    $a1Gate149Id = [int]$a1Gate149Node.Data.id
+    Connect-Sockets $a1Ctx $a1_149Out1 (Get-NodeSocket $a1Ctx $a1Gate149Node "In" "Input")
+    Connect-Sockets $a1Ctx (Get-NodeSocket $a1Ctx $a1Gate149Node "True" "Output") $a1_161In1
+
+    # Embedded [161] subgraph: InDirectSolo -> guards (trigger==1, q115_active==0, q115_done==0) -> latch=2 -> q115_active=1 -> conditional q115_test_def_solo=1 -> [4].InSolo
+    $a1SubCtx = Build-SubgraphContext $a1Ctx $a1N161.Data.phaseGraph
+    $subN4 = Get-NodeById $a1SubCtx 4
+    if ($null -eq $subN4 -or $subN4.Data.phaseResource.DepotPath.'$value' -ne "base\quest\main_quests\part1\q115\q115_afterlife.questphase") {
+        throw "act_1 [161] embedded [4] expected q115_afterlife.questphase."
+    }
+    $sub4InSolo = Get-NodeSocket $a1SubCtx $subN4 "InSolo" "Input"
+    if ($null -eq $sub4InSolo) {
+        throw "act_1 [161] embedded [4] missing InSolo Input socket."
+    }
+
+    $subInDirectSoloNode = New-InputNode $a1SubCtx "InDirectSolo"
+    $subInDirectSoloId = [int]$subInDirectSoloNode.Data.id
+    $subGuardReaperNode = New-ConditionNode $a1SubCtx "edgerunners_trigger_direct_reaper" "Equal" 1
+    $subGuardReaperId = [int]$subGuardReaperNode.Data.id
+    $subGuardQ115ActiveNode = New-ConditionNode $a1SubCtx "q115_active" "Equal" 0
+    $subGuardQ115ActiveId = [int]$subGuardQ115ActiveNode.Data.id
+    $subGuardQ115DoneNode = New-ConditionNode $a1SubCtx "q115_done" "Equal" 0
+    $subGuardQ115DoneId = [int]$subGuardQ115DoneNode.Data.id
+    $subLatchUsedNode = New-SetFactNode $a1SubCtx "edgerunners_trigger_direct_reaper" 2
+    $subLatchUsedId = [int]$subLatchUsedNode.Data.id
+    $subSetQ115ActiveNode = New-SetFactNode $a1SubCtx "q115_active" 1
+    $subSetQ115ActiveId = [int]$subSetQ115ActiveNode.Data.id
+    $subGuardSoloDefNode = New-ConditionNode $a1SubCtx "q115_test_def_solo" "Equal" 0
+    $subGuardSoloDefId = [int]$subGuardSoloDefNode.Data.id
+    $subSetSoloDefNode = New-SetFactNode $a1SubCtx "q115_test_def_solo" 1
+    $subSetSoloDefId = [int]$subSetSoloDefNode.Data.id
+
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subInDirectSoloNode "Out" "Output") (Get-NodeSocket $a1SubCtx $subGuardReaperNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardReaperNode "True" "Output") (Get-NodeSocket $a1SubCtx $subGuardQ115ActiveNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardQ115ActiveNode "True" "Output") (Get-NodeSocket $a1SubCtx $subGuardQ115DoneNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardQ115DoneNode "True" "Output") (Get-NodeSocket $a1SubCtx $subLatchUsedNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subLatchUsedNode "Out" "Output") (Get-NodeSocket $a1SubCtx $subSetQ115ActiveNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subSetQ115ActiveNode "Out" "Output") (Get-NodeSocket $a1SubCtx $subGuardSoloDefNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardSoloDefNode "True" "Output") (Get-NodeSocket $a1SubCtx $subSetSoloDefNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subSetSoloDefNode "Out" "Output") $sub4InSolo
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardSoloDefNode "False" "Output") $sub4InSolo
+
+    # -------------------------------------------------------------------------
     # Patch A: q115_afterlife.questphase (Direct Arasaka Tower Solo Assault Jump)
     # -------------------------------------------------------------------------
-    Write-Host "[3/5] Patching q115_afterlife, q115_00_hanako, q115_solo_smasher, q115_solo_the_mikoshi & q115_death..."
     $aftObj = Get-Content -LiteralPath $AfterlifeJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $aftCtx = Build-GraphContext $aftObj
 
@@ -2444,6 +2705,82 @@ try {
     Connect-Sockets $deathCtx $deathCloseLobbyObjOut $death28In2
 
     # -------------------------------------------------------------------------
+    # Patch D2: q115_death.questphase (Reaper Death -> SetFact edgerunners_reaper_death_credits = 1)
+    # -------------------------------------------------------------------------
+    $deathN30 = Get-NodeById $deathCtx 30
+    $deathN46 = Get-NodeById $deathCtx 46
+    if ($null -eq $deathN30 -or $null -eq $deathN46 -or $deathN46.Data.socketName.'$value' -ne "dead_out") {
+        throw "q115_death.questphase structural assertion failed: missing [30] or [46] (dead_out)."
+    }
+    $death30Out1 = Get-NodeSocket $deathCtx $deathN30 "Out1" "Output"
+    $death46In = Get-NodeSocket $deathCtx $deathN46 "In" "Input"
+    if ($null -eq $death30Out1 -or $null -eq $death46In) {
+        throw "q115_death.questphase missing expected sockets ([30].Out1 or [46].In)."
+    }
+    $origDeath30Dsts = Detach-SocketAll $deathCtx $death30Out1
+    if ($origDeath30Dsts.Count -ne 1 -or [string]$origDeath30Dsts[0].HandleId -ne [string]$death46In.HandleId) {
+        throw "q115_death [30].Out1 expected 1 vanilla target ([46].In), found $($origDeath30Dsts.Count)."
+    }
+    $deathSetReaperCredNode = New-SetFactNode $deathCtx "edgerunners_reaper_death_credits" 1
+    $deathSetReaperCredId = [int]$deathSetReaperCredNode.Data.id
+    Connect-Sockets $deathCtx $death30Out1 (Get-NodeSocket $deathCtx $deathSetReaperCredNode "In" "Input")
+    Connect-Sockets $deathCtx (Get-NodeSocket $deathCtx $deathSetReaperCredNode "Out" "Output") $death46In
+
+    # -------------------------------------------------------------------------
+    # Patch J: final_boards.questphase embedded [12] (Suppress Voicemails on Reaper Death)
+    # -------------------------------------------------------------------------
+    $fbObj = Get-Content -LiteralPath $FinalBoardsJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $fbCtx = Build-GraphContext $fbObj
+    $fbN12 = Get-NodeById $fbCtx 12
+    if ($null -eq $fbN12 -or $null -eq $fbN12.Data.phaseGraph) {
+        throw "final_boards.questphase structural assertion failed: missing embedded Q115 node [12]."
+    }
+    $fbSubCtx = Build-SubgraphContext $fbCtx $fbN12.Data.phaseGraph
+    foreach ($reqFbId in @(48, 64, 52, 68, 75, 60, 76, 71, 66)) {
+        if ($null -eq (Get-NodeById $fbSubCtx $reqFbId)) {
+            throw "final_boards.questphase embedded [12] missing expected node [$reqFbId]."
+        }
+    }
+    $fbN60 = Get-NodeById $fbSubCtx 60
+    $fbN68 = Get-NodeById $fbSubCtx 68
+    $fbN75 = Get-NodeById $fbSubCtx 75
+    $fbN76 = Get-NodeById $fbSubCtx 76
+    $fb68Out = Get-NodeSocket $fbSubCtx $fbN68 "Out" "Output"
+    $fb75Out = Get-NodeSocket $fbSubCtx $fbN75 "Out" "Output"
+    $fb60In1 = Get-NodeSocket $fbSubCtx $fbN60 "In1" "Input"
+    $fb60Prefetch = Get-NodeSocket $fbSubCtx $fbN60 "Prefetch" "Input"
+    $fb76In = Get-NodeSocket $fbSubCtx $fbN76 "In" "Input"
+    if ($null -eq $fb68Out -or $null -eq $fb75Out -or $null -eq $fb60In1 -or $null -eq $fb60Prefetch -or $null -eq $fb76In) {
+        throw "final_boards.questphase embedded [12] missing expected sockets ([68].Out, [75].Out, [60].In1, [60].Prefetch, or [76].In)."
+    }
+
+    # Gate [68].Out -> [60].In1 on edgerunners_reaper_death_credits == 0 while preserving [68].Out -> [76].In untouched
+    $origFb68Dsts = Detach-SocketAll $fbSubCtx $fb68Out
+    $fb68Had60 = $false; $fb68Had76 = $false
+    foreach ($ds in $origFb68Dsts) {
+        if ([string]$ds.HandleId -eq [string]$fb60In1.HandleId) { $fb68Had60 = $true }
+        elseif ([string]$ds.HandleId -eq [string]$fb76In.HandleId) { $fb68Had76 = $true }
+    }
+    if ($origFb68Dsts.Count -ne 2 -or -not ($fb68Had60 -and $fb68Had76)) {
+        throw "final_boards [12]/[68].Out expected 2 vanilla targets ([60].In1, [76].In), found $($origFb68Dsts.Count)."
+    }
+    $fbCond68Node = New-ConditionNode $fbSubCtx "edgerunners_reaper_death_credits" "Equal" 0
+    $fbCond68Id = [int]$fbCond68Node.Data.id
+    Connect-Sockets $fbSubCtx $fb68Out $fb76In
+    Connect-Sockets $fbSubCtx $fb68Out (Get-NodeSocket $fbSubCtx $fbCond68Node "In" "Input")
+    Connect-Sockets $fbSubCtx (Get-NodeSocket $fbSubCtx $fbCond68Node "True" "Output") $fb60In1
+
+    # Gate [75].Out -> [60].Prefetch on edgerunners_reaper_death_credits == 0
+    $origFb75Dsts = Detach-SocketAll $fbSubCtx $fb75Out
+    if ($origFb75Dsts.Count -ne 1 -or [string]$origFb75Dsts[0].HandleId -ne [string]$fb60Prefetch.HandleId) {
+        throw "final_boards [12]/[75].Out expected 1 vanilla target ([60].Prefetch), found $($origFb75Dsts.Count)."
+    }
+    $fbCond75Node = New-ConditionNode $fbSubCtx "edgerunners_reaper_death_credits" "Equal" 0
+    $fbCond75Id = [int]$fbCond75Node.Data.id
+    Connect-Sockets $fbSubCtx $fb75Out (Get-NodeSocket $fbSubCtx $fbCond75Node "In" "Input")
+    Connect-Sockets $fbSubCtx (Get-NodeSocket $fbSubCtx $fbCond75Node "True" "Output") $fb60Prefetch
+
+    # -------------------------------------------------------------------------
     # Patch E: q115_12d_mikoshi.scene (Cut Vanilla Alt Speech Lines; Keep Spawn/FX/Door/Jack-In Intact)
     # -------------------------------------------------------------------------
     $sceneObj = Get-Content -LiteralPath $MikoshiSceneJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -2501,6 +2838,9 @@ try {
     $altNode170.Data.events = @($node170Kept)
 
     # Normalize HandleId/HandleRefId DFS document order (WolvenKit ReferenceResolver requires definitions before refs)
+    $normCp = Normalize-HandleOrder $cpObj $cpCtx.Handles
+    $normAct1 = Normalize-HandleOrder $a1Obj $a1Ctx.Handles
+    $normFb = Normalize-HandleOrder $fbObj $fbCtx.Handles
     $normAft = Normalize-HandleOrder $aftObj $aftCtx.Handles
     $normHan = Normalize-HandleOrder $hanObj $hanCtx.Handles
     $normSm = Normalize-HandleOrder $smObj $smCtx.Handles
@@ -3052,6 +3392,9 @@ try {
 
     # Write patched JSON files
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $patchedCpJson = Join-Path $PatchDir "cyberpunk2077.questphase.json"
+    $patchedAct1Json = Join-Path $PatchDir "act_1.questphase.json"
+    $patchedFbJson = Join-Path $PatchDir "final_boards.questphase.json"
     $patchedAftJson = Join-Path $PatchDir "q115_afterlife.questphase.json"
     $patchedHanJson = Join-Path $PatchDir "q115_00_hanako.questphase.json"
     $patchedSmJson = Join-Path $PatchDir "q115_solo_smasher.questphase.json"
@@ -3070,6 +3413,9 @@ try {
     $patchedQ204SubJson = Join-Path $PatchDir "q204_09_bus_station.json.json"
     $patchedQ204DadSubJson = Join-Path $PatchDir "q204_03_steves_dad.json.json"
 
+    [System.IO.File]::WriteAllText($patchedCpJson, ($normCp | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedAct1Json, ($normAct1 | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedFbJson, ($normFb | ConvertTo-Json -Depth 100), $utf8NoBom)
     [System.IO.File]::WriteAllText($patchedAftJson, ($normAft | ConvertTo-Json -Depth 100), $utf8NoBom)
     [System.IO.File]::WriteAllText($patchedHanJson, ($normHan | ConvertTo-Json -Depth 100), $utf8NoBom)
     [System.IO.File]::WriteAllText($patchedSmJson, ($normSm | ConvertTo-Json -Depth 100), $utf8NoBom)
@@ -3089,6 +3435,9 @@ try {
     [System.IO.File]::WriteAllText($patchedQ204DadSubJson, (Serialize-FastJson $q204DadSubDoc), $utf8NoBom)
 
     # Deserialize back to CR2W into exact vanilla depot hierarchy
+    $StageQuestDir = Join-Path $StageRoot "base\quest"
+    $StagePart1Dir = Join-Path $StageRoot "base\quest\main_quests\part1"
+    $StageEpilogueDir = Join-Path $StageRoot "base\quest\main_quests\epilogue"
     $StageAftDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115"
     $StagePhasesDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115\phases"
     $StageScenesDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115\scenes"
@@ -3100,10 +3449,13 @@ try {
     $StageQ204SceneDir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q204\scenes"
     $StageQ203SubDir = Join-Path $StageRoot "base\localization\en-us\subtitles\quest\q203"
     $StageQ204SubDir = Join-Path $StageRoot "base\localization\en-us\subtitles\quest\q204"
-    New-Item -ItemType Directory -Path $StageAftDir, $StagePhasesDir, $StageScenesDir, $StageQ203Dir, $StageQ203PhaseDir, $StageQ203SceneDir, $StageQ204Dir, $StageQ204PhaseDir, $StageQ204SceneDir, $StageQ203SubDir, $StageQ204SubDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $StageQuestDir, $StagePart1Dir, $StageEpilogueDir, $StageAftDir, $StagePhasesDir, $StageScenesDir, $StageQ203Dir, $StageQ203PhaseDir, $StageQ203SceneDir, $StageQ204Dir, $StageQ204PhaseDir, $StageQ204SceneDir, $StageQ203SubDir, $StageQ204SubDir -Force | Out-Null
 
     Write-Host "[4/5] Cooking patched CR2W questphases, scenes & subtitles, packing '$OutArchivePath'..."
     $cookPlan = @(
+        @("cyberpunk2077", $patchedCpJson, $StageQuestDir, "cyberpunk2077.questphase"),
+        @("act_1", $patchedAct1Json, $StagePart1Dir, "act_1.questphase"),
+        @("final_boards", $patchedFbJson, $StageEpilogueDir, "final_boards.questphase"),
         @("q115_afterlife", $patchedAftJson, $StageAftDir, "q115_afterlife.questphase"),
         @("q115_00_hanako", $patchedHanJson, $StagePhasesDir, "q115_00_hanako.questphase"),
         @("q115_solo_smasher", $patchedSmJson, $StagePhasesDir, "q115_solo_smasher.questphase"),
@@ -3150,6 +3502,7 @@ try {
     Write-Host "[5/5] Running archiveinfo + unbundle + CR2W serialize round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
     foreach ($dep in @(
+        $Cp2077Depot, $Act1Depot, $FinalBoardsDepot,
         $AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot, $DeathDepot, $MikoshiSceneDepot,
         $Q203SceneDepot, $Q203AfterlifeDepot, $Q203LegendDepot,
         $Q204SceneDepot, $Q204DadSceneDepot, $Q204CorridorDepot, $Q204BusDepot, $Q204RebornDepot,
@@ -3165,12 +3518,128 @@ try {
     New-Item -ItemType Directory -Path $rtUnb, $rtSer -Force | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $OutArchivePath, "-o", $rtUnb) | Out-Null
     foreach ($dep in @(
+        $Cp2077Depot, $Act1Depot, $FinalBoardsDepot,
         $AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot, $DeathDepot, $MikoshiSceneDepot,
         $Q203SceneDepot, $Q203AfterlifeDepot, $Q203LegendDepot,
         $Q204SceneDepot, $Q204DadSceneDepot, $Q204CorridorDepot, $Q204BusDepot, $Q204RebornDepot,
         $Q203SubDepot, $Q204SubDepot, $Q204DadSubDepot
     )) {
         Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $dep), "-o", $rtSer) | Out-Null
+    }
+
+    # Verify round-tripped Patch A0: cyberpunk2077.questphase (New + Existing Save Any-Act Solo Entry)
+    $rtCpRaw = Get-Content -LiteralPath (Join-Path $rtSer "cyberpunk2077.questphase.json") -Raw -Encoding UTF8
+    if ($rtCpRaw -notmatch '"edgerunners_trigger_direct_reaper"' -or $rtCpRaw -notmatch '"InDirectSolo"') {
+        throw "Round-trip cyberpunk2077.questphase missing injected fact or InDirectSolo socket."
+    }
+    $rtCpObj = $rtCpRaw | ConvertFrom-Json
+    $rtCpCtx = Build-GraphContext $rtCpObj
+    $rtCpEdges = Build-ResolvedEdgeList $rtCpObj
+    $cpHas0ToNewPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 0 -and $_.Dst.NodeId -eq $cpNewPauseId }).Count -eq 1
+    $cpHasNewPauseTo33 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpNewPauseId -and $_.Dst.NodeId -eq 33 -and $_.Dst.SockName -eq "InDirectSolo" }).Count -eq 1
+    $rtCpN106 = Get-NodeById $rtCpCtx 106
+    $rtCp106Cond = Resolve-HandleObj $rtCpCtx $rtCpN106.Data.condition
+    $cp106IsOr = ($null -ne $rtCp106Cond -and $rtCp106Cond.Data.'$type' -eq "questLogicalCondition" -and $rtCp106Cond.Data.operation -eq "OR" -and @($rtCp106Cond.Data.conditions).Count -eq 2)
+    $cpHas106ToCond = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 106 -and $_.Dst.NodeId -eq $cp106CondId }).Count -eq 1
+    $cpHas106CondTrueTo33 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq 33 -and $_.Dst.SockName -eq "InDirectSolo" }).Count -eq 1
+    $cpHas106CondFalseTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 109 }).Count -eq 1
+    $cpHasRearmTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106RearmId -and $_.Dst.NodeId -eq 109 }).Count -eq 1
+    $cpHas33To91 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 33 -and $_.Src.SockName -eq "Q115 Final Boards" -and $_.Dst.NodeId -eq 91 }).Count -eq 1
+    $cpHas91To56 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 91 -and $_.Dst.NodeId -eq 56 -and $_.Dst.SockName -eq "Q115" }).Count -eq 1
+    if (-not ($cpHas0ToNewPause -and $cpHasNewPauseTo33 -and $cp106IsOr -and $cpHas106ToCond -and $cpHas106CondTrueTo33 -and $cpHas106CondFalseTo109 -and $cpHasRearmTo109 -and $cpHas33To91 -and $cpHas91To56)) {
+        throw "Round-trip cyberpunk2077.questphase verification failed (0->pause=$cpHas0ToNewPause, pause->33=$cpHasNewPauseTo33, 106OR=$cp106IsOr, 106->cond=$cpHas106ToCond, condT->33=$cpHas106CondTrueTo33, condF->109=$cpHas106CondFalseTo109, rearm->109=$cpHasRearmTo109, 33->91=$cpHas33To91, 91->56=$cpHas91To56)."
+    }
+
+    # Verify round-tripped Patch A1: act_1.questphase + embedded [161]
+    $rtA1Raw = Get-Content -LiteralPath (Join-Path $rtSer "act_1.questphase.json") -Raw -Encoding UTF8
+    if ($rtA1Raw -notmatch '"edgerunners_trigger_direct_reaper"' -or $rtA1Raw -notmatch '"InDirectSolo"') {
+        throw "Round-trip act_1.questphase missing injected fact or InDirectSolo socket."
+    }
+    $rtA1Obj = $rtA1Raw | ConvertFrom-Json
+    $rtA1Ctx = Build-GraphContext $rtA1Obj
+    $rtA1Edges = Build-ResolvedEdgeList $rtA1Obj
+    $a1HasInTo161 = @($rtA1Edges | Where-Object { $_.Src.NodeId -eq $a1InDirectSoloId -and $_.Dst.NodeId -eq 161 -and $_.Dst.SockName -eq "InDirectSolo" }).Count -eq 1
+    $a1Has149ToGate = @($rtA1Edges | Where-Object { $_.Src.NodeId -eq 149 -and $_.Dst.NodeId -eq $a1Gate149Id }).Count -eq 1
+    $a1Gate149TrueTo161 = @($rtA1Edges | Where-Object { $_.Src.NodeId -eq $a1Gate149Id -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq 161 -and $_.Dst.SockName -eq "In1" }).Count -eq 1
+    $a1Gate149FalseCnt = @($rtA1Edges | Where-Object { $_.Src.NodeId -eq $a1Gate149Id -and $_.Src.SockName -eq "False" }).Count
+    $a1Has161DeathTo160 = @($rtA1Edges | Where-Object { $_.Src.NodeId -eq 161 -and $_.Src.SockName -eq "death_out" -and $_.Dst.NodeId -eq 160 }).Count -eq 1
+    if (-not ($a1HasInTo161 -and $a1Has149ToGate -and $a1Gate149TrueTo161 -and $a1Gate149FalseCnt -eq 0 -and $a1Has161DeathTo160)) {
+        throw "Round-trip act_1.questphase top-level verification failed (in->161=$a1HasInTo161, 149->gate=$a1Has149ToGate, gateT->161=$a1Gate149TrueTo161, gateF=$a1Gate149FalseCnt, 161.death_out->160=$a1Has161DeathTo160)."
+    }
+    $rtA1N161 = Get-NodeById $rtA1Ctx 161
+    $rtA1SubCtx = Build-SubgraphContext $rtA1Ctx $rtA1N161.Data.phaseGraph
+    $rtA1SubEdges = Build-ResolvedEdgeList $rtA1Obj $rtA1N161.Data.phaseGraph
+    $subVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $subQ = New-Object System.Collections.Generic.Queue[int]
+    [void]$subVis.Add($subInDirectSoloId); $subQ.Enqueue($subInDirectSoloId)
+    $subSawLatch2 = $false; $subSawQ115Act1 = $false; $subSawSoloDef1 = $false; $subReached4InSolo = $false
+    while ($subQ.Count -gt 0) {
+        $cur = $subQ.Dequeue()
+        $nObj = Get-NodeById $rtA1SubCtx $cur
+        if ($null -ne $nObj -and $nObj.Data.'$type' -eq "questFactsDBManagerNodeDefinition") {
+            if ($nObj.Data.type.Data.factName -eq "edgerunners_trigger_direct_reaper" -and [int]$nObj.Data.type.Data.value -eq 2) { $subSawLatch2 = $true }
+            if ($nObj.Data.type.Data.factName -eq "q115_active" -and [int]$nObj.Data.type.Data.value -eq 1) { $subSawQ115Act1 = $true }
+            if ($nObj.Data.type.Data.factName -eq "q115_test_def_solo" -and [int]$nObj.Data.type.Data.value -eq 1) { $subSawSoloDef1 = $true }
+        }
+        foreach ($e in @($rtA1SubEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($e.Dst.NodeId -eq 4 -and $e.Dst.SockName -eq "InSolo") { $subReached4InSolo = $true }
+            if ($subVis.Add($e.Dst.NodeId)) { $subQ.Enqueue($e.Dst.NodeId) }
+        }
+    }
+    if (-not ($subSawLatch2 -and $subSawQ115Act1 -and $subSawSoloDef1 -and $subReached4InSolo)) {
+        throw "Round-trip act_1 [161] embedded BFS failed (latch2=$subSawLatch2, q115Act1=$subSawQ115Act1, soloDef1=$subSawSoloDef1, reached4InSolo=$subReached4InSolo)."
+    }
+
+    # Verify round-tripped Patch J: final_boards.questphase embedded [12] (Reaper Death Voicemail Suppression)
+    $rtFbRaw = Get-Content -LiteralPath (Join-Path $rtSer "final_boards.questphase.json") -Raw -Encoding UTF8
+    if ($rtFbRaw -notmatch '"edgerunners_reaper_death_credits"') {
+        throw "Round-trip final_boards.questphase missing edgerunners_reaper_death_credits."
+    }
+    $rtFbObj = $rtFbRaw | ConvertFrom-Json
+    $rtFbCtx = Build-GraphContext $rtFbObj
+    $rtFbN12 = Get-NodeById $rtFbCtx 12
+    $rtFbSubCtx = Build-SubgraphContext $rtFbCtx $rtFbN12.Data.phaseGraph
+    $rtFbSubEdges = Build-ResolvedEdgeList $rtFbObj $rtFbN12.Data.phaseGraph
+    $fbHas48To64 = @($rtFbSubEdges | Where-Object { $_.Src.NodeId -eq 48 -and $_.Dst.NodeId -eq 64 }).Count -ge 1
+    $fbHas64To52 = @($rtFbSubEdges | Where-Object { $_.Src.NodeId -eq 64 -and $_.Dst.NodeId -eq 52 }).Count -ge 1
+    $fbHas68To76 = @($rtFbSubEdges | Where-Object { $_.Src.NodeId -eq 68 -and $_.Dst.NodeId -eq 76 }).Count -eq 1
+    $fbHas76To71 = @($rtFbSubEdges | Where-Object { $_.Src.NodeId -eq 76 -and $_.Dst.NodeId -eq 71 }).Count -ge 1
+    $fbHas71To66 = @($rtFbSubEdges | Where-Object { $_.Src.NodeId -eq 71 -and $_.Dst.NodeId -eq 66 }).Count -ge 1
+    if (-not ($fbHas48To64 -and $fbHas64To52 -and $fbHas68To76 -and $fbHas76To71 -and $fbHas71To66)) {
+        throw "Round-trip final_boards [12] vanilla spine verification failed (48->64=$fbHas48To64, 64->52=$fbHas64To52, 68->76=$fbHas68To76, 76->71=$fbHas76To71, 71->66=$fbHas71To66)."
+    }
+    # Conditional BFS helper for final_boards [12] with edgerunners_reaper_death_credits = $factVal
+    function Test-FbVoicemailReach {
+        param([int]$StartId, [int]$FactVal)
+        $vis = New-Object 'System.Collections.Generic.HashSet[int]'
+        $q = New-Object System.Collections.Generic.Queue[int]
+        $socksHit = New-Object 'System.Collections.Generic.HashSet[string]'
+        [void]$vis.Add($StartId); $q.Enqueue($StartId)
+        while ($q.Count -gt 0) {
+            $cur = $q.Dequeue()
+            $curNode = Get-NodeById $rtFbSubCtx $cur
+            foreach ($e in @($rtFbSubEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+                if ($e.Src.SockType -eq "CutSource") { continue }
+                if ($null -ne $curNode -and $curNode.Data.'$type' -eq "questConditionNodeDefinition" -and $curNode.Data.condition.Data.'$type' -eq "questFactsDBCondition" -and $curNode.Data.condition.Data.type.Data.factName -eq "edgerunners_reaper_death_credits") {
+                    $condMet = ($FactVal -eq [int]$curNode.Data.condition.Data.type.Data.value)
+                    if ($condMet -and $e.Src.SockName -ne "True") { continue }
+                    if (-not $condMet -and $e.Src.SockName -ne "False") { continue }
+                }
+                if ($e.Dst.NodeId -eq 60) { [void]$socksHit.Add($e.Dst.SockName) }
+                if ($vis.Add($e.Dst.NodeId)) { $q.Enqueue($e.Dst.NodeId) }
+            }
+        }
+        return ,$socksHit
+    }
+    $fb68When1 = Test-FbVoicemailReach 68 1
+    $fb75When1 = Test-FbVoicemailReach 75 1
+    $fb68When0 = Test-FbVoicemailReach 68 0
+    $fb75When0 = Test-FbVoicemailReach 75 0
+    if ($fb68When1.Count -ne 0 -or $fb75When1.Count -ne 0) {
+        throw "Round-trip final_boards [12] Reaper-death (fact=1) BFS MUST NOT reach [60] voicemails (from68=$($fb68When1 -join ','), from75=$($fb75When1 -join ','))."
+    }
+    if (-not $fb68When0.Contains("In1") -or -not $fb75When0.Contains("Prefetch")) {
+        throw "Round-trip final_boards [12] vanilla (fact=0) BFS failed to reach [60].In1 and [60].Prefetch (from68=$($fb68When0 -join ','), from75=$($fb75When0 -join ','))."
     }
 
     # Verify round-tripped q115_afterlife.questphase
@@ -3366,8 +3835,13 @@ try {
     $dHasCutTo26 = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathCutId -and $_.Dst.NodeId -eq 26 -and $_.Dst.SockName -eq "CutDestination" }).Count -eq 1
     $dHasCutTo27 = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathCutId -and $_.Dst.NodeId -eq 27 -and $_.Dst.SockName -eq "CutDestination" }).Count -eq 1
     $dHasCloseTo28In2 = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathCloseLobbyObjNode.Data.id -and $_.Dst.NodeId -eq 28 -and $_.Dst.SockName -eq "In2" }).Count -eq 1
-    if (-not ($dHas22ToPause -and $dHas36ToPause -and $dHasPauseToGuard -and $dHasGuardTrueToMark -and $dHasCutTo26 -and $dHasCutTo27 -and $dHasCloseTo28In2)) {
-        throw "Round-trip q115_death.questphase edge verification failed (22->pause=$dHas22ToPause, 36->pause=$dHas36ToPause, pause->guard=$dHasPauseToGuard, guardTrue->mark=$dHasGuardTrueToMark, cut->26=$dHasCutTo26, cut->27=$dHasCutTo27, close->28.In2=$dHasCloseTo28In2)."
+    $dHas30ToReaperCred = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq 30 -and $_.Src.SockName -eq "Out1" -and $_.Dst.NodeId -eq $deathSetReaperCredId }).Count -eq 1
+    $dHasReaperCredTo46 = @($rtDeathEdges | Where-Object { $_.Src.NodeId -eq $deathSetReaperCredId -and $_.Dst.NodeId -eq 46 -and $_.Dst.SockName -eq "In" }).Count -eq 1
+    $rtDeathCtx = Build-GraphContext $rtDeathObj
+    $rtDeathReaperNode = Get-NodeById $rtDeathCtx $deathSetReaperCredId
+    $dReaperNodeOk = ($null -ne $rtDeathReaperNode -and $rtDeathReaperNode.Data.type.Data.factName -eq "edgerunners_reaper_death_credits" -and [int]$rtDeathReaperNode.Data.type.Data.value -eq 1)
+    if (-not ($dHas22ToPause -and $dHas36ToPause -and $dHasPauseToGuard -and $dHasGuardTrueToMark -and $dHasCutTo26 -and $dHasCutTo27 -and $dHasCloseTo28In2 -and $dHas30ToReaperCred -and $dHasReaperCredTo46 -and $dReaperNodeOk)) {
+        throw "Round-trip q115_death.questphase edge verification failed (22->pause=$dHas22ToPause, 36->pause=$dHas36ToPause, pause->guard=$dHasPauseToGuard, guardTrue->mark=$dHasGuardTrueToMark, cut->26=$dHasCutTo26, cut->27=$dHasCutTo27, close->28.In2=$dHasCloseTo28In2, 30->reaperCred=$dHas30ToReaperCred, reaperCred->46=$dHasReaperCredTo46, reaperNodeOk=$dReaperNodeOk)."
     }
 
     # Verify round-tripped q115_12d_mikoshi.scene (Patch E: 4 Alt dialog lines removed, core scene nodes preserved)

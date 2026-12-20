@@ -846,7 +846,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if via15Int {
       stateSys.RecordHoneypotExposed(true);
       let qsPanam: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-      if IsDefined(qsPanam) && qsPanam.GetFact(EdgerunnersFacts.PanamDrinksSmsSent()) == 0 {
+      if IsDefined(qsPanam)
+        && qsPanam.GetFact(EdgerunnersFacts.PanamDead()) == 0
+        && qsPanam.GetFact(EdgerunnersFacts.PanamDrinksSmsSent()) == 0 {
         this.SendNativePhoneSms(
           "contacts/panam",
           "contacts/panam/edgerunners_panam_badlands",
@@ -1206,12 +1208,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           ? this.MakeGroundPos(1633.0, -779.0, 50.0)
           : this.OffsetGroundPos(vPos, vForward, vRight, 2.0, 6.0);
         castSys.SpawnCastMemberAt(EdgerunnersCastRole.Panam, panamPos, enemyCenter, false);
-      }
-      if qs.GetFact(EdgerunnersFacts.MitchDead()) == 0 {
-        let mitchPos: Vector4 = atSunsetMotel
-          ? this.MakeGroundPos(1631.0, -772.0, 50.0)
-          : this.OffsetGroundPos(vPos, vForward, vRight, -2.5, -5.5);
-        castSys.SpawnCastMemberAt(EdgerunnersCastRole.Mitch, mitchPos, enemyCenter, false);
+
+        if qs.GetFact(EdgerunnersFacts.MitchDead()) == 0 {
+          let mitchPos: Vector4 = atSunsetMotel
+            ? this.MakeGroundPos(1631.0, -772.0, 50.0)
+            : this.OffsetGroundPos(vPos, vForward, vRight, -2.5, -5.5);
+          castSys.SpawnCastMemberAt(EdgerunnersCastRole.Mitch, mitchPos, enemyCenter, false);
+        }
       }
     }
 
@@ -2353,15 +2356,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
 
-    // C. In-World Downed Ally Rescue (<= 3.2m proximity to live downed Panam or Mitch)
+    // C. In-World Downed Ally Rescue (<= 3.2m proximity to live downed Mitch)
     if IsDefined(mortSys) && IsDefined(castSys) {
-      if qs.GetFact(EdgerunnersFacts.PanamDowned()) == 1 {
-        keepRunning = true;
-        let panam: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Panam);
-        if IsDefined(panam) && Vector4.Distance(vPos, panam.GetWorldPosition()) <= 3.2 {
-          mortSys.RescuePanam();
-        }
-      }
       if qs.GetFact(EdgerunnersFacts.MitchDowned()) == 1 {
         keepRunning = true;
         let mitch: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Mitch);
@@ -3243,8 +3239,32 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     FTLog(s"[Edgerunners2076] Mikoshi ForceOpenDoorHard label=\(label) eid=\(EntityID.ToDebugString(door.GetEntityID())) pos=(\(dp.X), \(dp.Y), \(dp.Z)) isOpen=\(doorPS.IsOpen()) isLocked=\(doorPS.IsLocked()) isSealed=\(doorPS.IsSealed()) isDisabled=\(doorPS.IsDisabled()) isUnpowered=\(doorPS.IsUnpowered()) doorType=\(doorPS.GetDoorType())");
   }
 
-  private func EnsureStormArasakaObjectiveActive() -> Void {
+  private const func IsNocturneQ115JournalActive(qs: ref<QuestsSystem>) -> Bool {
+    if !IsDefined(qs) {
+      return false;
+    }
+    if qs.GetFact(n"q115_active") == 1 {
+      return true;
+    }
     let jm: ref<JournalManager> = GameInstance.GetJournalManager(this.GetGameInstance());
+    if !IsDefined(jm) {
+      return false;
+    }
+    let phaseEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115", "gameJournalQuestPhase");
+    if IsDefined(phaseEntry) && Equals(jm.GetEntryState(phaseEntry), gameJournalEntryState.Active) {
+      return true;
+    }
+    let hanakoEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115/02_meet_hanako", "gameJournalQuestObjective");
+    return IsDefined(hanakoEntry) && Equals(jm.GetEntryState(hanakoEntry), gameJournalEntryState.Active);
+  }
+
+  private func EnsureStormArasakaObjectiveActive() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.NocturneDisabled()) != 0 || !this.IsNocturneQ115JournalActive(qs) {
+      return;
+    }
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
     if !IsDefined(jm) {
       return;
     }
@@ -3313,19 +3333,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) != 0 && !this.NeedsDirectReaperRecovery(qs) {
       return false;
     }
-    if qs.GetFact(n"q115_active") == 1 {
-      return true;
-    }
-    let jm: ref<JournalManager> = GameInstance.GetJournalManager(this.GetGameInstance());
-    if !IsDefined(jm) {
-      return false;
-    }
-    let phaseEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115", "gameJournalQuestPhase");
-    if IsDefined(phaseEntry) && Equals(jm.GetEntryState(phaseEntry), gameJournalEntryState.Active) {
-      return true;
-    }
-    let hanakoEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115/02_meet_hanako", "gameJournalQuestObjective");
-    return IsDefined(hanakoEntry) && Equals(jm.GetEntryState(hanakoEntry), gameJournalEntryState.Active);
+    return true;
   }
 
   private func SendNativePhoneSms(contactPath: String, convPath: String, msgPath: String) -> Bool {
@@ -3352,7 +3360,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) || !this.IsDirectReaperAvailable(qs) {
       return;
     }
-    if qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1 {
+    if qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1 && qs.GetFact(n"q115_active") == 1 {
       this.RestoreNocturneOp55N1();
     }
     qs.SetFact(n"q115_test_def_solo", 1);
@@ -3364,11 +3372,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let objPath: String = "quests/meta/02_sickness/q115/02b_storm_arasaka_tower";
       let pinPath: String = "quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower";
       let objEntry: wref<JournalEntry> = jm.GetEntryByString(objPath, "gameJournalQuestObjective");
-      if IsDefined(objEntry) {
+      if IsDefined(objEntry) && Equals(jm.GetEntryState(objEntry), gameJournalEntryState.Active) {
         jm.ChangeEntryState(objPath, "gameJournalQuestObjective", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       }
       let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
-      if IsDefined(pinEntry) {
+      if IsDefined(pinEntry) && Equals(jm.GetEntryState(pinEntry), gameJournalEntryState.Active) {
         jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       }
       let hanakoPath: String = "quests/meta/02_sickness/q115/02_meet_hanako";
@@ -3614,7 +3622,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(request) || Equals(request.callPhase, questPhoneCallPhase.EndCall) {
       return false;
     }
-    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(GetGameInstance());
+    let gi: GameInstance = GetGameInstance();
+    if EdgerunnersStateSystem.IsDeadRomanceContactId(gi, NameToString(request.caller)) {
+      return true;
+    }
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
     return IsDefined(encSys) && encSys.IsMissionLocked();
   }
 
@@ -10792,6 +10804,100 @@ private func OnTriggerCall(request: ref<questTriggerCallRequest>) -> Void {
     return;
   }
   wrappedMethod(request);
+}
+
+@wrapMethod(NewHudPhoneGameController)
+protected cb func OnPhoneCall(value: Variant) -> Bool {
+  let callInfo: PhoneCallInformation = FromVariant<PhoneCallInformation>(value);
+  if Equals(callInfo.callPhase, questPhoneCallPhase.EndCall) {
+    return wrappedMethod(value);
+  }
+  if Equals(callInfo.callPhase, questPhoneCallPhase.IncomingCall) && !callInfo.isPlayerCalling {
+    if EdgerunnersStateSystem.IsDeadRomanceContactId(GetGameInstance(), NameToString(callInfo.contactName)) {
+      return false;
+    }
+  }
+  return wrappedMethod(value);
+}
+
+@wrapMethod(NewHudPhoneGameController)
+protected cb func OnJournalUpdate(hash: Uint32, className: CName, notifyOption: JournalNotifyOption, changeType: JournalChangeType) -> Bool {
+  if (Equals(className, n"gameJournalPhoneMessage") || Equals(className, n"gameJournalPhoneChoiceEntry"))
+    && IsDefined(this.m_journalMgr) {
+    let entry: wref<JournalEntry> = this.m_journalMgr.GetEntry(hash);
+    if IsDefined(entry) {
+      let cur: wref<JournalEntry> = entry;
+      let contact: wref<JournalContact> = null;
+      let hops: Int32 = 0;
+      while IsDefined(cur) && hops < 4 {
+        contact = cur as JournalContact;
+        if IsDefined(contact) {
+          break;
+        }
+        cur = this.m_journalMgr.GetParentEntry(cur);
+        hops += 1;
+      }
+      if IsDefined(contact) && EdgerunnersStateSystem.IsDeadRomanceContactId(GetGameInstance(), contact.GetId()) {
+        this.m_journalMgr.SetEntryVisited(entry, true);
+        if Equals(className, n"gameJournalPhoneMessage")
+          && Equals(this.m_journalMgr.GetEntryState(entry), gameJournalEntryState.Active) {
+          this.m_journalMgr.ChangeEntryStateByHash(hash, gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+        }
+        return false;
+      }
+    }
+  }
+  return wrappedMethod(hash, className, notifyOption, changeType);
+}
+
+@wrapMethod(NewHudPhoneGameController)
+public func PushSMSNotification(msgEntry: wref<JournalPhoneMessage>, opt action: ref<GenericNotificationBaseAction>) -> Void {
+  if IsDefined(msgEntry) && IsDefined(this.m_journalMgr) {
+    let msgConv: wref<JournalPhoneConversation> = this.m_journalMgr.GetParentEntry(msgEntry) as JournalPhoneConversation;
+    let msgContact: wref<JournalContact> = IsDefined(msgConv)
+      ? this.m_journalMgr.GetParentEntry(msgConv) as JournalContact
+      : null;
+    if IsDefined(msgContact) && EdgerunnersStateSystem.IsDeadRomanceContactId(GetGameInstance(), msgContact.GetId()) {
+      return;
+    }
+  }
+  wrappedMethod(msgEntry, action);
+}
+
+@wrapMethod(MessengerUtils)
+private static func AddContactData(journal: ref<JournalManager>, contactDataArray: script_ref<array<ref<IScriptable>>>, contactEntry: ref<JournalContact>, const trackedEntriesHashList: script_ref<array<Int32>>, includeUnknown: Bool, skipEmpty: Bool, includeWithNoUnread: Bool, includeWithNoReplies: Bool, opt activeDataSync: wref<MessengerContactSyncData>) -> Void {
+  let startIdx: Int32 = ArraySize(Deref(contactDataArray));
+  wrappedMethod(journal, contactDataArray, contactEntry, trackedEntriesHashList, includeUnknown, skipEmpty, includeWithNoUnread, includeWithNoReplies, activeDataSync);
+  if IsDefined(contactEntry) && EdgerunnersStateSystem.IsDeadRomanceContactId(GetGameInstance(), contactEntry.GetId()) {
+    let idx: Int32 = ArraySize(Deref(contactDataArray)) - 1;
+    while idx >= startIdx {
+      let cd: ref<ContactData> = Deref(contactDataArray)[idx] as ContactData;
+      if IsDefined(cd) {
+        ArrayClear(cd.unreadMessages);
+        cd.playerCanReply = false;
+        cd.hasQuestImportantReply = false;
+        cd.questRelated = false;
+        cd.isCallable = false;
+        cd.repliesCount = 0;
+        if Equals(cd.id, "mq055_invite") || Equals(cd.id, "mq055_gift") || !includeWithNoUnread {
+          ArrayErase(Deref(contactDataArray), idx);
+        }
+      }
+      idx -= 1;
+    }
+  }
+}
+
+@wrapMethod(JournalNotificationQueue)
+private func PushQuestNotification(questEntry: wref<JournalQuest>, state: gameJournalEntryState) -> Void {
+  if IsDefined(questEntry) && Equals(questEntry.GetId(), "mq055_romance_apartment") {
+    let gi: GameInstance = GetGameInstance();
+    if EdgerunnersStateSystem.IsAnyRomanceDeadStatic(gi)
+      && !EdgerunnersStateSystem.IsAnyLivingRomanceActiveInMq055Static(gi) {
+      return;
+    }
+  }
+  wrappedMethod(questEntry, state);
 }
 
 @wrapMethod(SaveLocksManager)

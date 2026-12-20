@@ -1,6 +1,19 @@
-# TweakXL Mortal Ally Clones, Vanilla/EP1 Edgerunners Crew Proxies & Bleed-Out Status Effect
-# Pattern-matched to Cyberpunk 2077 2.51 base/EP1 character & status_effect tweaks.
-# Leaves all vanilla Character.* records completely untouched.
+# TweakXL Mortal Ally Clones, Vanilla/EP1 Edgerunners Crew Proxies, Bleed-Out Status Effect
+# & Romance Interest HP Baseline Normalization (strips only VeryHighHealth from Panam & Sobchak).
+# Preserves vanilla Invulnerable/Immortal tags on all vanilla Character.* records.
+
+# =============================================================================
+# 0. Vanilla Romance Interest HP Normalization (1x Vanilla Level-Scaled Baseline)
+# Preserves Invulnerable/Immortal tags; excludes sq027_panam_fpp, sq029_sobchak_vr, sq011_kerry_bot.
+# =============================================================================
+
+Character.Panam:
+  statModifierGroups:
+    - !remove NPCStatPreset.VeryHighHealth
+
+Character.Sobchak:
+  statModifierGroups:
+    - !remove NPCStatPreset.VeryHighHealth
 
 # =============================================================================
 # 1. Mortal Non-Essential Ally Clones (Strip Invulnerable / Immortal / 25x HP)

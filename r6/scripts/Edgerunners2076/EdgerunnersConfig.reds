@@ -686,15 +686,11 @@ public abstract class EdgerunnersConfig {
   // Mortal Ally Health Pools & Combat Clamps (Phase 2 Stat/Damage Integration)
   // ---------------------------------------------------------------------------
 
-  public static func PanamMaxHealth() -> Float {
+  // Aldecaldo ally health & armor for Panam & Mitch (higher durability in Badlands courtyard).
+  public static func AldecaldoAllyMaxHealth() -> Float {
     return 2400.0;
   }
 
-  public static func MitchMaxHealth() -> Float {
-    return 2200.0;
-  }
-
-  // Aldecaldo ally armor for Panam & Mitch (higher durability in Badlands courtyard & Corpo Plaza).
   public static func AldecaldoAllyArmor() -> Float {
     return 180.0;
   }
@@ -726,10 +722,6 @@ public abstract class EdgerunnersConfig {
     return 500.0;
   }
 
-  public static func MaineMaxHealth() -> Float {
-    return 750.0;
-  }
-
   public static func KiwiMaxHealth() -> Float {
     return 2800.0;
   }
@@ -750,6 +742,27 @@ public abstract class EdgerunnersConfig {
   // David's minimum HP ratio clamp (10%) during the "Save Rogue First" hatch-breach window.
   public static func DavidRescueHealthClampRatio() -> Float {
     return 0.10;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Vanilla Romance Interest Level-Scaled HP Multipliers (Option B)
+  // Applied once transiently atop 1x vanilla level-scaled HP (VeryHighHealth stripped).
+  // ---------------------------------------------------------------------------
+
+  public static func RomancePanamHealthMultiplier() -> Float {
+    return 3.2;
+  }
+
+  public static func RomanceRiverHealthMultiplier() -> Float {
+    return 3.0;
+  }
+
+  public static func RomanceJudyHealthMultiplier() -> Float {
+    return 2.5;
+  }
+
+  public static func RomanceKerryHealthMultiplier() -> Float {
+    return 2.2;
   }
 
   // ---------------------------------------------------------------------------
