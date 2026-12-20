@@ -403,21 +403,33 @@ Character.Edgerunners2076_MaxTac_Melee:
   $base: Character.maxtac_melee_ma_elite
   baseAttitudeGroup: enemyHostile
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
 
 Character.Edgerunners2076_MaxTac_Sniper:
   $base: Character.maxtac_sniper_wa_elite
   baseAttitudeGroup: enemyHostile
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
 
 Character.Edgerunners2076_MaxTac_Gunner:
   $base: Character.maxtac_gunner_mb_elite
   baseAttitudeGroup: enemyHostile
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
 
 Character.Edgerunners2076_MaxTac_Rifle:
   $base: Character.maxtac_rifle_ma_elite
   baseAttitudeGroup: enemyHostile
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
 
 Character.Edgerunners2076_NetWatch_Netrunner:
   $base: Character.netwatch_agent_netrunner3_omaha_elite
@@ -447,6 +459,9 @@ Character.Edgerunners2076_MaineMaxTac_RifleMa:
   $base: Character.maxtac_rifle_ma_elite
   baseAttitudeGroup: neutral
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
   abilities:
     - !append-once Ability.IsAggressive
 
@@ -454,6 +469,9 @@ Character.Edgerunners2076_MaineMaxTac_RifleWa:
   $base: Character.maxtac_rifle_wa_elite
   baseAttitudeGroup: neutral
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
   abilities:
     - !append-once Ability.IsAggressive
 
@@ -461,6 +479,9 @@ Character.Edgerunners2076_MaineMaxTac_ShotgunMa:
   $base: Character.maxtac_shotgun_ma_elite
   baseAttitudeGroup: neutral
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
   abilities:
     - !append-once Ability.IsAggressive
 
@@ -468,6 +489,9 @@ Character.Edgerunners2076_MaineMaxTac_SniperWa:
   $base: Character.maxtac_sniper_wa_elite
   baseAttitudeGroup: neutral
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
   abilities:
     - !append-once Ability.IsAggressive
 
@@ -475,11 +499,37 @@ Character.Edgerunners2076_MaineMaxTac_GunnerMb:
   $base: Character.maxtac_gunner_mb_elite
   baseAttitudeGroup: neutral
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
   abilities:
     - !append-once Ability.IsAggressive
 
 Character.Edgerunners2076_MaineMaxTac_MeleeMa:
   $base: Character.maxtac_melee_ma_elite
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+# =============================================================================
+# 3C. Lucy Japantown Scene Weak NetWatch Clones (Neutral Group, Aggressive AI)
+# =============================================================================
+
+Character.Edgerunners2076_LucyNetWatch_Handgun:
+  $base: Character.mws_se5_06_netwatch_handgun_ma
+  rarity: NPCRarity.Weak
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_LucyNetWatch_Rifle:
+  $base: Character.mws_se5_06_netwatch_rifle_ma
+  rarity: NPCRarity.Weak
   baseAttitudeGroup: neutral
   reactionPreset: ReactionPresets.Ganger_Aggressive
   abilities:
@@ -500,7 +550,55 @@ Character.Edgerunners2076_Wraith_Rifle:
   reactionPreset: ReactionPresets.Ganger_Aggressive
 
 # =============================================================================
-# 4. Ally Bleed-Out Rescue Status Effect (6-8s Window Managed by REDscript)
+# 4B. Mikoshi Entrance Elite Arasaka Guards (Smasher Defeated)
+# =============================================================================
+
+Character.Edgerunners2076_MikoshiNinja_Mantis:
+  $base: Character.arasaka_ninja_fmelee3_mantis_ma_elite
+  rarity: NPCRarity.Elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MikoshiNinja_Katana:
+  $base: Character.arasaka_ninja_fmelee3_katana_wa_elite
+  rarity: NPCRarity.Elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MikoshiNetrunner_Ma:
+  $base: Character.arasaka_netrunner_netrunner2_yukimura_ma_rare
+  rarity: NPCRarity.Elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MikoshiNetrunner_Wa:
+  $base: Character.arasaka_netrunner_netrunner2_yukimura_wa_rare
+  rarity: NPCRarity.Elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+# =============================================================================
+# 5. Ally Bleed-Out Rescue Status Effect (6-8s Window Managed by REDscript)
 # =============================================================================
 
 BaseStatusEffect.Edgerunners2076_AllyBleedout:

@@ -467,6 +467,55 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "You walked out on an active cyberpsycho scene in Arroyo, V? MaxTac moved in and zeroed him without you — blew any chance we had of pulling him into rehab. Contract's void. Zero payout.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaMaineAbandoned"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Cyberpsycho Sighting: Japantown Netrunner",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Conv_ReginaLucyJapantown"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V, another Cyberpsycho ping just spiked in Japantown — looks like a rogue netrunner fried two Arasaka agents and NetWatch just cornered her in an apartment courtyard. Sending you the coords now. Check it out.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaLucyPin"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V? The neural-spike telemetry in Japantown dropped off and the NetWatch channel went dead. Did you get eyes on the cyberpsycho?",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaLucyCheckin"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "False alarm, Regina. Not a cyberpsycho — just a sharp netrunner named Lucy cleaning up Arasaka and NetWatch tails.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Reply_ReginaLucyNotPsycho"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Copy that, V — guess NetWatch jumped the gun on the psycho flag. Thanks for checking it out. Closing the Japantown sighting ticket now.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaLucyClosed"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Actually, the scan was not 100% sure about this. Looks like she might not have been psycho after all... anyways, here is your 2000 eddie reward.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_ReginaLucyKilled"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
             "femaleVariant": "Cyberpsycho Sighting: All Foods",
             "maleVariant": "",
             "primaryKey": 0,
@@ -611,6 +660,13 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Msg_PanamBadlandsDrinks"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "NIGHT CITY FREE-ROAM RESTORED",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_HUD_EndingOptOutRestored"
           }
         ]
       }

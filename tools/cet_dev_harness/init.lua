@@ -51,6 +51,13 @@ local EdgerunnersDev = {
     smasherLivePct = -1.0,
     overrideBuff = false,
     smasherDefeated = 0,
+    mikoshiMusic = false,
+    q203OptOut = 0,
+    q204OptOut = 0,
+    epilogueRestored = 0,
+    sceneTier = 0,
+    q204Active = 0,
+    airTrafficOff = 0,
     faceDumpStatus = "",
     posX = 0.0,
     posY = 0.0,
@@ -182,6 +189,9 @@ function EdgerunnersDev.DumpState()
   print("maine_psycho_sms=" .. tostring(getFact("edgerunners_maine_psycho_sms_sent"))
     .. " maine_psycho_done=" .. tostring(getFact("edgerunners_maine_psycho_done"))
     .. " maine_psycho_peaceful=" .. tostring(getFact("edgerunners_maine_psycho_peaceful"))
+    .. " lucy_psycho_brief=" .. tostring(getFact("edgerunners_lucy_psycho_brief_sent"))
+    .. " lucy_psycho_failed=" .. tostring(getFact("edgerunners_lucy_psycho_failed"))
+    .. " lucy_psycho_done=" .. tostring(getFact("edgerunners_lucy_psycho_done"))
     .. " rebecca_psycho_brief=" .. tostring(getFact("edgerunners_rebecca_psycho_brief_sent"))
     .. " rebecca_psycho_failed=" .. tostring(getFact("edgerunners_rebecca_psycho_failed"))
     .. " rebecca_psycho_done=" .. tostring(getFact("edgerunners_rebecca_psycho_done"))
@@ -200,6 +210,16 @@ function EdgerunnersDev.DumpState()
     print("mortality DavidClamp=" .. tostring(mortSys:IsDavidClampActive())
       .. " PanamBleed=" .. tostring(mortSys:GetPanamBleedoutRemaining())
       .. " MitchBleed=" .. tostring(mortSys:GetMitchBleedoutRemaining()))
+  end
+  local encSys = getSystem(EdgerunnersDev.encounterSystemName)
+  if encSys then
+    print("apartment vanilla_cyberpsychos=" .. tostring(encSys:GetVanillaReginaCyberpsychoCount())
+      .. " in_apartment=" .. tostring(encSys:IsPlayerCurrentlyInApartment())
+      .. " apt_idx=" .. tostring(encSys:GetCurrentApartmentIndex())
+      .. " apt_raid_pending=" .. tostring(encSys:IsApartmentRaidPending())
+      .. " apt_raid_alive=" .. tostring(encSys:GetAliveApartmentRaidMaxTacCount())
+      .. " apt_raid_cd=" .. tostring(encSys:IsApartmentRaidCooldownActive())
+      .. string.format(" apt_raid_cd_hrs=%.1f", encSys:GetApartmentRaidCooldownHoursRemaining()))
   end
 end
 
@@ -253,11 +273,19 @@ local function refreshUiState()
   s.smasherLivePct = castSys:GetLiveSmasherHealthPercent()
   s.overrideBuff = encSys:IsOverrideBuffActive()
   s.smasherDefeated = getFact("edgerunners_smasher_defeated")
+  s.mikoshiMusic = encSys:IsMikoshiMusicPlaying()
+  s.q203OptOut = getFact("edgerunners_q203_opt_out")
+  s.q204OptOut = getFact("edgerunners_q204_opt_out")
+  s.epilogueRestored = getFact("edgerunners_epilogue_freeroam_restored")
+  s.q204Active = getFact("q204_active")
+  s.airTrafficOff = getFact("air_traffic_off")
 
   local player = Game.GetPlayer()
   if player then
     local p = player:GetWorldPosition()
     s.posX, s.posY, s.posZ = p.x, p.y, p.z
+    local okTier, tierVal = pcall(function() return PlayerPuppet.GetSceneTier(player) end)
+    s.sceneTier = okTier and tonumber(tierVal) or 0
   end
 end
 
@@ -342,6 +370,10 @@ registerForEvent("onDraw", function()
     if ImGui.Button("Trigger Revenge Ambush") then
       queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:StartRevengeAmbushTest() end end)
     end
+    ImGui.SameLine()
+    if ImGui.Button("Trigger Apartment MaxTac Raid") then
+      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:DevTriggerApartmentMaxTacRaid() end end)
+    end
 
     ImGui.Separator()
     ImGui.Text("Map Teleports (Safe Offset Outside Triggers)")
@@ -379,6 +411,10 @@ registerForEvent("onDraw", function()
 
     if ImGui.Button("TP: Maine Cyberpsycho") then
       queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToGroundSafe(-742.0, -1558.0, 7.55, -117.0) end end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("TP: Japantown (Lucy)") then
+      queueAction(function() local c = getSystem(EdgerunnersDev.castSystemName); if c then c:TeleportToLucyApproach() end end)
     end
     ImGui.SameLine()
     if ImGui.Button("TP: All Foods (Rebecca)") then
@@ -506,6 +542,10 @@ registerForEvent("onDraw", function()
       queueAction(dumpPlayerFacePreset)
     end
     ImGui.SameLine()
+    if ImGui.Button("Test Mikoshi Music (Play/Stop)") then
+      queueAction(function() local e = getSystem(EdgerunnersDev.encounterSystemName); if e then e:DevToggleMikoshiMusic() end end)
+    end
+    ImGui.SameLine()
     if ImGui.Button("Reset Story") then
       queueAction(function()
         local e = getSystem(EdgerunnersDev.encounterSystemName)
@@ -548,12 +588,60 @@ registerForEvent("onDraw", function()
     ))
     local liveStr = s.smasherLivePct >= 0.0 and string.format("%d%%", math.ceil(s.smasherLivePct)) or "--"
     ImGui.Text(string.format(
-      "Aldec:%d | Dead P:%d M:%d R:%d D:%d | David HP:%d%% (%ds) | Faraday SMS:%d Reply:%d Kill:%d | Smasher Target:%d%% Live:%s | OvBuff:%s Dead:%d",
+      "Aldec:%d | Dead P:%d M:%d R:%d D:%d | David HP:%d%% (%ds) | Faraday SMS:%d Reply:%d Kill:%d | Smasher Target:%d%% Live:%s | OvBuff:%s Dead:%d | MikoshiMusic:%s",
       s.aldecDeploy, s.panamDead, s.mitchDead, s.rogueDead, s.davidDead,
       s.davidStartPct, s.davidSecLeft,
       s.faradaySms, s.faradayReply, s.faradayKill, s.smasherTargetPct, liveStr,
-      tostring(s.overrideBuff), s.smasherDefeated
+      tostring(s.overrideBuff), s.smasherDefeated, tostring(s.mikoshiMusic)
     ))
+    ImGui.Separator()
+    ImGui.Text("5. Epilogue Opt-Out (q203/q204)")
+    ImGui.Text(string.format(
+      "q203_opt_out:%d | q204_opt_out:%d | restored:%d | SceneTier:%d | q204_active:%d | air_traffic_off:%d",
+      s.q203OptOut, s.q204OptOut, s.epilogueRestored, s.sceneTier, s.q204Active, s.airTrafficOff
+    ))
+    if ImGui.Button("Trigger q203 Opt-Out Restore") then
+      queueAction(function()
+        local qs = Game.GetQuestsSystem()
+        if qs then
+          qs:SetFactStr("edgerunners_epilogue_freeroam_restored", 0)
+          qs:SetFactStr("edgerunners_q203_opt_out", 1)
+        end
+        local fb = getSystem(EdgerunnersDev.feedbackSystemName)
+        if fb then fb:StartEpilogueOptOutRestorePoll(false) end
+      end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("Trigger q204 Opt-Out Restore") then
+      queueAction(function()
+        local qs = Game.GetQuestsSystem()
+        if qs then
+          qs:SetFactStr("edgerunners_epilogue_freeroam_restored", 0)
+          qs:SetFactStr("edgerunners_q204_opt_out", 1)
+        end
+        local fb = getSystem(EdgerunnersDev.feedbackSystemName)
+        if fb then fb:StartEpilogueOptOutRestorePoll(true) end
+      end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("Run RestoreWorldAfterEndingOptOut") then
+      queueAction(function()
+        local fb = getSystem(EdgerunnersDev.feedbackSystemName)
+        if fb then fb:RestoreWorldAfterEndingOptOut() end
+      end)
+    end
+    ImGui.SameLine()
+    if ImGui.Button("Reset Opt-Out Facts") then
+      queueAction(function()
+        local qs = Game.GetQuestsSystem()
+        if qs then
+          qs:SetFactStr("edgerunners_q203_opt_out", 0)
+          qs:SetFactStr("edgerunners_q204_opt_out", 0)
+          qs:SetFactStr("edgerunners_epilogue_freeroam_restored", 0)
+        end
+      end)
+    end
+
     if s.faceDumpStatus ~= "" then
       ImGui.Text("Face Dump: " .. s.faceDumpStatus)
     end

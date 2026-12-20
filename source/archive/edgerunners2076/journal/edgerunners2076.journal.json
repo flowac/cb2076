@@ -974,6 +974,27 @@
                                     "value": "Edgerunners2076_Journal_SMS_ReginaMaineLethal"
                                   }
                                 }
+                              },
+                              {
+                                "HandleId": "95",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_maine_abandoned",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaMaineAbandoned"
+                                  }
+                                }
                               }
                             ],
                             "id": "edgerunners_maine_psycho",
@@ -981,6 +1002,128 @@
                             "title": {
                               "unk1": "0",
                               "value": "Edgerunners2076_Journal_Conv_ReginaMainePsycho"
+                            }
+                          }
+                        },
+                        {
+                          "HandleId": "84",
+                          "Data": {
+                            "$type": "gameJournalPhoneConversation",
+                            "entries": [
+                              {
+                                "HandleId": "85",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_lucy_pin",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaLucyPin"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "86",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_lucy_checkin",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaLucyCheckin"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "87",
+                                "Data": {
+                                  "$type": "gameJournalPhoneChoiceGroup",
+                                  "entries": [
+                                    {
+                                      "HandleId": "88",
+                                      "Data": {
+                                        "$type": "gameJournalPhoneChoiceEntry",
+                                        "id": "reply_regina_lucy_not_psycho",
+                                        "isQuestImportant": 1,
+                                        "journalEntryOverrideDataList": [],
+                                        "questCondition": null,
+                                        "text": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Reply_ReginaLucyNotPsycho"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "id": "ch_regina_lucy_reply",
+                                  "journalEntryOverrideDataList": []
+                                }
+                              },
+                              {
+                                "HandleId": "89",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_lucy_closed",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaLucyClosed"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "90",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_regina_lucy_killed",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_ReginaLucyKilled"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "edgerunners_lucy_japantown",
+                            "journalEntryOverrideDataList": [],
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_Conv_ReginaLucyJapantown"
                             }
                           }
                         },

@@ -66,6 +66,10 @@ public final class EdgerunnersFacts {
   public static func MainePsychoSmsSent() -> CName { return n"edgerunners_maine_psycho_sms_sent"; }
   public static func MainePsychoDone() -> CName { return n"edgerunners_maine_psycho_done"; }
   public static func MainePsychoPeaceful() -> CName { return n"edgerunners_maine_psycho_peaceful"; }
+  public static func MainePsychoAbandoned() -> CName { return n"edgerunners_maine_psycho_abandoned"; }
+  public static func LucyPsychoBriefSent() -> CName { return n"edgerunners_lucy_psycho_brief_sent"; }
+  public static func LucyPsychoFailed() -> CName { return n"edgerunners_lucy_psycho_failed"; }
+  public static func LucyPsychoDone() -> CName { return n"edgerunners_lucy_psycho_done"; }
   public static func RebeccaPsychoBriefSent() -> CName { return n"edgerunners_rebecca_psycho_brief_sent"; }
   public static func RebeccaPsychoFailed() -> CName { return n"edgerunners_rebecca_psycho_failed"; }
   public static func RebeccaPsychoDone() -> CName { return n"edgerunners_rebecca_psycho_done"; }
@@ -78,6 +82,9 @@ public final class EdgerunnersFacts {
   public static func RevengeAmbushDone() -> CName { return n"edgerunners_revenge_ambush_done"; }
   public static func RevengeAmbushCdActive() -> CName { return n"edgerunners_revenge_ambush_cd_active"; }
   public static func RevengeAmbushCdSec() -> CName { return n"edgerunners_revenge_ambush_cd_sec"; }
+  public static func AptRaidCdSet() -> CName { return n"edgerunners_apt_raid_cd_set"; }
+  public static func AptRaidCdDay() -> CName { return n"edgerunners_apt_raid_cd_day"; }
+  public static func AptRaidCdSec() -> CName { return n"edgerunners_apt_raid_cd_sec"; }
 
   // --- Badlands 2-Minute Extraction (Triggers: written by WolvenKit / CET) ---
   public static func TriggerStartExtraction() -> CName { return n"edgerunners_trigger_start_extraction"; }
@@ -123,6 +130,8 @@ public final class EdgerunnersFacts {
   public static func RelicSeizureActive() -> CName { return n"edgerunners_relic_seizure_active"; }
   public static func DavidStabilized() -> CName { return n"edgerunners_david_stabilized"; }
   public static func DavidDead() -> CName { return n"edgerunners_david_dead"; }
+  public static func DavidStatus() -> CName { return n"edgerunners_david_status"; }
+  public static func ClaireDrinkRestored() -> CName { return n"edgerunners_claire_drink_restored"; }
   public static func DavidCountdownActive() -> CName { return n"edgerunners_david_countdown_active"; }
   public static func DavidCountdownStarted() -> CName { return n"edgerunners_david_countdown_started"; }
   public static func DavidSecondsLeft() -> CName { return n"edgerunners_david_seconds_left"; }
@@ -142,6 +151,8 @@ public final class EdgerunnersFacts {
   public static func FaradaySmsSecondsLeft() -> CName { return n"edgerunners_faraday_sms_seconds_left"; }
   public static func FaradayReplyChoice() -> CName { return n"edgerunners_faraday_reply_choice"; }
   public static func FaradayTraceKilled() -> CName { return n"edgerunners_faraday_trace_killed"; }
+  public static func FaradayTraceLockActive() -> CName { return n"edgerunners_faraday_trace_lock_active"; }
+  public static func SpikedBdLockActive() -> CName { return n"edgerunners_spiked_bd_lock_active"; }
   public static func DevilTrapArmed() -> CName { return n"edgerunners_devil_trap_armed"; }
   public static func TriggerDirectReaper() -> CName { return n"edgerunners_trigger_direct_reaper"; }
   public static func DevSkipToMikoshi() -> CName { return n"edgerunners_dev_skip_to_mikoshi"; }
@@ -153,6 +164,12 @@ public final class EdgerunnersFacts {
   public static func CreditsSkipPanam() -> CName { return n"edgerunners_credits_skip_panam"; }
   public static func CreditsSkipMitch() -> CName { return n"edgerunners_credits_skip_mitch"; }
   public static func CreditsSkipRogue() -> CName { return n"edgerunners_credits_skip_rogue"; }
+
+  // --- Epilogue Opt-Outs (q203 Mr. Blue Eyes & q204 Johnny Bus; 0 = vanilla) ---
+  public static func Q203OptOut() -> CName { return n"edgerunners_q203_opt_out"; }
+  public static func Q203LeftAfterlife() -> CName { return n"edgerunners_q203_left_afterlife"; }
+  public static func Q204OptOut() -> CName { return n"edgerunners_q204_opt_out"; }
+  public static func EpilogueFreeroamRestored() -> CName { return n"edgerunners_epilogue_freeroam_restored"; }
 }
 
 // =============================================================================
@@ -367,10 +384,25 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelRevengeAmbushCooldownTimer();
     this.m_sessionInitialized = false;
 
+    this.BackfillDavidStatusFacts();
+    this.SyncPostMikoshiJohnnySuppression();
+
     let gi: GameInstance = this.GetGameInstance();
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
     if IsDefined(ps) && IsDefined(ps.GetLocalPlayerMainGameObject()) {
       this.InitializeSessionState();
+    }
+  }
+
+  private func BackfillDavidStatusFacts() -> Void {
+    if this.GetFact(EdgerunnersFacts.DavidDead()) == 1 && this.GetFact(EdgerunnersFacts.DavidStatus()) == 0 {
+      let legacyStatus: Int32 = this.GetFact(EdgerunnersFacts.SmasherAttempted()) == 1 ? 3 : 2;
+      this.SetFact(EdgerunnersFacts.DavidStatus(), legacyStatus);
+    }
+    if this.GetFact(EdgerunnersFacts.DavidStabilized()) == 1
+      && this.GetFact(EdgerunnersFacts.DavidDead()) == 0
+      && this.GetFact(EdgerunnersFacts.DavidStatus()) < 4 {
+      this.SetFact(EdgerunnersFacts.DavidStatus(), 4);
     }
   }
 
@@ -410,6 +442,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
       this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
     }
+
+    // Backfill legacy saves before computing derived facts.
+    this.BackfillDavidStatusFacts();
 
     // Recompute all derived q115 / credits / Embers trap facts from current state.
     this.SyncRooftopAndCreditsFacts();
@@ -678,7 +713,65 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public const func IsDavidDead() -> Bool {
-    return this.GetFact(EdgerunnersFacts.DavidDead()) == 1;
+    let status: Int32 = this.GetFact(EdgerunnersFacts.DavidStatus());
+    return this.GetFact(EdgerunnersFacts.DavidDead()) == 1 || status == 2 || status == 3;
+  }
+
+  public static func IsDavidDead(gi: GameInstance) -> Bool {
+    if !GameInstance.IsValid(gi) {
+      return false;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return false;
+    }
+    let status: Int32 = qs.GetFact(EdgerunnersFacts.DavidStatus());
+    return qs.GetFact(EdgerunnersFacts.DavidDead()) == 1 || status == 2 || status == 3;
+  }
+
+  public func MarkDavidQuestStarted() -> Void {
+    if this.GetFact(EdgerunnersFacts.DavidStatus()) == 0 && this.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
+      this.SetFact(EdgerunnersFacts.DavidStatus(), 1);
+    }
+  }
+
+  public static func IsPostMikoshiJohnnySuppressed(gi: GameInstance) -> Bool {
+    if !GameInstance.IsValid(gi) {
+      return false;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return false;
+    }
+
+    // Playable-Johnny & active-q204 guards (never suppress during playable Johnny or active q204).
+    if qs.GetFact(n"q204_active") == 1 && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0 {
+      return false;
+    }
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    if IsDefined(ps) {
+      let localPlayer: ref<PlayerPuppet> = ps.GetLocalPlayerMainGameObject() as PlayerPuppet;
+      if IsDefined(localPlayer) && localPlayer.GetRecordID() == t"Character.johnny_replacer" {
+        return false;
+      }
+    }
+    if qs.GetFact(n"isPlayerPossessedByJohnny") != 0 && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0 {
+      return false;
+    }
+
+    return qs.GetFact(EdgerunnersFacts.Q203OptOut()) >= 1
+      || qs.GetFact(EdgerunnersFacts.Q204OptOut()) >= 1
+      || qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) >= 1
+      || qs.GetFact(n"q201_done") >= 1
+      || qs.GetFact(n"q202_done") >= 1
+      || qs.GetFact(n"q203_done") >= 1
+      || qs.GetFact(n"q204_done") >= 1;
+  }
+
+  public func SyncPostMikoshiJohnnySuppression() -> Void {
+    if EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(this.GetGameInstance()) {
+      this.SetFact(n"passenger_johnnyisaway", 1);
+    }
   }
 
   public func RecordRebeccaDeath() -> Void {
@@ -991,12 +1084,19 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   // Returns true if David is stabilized (override looted & rescue not failed).
   // Returns false and activates the 5.0 km Badlands ghost ping ONLY if V extracted without looting.
   public func RequestDavidStabilization() -> Bool {
+    if this.GetFact(EdgerunnersFacts.DavidDead()) == 1 {
+      this.DebugLog("David stabilization denied (David is already dead).");
+      return false;
+    }
     let questFailed: Int32 = this.GetFact(EdgerunnersFacts.QuestFailed());
     let hasOverride: Int32 = this.GetFact(EdgerunnersFacts.OverridePickedUp());
     let outcome: Int32 = this.GetFact(EdgerunnersFacts.ExtractionOutcome());
 
     if hasOverride == 1 && questFailed == 0 {
       this.SetFact(EdgerunnersFacts.DavidStabilized(), 1);
+      if this.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
+        this.SetFact(EdgerunnersFacts.DavidStatus(), 4);
+      }
       this.SetFact(EdgerunnersFacts.GhostPingActive(), 0);
       this.SyncRooftopAndCreditsFacts();
       this.DebugLog("David stabilized using Cyberskeleton Limiter Override & Apex Counter-ICE.");
@@ -1082,6 +1182,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
   // Rogue's death immediately triggers Johnny's rage Relic seizure and locks out The Sun + Reaper.
   public func RecordRogueDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.RogueDead()) == 1 {
+      return;
+    }
     this.SetFact(EdgerunnersFacts.RogueDead(), 1);
     this.SetFact(EdgerunnersFacts.RelicSeizureActive(), 1);
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
@@ -1101,12 +1204,24 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public func RecordDavidDeath() -> Void {
+    this.RecordDavidDeathWithCause(false);
+  }
+
+  public func RecordDavidDeathWithCause(fromCountdown: Bool) -> Void {
+    if this.GetFact(EdgerunnersFacts.DavidDead()) == 1 {
+      return;
+    }
     this.CancelDavidCountdownTimer();
     this.SetFact(EdgerunnersFacts.DavidCountdownActive(), 0);
     this.CancelFaradaySmsCountdownTimer();
     this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
     this.SetFact(EdgerunnersFacts.FaradaySmsSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.DavidDead(), 1);
+    if fromCountdown {
+      this.SetFact(EdgerunnersFacts.DavidStatus(), 2);
+    } else if this.GetFact(EdgerunnersFacts.DavidStatus()) != 2 {
+      this.SetFact(EdgerunnersFacts.DavidStatus(), 3);
+    }
     let gi: GameInstance = this.GetGameInstance();
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     if IsDefined(castSys) { castSys.KillCastRole(EdgerunnersCastRole.David); }
@@ -1115,10 +1230,11 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     if IsDefined(encSys) {
       encSys.OnDavidDied();
     }
-    this.DebugLog("David Martinez died.");
+    this.DebugLog(s"David Martinez died (fromCountdown=\(fromCountdown)).");
   }
 
   public func StartDavidCountdown() -> Void {
+    this.MarkDavidQuestStarted();
     if this.GetFact(EdgerunnersFacts.DavidCountdownStarted()) == 1
       || this.GetFact(EdgerunnersFacts.DavidDead()) == 1
       || this.GetFact(EdgerunnersFacts.SmasherAttempted()) == 1 {
@@ -1164,7 +1280,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     if this.GetFact(EdgerunnersFacts.SmasherAttempted()) == 1 || this.GetFact(EdgerunnersFacts.DavidDead()) == 1 {
       return;
     }
-    this.RecordDavidDeath();
+    this.RecordDavidDeathWithCause(true);
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
     if IsDefined(encSys) {
       encSys.OnDavidCountdownExpired();
@@ -1499,10 +1615,66 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     return this.GetFact(EdgerunnersFacts.MainePsychoPeaceful()) == 1;
   }
 
+  public const func IsMainePsychoAbandoned() -> Bool {
+    return this.GetFact(EdgerunnersFacts.MainePsychoAbandoned()) == 1;
+  }
+
   public func RecordMainePsychoCompleted(peaceful: Bool) -> Void {
     this.SetFact(EdgerunnersFacts.MainePsychoDone(), 1);
     this.SetFact(EdgerunnersFacts.MainePsychoPeaceful(), this.BoolToInt(peaceful));
+    this.SetFact(EdgerunnersFacts.MainePsychoAbandoned(), 0);
     this.DebugLog(s"Maine Cyberpsycho Sighting completed (peaceful=\(peaceful)).");
+  }
+
+  public func RecordMainePsychoAbandoned() -> Void {
+    this.SetFact(EdgerunnersFacts.MaineDead(), 1);
+    this.SetFact(EdgerunnersFacts.MainePsychoDone(), 1);
+    this.SetFact(EdgerunnersFacts.MainePsychoPeaceful(), 0);
+    this.SetFact(EdgerunnersFacts.MainePsychoAbandoned(), 1);
+    this.DebugLog("Maine Cyberpsycho Sighting abandoned: Maine killed by MaxTac (0 payout).");
+  }
+
+  // Read-only vanilla Act 1 gate for Kiwi in Afterlife (NEVER touches watson_prolog_lock).
+  // Unlocks as soon as V finishes Vik's ripperdoc visit (q001_ripperdoc_done >= 1) and enters
+  // Act 1 Watson free-roam (or on later Act 1/2 saves, or if Edgerunners story already progressed).
+  public const func IsKiwiQuestUnlocked() -> Bool {
+    if this.GetFact(n"q001_ripperdoc_done") >= 1
+      || this.GetFact(n"q005_done") >= 1
+      || this.GetFact(n"q101_done") >= 1 {
+      return true;
+    }
+    if this.GetFact(EdgerunnersFacts.Act1Path()) > 0
+      || this.GetFact(EdgerunnersFacts.HoneypotExposed()) == 1
+      || this.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 1 {
+      return true;
+    }
+    return false;
+  }
+
+  public const func IsLucyPsychoBriefSent() -> Bool {
+    return this.GetFact(EdgerunnersFacts.LucyPsychoBriefSent()) == 1;
+  }
+
+  public func RecordLucyPsychoBriefSent() -> Void {
+    this.SetFact(EdgerunnersFacts.LucyPsychoBriefSent(), 1);
+  }
+
+  public const func IsLucyPsychoFailed() -> Bool {
+    return this.GetFact(EdgerunnersFacts.LucyPsychoFailed()) == 1;
+  }
+
+  public func RecordLucyPsychoFailed() -> Void {
+    this.SetFact(EdgerunnersFacts.LucyPsychoFailed(), 1);
+    this.DebugLog("Lucy Japantown fake Cyberpsycho Sighting failed -> Regina reply thread armed.");
+  }
+
+  public const func IsLucyPsychoDone() -> Bool {
+    return this.GetFact(EdgerunnersFacts.LucyPsychoDone()) == 1;
+  }
+
+  public func RecordLucyPsychoDone() -> Void {
+    this.SetFact(EdgerunnersFacts.LucyPsychoDone(), 1);
+    this.DebugLog("Lucy Japantown fake Cyberpsycho Sighting resolved.");
   }
 
   public const func IsRebeccaPsychoBriefSent() -> Bool {
@@ -1729,11 +1901,20 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelDavidCountdownTimer();
     this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelReginaLucyWarnCountdownTimer();
     this.CancelRevengeAmbushCooldown();
     this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
     this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.TriageActive(), 0);
     this.SetFact(EdgerunnersFacts.TriageSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.DavidCountdownActive(), 0);
+    this.SetFact(EdgerunnersFacts.DavidSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
+    this.SetFact(EdgerunnersFacts.FaradaySmsSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 0);
+    this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 0);
   }
 
   // Resets only Badlands extraction facts when replaying the Badlands gauntlet on the same save.
@@ -1790,6 +1971,10 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.MainePsychoSmsSent(), 0);
     this.SetFact(EdgerunnersFacts.MainePsychoDone(), 0);
     this.SetFact(EdgerunnersFacts.MainePsychoPeaceful(), 0);
+    this.SetFact(EdgerunnersFacts.MainePsychoAbandoned(), 0);
+    this.SetFact(EdgerunnersFacts.LucyPsychoBriefSent(), 0);
+    this.SetFact(EdgerunnersFacts.LucyPsychoFailed(), 0);
+    this.SetFact(EdgerunnersFacts.LucyPsychoDone(), 0);
     this.SetFact(EdgerunnersFacts.RebeccaPsychoBriefSent(), 0);
     this.SetFact(EdgerunnersFacts.RebeccaPsychoFailed(), 0);
     this.SetFact(EdgerunnersFacts.RebeccaPsychoDone(), 0);
@@ -1825,6 +2010,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.RelicSeizureActive(), 0);
     this.SetFact(EdgerunnersFacts.DavidStabilized(), 0);
     this.SetFact(EdgerunnersFacts.DavidDead(), 0);
+    this.SetFact(EdgerunnersFacts.DavidStatus(), 0);
+    this.SetFact(EdgerunnersFacts.ClaireDrinkRestored(), 0);
     this.CancelDavidCountdownTimer();
     this.SetFact(EdgerunnersFacts.DavidCountdownActive(), 0);
     this.SetFact(EdgerunnersFacts.DavidCountdownStarted(), 0);
@@ -1851,6 +2038,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.FaradaySmsSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.FaradayReplyChoice(), 0);
     this.SetFact(EdgerunnersFacts.FaradayTraceKilled(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayTraceLockActive(), 0);
+    this.SetFact(EdgerunnersFacts.SpikedBdLockActive(), 0);
     this.SetFact(EdgerunnersFacts.DevilTrapArmed(), 0);
     this.SetFact(EdgerunnersFacts.TriggerDirectReaper(), 0);
     this.SetFact(EdgerunnersFacts.DevSkipToMikoshi(), 0);
@@ -1858,7 +2047,15 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
     this.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
     this.SetFact(EdgerunnersFacts.HudTrackerSeq(), 0);
+    this.SetFact(EdgerunnersFacts.Q203OptOut(), 0);
+    this.SetFact(EdgerunnersFacts.Q203LeftAfterlife(), 0);
+    this.SetFact(EdgerunnersFacts.Q204OptOut(), 0);
+    this.SetFact(EdgerunnersFacts.EpilogueFreeroamRestored(), 0);
+    this.SetFact(n"passenger_johnnyisaway", 0);
     this.SetFact(EdgerunnersFacts.PanamDrinksSmsSent(), 0);
+    this.SetFact(EdgerunnersFacts.AptRaidCdSet(), 0);
+    this.SetFact(EdgerunnersFacts.AptRaidCdDay(), 0);
+    this.SetFact(EdgerunnersFacts.AptRaidCdSec(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 
@@ -1911,6 +2108,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.CreditsSkipPanam(), panamDead == 1 ? 1 : 0);
     this.SetFact(EdgerunnersFacts.CreditsSkipMitch(), mitchDead == 1 ? 1 : 0);
     this.SetFact(EdgerunnersFacts.CreditsSkipRogue(), rogueDead == 1 ? 1 : 0);
+
+    // Layer 1 post-Mikoshi Johnny car-passenger suppression.
+    this.SyncPostMikoshiJohnnySuppression();
 
     this.m_isSyncing = false;
   }

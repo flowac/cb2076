@@ -20,7 +20,7 @@ function Sync-Folder {
     $dst = Join-Path $RepoDir $RelPath
     if (-not (Test-Path -LiteralPath $src)) { return }
     New-Item -ItemType Directory -Path $dst -Force | Out-Null
-    & robocopy $src $dst /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XF "*.zip" "*.log" "*.tmp" "*.bak" "edgerunners2076_v_preset_dump.txt" | Out-Null
+    & robocopy $src $dst /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /NP /XF "*.zip" "*.log" "*.tmp" "*.bak" "edgerunners2076_v_preset_dump.txt" "Edgerunners2076_Audio.archive" | Out-Null
     if ($LASTEXITCODE -ge 8) {
         throw "robocopy failed for '$RelPath' with exit code $LASTEXITCODE"
     }
@@ -32,7 +32,7 @@ foreach ($dir in @("docs", "r6", "source", "archive", "tools\cet_dev_harness")) 
 }
 
 # Sync root mod files (preserves LICENSE and .gitignore in RepoDir).
-foreach ($file in @("README.md", "design.txt")) {
+foreach ($file in @("README.md", "design.txt", "nocop55n1_b5.mp3")) {
     $srcFile = Join-Path $SourceDir $file
     if (Test-Path -LiteralPath $srcFile) {
         Copy-Item -LiteralPath $srcFile -Destination (Join-Path $RepoDir $file) -Force

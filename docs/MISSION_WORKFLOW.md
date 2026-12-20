@@ -12,10 +12,10 @@ Practical workflow for adding or modifying encounters, mappins, journal objectiv
 | --- | --- |
 | `r6/scripts/Edgerunners2076/EdgerunnersConfig.reds` | Static tunables: timers, world `Vector4` anchors, trigger radii, HP/armor/resistances, defaults. |
 | `r6/scripts/Edgerunners2076/EdgerunnersStateSystem.reds` | Enums, `EdgerunnersFacts` (`n"edgerunners_*"`), countdown `DelayCallback`s, `QuestsSystem` state transitions, `ResetAllStoryFacts()`, derived `q115`/credits facts. |
-| `r6/scripts/Edgerunners2076/EdgerunnersMortalitySystem.reds` | `EdgerunnersRecords`, mortal cast stats/godmode stripping, Panam/Mitch bleed-out, David 10% clamp, friendly-fire & quickhack hooks, `IsPrevention()` & threat rebalancing. |
+| `r6/scripts/Edgerunners2076/EdgerunnersMortalitySystem.reds` | `EdgerunnersRecords`, mortal cast stats/godmode stripping, Panam/Mitch bleed-out, David 10% clamp, friendly-fire & quickhack hooks, `IsPrevention()`, threat rebalancing, and V's apartment safe-zone/wanted-wipe hooks. |
 | `r6/scripts/Edgerunners2076/EdgerunnersFeedbackSystem.reds` | Relic seizure, Faraday 3s netrunner trace/vehicle unmount/flatline, `ResolveLocalizedOrFallback`, HUD warnings/popups/SMS, `MenuScenario_FinalBoards` hooks. |
-| `r6/scripts/Edgerunners2076/EdgerunnersCastSystem.reds` | `PreventionSpawnSystem` cast spawner, attitude-isolated spawns, custom appearance scheduling, overhead/world mappin styling, nameplates/scanner, V preset dump, ground-safe teleports. |
-| `r6/scripts/Edgerunners2076/EdgerunnersEncounterSystem.reds` | Encounter director: world progression watches, lazy proximity spawn/despawn, Badlands/Corpo Plaza/Afterlife/Gas Station/Kabuki NCPD scenes, `DialogChoiceHubs`, native `.journal` sync, QuestTracker HUD & Nocturne suppression. |
+| `r6/scripts/Edgerunners2076/EdgerunnersCastSystem.reds` | `PreventionSpawnSystem` cast spawner, attitude-isolated spawns, custom appearance scheduling, overhead/world mappin styling, nameplates/scanner, V preset dump, `QueryFilter` ground-safe teleports. |
+| `r6/scripts/Edgerunners2076/EdgerunnersEncounterSystem.reds` | Encounter director: world progression watches, lazy proximity spawn/despawn, Badlands/Corpo Plaza/Afterlife/Gas Station/Maine/Lucy/Rebecca/Northside NCPD/Revenge Chase/V's Apartments scenes, `DialogChoiceHubs`, native `.journal` sync, QuestTracker HUD & Nocturne suppression. |
 | `r6/tweaks/Edgerunners2076/edgerunners_npcs.yaml` | TweakXL character records (`Character.Edgerunners2076_*`), equipment groups, abilities, and custom appearance bindings. |
 | `r6/tweaks/Edgerunners2076/edgerunners_items.yaml` | TweakXL quest/loot items (`Items.Edgerunners2076_*`) with `entityName`, `appearanceName`, and `LocKey#` refs. |
 | `source/archive/edgerunners2076/localization/en-us/onscreens.json` | CR2W localization source (`secondaryKey` -> English text) packed into `Edgerunners2076_Loc.archive`. |
@@ -25,6 +25,7 @@ Practical workflow for adding or modifying encounters, mappins, journal objectiv
 | `tools/build_loc_archive.ps1` | Builds `archive/pc/mod/Edgerunners2076_Loc.archive` from `onscreens.json`. |
 | `tools/build_journal_archive.ps1` | Validates `.journal.json`, emits Afterlife seat `worldStreamingSector`/`worldStreamingBlock`, packs `Edgerunners2076_Journal.archive`. |
 | `tools/build_cast_archive.ps1` | Unified 5-character outfit/rig/morph/texture builder producing `archive/pc/mod/Edgerunners2076.archive`. |
+| `tools/build_endgame_archive.ps1` | Patches vanilla `q115` `.questphase` graphs (Direct Reaper, Embers trap, Smasher skip) into `archive/pc/mod/Edgerunners2076_Endgame.archive`. |
 | `tools/build_vanilla_index.ps1` | Portable local-only generator writing 6 vanilla 2.51 indexes to `tools/refs/vanilla_index/`. |
 | `tools/verify_phase1.ps1` | CI/verification gate checking REDscript, TweakXL, `.journal.json`, `.xl`, `.archive`, fact registry parity, and CET harness system names. |
 | `tools/cet_dev_harness/init.lua` | Cyber Engine Tweaks live-testing overlay, jump/trigger shortcuts, `DumpLive()`, and `Dump V Face`. |
@@ -41,6 +42,7 @@ Run from repository root in Windows PowerShell (`powershell -NoProfile -Executio
 | `.\tools\build_loc_archive.ps1` | After any edit to `source/archive/edgerunners2076/localization/en-us/onscreens.json`. |
 | `.\tools\build_journal_archive.ps1` | After any edit to `source/archive/edgerunners2076/journal/edgerunners2076.journal.json` or the Afterlife seat workspot. |
 | `.\tools\build_cast_archive.ps1` | After any custom cast appearance, mesh, rig, morph, or texture change. |
+| `.\tools\build_endgame_archive.ps1` | After any `q115` endgame `.questphase` patch change (`Edgerunners2076_Endgame.archive`). |
 | `.\tools\verify_phase1.ps1` | **Always** before finishing any code, tweak, journal, loc, or CET harness change (must report `ALL PHASE 1 CHECKS PASSED.`). |
 | `.\tools\build_vanilla_index.ps1` | On-demand (or after a game patch) to refresh local `tools/refs/vanilla_index/` lookups. |
 
@@ -65,7 +67,7 @@ Run from repository root in Windows PowerShell (`powershell -NoProfile -Executio
 | `ResetAllStoryFacts()` | Resets every `edgerunners_*` fact to `0`, resets `.journal` entries to `Inactive`, restores Nocturne Op55N1. |
 
 ### 3.2 Mappin / NCPD Scanner Hustle / Native Journal Objective
-- **Native NCPD Scanner POI Pin** (e.g., Kabuki Construction Site):
+- **Native NCPD Scanner POI Pin** (e.g., Northside Industrial Crane Dockyard Construction Site):
   1. Register via `MappinSystem.RegisterMappin(mappinData, worldPos)` with `mappinType = t"Mappins.StaticPointOfInterestMappinDefinition"`, `variant = gamedataMappinVariant.GangWatchVariant` (or `OutpostVariant` / `HiddenStashVariant`), and **`mappinData.active = true;`**.
   2. Leave `mappinData.scriptData` unset — **do NOT attach `EdgerunnersWorldPinData`**, or `CreateMappinUIProfile` will hijack its NCPD styling into a custom quest pin.
   3. On completion, unregister the pin, grant eddies via `MarketSystem.Money()`, and queue `NCPDJobDoneEvent`.
@@ -102,7 +104,7 @@ Run from repository root in Windows PowerShell (`powershell -NoProfile -Executio
        appearanceName: injector___6
      ```
 2. **World Prop Spawning (`EdgerunnersEncounterSystem.reds`)**:
-   - Raycast the exact surface (`ProbeDeskSurfaceZ` for Room 101 desk `Z = 51.8..49.8`; `ProbeGroundZ` for terrain).
+   - Raycast the exact surface (`ProbeIndoorGroundZ` for Sunset Motel Room 102 floor `(1661.30, -788.40, 49.82)`; `ProbeGroundZ` for outdoor terrain via `SyncRaycastByQueryFilter` `Static`/`Terrain`/`PlayerBlocker`/`Collider`).
    - Spawn via `LootManager.SpawnItemDrop(player, ItemID.FromTDBID(trackedTdbid), dropPos, rot)` with `Quaternion.SetIdentity(rot)` and vanilla fallback `t"Items.sts_wat_kab_01_inhaler"`; snapshot `TransactionSystem.GetItemQuantity(player, trackedItemID)` at spawn to detect pickup.
 3. **Rewards & Idempotency**: Grant items with `TransactionSystem.GiveItem`, eddies with `MarketSystem.Money()`, queue `NCPDJobDoneEvent` for NCPD payouts, and gate behind a one-shot `QuestsSystem` latch fact.
 
@@ -158,5 +160,6 @@ Reference: `tools/build_cast_archive.ps1` & `source/archive/edgerunners2076/CUST
 - **Never mutate global `'friendly'` / `'neutral'` / `'hostile'` attitude groups**: Isolate selective-aggro NPCs with unique unsavable groups (`SetAttitudeGroupUnsavable`) + `AISquadHelper.LeaveAllSquads()`.
 - **Wire `DamageSystem.SendDamageEvents`, `NPCPuppet.OnDeath`, AND HP-drop polling (`OnEncounterMonitorTick`) for escalation**: Guarantees 1-shots and rapid burst kills cannot bypass escalation triggers.
 - **Override `ScriptedPuppet.IsPrevention()` -> `false` for tracked wave enemies**: Prevents MaxTac/prevention-tagged enemies from de-aggroing at 0 wanted stars.
-- **Use tight indoor raycasts + streaming settle polling**: Use `+1.5m..-3.0m` (`ProbeIndoorGroundZ`) or `+2.0m..-3.0m` (`TeleportToIndoorSafe`) indoors, and poll terrain hits (`EdgerunnersLaunchPollRequest`) after cross-map teleports before spawning NPCs or starting clocks.
+- **Use `QueryFilter` (`Static`/`Terrain`/`PlayerBlocker`/`Collider`, `staticOnly = false`) + tight indoor raycasts + streaming settle polling**: Prefer `SyncRaycastByQueryFilter` (with `World Static` `staticOnly = false` fallback) over `World Static` `staticOnly = true` so Arroyo West terrain meshes hit on frame 1; use `+1.5m..-3.0m` (`ProbeIndoorGroundZ`) or `+2.0m..-3.0m` (`TeleportToIndoorSafe`) indoors, and poll terrain hits (`EdgerunnersLaunchPollRequest`) after cross-map teleports before spawning NPCs or starting clocks.
+- **Keep Dead Apartment Corpses & Use Split `GameTime` Cooldown Facts**: When cleaning up V's apartment MaxTac raids on exit/reset, only call `pss.RequestDespawn` on living, undefeated units (`!IsDead() && !IsDefeated`) so corpses remain in V's apartment. Store multi-day in-game cooldowns as split `(edgerunners_*_cd_set, _cd_day, _cd_sec)` `Int32` facts (`GameTime.Days` + `Hours*3600 + Minutes*60 + Seconds`) to avoid `Int32` overflow and `persistent let` fields.
 - **Guard pre-Afterlife `edgerunners_david_dead` fallout**: `IsConstructionSiteEligible()` stays active until all 3 (`David`, `Rebecca`, `Lucy`) die or Kiwi resolves; pre-Afterlife `OnDavidDied()` skips Faraday SMS when `HoneypotExposed == 0 && KiwiBreachFailed == 0`.

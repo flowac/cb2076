@@ -341,8 +341,22 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.DebugLog("Despawned all tracked Edgerunners 2076 cast members.");
   }
 
+  private func ResetRoleHealthSettleState(role: EdgerunnersCastRole) -> Void {
+    if Equals(role, EdgerunnersCastRole.Smasher) {
+      this.CancelSmasherHealthSettle();
+      this.m_pendingSmasherHealthPercent = 100.0;
+    } else if Equals(role, EdgerunnersCastRole.David) {
+      this.CancelDavidHealthSettle();
+      this.m_nextDavidHealthPercent = 100.0;
+    } else if Equals(role, EdgerunnersCastRole.Kiwi) {
+      this.CancelKiwiHealthSettle();
+      this.m_nextKiwiHealthPercent = 100.0;
+    }
+  }
+
   // Targeted despawn for a single cast role (leaves other cast like Afterlife Kiwi untouched).
   public func DespawnCastRole(role: EdgerunnersCastRole) -> Void {
+    this.ResetRoleHealthSettleState(role);
     let gi: GameInstance = this.GetGameInstance();
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
@@ -886,6 +900,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
 
     if !requestResult.success || ArraySize(requestResult.spawnedObjects) == 0 {
+      this.ResetRoleHealthSettleState(pending.role);
       this.DebugLog(s"Spawn request \(requestResult.requestID) failed for role \(EnumInt(pending.role)).");
       return true;
     }
@@ -1090,6 +1105,10 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if !IsDefined(npc) {
       return;
     }
+    if Equals(role, EdgerunnersCastRole.Johnny)
+      && EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(this.GetGameInstance()) {
+      return;
+    }
     let entID: EntityID = npc.GetEntityID();
     if this.FindSpawnedIndex(entID) >= 0 {
       return;
@@ -1250,6 +1269,66 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.TeleportToGroundSafe(1523.74, -1365.36, 51.50, 143.0);
   }
 
+  // Teleports V to the nearest non-subway Japantown fast-travel dataterm sidewalk inside Lucy's spawn radius
+  // (20..(LucyApartmentSpawnRadius - 10)m), offset 1.5m toward Lucy's building, or falls back to wbr_jpn_food_01 (~91.58m).
+  public func TeleportToLucyApproach() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let lucyAnchor: Vector4 = EdgerunnersConfig.LucyApartmentAnchorPosition();
+    let maxDatatermDist2D: Float = EdgerunnersConfig.LucyApartmentSpawnRadius() - 10.0;
+    let fts: ref<FastTravelSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"FastTravelSystem") as FastTravelSystem;
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+
+    let found: Bool = false;
+    let bestDist2D: Float = 999999.0;
+    let bestPos: Vector4;
+
+    if IsDefined(fts) && IsDefined(ms) {
+      let points: array<ref<FastTravelPointData>> = fts.GetFastTravelPoints();
+      let entries: array<MappinEntry>;
+      ms.GetMappinEntries(gamemappinsMappinTargetType.Map, entries);
+
+      let i: Int32 = 0;
+      while i < ArraySize(points) {
+        let pt: ref<FastTravelPointData> = points[i];
+        if IsDefined(pt) && !pt.IsSubway() && pt.IsValid() {
+          let j: Int32 = 0;
+          while j < ArraySize(entries) {
+            if Equals(entries[j].id, pt.mappinID) {
+              let wp: Vector4 = entries[j].worldPosition;
+              let dist2D: Float = Vector4.Distance2D(wp, lucyAnchor);
+              if dist2D >= 20.0 && dist2D <= maxDatatermDist2D && dist2D < bestDist2D {
+                bestDist2D = dist2D;
+                bestPos = wp;
+                found = true;
+              }
+              break;
+            }
+            j += 1;
+          }
+        }
+        i += 1;
+      }
+    }
+
+    if found {
+      let dx: Float = lucyAnchor.X - bestPos.X;
+      let dy: Float = lucyAnchor.Y - bestPos.Y;
+      let dirVec: Vector4;
+      dirVec.X = dx; dirVec.Y = dy; dirVec.Z = 0.0; dirVec.W = 0.0;
+      let normDir: Vector4 = Vector4.Length2D(dirVec) > 0.01 ? Vector4.Normalize(dirVec) : Vector4(0.0, 1.0, 0.0, 0.0);
+      let rot: EulerAngles = Vector4.ToRotation(normDir);
+      let tpX: Float = bestPos.X + normDir.X * 1.5;
+      let tpY: Float = bestPos.Y + normDir.Y * 1.5;
+      FTLog(s"[Edgerunners2076] TeleportToLucyApproach: dataterm dist2D=\(bestDist2D)m (max=\(maxDatatermDist2D)m) pos=(\(tpX), \(tpY), \(bestPos.Z)) yaw=\(rot.Yaw).");
+      this.TeleportToGroundSafe(tpX, tpY, bestPos.Z, rot.Yaw);
+      return;
+    }
+
+    let fallbackPos: Vector4 = EdgerunnersConfig.LucyApartmentSafeApproachPosition();
+    FTLog(s"[Edgerunners2076] TeleportToLucyApproach: no discovered non-subway dataterm within 20..\(maxDatatermDist2D)m; using fallback approach.");
+    this.TeleportToGroundSafe(fallbackPos.X, fallbackPos.Y, fallbackPos.Z, EdgerunnersConfig.LucyApartmentSafeApproachYaw());
+  }
+
   public func TeleportToGroundSafe(x: Float, y: Float, approxZ: Float, yaw: Float) -> Void {
     this.TeleportToGroundSafeInternal(x, y, approxZ, yaw, false);
   }
@@ -1294,9 +1373,27 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_groundSnapAttemptsLeft = 12;
     this.m_groundSnapIndoorOnly = indoorOnly;
 
-    // Quiet 1.0s initial settle before first PhysX static raycast probe.
+    // Quiet 1.0s initial settle before first PhysX static/terrain raycast probe.
     this.ScheduleGroundSnapTick(1.0);
+    FTLog(s"[Edgerunners2076] TeleportToGroundSafe: target=(\(x), \(y), approxZ=\(approxZ), indoorOnly=\(indoorOnly)).");
     this.DebugLog(s"TeleportToGroundSafe(\(x), \(y), approxZ=\(approxZ)); waiting 1.0s settle...");
+  }
+
+  private static func BuildGroundQueryFilter() -> QueryFilter {
+    let filter: QueryFilter;
+    QueryFilter.AddGroup(filter, n"Static");
+    QueryFilter.AddGroup(filter, n"Terrain");
+    QueryFilter.AddGroup(filter, n"PlayerBlocker");
+    QueryFilter.AddGroup(filter, n"Collider");
+    return filter;
+  }
+
+  private static func RaycastGround(sqs: ref<SpatialQueriesSystem>, top: Vector4, bottom: Vector4, out trace: TraceResult) -> Bool {
+    let filter: QueryFilter = EdgerunnersCastSystem.BuildGroundQueryFilter();
+    if sqs.SyncRaycastByQueryFilter(top, bottom, filter, trace, false, false) && TraceResult.IsValid(trace) {
+      return true;
+    }
+    return sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, false, false) && TraceResult.IsValid(trace);
   }
 
   public func OnGroundSnapTick() -> Void {
@@ -1315,7 +1412,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return;
     }
 
-    // Two-pass World Static probe: indoor headroom (+2.0m, no sky fallback) when indoorOnly=true
+    // Two-pass Static/Terrain probe: indoor headroom (+2.0m, no sky fallback) when indoorOnly=true
     // so basement teleports (e.g. Vik's clinic) never snap up to street floors; outdoor uses +4m -> +40m.
     let top: Vector4;
     top.X = this.m_groundSnapX;
@@ -1330,13 +1427,13 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     bottom.W = 1.0;
 
     let trace: TraceResult;
-    let didHit: Bool = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);
-    if !this.m_groundSnapIndoorOnly && (!didHit || !TraceResult.IsValid(trace)) {
+    let didHit: Bool = EdgerunnersCastSystem.RaycastGround(sqs, top, bottom, trace);
+    if !this.m_groundSnapIndoorOnly && !didHit {
       top.Z = this.m_groundSnapApproxZ + 40.0;
       bottom.Z = -50.0;
-      didHit = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);
+      didHit = EdgerunnersCastSystem.RaycastGround(sqs, top, bottom, trace);
     }
-    if didHit && TraceResult.IsValid(trace) {
+    if didHit {
       let currentPos: Vector4 = player.GetWorldPosition();
       let currentZ: Float = currentPos.Z;
       if AbsF(trace.position.Z - currentZ) > 1.2 {
@@ -1351,8 +1448,10 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         euler.Pitch = 0.0;
         euler.Yaw = this.m_groundSnapYaw;
         tp.Teleport(player, snappedPos, euler);
+        FTLog(s"[Edgerunners2076] OnGroundSnapTick: cleared & snapped V at (\(this.m_groundSnapX), \(this.m_groundSnapY)) to Z=\(snappedPos.Z) (hitZ=\(trace.position.Z)).");
         this.DebugLog(s"Ground-snapped V to Z=\(snappedPos.Z).");
       } else {
+        FTLog(s"[Edgerunners2076] OnGroundSnapTick: cleared at (\(this.m_groundSnapX), \(this.m_groundSnapY)) hitZ=\(trace.position.Z) (currentZ=\(currentZ)); no re-TP needed.");
         this.DebugLog("V already within 1.2m of streamed terrain; skipping second teleport.");
       }
 
@@ -1362,6 +1461,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
 
     this.m_groundSnapAttemptsLeft -= 1;
     if this.m_groundSnapAttemptsLeft <= 0 {
+      FTLog(s"[Edgerunners2076] OnGroundSnapTick: exhausted retries at (\(this.m_groundSnapX), \(this.m_groundSnapY)); releasing fall-guard.");
       this.DebugLog("Ground-snap raycast exhausted retries; releasing fall-guard.");
       this.CancelGroundSnap();
       return;
@@ -1584,6 +1684,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       customID = t"Character.q113_boss_smasher";
       fallbackID = t"Character.Smasher";
     } else if Equals(role, EdgerunnersCastRole.Johnny) {
+      if EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(this.GetGameInstance()) {
+        return t"";
+      }
       customID = t"Character.Silverhand";
       fallbackID = t"Character.johnny_mirror";
     } else {
@@ -1679,7 +1782,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       || pointRecord == t"FastTravelPoints.bls_sth_dataterm_05";
   }
 
-  // Two-pass World Static ground probe (+2.5..-6.0 headroom pass first, then +35..-60 outdoor fallback)
+  // Two-pass Static/Terrain ground probe (+2.5..-6.0 headroom pass first, then +35..-60 outdoor fallback)
   // with +0.05m floor clearance so NPCs stay grounded under overhangs and never clip underground.
   private const func ProbeGroundZ(x: Float, y: Float, fallbackZ: Float) -> Float {
     let sqs: ref<SpatialQueriesSystem> = GameInstance.GetSpatialQueriesSystem(this.GetGameInstance());
@@ -1693,15 +1796,13 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     bottom.X = x; bottom.Y = y; bottom.Z = fallbackZ - 6.0; bottom.W = 1.0;
 
     let trace: TraceResult;
-    let didHit: Bool = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);
-    if didHit && TraceResult.IsValid(trace) {
+    if EdgerunnersCastSystem.RaycastGround(sqs, top, bottom, trace) {
       return trace.position.Z + 0.05;
     }
 
     top.Z = fallbackZ + 35.0;
     bottom.Z = fallbackZ - 60.0;
-    didHit = sqs.SyncRaycastByCollisionPreset(top, bottom, n"World Static", trace, true, false);
-    if didHit && TraceResult.IsValid(trace) {
+    if EdgerunnersCastSystem.RaycastGround(sqs, top, bottom, trace) {
       return trace.position.Z + 0.05;
     }
     return fallbackZ + 0.05;
@@ -1719,6 +1820,18 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     );
   }
 
+  public func ClearTeleportGuardIfIdle() -> Void {
+    if this.m_groundSnapActive {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(player) && IsDefined(gms) {
+      gms.RemoveGodMode(player.GetEntityID(), gameGodModeType.Invulnerable, n"Edgerunners2076_TeleportGuard");
+    }
+  }
+
   private func CancelGroundSnap() -> Void {
     if this.m_groundSnapDelayID != GetInvalidDelayID() {
       let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
@@ -1727,15 +1840,13 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       }
       this.m_groundSnapDelayID = GetInvalidDelayID();
     }
-    if this.m_groundSnapActive {
-      let gi: GameInstance = this.GetGameInstance();
-      let player: ref<GameObject> = this.GetLocalPlayer();
-      let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
-      if IsDefined(player) && IsDefined(gms) {
-        gms.RemoveGodMode(player.GetEntityID(), gameGodModeType.Invulnerable, n"Edgerunners2076_TeleportGuard");
-      }
-      this.m_groundSnapActive = false;
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(player) && IsDefined(gms) {
+      gms.RemoveGodMode(player.GetEntityID(), gameGodModeType.Invulnerable, n"Edgerunners2076_TeleportGuard");
     }
+    this.m_groundSnapActive = false;
   }
 
   private func ApplySmasherStartingHealth(entID: EntityID, targetPct: Float) -> Void {

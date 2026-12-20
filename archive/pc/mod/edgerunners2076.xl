@@ -7,3 +7,68 @@ journal:
 streaming:
   blocks:
     - edgerunners2076\world\edgerunners2076_afterlife.streamingblock
+  sectors:
+    # Guts shotgun (Corpo Plaza Memorial Park) — preserves Items.Preset_Carnage_Edgerunners TweakDB record
+    - path: base\worlds\03_night_city\_compiled\default\exterior_-23_-2_0_0.streamingsector
+      expectedNodes: 723
+      nodeDeletions:
+        - index: 89
+          type: worldEntityNode
+    # Megabuilding H4 mq049 (Over the Edge) map marker & BD wreath (H4 graffiti decal index 265 intentionally preserved)
+    - path: base\worlds\03_night_city\_compiled\default\exterior_-14_-26_0_0.streamingsector
+      expectedNodes: 484
+      nodeDeletions:
+        - index: 209
+          type: worldEntityNode
+        - index: 260
+          type: worldEntityNode
+    # mq049 lore shard containers
+    - path: base\worlds\03_night_city\_compiled\default\exterior_-14_-27_0_0.streamingsector
+      expectedNodes: 1029
+      nodeDeletions:
+        - index: 374
+          type: worldEntityNode
+    - path: base\worlds\03_night_city\_compiled\default\exterior_-15_-26_0_0.streamingsector
+      expectedNodes: 624
+      nodeDeletions:
+        - index: 349
+          type: worldEntityNode
+    - path: base\worlds\03_night_city\_compiled\default\exterior_-23_0_0_0.streamingsector
+      expectedNodes: 3215
+      nodeDeletions:
+        - index: 1505
+          type: worldEntityNode
+        - index: 1509
+          type: worldEntityNode
+    - path: base\worlds\03_night_city\_compiled\default\exterior_-24_0_0_0.streamingsector
+      expectedNodes: 1604
+      nodeDeletions:
+        - index: 840
+          type: worldEntityNode
+    # North Oak Columbarium Edgerunners niche plaques (Z=1 sectors; holograms hidden via WorldCleanup archive)
+    - path: base\worlds\03_night_city\_compiled\default\exterior_2_9_1_0.streamingsector
+      expectedNodes: 436
+      nodeDeletions:
+        - index: 187
+          type: worldEntityNode
+    - path: base\worlds\03_night_city\_compiled\default\exterior_3_8_1_0.streamingsector
+      expectedNodes: 713
+      nodeDeletions:
+        - index: 358
+          type: worldEntityNode
+    - path: base\worlds\03_night_city\_compiled\default\exterior_3_9_1_0.streamingsector
+      expectedNodes: 1037
+      nodeDeletions:
+        - index: 471
+          type: worldEntityNode
+        - index: 472
+          type: worldEntityNode
+        - index: 475
+          type: worldEntityNode
+        - index: 477
+          type: worldEntityNode
+    - path: base\worlds\03_night_city\_compiled\default\exterior_4_8_1_0.streamingsector
+      expectedNodes: 211
+      nodeDeletions:
+        - index: 128
+          type: worldEntityNode

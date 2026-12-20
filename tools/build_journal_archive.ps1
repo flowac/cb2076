@@ -117,6 +117,14 @@ try {
     $reginaMaineBrief = if ($null -ne $reginaMaineConv) { $reginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_brief" } | Select-Object -First 1 } else { $null }
     $reginaMainePeaceful = if ($null -ne $reginaMaineConv) { $reginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_peaceful" } | Select-Object -First 1 } else { $null }
     $reginaMaineLethal = if ($null -ne $reginaMaineConv) { $reginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_lethal" } | Select-Object -First 1 } else { $null }
+    $reginaMaineAbandoned = if ($null -ne $reginaMaineConv) { $reginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_abandoned" } | Select-Object -First 1 } else { $null }
+    $reginaLucyConv = if ($null -ne $reginaContact) { $reginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_lucy_japantown" } | Select-Object -First 1 } else { $null }
+    $reginaLucyPin = if ($null -ne $reginaLucyConv) { $reginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_lucy_pin" } | Select-Object -First 1 } else { $null }
+    $reginaLucyCheckin = if ($null -ne $reginaLucyConv) { $reginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_lucy_checkin" } | Select-Object -First 1 } else { $null }
+    $reginaLucyGroup = if ($null -ne $reginaLucyConv) { $reginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "ch_regina_lucy_reply" } | Select-Object -First 1 } else { $null }
+    $reginaLucyReply = if ($null -ne $reginaLucyGroup) { $reginaLucyGroup.Data.entries | Where-Object { $_.Data.id -eq "reply_regina_lucy_not_psycho" } | Select-Object -First 1 } else { $null }
+    $reginaLucyClosed = if ($null -ne $reginaLucyConv) { $reginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_lucy_closed" } | Select-Object -First 1 } else { $null }
+    $reginaLucyKilled = if ($null -ne $reginaLucyConv) { $reginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_lucy_killed" } | Select-Object -First 1 } else { $null }
     $reginaAllFoodsConv = if ($null -ne $reginaContact) { $reginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_rebecca_allfoods" } | Select-Object -First 1 } else { $null }
     $reginaAfPin = if ($null -ne $reginaAllFoodsConv) { $reginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_pin" } | Select-Object -First 1 } else { $null }
     $reginaAfCheckin = if ($null -ne $reginaAllFoodsConv) { $reginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_checkin" } | Select-Object -First 1 } else { $null }
@@ -128,7 +136,7 @@ try {
     $reginaNcpdConv = if ($null -ne $reginaContact) { $reginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_construction_ncpd" } | Select-Object -First 1 } else { $null }
     $reginaNcpdAlert = if ($null -ne $reginaNcpdConv) { $reginaNcpdConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_ncpd_alert" } | Select-Object -First 1 } else { $null }
     $reginaNcpdAlertNoReb = if ($null -ne $reginaNcpdConv) { $reginaNcpdConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_ncpd_alert_no_rebecca" } | Select-Object -First 1 } else { $null }
-    if ($null -eq $reginaContact -or $null -eq $reginaMaineBrief -or $null -eq $reginaMainePeaceful -or $null -eq $reginaMaineLethal -or $null -eq $reginaAfPin -or $null -eq $reginaAfCheckin -or $null -eq $reginaAfReply -or $null -eq $reginaAfClosed -or $null -eq $reginaAfKilled -or $null -eq $reginaAfLucyWarn -or $null -eq $reginaNcpdAlert -or $null -eq $reginaNcpdAlertNoReb) {
+    if ($null -eq $reginaContact -or $null -eq $reginaMaineBrief -or $null -eq $reginaMainePeaceful -or $null -eq $reginaMaineLethal -or $null -eq $reginaMaineAbandoned -or $null -eq $reginaLucyPin -or $null -eq $reginaLucyCheckin -or $null -eq $reginaLucyReply -or $null -eq $reginaLucyClosed -or $null -eq $reginaLucyKilled -or $null -eq $reginaAfPin -or $null -eq $reginaAfCheckin -or $null -eq $reginaAfReply -or $null -eq $reginaAfClosed -or $null -eq $reginaAfKilled -or $null -eq $reginaAfLucyWarn -or $null -eq $reginaNcpdAlert -or $null -eq $reginaNcpdAlertNoReb) {
         throw "Source edgerunners2076.journal.json missing Regina Jones Cyberpsycho/NCPD conversations/messages/reply under 'contacts/regina_jones'."
     }
     $panamContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "panam" } | Select-Object -First 1
@@ -467,6 +475,14 @@ public static class EdgerunnersFnv1a64 {
     $rtReginaMaineBrief = if ($null -ne $rtReginaMaineConv) { $rtReginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_brief" } | Select-Object -First 1 } else { $null }
     $rtReginaMainePeaceful = if ($null -ne $rtReginaMaineConv) { $rtReginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_peaceful" } | Select-Object -First 1 } else { $null }
     $rtReginaMaineLethal = if ($null -ne $rtReginaMaineConv) { $rtReginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_lethal" } | Select-Object -First 1 } else { $null }
+    $rtReginaMaineAbandoned = if ($null -ne $rtReginaMaineConv) { $rtReginaMaineConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_maine_abandoned" } | Select-Object -First 1 } else { $null }
+    $rtReginaLucyConv = if ($null -ne $rtReginaContact) { $rtReginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_lucy_japantown" } | Select-Object -First 1 } else { $null }
+    $rtReginaLucyPin = if ($null -ne $rtReginaLucyConv) { $rtReginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_lucy_pin" } | Select-Object -First 1 } else { $null }
+    $rtReginaLucyCheckin = if ($null -ne $rtReginaLucyConv) { $rtReginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_lucy_checkin" } | Select-Object -First 1 } else { $null }
+    $rtReginaLucyGroup = if ($null -ne $rtReginaLucyConv) { $rtReginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "ch_regina_lucy_reply" } | Select-Object -First 1 } else { $null }
+    $rtReginaLucyReply = if ($null -ne $rtReginaLucyGroup) { $rtReginaLucyGroup.Data.entries | Where-Object { $_.Data.id -eq "reply_regina_lucy_not_psycho" } | Select-Object -First 1 } else { $null }
+    $rtReginaLucyClosed = if ($null -ne $rtReginaLucyConv) { $rtReginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_lucy_closed" } | Select-Object -First 1 } else { $null }
+    $rtReginaLucyKilled = if ($null -ne $rtReginaLucyConv) { $rtReginaLucyConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_lucy_killed" } | Select-Object -First 1 } else { $null }
     $rtReginaAllFoodsConv = if ($null -ne $rtReginaContact) { $rtReginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_rebecca_allfoods" } | Select-Object -First 1 } else { $null }
     $rtReginaAfPin = if ($null -ne $rtReginaAllFoodsConv) { $rtReginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_pin" } | Select-Object -First 1 } else { $null }
     $rtReginaAfCheckin = if ($null -ne $rtReginaAllFoodsConv) { $rtReginaAllFoodsConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_allfoods_checkin" } | Select-Object -First 1 } else { $null }
@@ -478,7 +494,7 @@ public static class EdgerunnersFnv1a64 {
     $rtReginaNcpdConv = if ($null -ne $rtReginaContact) { $rtReginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_construction_ncpd" } | Select-Object -First 1 } else { $null }
     $rtReginaNcpdAlert = if ($null -ne $rtReginaNcpdConv) { $rtReginaNcpdConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_ncpd_alert" } | Select-Object -First 1 } else { $null }
     $rtReginaNcpdAlertNoReb = if ($null -ne $rtReginaNcpdConv) { $rtReginaNcpdConv.Data.entries | Where-Object { $_.Data.id -eq "msg_regina_ncpd_alert_no_rebecca" } | Select-Object -First 1 } else { $null }
-    if ($null -eq $rtReginaContact -or $null -eq $rtReginaMaineBrief -or $null -eq $rtReginaMainePeaceful -or $null -eq $rtReginaMaineLethal -or $null -eq $rtReginaAfPin -or $null -eq $rtReginaAfCheckin -or $null -eq $rtReginaAfReply -or $null -eq $rtReginaAfClosed -or $null -eq $rtReginaAfKilled -or $null -eq $rtReginaAfLucyWarn -or $null -eq $rtReginaNcpdAlert -or $null -eq $rtReginaNcpdAlertNoReb) {
+    if ($null -eq $rtReginaContact -or $null -eq $rtReginaMaineBrief -or $null -eq $rtReginaMainePeaceful -or $null -eq $rtReginaMaineLethal -or $null -eq $rtReginaMaineAbandoned -or $null -eq $rtReginaLucyPin -or $null -eq $rtReginaLucyCheckin -or $null -eq $rtReginaLucyReply -or $null -eq $rtReginaLucyClosed -or $null -eq $rtReginaLucyKilled -or $null -eq $rtReginaAfPin -or $null -eq $rtReginaAfCheckin -or $null -eq $rtReginaAfReply -or $null -eq $rtReginaAfClosed -or $null -eq $rtReginaAfKilled -or $null -eq $rtReginaAfLucyWarn -or $null -eq $rtReginaNcpdAlert -or $null -eq $rtReginaNcpdAlertNoReb) {
         throw "Round-trip Regina Jones Cyberpsycho/NCPD contact mismatch under 'contacts/regina_jones'."
     }
     $rtPanamContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "panam" } | Select-Object -First 1
@@ -532,5 +548,8 @@ public static class EdgerunnersFnv1a64 {
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
     Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat workspot '#edgerunners_kiwi_booth_ws')." -ForegroundColor Green
 } finally {
+    if (Test-Path -LiteralPath $WorkDir) {
+        Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

@@ -431,11 +431,11 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func MainePsychoMaxTacDamageScale() -> Float {
-    return 0.20;
+    return 1.0;
   }
 
   public static func MainePsychoMaxTacMinHpPercent() -> Float {
-    return 15.0;
+    return 0.0;
   }
 
   public static func MainePsychoDamageMultiplier() -> Float {
@@ -504,6 +504,182 @@ public abstract class EdgerunnersConfig {
 
   public static func AllFoodsMaelstromArmor() -> Float {
     return 0.0;
+  }
+
+  // Verified low-collision Japantown apartment building POI (ma_wbr_jpn_16; zero overlap with V's apartment
+  // or sts_wbr_jpn_12) for Stage 1 Lucy Fake Cyberpsycho Sighting.
+  public static func LucyApartmentAnchorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -582.25;
+    pos.Y = 986.23;
+    pos.Z = 20.05;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified open street-level POI wbr_jpn_food_01 (~91.6m SW of ma_wbr_jpn_16, clear of walls/triggers)
+  // oriented toward ma_wbr_jpn_16 for a clean walk-in trigger.
+  public static func LucyApartmentSafeApproachPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -651.53;
+    pos.Y = 926.33;
+    pos.Z = 9.40;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func LucyApartmentSafeApproachYaw() -> Float {
+    return -49.0;
+  }
+
+  public static func LucyApartmentSpawnRadius() -> Float {
+    return 105.0;
+  }
+
+  public static func LucyApartmentDespawnRadius() -> Float {
+    return 155.0;
+  }
+
+  public static func LucyApartmentSightingEndRadius() -> Float {
+    return 20.0;
+  }
+
+  public static func LucyApartmentImmediateAggroRadius() -> Float {
+    return 10.0;
+  }
+
+  public static func LucyApartmentLeashRadius() -> Float {
+    return 18.0;
+  }
+
+  public static func LucyApartmentAnchorLeashRadius() -> Float {
+    return 22.0;
+  }
+
+  public static func LucyApartmentNetWatchHealth() -> Float {
+    return 120.0;
+  }
+
+  public static func LucyApartmentNetWatchArmor() -> Float {
+    return 0.0;
+  }
+
+  public static func LucyApartmentNetWatchDamageScaleVsLucy() -> Float {
+    return 0.25;
+  }
+
+  public static func LucyApartmentLucyMinHpPctVsNetWatch() -> Float {
+    return 25.0;
+  }
+
+  public static func LucyApartmentKilledRewardEddies() -> Int32 {
+    return 2000;
+  }
+
+  // ---------------------------------------------------------------------------
+  // V's 5 Night City Apartments (Safe-Zone Bypass, No Wanted Wipe & 4-MaxTac Raid)
+  // ---------------------------------------------------------------------------
+
+  public static func PlayerApartmentCount() -> Int32 {
+    return 5;
+  }
+
+  // Verified Night City apartment interior anchors (nightcity_pois.csv):
+  // 0=H10, 1=Corpo Plaza, 2=The Glen, 3=Northside, 4=Japantown.
+  public static func PlayerApartmentAnchorPosition(index: Int32) -> Vector4 {
+    let pos: Vector4;
+    pos.W = 1.0;
+    if index == 0 {
+      pos.X = -1382.20;
+      pos.Y = 1270.59;
+      pos.Z = 123.06;
+    } else if index == 1 {
+      pos.X = -1606.57;
+      pos.Y = 359.04;
+      pos.Z = 49.42;
+    } else if index == 2 {
+      pos.X = -1525.41;
+      pos.Y = -969.75;
+      pos.Z = 87.37;
+    } else if index == 3 {
+      pos.X = -1504.78;
+      pos.Y = 2228.61;
+      pos.Z = 22.27;
+    } else {
+      pos.X = -784.79;
+      pos.Y = 978.12;
+      pos.Z = 28.21;
+    }
+    return pos;
+  }
+
+  public static func PlayerApartmentName(index: Int32) -> String {
+    if index == 0 { return "H10"; }
+    if index == 1 { return "Corpo Plaza"; }
+    if index == 2 { return "The Glen"; }
+    if index == 3 { return "Northside"; }
+    if index == 4 { return "Japantown"; }
+    return "None";
+  }
+
+  public static func PlayerApartmentRadius2D() -> Float {
+    return 18.0;
+  }
+
+  public static func PlayerApartmentHalfHeightZ() -> Float {
+    return 6.5;
+  }
+
+  public static func ApartmentRaidDelaySec() -> Float {
+    return 30.0;
+  }
+
+  public static func ApartmentRaidChancePercent() -> Int32 {
+    return 30;
+  }
+
+  public static func ApartmentRaidMinVanillaCyberpsychos() -> Int32 {
+    return 10;
+  }
+
+  public static func ApartmentRaidDespawnRadius2D() -> Float {
+    return 35.0;
+  }
+
+  public static func ApartmentRaidDespawnHalfHeightZ() -> Float {
+    return 10.0;
+  }
+
+  public static func ApartmentRaidCooldownDays() -> Int32 {
+    return 2;
+  }
+
+  // Static frame-0 safe-zone bypass anchors for Misty's Esoterica & Viktor's Clinic
+  // so weapons can be drawn immediately on entry even before Misty/Vik stream in.
+  public static func MistyShopAnchorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1546.81;
+    pos.Y = 1231.62;
+    pos.Z = 16.90;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func ViktorClinicAnchorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1546.81;
+    pos.Y = 1231.62;
+    pos.Z = 11.58;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func StaticShopAnchorRadius2D() -> Float {
+    return 18.0;
+  }
+
+  public static func StaticShopAnchorHalfHeightZ() -> Float {
+    return 4.2;
   }
 
   // ---------------------------------------------------------------------------

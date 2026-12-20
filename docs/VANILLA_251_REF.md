@@ -50,9 +50,9 @@ Concise reference of verified Cyberpunk 2077 2.51 archive layouts, deconstructed
 ### 2.2 `q112` — Sunset Motel & Badlands
 - **Verified Coordinates**:
   - Sunset Motel open courtyard anchor: `(1628.26, -775.43, 49.98)` (yaw `-53.0` facing ENE).
-  - Unlocked Room 101 (`#q112_shotgun_room_door`): desk anchor `(1658.85, -788.15, 50.66)` — use `ProbeDeskSurfaceZ` (`Z = 51.8..49.8`) for tabletop loot props, never outdoor `ProbeGroundZ`.
+  - Unlocked Room 102 floor anchor (`BadlandsContainerPosition()`): `(1661.30, -788.40, 49.82)` — use `ProbeIndoorGroundZ` (`+1.5m..-3.0m`) for interior loot props, never outdoor `ProbeGroundZ`.
   - Westbound highway extraction exit: `(1557.94, -761.49, 49.95)` (~72m WSW of courtyard).
-  - Badlands gas station dumpster (Save Kiwi): `(1476.99, -1399.96, 51.24)`.
+  - Badlands gas station front-NW dumpster (Save Kiwi): `(1480.91, -1392.51, 51.21)`.
 - **District Detection**: Fetch `PreventionSystem` via `GetScriptableSystemsContainer(gi).Get(n"PreventionSystem")`, call `prevSys.GetCurrentDistrict()`, and walk up to `hop <= 2` (3 levels) via `ParentDistrict()`.
 - **Character Base**: `Character.q112_arasaka_netrunner` serves as the verified base entity (`q112_arasaka_netrunner.ent`) for Kiwi's custom appearance.
 
@@ -147,13 +147,31 @@ npc.GetVisibleObjectComponent().Toggle(false);
 - **Ending Movie Flow**: Wrap `gameuiInGameMenuGameController.OnDeathScreenDelayEvent` -> queue `SpawnMenuInstanceDataEvent` -> `@addMethod(MenuScenario_Idle)` `SwitchToScenario(n"MenuScenario_FinalBoards", creditsData)` -> wrap `CreditsGameController.OnSetUserData` (`inkVideoRef.SetVideoPath` + `Play`) -> wrap `MenuScenario_FinalBoards.OnCloseFinalBoardsRequest`/`OnBack` -> `SwitchToScenario(n"MenuScenario_DeathMenu")`.
 - **Load/Exit Hygiene**: Call `ForceClosePhoneAndModalUI()` before teleports/cutscenes and `SanitizePlayerRestrictionsOnLoad()` to clear `NoWeapons`/`NoCombat`/`ForceCrouch`/`NoMovement`/`JohnnySicknessHeavy`.
 
-### 3.8 Ground Raycast Bounds & Badlands District Check
-- **Verified Raycast Helpers** (`SyncRaycastByCollisionPreset(..., n"World Static", ...)`):
+### 3.8 Ground Raycast (`QueryFilter`), `GameTime` Cooldown & Apartment Hooks
+- **Verified `QueryFilter` Raycast Pattern** (`SyncRaycastByQueryFilter` with `staticOnly = false` + `World Static` `staticOnly = false` fallback — hits terrain meshes in Arroyo West that `World Static` `staticOnly = true` misses):
+  ```swift
+  let filter: QueryFilter;
+  QueryFilter.AddGroup(filter, n"Static");
+  QueryFilter.AddGroup(filter, n"Terrain");
+  QueryFilter.AddGroup(filter, n"PlayerBlocker");
+  QueryFilter.AddGroup(filter, n"Collider");
+  let didHit: Bool = sqs.SyncRaycastByQueryFilter(top, bottom, filter, trace, false, false) && TraceResult.IsValid(trace);
+  ```
   - `CastSystem.ProbeGroundZ`: adds `+0.05m` clearance.
   - `EncounterSystem.ProbeGroundZ`: adds `+0.35m` clearance.
   - `TeleportToGroundSafeInternal`: `+4.0m..-12.0m` outdoor (`+2.0m..-3.0m` when `indoorOnly`) with `+40.0m..-50.0m` absolute Z fallback.
-  - `ProbeIndoorGroundZ`: `+1.5m..-3.0m` tight interior probe; `ProbeDeskSurfaceZ`: fixed `Z = 51.8..49.8` tabletop probe.
-- **Cross-Map Settle**: After `TeleportToBadlands` / `TeleportToCorpoPlaza`, poll via `EdgerunnersLaunchPollRequest` (`0.25s`, max `20` attempts) until `!castSys.IsGroundSnapActive()` and static terrain raycasts hit + `2` settle ticks (`0.5s`).
+  - `ProbeIndoorGroundZ` / `ProbeIndoorGroundZHit`: `+1.5m..-3.0m` tight interior probe.
+- **Overflow-Safe Multi-Day `GameTime` Cooldown (`QuestsSystem` Facts)**:
+  ```swift
+  let now: GameTime = GameInstance.GetTimeSystem(gi).GetGameTime();
+  let expDay: Int32 = GameTime.Days(now) + 2;
+  let expSec: Int32 = GameTime.Hours(now) * 3600 + GameTime.Minutes(now) * 60 + GameTime.Seconds(now);
+  // Compare (nowDay < expDay || (nowDay == expDay && nowSec < expSec)) to avoid Int32 overflow.
+  ```
+- **Apartment Safe-Zone Bypass & Wanted-Wipe Suppression (`PlayerPuppet` + `PreventionSystem`)**:
+  - Wrap `PlayerPuppet.OnZoneFactChanged(val)`, `OnEnterSafeZone()`, and `OnStatusEffectApplied(evt)` to suppress `SafeZone` / `ForceEmptyHandsByZone` and remove `GameplayRestriction.NoCombat` & `NoWeapons`.
+  - Wrap `PreventionSystem` (`StartSecurityAreaResetRequest`, `OnSecurityAreaResetRequest`, `OnPreventionSecurityAreaRequest`, `OnPreventionForceDeescalateRequest`, `UpdatePreventionFreeAreas`, `OnTryResetPreventionFreeArea`, `execInstructionSafe`) to prevent apartment entry from wiping wanted stars, plus `OnCombatStartedRequest` & `ScriptedPuppet.IsPrevention()` for zero-star scripted MaxTac raids.
+- **Cross-Map Settle**: After `TeleportToBadlands` / `TeleportToCorpoPlaza`, poll via `EdgerunnersLaunchPollRequest` (`0.25s`, max `20` attempts) until `!castSys.IsGroundSnapActive()` and terrain raycasts hit + `2` settle ticks (`0.5s`).
 - **Badlands District Check**:
 ```swift
 let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;

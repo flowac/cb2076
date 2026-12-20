@@ -1,58 +1,69 @@
-# Project Kickoff: Cyberpunk 2077 — 2076 Edgerunners Parallel Timeline Mod
+# Cyberpunk 2077 — Edgerunners 2076 Parallel-Timeline Mod (Design & System Specification)
 
-## Role & Goal
-You are acting as a senior *Cyberpunk 2077* gameplay and quest systems engineer. We are building a free, open-source 2076 *Edgerunners* parallel-timeline quest mod for *Cyberpunk 2077* (for Nexus Mods and GitHub). 
+## Overview & Core Architecture
+**Edgerunners 2076** is a free, open-source parallel-timeline quest and gameplay mod for *Cyberpunk 2077* (2.51 + Phantom Liberty).
 
-Our architectural rule is **logic-first modularity**: keep ~90% of state tracking, timers, damage/mortality overrides, Relic seizures, and ending lockouts inside clean, decoupled **REDscript (`.reds`)** systems, exposing deterministic `QuestFact` flags and helper methods that **WolvenKit** `.questphase` and `.scene` graphs can read and trigger cleanly.
-
-## Target Tech Stack & Repository Layout
-Initialize and follow this standard PC modding directory structure:
-- `r6/scripts/Edgerunners2076/` — Core REDscript (`.reds`) gameplay, state machine, AI, and UI systems.
-- `r6/tweaks/Edgerunners2076/` — TweakXL (`.yaml`) patches for custom quest items, NPC stat/flag overrides, and status effects.
-- `archive/pc/mod/` — ArchiveXL (`.xl`) asset/localization manifests, JSON subtitle/SMS/shard tables, and documentation for WolvenKit `.archive` scene/quest hooks.
-- `docs/` — State matrices, `QuestFact` registry, and WolvenKit `.questphase` node-wiring checklists.
-
-*(Constraints: Use only community-safe assets and spliced vanilla voice lines—no commercial AI voice cloning. Do not hallucinate non-existent REDscript engine APIs; use standard `ScriptableSystem`, `QuestsSystem`, `DamageSystem`, `StatPoolsSystem`, and `InventoryScriptableSystem` patterns, and clearly mark `// WOLVENKIT_HOOK:` boundaries where `.questphase` nodes set or read facts.)*
+- **Logic-First Modularity**: State tracking, timers, encounter choreography, mortality overrides, Relic seizures, apartment raids, and ending lockouts live in 6 decoupled **REDscript (`.reds`)** systems (`EdgerunnersConfig`, `EdgerunnersStateSystem`, `EdgerunnersMortalitySystem`, `EdgerunnersFeedbackSystem`, `EdgerunnersCastSystem`, `EdgerunnersEncounterSystem`), backed by TweakXL YAML records and WolvenKit/ArchiveXL `.archive` bundles.
+- **Zero `persistent let` Fields**: All persisted state is stored exclusively as `Int32` `QuestsSystem` facts (`edgerunners_*`). Zero-default derived facts keep unplayed or pre-mod saves identical to vanilla Cyberpunk 2077.
+- **Repository Layout**:
+  - `r6/scripts/Edgerunners2076/` — Core REDscript gameplay, state machine, mortality, cast spawner, feedback, and encounter director systems.
+  - `r6/tweaks/Edgerunners2076/` — TweakXL YAML patches for custom cast records, non-prevention MaxTac/NetWatch/Wraith units, quest items, shards, and status effects.
+  - `archive/pc/mod/` — ArchiveXL manifest (`edgerunners2076.xl`) and packed `.archive` bundles (`Edgerunners2076.archive` custom cast outfits, `Edgerunners2076_Loc.archive` localization, `Edgerunners2076_Journal.archive` native `.journal` + Afterlife booth workspot, `Edgerunners2076_Endgame.archive` `q115` questphase patches).
+  - `docs/` — Authoritative `QuestFact` registry (`ARCHITECTURE.md`), authoring playbook (`MISSION_WORKFLOW.md`), and vanilla 2.51 engine reference (`VANILLA_251_REF.md`).
+  - `tools/` — PowerShell build scripts, shadow-root verification suite (`verify_phase1.ps1`), and CET dev harness (`tools/cet_dev_harness/init.lua`).
 
 ---
 
-## Complete Narrative & Mechanical Specification
+## Complete Narrative & Mechanical Flow
 
-### 1. Act 1 Split & The Badlands Honeypot
-- **Act 1 Split:** Binary path choice between hunting Adam Smasher solo first or riding with Maine's crew from Day 1.
-- **The Trap & 20 INT Bypass:** Kiwi's 2-layer spiked BD—or a `20 Intelligence` netrunner breach—exposes an Arasaka/MaxTac honeypot in the Badlands.
-- **Badlands Double-Gauntlet:** Back-to-back combat encounter against an Arasaka hit squad followed immediately by a MaxTac drop.
+### 1. Pre-Afterlife Prologue Chain (Stage 1 -> Stage 2 -> Stage 3)
+Active before V resolves Kiwi's BD in Afterlife (`edgerunners_honeypot_exposed == 0 && edgerunners_kiwi_breach_failed == 0`):
+- **Stage 1A — Maine Cyberpsycho Sighting (Arroyo West, `(-722.0, -1568.0, 7.55)`)**:
+  - Native `HuntForPsychoVariant` map pin + Regina briefing SMS (`msg_regina_maine_brief`).
+  - Lazy-spawns hostile `Maine` (`3200` HP, `180` Armor, non-lethal takedowns enabled), fallen NCPD/Arasaka corpses, neutral MaxTac scene responders, and 2 readable shards (`Items.Edgerunners2076_Shard_MaineDorio`, `Items.Edgerunners2076_Shard_IsThisMyFault`).
+  - Peaceful neutralization pays `€$ 3000` (keeps `edgerunners_maine_dead = 0`); lethal kill pays `€$ 2076` (`edgerunners_maine_dead = 1`).
+- **Stage 1B — Lucy Fake Cyberpsycho Sighting (Japantown, `ma_wbr_jpn_16` `(-582.25, 986.23, 20.05)`)**:
+  - Native `HuntForPsychoVariant` pin + Regina opening SMS (`msg_regina_lucy_pin`). Safe street approach at `wbr_jpn_food_01` `(-651.53, 926.33, 9.40)`.
+  - Lazy-spawns isolated neutral `Lucy` fighting weak NetWatch agents. Approaching `<= 20m` fails the false-alarm sighting and opens Regina's SMS reply (`reply_regina_lucy_not_psycho`). Killing Lucy sets `edgerunners_lucy_dead = 1` and pays `€$ 2000`.
+- **Stage 2 — Rebecca Fake Cyberpsycho Sighting (All Foods Exterior Yard, `(-754.0, 2168.0, 52.85)`)**:
+  - Unlocks once Stage 1 (Maine + Lucy) is resolved. Native `HuntForPsychoVariant` pin + Regina SMS (`msg_regina_allfoods_pin`).
+  - Isolated neutral `Rebecca` (armed with Guts) clears 2 live Maelstrom beside 6 corpses. Approaching `<= 20m` triggers a false-alarm standoff and Regina's SMS reply (`reply_regina_rebecca_not_psycho`).
+  - If V kills Rebecca (`edgerunners_rebecca_dead = 1`), Regina pays `€$ 2000`, sends `msg_regina_allfoods_killed`, and starts a save/reload-safe 60s countdown delivering `msg_regina_allfoods_lucy_warning`.
+- **Stage 3 — Northside Industrial Crane Dockyard NCPD Hustle OR Quadra Type-66 Revenge Chase**:
+  - **If Rebecca survived**: Unlocks a native `GangWatchVariant` NCPD Scanner Hustle at `(-1115.0, 2666.0, 7.16)` with isolated neutral David (Sandevistan), Rebecca (Guts), and Lucy (`HackTargetEvent` quickhacks) beside 4 Tyger Claws corpses. Escalating/clearing all 3 pays `€$ 2076` + `NCPDJobDoneEvent`.
+  - **If Rebecca died**: Replaced by a one-time **Quadra Type-66 Revenge Ambush** (`Vehicle.v_sport2_quadra_type66_sport`) after Regina's warning SMS (`3s` initial grace) with Lucy driving/quickhacking (`1.2s` upload, `1.5s` cadence) and David shooting from the passenger seat, tracked by a live blue NCPD marker. Dismounts `<= 28m` on foot or if wrecked/stalled; disengages after `30s` with no retries; killing both pays `€$ 2076` + `NCPDJobDoneEvent`.
 
-### 2. The 2-Minute Unmarked Extraction Gamble (Badlands -> Corpo Plaza)
-- **Trigger:** Wiping MaxTac starts a live **120-second (`02:00`)** extraction timer (`TimeLimit` race against an exit vehicle `TriggerArea`).
-- **Unmarked Loot Container:** Spawn a persistent world `LootContainer` (anchored at fixed Badlands coordinates, not on a volatile ragdoll corpse) containing the **Cyberskeleton Limiter Override & Apex Counter-ICE**. Omit any `JournalQuestMapPin` so no yellow quest marker appears; allow standard Kiroshi scanner highlighting within ~15–20m.
-- **Three Extraction Outcomes:**
-  1. **Loot + Exit before `0:00`:** Sets `edgerunners_override_picked_up = 1`. Unlocks David stabilization and Counter-ICE during the Smasher fight.
-  2. **Exit before `0:00` *without* looting:** Sets `edgerunners_override_picked_up = 0` and disables the Badlands container. Story advances to Corpo Plaza; attempting to stabilize David mid-fight activates a dormant journal pin displaying a **`5.0 km`** waypoint back to the Badlands, locking V into the brutal no-override fight where David inevitably dies.
-  3. **Timer expires (`0:00`) inside Badlands:** Sets `edgerunners_quest_failed = 1`, locks the container, plays Lucy's flatline holo call, and fails the rescue storyline.
+### 2. Afterlife Kiwi (`15 INT` Inspection vs Spiked-BD Knockout)
+- Entering `LittleChina_Afterlife` spawns Kiwi in the NE booth (`worldAISpotNode` workspot) with a scrollable `UIInteractions.DialogChoiceHubs` prompt (`id = 207601`):
+  - **`[15 INT] Inspect Shard`** (checks real `Intelligence + IntelligenceSkillcheckBonus >= 15`): Exposes the Arasaka/MaxTac honeypot (`edgerunners_honeypot_exposed = 1`), fires Panam's Badlands drinks SMS (`msg_panam_badlands_drinks`), and directs V to **Sunset Motel** in the Badlands.
+  - **`Take Shard Without Inspecting`** (or failing `< 15 INT`): Triggers a 2.0s spiked-BD knockout glitch, teleports V safely beside Viktor Vektor's basement clinic chair `(-1544.5, 1231.0, 11.65)`, starts the **8-minute (`480s`) David HP drain (`60% -> 0%`)** and **30s Faraday blackmail SMS timer**, and routes straight to Corpo Plaza without the override.
 
-### 3. Split Aldecaldo Deployment & Mortal Allies
-- **Two-Step Call-In:** V can call Panam and Mitch for **(A) the Badlands ambush only**, or **(B) both the Badlands ambush and Corpo Plaza**.
-- **Mortal Non-Essential Rules:** Strip `Immortal`/`Invulnerable` flags from Panam, Mitch, Rogue, and Crispin Weyland.
-  - Lock Panam to elevated sniper cover (`Overwatch`), Mitch to defensive vehicle cover, and Rogue to cautious mid-range pillar cover so bad AI pathing doesn't cause cheap deaths.
-  - Give Panam and Mitch a **6–8 second downed/bleed-out rescue window** on zero HP before permanent death.
-  - Include a `Config` toggle in REDscript (`enableAllyFriendlyFire: Bool`) so player grenades and stray Smart Gun rounds can damage non-essential allies when enabled (for hardcore/showcase runs).
-- **Ending Lockouts:** If *either* Panam (`edgerunners_panam_dead = 1`) or Mitch (`edgerunners_mitch_dead = 1`) dies, hide `Call Panam` on Misty's rooftop (`q115`), permanently locking out *The Star* (no surviving Basilisk co-pilot).
+### 3. Badlands 3-Wave Raid, Sunset Motel Room 102 Stash & Optional Save Kiwi
+- **Sunset Motel Courtyard (`(1628.26, -775.43, 49.98)`)**:
+  - 3-wave combat encounter: **Wave 1** (4 Arasaka) -> **Wave 2** (6 Arasaka) -> **Wave 3** (4 non-prevention MaxTac + 4 non-prevention NetWatch), flanked by mortal Panam (`2400` HP, `180` Armor) and Mitch (`2200` HP, `180` Armor) with a **12–18s (default `15s`) downed/bleed-out rescue window** and runtime-toggleable friendly fire (`edgerunners_cfg_friendly_fire`).
+  - **Sunset Motel Room 102 Stash (`(1661.30, -788.40, 49.82)`)**: Spawns the **Cyberskeleton Limiter Override & Apex Counter-ICE Daemon** (`Items.Edgerunners2076_CyberskeletonLimiterOverride`, Kiroshi scan radius `18m`, tracked via `TransactionSystem.GetItemQuantity`).
+  - **2-Minute (`120s`) Extraction Gamble**: Westbound highway exit `(1557.94, -761.49, 49.95)` (`isAffectedByTimeDilation = true`). Extracting with the override unlocks David stabilization & boss buffs in Corpo Plaza; extracting without it activates a real **`5.0 km` Ghost Ping** waypoint when trying to stabilize David; `0:00` timeout fails the rescue storyline.
+- **Optional Save Kiwi (Badlands Gas Station Front-NW Dumpster `(1480.91, -1392.51, 51.21)`)**:
+  - After Badlands extraction, Kiwi sends a panicked SOS SMS starting a **4-minute (`240s`) Kiwi HP drain (`60% -> 0%`)** and activating optional `.journal` objective `03b_save_kiwi`.
+  - Rescuing mortal Kiwi (`2800` HP, `280` Armor) from 2 non-prevention Wraith goons unlocks a 2-choice `[F/R]` prompt (`id = 207602`) to accept `Items.Edgerunners2076_KiwiTrackingShard` (Mysterious Stranger) or decline.
 
-### 4. Corpo Plaza Triage, AV Crash & Casualty Cascade
-- **Arrival Ambush:** Smasher shoots down Rogue's AV on approach; **Crispin Weyland** dies in the crash. Trigger a 10-second triage choice:
-  - **Save David First (Intercept Smasher):** V draws Smasher off David. Rogue crawls clear on her own and joins wounded. If V skips an immediate Mikoshi push afterward, set `edgerunners_rogue_incapacitated = 1` (locks out *The Sun* in `q115` because Weyland is dead and Rogue is recovering, while keeping Johnny's solo run open).
-  - **Save Rogue First (Breach AV Hatch):** V pries open the jammed hatch while David's HP clamps at **10%**. Returning to David requires the Badlands Stabilizer + fast aggro pull to save him.
-- **Rogue's Death -> Relic Seizure:** Rogue has normal human merc health tuning with **95% explosive resistance** (preventing cheap off-screen kills from Smasher's missile/AoE barrages). If Rogue dies (`edgerunners_rogue_dead = 1`), immediately trigger a **Johnny rage Relic seizure** (dropping V to one knee and locking weapons while Smasher executes David) and lock out `(Don't Fear) The Reaper` on Misty's rooftop.
+### 4. Corpo Plaza Showdown, Smasher HP Scaling & Mortal Cast
+- **8-Minute David Drain**: Ticks `60% -> 0%` before Corpo Plaza arrival, transferring David's remaining HP % on spawn (`2750` HP, `400` Armor, `50%` explosion resistance).
+- **Crew & Smasher Scaling**: Surviving David, Lucy, Rebecca (Guts), and Maine flank V (plus optional Panam/Mitch if `edgerunners_aldec_deploy == 2`; legacy `edgerunners_rogue_deploy` defaults to `0`). Adam Smasher's starting HP scales from a **`100%`** baseline minus **`20%`** per surviving David/Lucy/Rebecca (`40%` all 3 alive, `60%` 2 alive, `80%` 1 alive, `100%` all 3 dead).
+- **Custom Cast Outfits & Native `.journal`**: Custom appearances for David, Lucy, Maine, Kiwi, and Rebecca (`Edgerunners2076.archive`) plus native ArchiveXL `quests/side_quest/edgerunners_2076` GPS tracking (`Edgerunners2076_Journal.archive`).
 
-### 5. Misty's Rooftop (`q115`) & The Embers Exit-Elevator Trap
-- **Rooftop & Credits Filtering:** Dynamically hide `Call Rogue` and `Call Panam` in `q115` based on the flags above, and suppress end-credits voicemails from dead allies (e.g., skip Panam's voicemail when `edgerunners_panam_dead == 1`).
-- **The Devil Double-Cross:** If V attempted to fight Smasher at Corpo Plaza, failed/retreated, and still chooses Hanako's deal on Misty's rooftop (keeping vanilla's `PointOfNoReturn` save intact), trigger an Arasaka lockdown and neural-kill execution in the **Embers exit elevator** after leaving the roof—routing directly into the suicide ending (`Path of Least Resistance`).
+### 5. Endgame Integration (`Edgerunners2076_Endgame.archive`), Embers Trap & Direct Reaper
+- **Embers Elevator Trap**: Armed whenever `Nocturne Op55N1` (`q115`) is unfinished and Direct Reaper has not fired. Entering the Embers elevator triggers Faraday's **3-second Arasaka netrunner trace** -> clean vehicle unmount & guaranteed flatline -> **N54 News TV ending movie (`MenuScenario_FinalBoards`)** -> `MenuScenario_DeathMenu`.
+- **Direct `(Don't Fear) The Reaper` & Smasher Skip**: Patched `q115_afterlife.questphase`, `q115_00_hanako.questphase`, `q115_death.questphase`, and `q115_solo_smasher.questphase` let V storm the Arasaka Tower front-entrance podium `(-1445.65, 105.50, 15.35)` directly into solo Reaper (skipping Embers), and skip straight to Mikoshi if Adam Smasher was already defeated at Corpo Plaza (`edgerunners_smasher_defeated == 1`).
+- **Derived `q115` / Credits Lockouts**: `SyncRooftopAndCreditsFacts()` maintains zero-default `edgerunners_q115_*` and `edgerunners_credits_skip_*` facts based on Panam, Mitch, and Rogue mortality.
 
----
-
-## Execution Plan — Start With Phase 1 Only
-Do not generate everything at once. Execute **Phase 1** now, then stop for my review:
-1. Create the repository folder scaffold and `docs/ARCHITECTURE.md` containing the complete `QuestFact` registry and `q115` rooftop lockout matrix.
-2. Implement `r6/scripts/Edgerunners2076/EdgerunnersConfig.reds` (tunable timers, HP pools, friendly-fire toggle) and `EdgerunnersStateSystem.reds` (`ScriptableSystem` managing all `QuestFact` state transitions, Badlands timer/container locking, `5.0 km` ghost-ping activation, and rooftop availability queries).
-3. Create `r6/tweaks/Edgerunners2076/edgerunners_items.yaml` defining the **Cyberskeleton Limiter Override** and **Apex Counter-ICE Daemon** quest items, plus `archive/pc/mod/edgerunners2076.xl` and initial localization JSON stubs for SMS fallout and shard lore.
+### 6. V's 5 Night City Apartments (Safe-Zone Bypass, No Wanted Wipe & 4-MaxTac Raid)
+Applies across all 5 Night City apartment interiors: **H10** `(-1382.20, 1270.59, 123.06)`, **Corpo Plaza** `(-1606.57, 359.04, 49.42)`, **The Glen** `(-1525.41, -969.75, 87.37)`, **Northside** `(-1504.78, 2228.61, 22.27)`, and **Japantown** `(-784.79, 978.12, 28.21)` (`2D <= 18.0m`, `|dz| <= 6.5m`):
+- **Safe-Zone Bypass**: Weapons, melee, quickhacks, cyberware, and grenades remain usable inside V's apartments (`PlayerPuppet.OnZoneFactChanged` / `OnEnterSafeZone` / `OnStatusEffectApplied` + clearing `GameplayRestriction.NoCombat` & `NoWeapons`, keeping `PlayerStateMachine.Zones` at `Public`).
+- **No Wanted-Level Wipe**: Entering V's apartment never resets or de-escalates active NCPD wanted stars (`PreventionSystem` wraps on `StartSecurityAreaResetRequest`, `OnSecurityAreaResetRequest`, `OnPreventionSecurityAreaRequest`, `OnPreventionForceDeescalateRequest`, `UpdatePreventionFreeAreas`, `OnTryResetPreventionFreeArea`, and `execInstructionSafe`).
+- **30% / 30s 4-MaxTac Apartment Raid (Zero Wanted Stars)**:
+  - Strictly counts succeeded **vanilla** Regina Cyberpsycho Sightings (exact 17 vanilla `CyberPsycho` quest IDs; excludes mod sightings).
+  - If count `> 10` and not on cooldown, entering any of V's 5 apartments rolls a **30%** chance to arm a **30-second** delay (cancelled cleanly if V leaves before 30s).
+  - Spawns 4 hostile MaxTac (`Character.Edgerunners2076_MaxTac_{Melee,Sniper,Gunner,Rifle}`) on raycasted interior floor points with horizontal wall-clearance (`ProbeIndoorGroundZ`), firing a HUD breach banner with a 3-layer zero-wanted-star guard (`isPrevention: false` + `DoNotTriggerPrevention`, `ScriptedPuppet.IsPrevention() -> false`, `PreventionSystem.OnCombatStartedRequest` early-return).
+  - **Persistent Corpses**: Leaving the apartment (`> 35m` 2D or `|dz| > 10m`) or resetting only despawns living, undefeated MaxTac — **dead/defeated MaxTac corpses stay in V's apartment**.
+  - **2 In-Game Day Cooldown**: Once a MaxTac raid triggers, a save/reload-safe **2 in-game day** cooldown (`edgerunners_apt_raid_cd_set`, `edgerunners_apt_raid_cd_day`, `edgerunners_apt_raid_cd_sec` via `TimeSystem.GetGameTime()`) prevents another natural raid until 2 in-game days elapse (CET `"Trigger Apartment MaxTac Raid"` bypasses cooldown for instant testing).

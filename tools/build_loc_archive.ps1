@@ -179,5 +179,8 @@ try {
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
     Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, $($rtEntries.Count) localization entries, depot='$expectedDepotPath')." -ForegroundColor Green
 } finally {
+    if (Test-Path -LiteralPath $WorkDir) {
+        Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

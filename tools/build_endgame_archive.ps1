@@ -400,7 +400,8 @@ function New-DoorActionNode {
     param(
         [PSCustomObject]$Ctx,
         [string]$ObjectRef,
-        [string]$DeviceAction
+        [string]$DeviceAction,
+        [string]$ControllerClass = "DoorControllerPS"
     )
     $doorHId = Alloc-HandleId $Ctx
     $doorId = Alloc-NodeId $Ctx
@@ -426,7 +427,7 @@ function New-DoorActionNode {
                                 '$type' = "questDeviceManager_NodeTypeParams"
                                 actionProperties = @()
                                 deviceAction = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $DeviceAction }
-                                deviceControllerClass = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "DoorControllerPS" }
+                                deviceControllerClass = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $ControllerClass }
                                 entityRef = [PSCustomObject]@{
                                     '$type' = "gameEntityReference"
                                     dynamicEntityUniqueName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
@@ -599,11 +600,1053 @@ function Build-ResolvedEdgeList {
     return $edges
 }
 
+# =============================================================================
+# Additional CR2W Questphase & Scene Helpers (Patches F-I: Epilogue Opt-Outs)
+# =============================================================================
+
+Add-Type -AssemblyName System.Web.Extensions
+
+function New-FastJsonSerializer {
+    $jss = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+    $jss.MaxJsonLength = 134217728
+    $jss.RecursionLimit = 256
+    return $jss
+}
+
+function New-ConditionNode {
+    param([PSCustomObject]$Ctx, [string]$FactName, [string]$ComparisonType, [int]$Value)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sTrue = New-SocketObj $Ctx "True" "Output"
+    $sFalse = New-SocketObj $Ctx "False" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questConditionNodeDefinition"
+            condition = New-FactsConditionObj $Ctx $FactName $ComparisonType $Value
+            id = $nid
+            sockets = @($sCut, $sIn, $sTrue, $sFalse)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-PauseFactNode {
+    param([PSCustomObject]$Ctx, [string]$FactName, [string]$ComparisonType, [int]$Value)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questPauseConditionNodeDefinition"
+            condition = New-FactsConditionObj $Ctx $FactName $ComparisonType $Value
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-CutControlNode {
+    param([PSCustomObject]$Ctx)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $sCutDest = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $sCutSrc = New-SocketObj $Ctx "CutSource" "CutSource"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questCutControlNodeDefinition"
+            id = $nid
+            permanent = 0
+            sockets = @($sCutDest, $sIn, $sOut, $sCutSrc)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-TimePauseNode {
+    param([PSCustomObject]$Ctx, [int]$Pause, [string]$Source)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questTimeManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questPauseTime_NodeType"
+                    pause = $Pause
+                    source = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $Source }
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-ContentTokenUnblockNode {
+    param([PSCustomObject]$Ctx)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $subhid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questGameManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questContentTokenManager_NodeType"
+                    subtype = [PSCustomObject]@{
+                        HandleId = $subhid
+                        Data = [PSCustomObject]@{
+                            '$type' = "questBlockTokenActivation_NodeSubType"
+                            action = "UnblockAll"
+                            resetTokenSpawnTimer = 1
+                            source = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-RemoveAllRestrictionsNode {
+    param([PSCustomObject]$Ctx, [string]$Source)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questGameManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questGameplayRestrictions_NodeType"
+                    action = "RemoveAllRestrictions"
+                    restrictionIDs = @()
+                    source = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $Source }
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-WeatherResetNode {
+    param([PSCustomObject]$Ctx, [string]$Source, [int]$BlendTime = 5)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questEnvironmentManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questPlayEnv_SetWeather"
+                    blendTime = $BlendTime
+                    priority = 0
+                    reset = 1
+                    source = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $Source }
+                    weatherID = [PSCustomObject]@{ '$type' = "TweakDBID"; '$storage' = "string"; '$value' = "WeatherPresets.Sunny" }
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-CrowdEnableNode {
+    param([PSCustomObject]$Ctx, [string]$DebugSource)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questCrowdManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questCrowdManagerNodeType_ControlCrowd"
+                    action = "Enable"
+                    debugSource = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $DebugSource }
+                    distantCrowdOnly = 0
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-CrowdNullAreaNode {
+    param([PSCustomObject]$Ctx, [string]$AreaRef, [int]$Enable)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questCrowdManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questCrowdManagerNodeType_EnableNullArea"
+                    areaReference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $AreaRef }
+                    enable = $Enable
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-SpawnDeactivateSetNode {
+    param([PSCustomObject]$Ctx, [string]$Reference, [string]$EntryName = "None", [string]$PhaseName = "None")
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questSpawnManagerNodeDefinition"
+            actions = @(
+                [PSCustomObject]@{
+                    '$type' = "questSpawnManagerNodeActionEntry"
+                    type = [PSCustomObject]@{
+                        HandleId = $thid
+                        Data = [PSCustomObject]@{
+                            '$type' = "questSpawnSet_NodeType"
+                            action = "Deactivate"
+                            entryName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $EntryName }
+                            phaseName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $PhaseName }
+                            reference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $Reference }
+                        }
+                    }
+                }
+            )
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-SpawnDeactivateCommunityNode {
+    param([PSCustomObject]$Ctx, [string]$SpawnerRef, [string]$EntryName = "None", [string]$PhaseName = "None")
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questSpawnManagerNodeDefinition"
+            actions = @(
+                [PSCustomObject]@{
+                    '$type' = "questSpawnManagerNodeActionEntry"
+                    type = [PSCustomObject]@{
+                        HandleId = $thid
+                        Data = [PSCustomObject]@{
+                            '$type' = "questCommunityTemplate_NodeType"
+                            action = "Deactivate"
+                            communityEntryName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $EntryName }
+                            communityEntryPhaseName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $PhaseName }
+                            spawnerReference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $SpawnerRef }
+                        }
+                    }
+                }
+            )
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-TogglePrefabVariantsNode {
+    param([PSCustomObject]$Ctx, [string]$PrefabRef, [string[]]$VariantNames, [int]$Show)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $states = @()
+    foreach ($vn in $VariantNames) {
+        $states += [PSCustomObject]@{
+            '$type' = "questVariantState"
+            name = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $vn }
+            show = $Show
+        }
+    }
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questWorldDataManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questTogglePrefabVariant_NodeType"
+                    params = @(
+                        [PSCustomObject]@{
+                            '$type' = "questTogglePrefabVariant_NodeTypeParams"
+                            prefabNodeRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $PrefabRef }
+                            variantStates = $states
+                        }
+                    )
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-ShowWorldNode {
+    param([PSCustomObject]$Ctx, [string]$ObjectRef, [int]$Show)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questWorldDataManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questShowWorldNode_NodeType"
+                    componentName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                    isPlayer = 0
+                    objectRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $ObjectRef }
+                    show = $Show
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-SwitchNameplateNode {
+    param([PSCustomObject]$Ctx, [int]$Enable, [int]$AlternativeName)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questUIManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questSwitchNameplate_NodeType"
+                    alternativeName = $AlternativeName
+                    enable = $Enable
+                    isPlayer = 1
+                    puppetRef = [PSCustomObject]@{
+                        '$type' = "gameEntityReference"
+                        dynamicEntityUniqueName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                        names = @()
+                        reference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = "#player" }
+                        sceneActorContextName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                        slotName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                        type = "EntityRef"
+                    }
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-WardrobeUnblockNode {
+    param([PSCustomObject]$Ctx)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $evhid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questEventManagerNodeDefinition"
+            PSClassName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+            componentName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+            event = [PSCustomObject]@{
+                HandleId = $evhid
+                Data = [PSCustomObject]@{
+                    '$type' = "DisableVisualOverride"
+                    blockReequipping = 0
+                }
+            }
+            id = $nid
+            isObjectPlayer = 1
+            isUiEvent = 0
+            managerName = "WardrobeManager"
+            objectRef = [PSCustomObject]@{
+                '$type' = "gameEntityReference"
+                dynamicEntityUniqueName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                names = @()
+                reference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                sceneActorContextName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                slotName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                type = "EntityRef"
+            }
+            sockets = @($sCut, $sIn, $sOut)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-SetTierNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [string]$Tier = "Tier1_FullGameplay",
+        [int]$ForceEmptyHands = 0
+    )
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questSceneManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questSetTier_NodeType"
+                    forceEmptyHands = $ForceEmptyHands
+                    motionConstrainedTierDataParams = [PSCustomObject]@{
+                        '$type' = "gameMotionConstrainedTierDataParams"
+                        adjustingDuration = 0
+                        adjustingSpeed = 0
+                        notificationBackwardIndex = 0
+                        splineRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                        travellingDuration = 0
+                        travellingSpeed = 0
+                    }
+                    tier = $Tier
+                    useEnterAnim = 0
+                    useExitAnim = 0
+                    usePlayerWorkspot = 0
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-SetTier2WalkTypeNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [string]$PlayerWalkType = "Normal"
+    )
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questSceneManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questSetTier2Params_NodeType"
+                    playerWalkType = $PlayerWalkType
+                    useEnterAnim = 0
+                    useExitAnim = 0
+                    usePlayerWorkspot = 0
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-SetHudVisibilityNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [string]$HudVisibilityPreset = "HUDPreset.T3",
+        [string[]]$HudEntryNames = @(),
+        [int]$UsePreset = 1,
+        [string]$Visibility = "TierVisibility"
+    )
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $entryArr = @()
+    foreach ($en in $HudEntryNames) {
+        $entryArr += [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $en }
+    }
+    $presetStorage = if ($HudVisibilityPreset -eq "0") { "uint64" } else { "string" }
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questUIManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questSetHUDEntryForcedVisibility_NodeType"
+                    hudEntryName = $entryArr
+                    hudVisibilityPreset = [PSCustomObject]@{ '$type' = "TweakDBID"; '$storage' = $presetStorage; '$value' = $HudVisibilityPreset }
+                    skipAnimation = 0
+                    usePreset = $UsePreset
+                    visibility = $Visibility
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function Connect-LinearChain {
+    param([PSCustomObject]$Ctx, $StartOutSock, [object[]]$Nodes)
+    $prevOut = $StartOutSock
+    foreach ($n in $Nodes) {
+        $inSock = Get-NodeSocket $Ctx $n "In" "Input"
+        if ($null -eq $inSock) { $inSock = Get-NodeSocket $Ctx $n "Inactive" "Input" }
+        if ($null -eq $inSock) { throw "Connect-LinearChain: node [$($n.Data.id)] missing In/Inactive socket." }
+        Connect-Sockets $Ctx $prevOut $inSock
+        $prevOut = Get-NodeSocket $Ctx $n "Out" "Output"
+    }
+    return $prevOut
+}
+
+function Detach-SocketAll {
+    param([PSCustomObject]$Ctx, $OutSock)
+    if ($null -eq $OutSock) { throw "Detach-SocketAll: OutSock is null." }
+    $origDstSocks = New-Object System.Collections.ArrayList
+    $oldConnHIds = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($c in @($OutSock.Data.connections)) {
+        $rc = Resolve-HandleObj $Ctx $c
+        if ($null -eq $rc) { throw "Detach-SocketAll: unresolved connection." }
+        [void]$oldConnHIds.Add([string]$rc.HandleId)
+        $dstSock = Resolve-HandleObj $Ctx $rc.Data.destination
+        if ($null -eq $dstSock) { throw "Detach-SocketAll: unresolved destination socket." }
+        [void]$origDstSocks.Add($dstSock)
+    }
+    $OutSock.Data.connections = @()
+    foreach ($dstSock in $origDstSocks) {
+        $kept = New-Object System.Collections.ArrayList
+        foreach ($c in @($dstSock.Data.connections)) {
+            $cid = if ($c.PSObject.Properties['HandleId']) { [string]$c.HandleId } elseif ($c.PSObject.Properties['HandleRefId']) { [string]$c.HandleRefId } else { "" }
+            if (-not $oldConnHIds.Contains($cid)) { [void]$kept.Add($c) }
+        }
+        $dstSock.Data.connections = @($kept)
+    }
+    return ,$origDstSocks
+}
+
+function Get-ConnectedOutputSocket {
+    param([PSCustomObject]$Ctx, $NodeObj)
+    $found = @()
+    foreach ($s in @($NodeObj.Data.sockets)) {
+        $rs = Resolve-HandleObj $Ctx $s
+        if ($null -ne $rs -and $rs.Data.type -eq "Output" -and @($rs.Data.connections).Count -gt 0) {
+            $found += $rs
+        }
+    }
+    if ($found.Count -ne 1) {
+        throw "Get-ConnectedOutputSocket on node [$($NodeObj.Data.id)] expected 1 connected Output socket, found $($found.Count)."
+    }
+    return $found[0]
+}
+
+# --- Fast Dictionary-Based Scene Graph Helpers (for ~7.5MB .scene.json files) ---
+
+function New-StrDict {
+    return New-Object 'System.Collections.Generic.Dictionary[string,object]'
+}
+
+function Build-SceneDictContext {
+    param($Doc)
+    $script:__scnMaxH = 0
+    function Scan-Dict($obj) {
+        if ($null -eq $obj -or $obj -is [string] -or $obj -is [ValueType]) { return }
+        if ($obj -is [System.Collections.IDictionary]) {
+            if ($obj.ContainsKey("HandleId")) {
+                $hi = 0
+                if ([int]::TryParse([string]$obj["HandleId"], [ref]$hi) -and $hi -gt $script:__scnMaxH) {
+                    $script:__scnMaxH = $hi
+                }
+            }
+            foreach ($v in $obj.Values) { Scan-Dict $v }
+            return
+        }
+        if ($obj -is [System.Collections.IEnumerable]) {
+            foreach ($item in $obj) { Scan-Dict $item }
+        }
+    }
+    Scan-Dict $Doc["Data"]["RootChunk"]
+    $maxNodeId = 0
+    foreach ($n in $Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) {
+        $nid = [int]$n["Data"]["nodeId"]["id"]
+        if ($nid -gt $maxNodeId) { $maxNodeId = $nid }
+    }
+    return [PSCustomObject]@{
+        Doc = $Doc
+        NextHandleId = $script:__scnMaxH + 10
+        NextNodeId = $maxNodeId + 10
+    }
+}
+
+function Alloc-SceneHandleId {
+    param([PSCustomObject]$SCtx)
+    $id = [string]$SCtx.NextHandleId
+    $SCtx.NextHandleId++
+    return $id
+}
+
+function Alloc-SceneNodeId {
+    param([PSCustomObject]$SCtx)
+    $id = [int]$SCtx.NextNodeId
+    $SCtx.NextNodeId++
+    return $id
+}
+
+function Get-SceneNodeById {
+    param([PSCustomObject]$SCtx, [int]$NodeId)
+    foreach ($n in $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) {
+        if ([int]$n["Data"]["nodeId"]["id"] -eq $NodeId) { return $n }
+    }
+    return $null
+}
+
+function New-SceneCName {
+    param([string]$Val)
+    $d = New-StrDict
+    $d['$type'] = "CName"; $d['$storage'] = "string"; $d['$value'] = $Val
+    return $d
+}
+
+function New-SceneNodeRef {
+    param([string]$Val)
+    $d = New-StrDict
+    $d['$type'] = "NodeRef"
+    if ($Val -eq "0") { $d['$storage'] = "uint64" } else { $d['$storage'] = "string" }
+    $d['$value'] = $Val
+    return $d
+}
+
+function New-SceneTdbid {
+    param([string]$Val)
+    $d = New-StrDict
+    $d['$type'] = "TweakDBID"
+    if ($Val -eq "0") { $d['$storage'] = "uint64" } else { $d['$storage'] = "string" }
+    $d['$value'] = $Val
+    return $d
+}
+
+function New-SceneInputSocketId {
+    param([int]$NodeId, [int]$Name = 0, [int]$Ordinal = 0)
+    $stamp = New-StrDict
+    $stamp['$type'] = "scnInputSocketStamp"; $stamp["name"] = $Name; $stamp["ordinal"] = $Ordinal
+    $nid = New-StrDict
+    $nid['$type'] = "scnNodeId"; $nid["id"] = $NodeId
+    $d = New-StrDict
+    $d['$type'] = "scnInputSocketId"; $d["isockStamp"] = $stamp; $d["nodeId"] = $nid
+    return $d
+}
+
+function Add-SceneScreenplayOption {
+    param([PSCustomObject]$SCtx, [int]$OptionId, [string]$LocRuid, [string]$VariantRuid, [string]$Text)
+    $rc = $SCtx.Doc["Data"]["RootChunk"]
+    $opts = New-Object System.Collections.ArrayList
+    foreach ($o in $rc["screenplayStore"]["options"]) {
+        if ([int]$o["itemId"]["id"] -eq $OptionId) {
+            throw "Scene already contains screenplayOptionId $OptionId."
+        }
+        [void]$opts.Add($o)
+    }
+    $itemId = New-StrDict; $itemId['$type'] = "scnscreenplayItemId"; $itemId["id"] = $OptionId
+    $locId = New-StrDict; $locId['$type'] = "scnlocLocstringId"; $locId["ruid"] = $LocRuid
+    $mask = New-StrDict; $mask['$type'] = "scnGenderMask"; $mask["mask"] = 3
+    $usage = New-StrDict; $usage['$type'] = "scnscreenplayOptionUsage"; $usage["playerGenderMask"] = $mask
+    $newOpt = New-StrDict
+    $newOpt['$type'] = "scnscreenplayChoiceOption"
+    $newOpt["itemId"] = $itemId
+    $newOpt["locstringId"] = $locId
+    $newOpt["usage"] = $usage
+    [void]$opts.Add($newOpt)
+    $rc["screenplayStore"]["options"] = $opts.ToArray()
+
+    # Also add embedded locStore vpEntry + vdEntry for fallback parity
+    $vpList = New-Object System.Collections.ArrayList
+    foreach ($vp in $rc["locStore"]["vpEntries"]) { [void]$vpList.Add($vp) }
+    $vpeIndex = $vpList.Count
+    $varId1 = New-StrDict; $varId1['$type'] = "scnlocVariantId"; $varId1["ruid"] = $VariantRuid
+    $newVp = New-StrDict
+    $newVp['$type'] = "scnlocLocStoreEmbeddedVariantPayloadEntry"
+    $newVp["content"] = $Text
+    $newVp["variantId"] = $varId1
+    [void]$vpList.Add($newVp)
+    $rc["locStore"]["vpEntries"] = $vpList.ToArray()
+
+    $vdList = New-Object System.Collections.ArrayList
+    foreach ($vd in $rc["locStore"]["vdEntries"]) { [void]$vdList.Add($vd) }
+    $locId2 = New-StrDict; $locId2['$type'] = "scnlocLocstringId"; $locId2["ruid"] = $LocRuid
+    $sig = New-StrDict; $sig['$type'] = "scnlocSignature"; $sig["val"] = "3"
+    $varId2 = New-StrDict; $varId2['$type'] = "scnlocVariantId"; $varId2["ruid"] = $VariantRuid
+    $newVd = New-StrDict
+    $newVd['$type'] = "scnlocLocStoreEmbeddedVariantDescriptorEntry"
+    $newVd["localeId"] = "db_db"
+    $newVd["locstringId"] = $locId2
+    $newVd["signature"] = $sig
+    $newVd["variantId"] = $varId2
+    $newVd["vpeIndex"] = $vpeIndex
+    [void]$vdList.Add($newVd)
+    $rc["locStore"]["vdEntries"] = $vdList.ToArray()
+}
+
+function Add-SceneQuestNode {
+    param([PSCustomObject]$SCtx, $QuestNodeDataDict, [object[]]$Destinations)
+    $nid = Alloc-SceneNodeId $SCtx
+    $outerHId = Alloc-SceneHandleId $SCtx
+    $innerHId = Alloc-SceneHandleId $SCtx
+    $sCutHId = Alloc-SceneHandleId $SCtx
+    $sInHId = Alloc-SceneHandleId $SCtx
+    $sOutHId = Alloc-SceneHandleId $SCtx
+
+    function Make-QSocket($hid, $name, $type) {
+        $sd = New-StrDict
+        $sd['$type'] = "questSocketDefinition"
+        $sd["connections"] = @()
+        $sd["name"] = New-SceneCName $name
+        $sd["type"] = $type
+        $w = New-StrDict; $w["HandleId"] = $hid; $w["Data"] = $sd
+        return $w
+    }
+
+    $QuestNodeDataDict["id"] = $nid
+    $QuestNodeDataDict["sockets"] = @(
+        (Make-QSocket $sCutHId "CutDestination" "CutDestination"),
+        (Make-QSocket $sInHId "In" "Input"),
+        (Make-QSocket $sOutHId "Out" "Output")
+    )
+    $qWrap = New-StrDict; $qWrap["HandleId"] = $innerHId; $qWrap["Data"] = $QuestNodeDataDict
+
+    $osStamp = New-StrDict; $osStamp['$type'] = "scnOutputSocketStamp"; $osStamp["name"] = 0; $osStamp["ordinal"] = 0
+    $osObj = New-StrDict; $osObj['$type'] = "scnOutputSocket"; $osObj["destinations"] = $Destinations; $osObj["stamp"] = $osStamp
+    $nidObj = New-StrDict; $nidObj['$type'] = "scnNodeId"; $nidObj["id"] = $nid
+
+    $scnData = New-StrDict
+    $scnData['$type'] = "scnQuestNode"
+    $scnData["ffStrategy"] = "automatic"
+    $scnData["isockMappings"] = @((New-SceneCName "CutDestination"), (New-SceneCName "In"))
+    $scnData["nodeId"] = $nidObj
+    $scnData["osockMappings"] = @((New-SceneCName "Out"))
+    $scnData["outputSockets"] = @($osObj)
+    $scnData["questNode"] = $qWrap
+
+    $outer = New-StrDict; $outer["HandleId"] = $outerHId; $outer["Data"] = $scnData
+    $gList = New-Object System.Collections.ArrayList
+    foreach ($gn in $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) { [void]$gList.Add($gn) }
+    [void]$gList.Add($outer)
+    $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"] = $gList.ToArray()
+    return $nid
+}
+
+function Add-SceneEndNode {
+    param([PSCustomObject]$SCtx, [string]$EndType = "Terminating")
+    $nid = Alloc-SceneNodeId $SCtx
+    $outerHId = Alloc-SceneHandleId $SCtx
+    $nidObj = New-StrDict; $nidObj['$type'] = "scnNodeId"; $nidObj["id"] = $nid
+    $scnData = New-StrDict
+    $scnData['$type'] = "scnEndNode"
+    $scnData["ffStrategy"] = "automatic"
+    $scnData["nodeId"] = $nidObj
+    $scnData["outputSockets"] = @()
+    $scnData["type"] = $EndType
+    $outer = New-StrDict; $outer["HandleId"] = $outerHId; $outer["Data"] = $scnData
+    $gList = New-Object System.Collections.ArrayList
+    foreach ($gn in $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) { [void]$gList.Add($gn) }
+    [void]$gList.Add($outer)
+    $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"] = $gList.ToArray()
+    return $nid
+}
+
+function Serialize-FastJson {
+    param($Obj)
+    $typeName = "Cb2076FastJsonHelper"
+    if (-not ([System.Management.Automation.PSTypeName]$typeName).Type) {
+        $cs = @"
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Management.Automation;
+using System.Web.Script.Serialization;
+
+public static class $typeName {
+    public static object Unwrap(object obj) {
+        if (obj == null) return null;
+        PSObject pso = obj as PSObject;
+        if (pso != null) obj = pso.BaseObject;
+        if (obj == null || obj is string || obj.GetType().IsValueType) return obj;
+        IDictionary dict = obj as IDictionary;
+        if (dict != null) {
+            Dictionary<string, object> res = new Dictionary<string, object>(dict.Count);
+            foreach (DictionaryEntry de in dict) {
+                res[Convert.ToString(de.Key)] = Unwrap(de.Value);
+            }
+            return res;
+        }
+        IEnumerable en = obj as IEnumerable;
+        if (en != null) {
+            List<object> list = new List<object>();
+            foreach (object item in en) {
+                list.Add(Unwrap(item));
+            }
+            return list.ToArray();
+        }
+        return obj;
+    }
+
+    public static string Serialize(object obj) {
+        JavaScriptSerializer jss = new JavaScriptSerializer();
+        jss.MaxJsonLength = 134217728;
+        jss.RecursionLimit = 256;
+        return jss.Serialize(Unwrap(obj));
+    }
+}
+"@
+        Add-Type -TypeDefinition $cs -ReferencedAssemblies @("System.Web.Extensions")
+    }
+    return [Cb2076FastJsonHelper]::Serialize($Obj)
+}
+
+function Normalize-SceneDictHandles {
+    param($Doc)
+    $dataMap = @{}
+    function Collect-DictH($obj) {
+        if ($null -eq $obj -or $obj -is [string] -or $obj -is [ValueType]) { return }
+        if ($obj -is [System.Collections.IDictionary]) {
+            if ($obj.ContainsKey("HandleId") -and $obj.ContainsKey("Data") -and $null -ne $obj["Data"]) {
+                $dataMap[[string]$obj["HandleId"]] = $obj["Data"]
+            }
+            foreach ($v in $obj.Values) { Collect-DictH $v }
+            return
+        }
+        if ($obj -is [System.Collections.IEnumerable]) {
+            foreach ($item in $obj) { Collect-DictH $item }
+        }
+    }
+    Collect-DictH $Doc["Data"]["RootChunk"]
+
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]'
+    function Rewrite-DictH($obj) {
+        if ($null -eq $obj -or $obj -is [string] -or $obj -is [ValueType]) { return $obj }
+        if ($obj -is [System.Collections.IDictionary]) {
+            $isDef = $obj.ContainsKey("HandleId") -and $obj.ContainsKey("Data")
+            $isRef = $obj.ContainsKey("HandleRefId")
+            if ($isDef -or $isRef) {
+                $hid = if ($isDef) { [string]$obj["HandleId"] } else { [string]$obj["HandleRefId"] }
+                $out = New-StrDict
+                if ($seen.Add($hid)) {
+                    $out["HandleId"] = $hid
+                    $out["Data"] = Rewrite-DictH $dataMap[$hid]
+                } else {
+                    $out["HandleRefId"] = $hid
+                }
+                return $out
+            }
+            $out = New-StrDict
+            foreach ($k in $obj.Keys) {
+                $out[$k] = Rewrite-DictH $obj[$k]
+            }
+            return $out
+        }
+        if ($obj -is [System.Collections.IEnumerable]) {
+            $arr = New-Object System.Collections.ArrayList
+            foreach ($item in $obj) { [void]$arr.Add((Rewrite-DictH $item)) }
+            return ,($arr.ToArray())
+        }
+        return $obj
+    }
+
+    $Doc["Data"]["RootChunk"] = Rewrite-DictH $Doc["Data"]["RootChunk"]
+    return $Doc
+}
+
+function Prepend-ChoiceOption {
+    param(
+        [PSCustomObject]$SCtx,
+        $ChoiceNode,
+        [int]$NewOptionId,
+        [object[]]$NewOptDestinations,
+        $ClonedQuestCondition = $null
+    )
+    $d = $ChoiceNode["Data"]
+    $oldOpts = @($d["options"])
+    if ($oldOpts.Count -lt 1) {
+        throw "Prepend-ChoiceOption expected >= 1 vanilla option on node [$($d['nodeId']['id'])], found $($oldOpts.Count)."
+    }
+
+    $captionVal = "Option"
+    if ($null -ne $oldOpts[0]["caption"] -and $oldOpts[0]["caption"].ContainsKey('$value')) {
+        $captionVal = [string]$oldOpts[0]["caption"]['$value']
+    }
+
+    # Build new index-0 option mirroring vanilla choice option schema
+    $newOpt = New-StrDict
+    $newOpt['$type'] = "scnChoiceNodeOption"
+    $newOpt["blueline"] = 0
+    $newOpt["bluelineCondition"] = $null
+    $newOpt["caption"] = New-SceneCName $captionVal
+    $newOpt["emphasisCondition"] = $null
+    $newOpt["exDataFlags"] = 0
+    $newOpt["gameplayAction"] = New-SceneTdbid "0"
+    $newOpt["iconCondition"] = $null
+    $newOpt["iconTagIds"] = @()
+    $newOpt["isFixedAsRead"] = 0
+    $newOpt["isSingleChoice"] = 0
+    $mpRef = New-StrDict; $mpRef['$type'] = "scnReferencePointId"; $mpRef["id"] = 4294967295
+    $newOpt["mappinReferencePointId"] = $mpRef
+    $newOpt["questCondition"] = $ClonedQuestCondition
+    $spId = New-StrDict; $spId['$type'] = "scnscreenplayItemId"; $spId["id"] = $NewOptionId
+    $newOpt["screenplayOptionId"] = $spId
+    $newOpt["timedCondition"] = $null
+    $newOpt["timedParams"] = $null
+    $newOpt["triggerCondition"] = $null
+    $ctw = New-StrDict; $ctw['$type'] = "gameinteractionsChoiceTypeWrapper"; $ctw["properties"] = 1
+    $newOpt["type"] = $ctw
+
+    $optList = New-Object System.Collections.ArrayList
+    [void]$optList.Add($newOpt)
+    foreach ($oo in $oldOpts) { [void]$optList.Add($oo) }
+    $d["options"] = $optList.ToArray()
+
+    # Insert new (name=0, ordinal=0) socket ahead of existing name=0 sockets,
+    # shift every existing (name=0, ordinal=k) -> ordinal=k+1, and preserve all name!=0 sockets untouched.
+    $newSocks = New-Object System.Collections.ArrayList
+    $insertedNew = $false
+    $shiftedCount = 0
+    foreach ($os in @($d["outputSockets"])) {
+        $st = $os["stamp"]
+        if ([int]$st["name"] -eq 0) {
+            if (-not $insertedNew) {
+                $s0Stamp = New-StrDict; $s0Stamp['$type'] = "scnOutputSocketStamp"; $s0Stamp["name"] = 0; $s0Stamp["ordinal"] = 0
+                $s0 = New-StrDict; $s0['$type'] = "scnOutputSocket"; $s0["destinations"] = $NewOptDestinations; $s0["stamp"] = $s0Stamp
+                [void]$newSocks.Add($s0)
+                $insertedNew = $true
+            }
+            $st["ordinal"] = ([int]$st["ordinal"]) + 1
+            [void]$newSocks.Add($os)
+            $shiftedCount++
+        } else {
+            [void]$newSocks.Add($os)
+        }
+    }
+    if (-not $insertedNew -or $shiftedCount -ne $oldOpts.Count) {
+        throw "Prepend-ChoiceOption on node [$($d['nodeId']['id'])] expected $($oldOpts.Count) shifted (name=0) socket(s), shifted $shiftedCount (insertedNew=$insertedNew)."
+    }
+    $d["outputSockets"] = $newSocks.ToArray()
+}
+
 try {
     Write-Host "=== Building Endgame Questphase Override Pack: Edgerunners2076_Endgame.archive ==="
     $ResolvedGameDir = Resolve-Cp2077GameDir -ExplicitDir $GameDir
     $GamedataArchive = Join-Path $ResolvedGameDir "archive\pc\content\basegame_4_gamedata.archive"
-    Write-Host "[1/5] Located read-only Cyberpunk 2077 archive: '$GamedataArchive'."
+    $LangEnArchive = Join-Path $ResolvedGameDir "archive\pc\content\lang_en_text.archive"
+    if (-not (Test-Path -LiteralPath $LangEnArchive -PathType Leaf)) {
+        throw "Missing Cyberpunk 2077 localization archive: '$LangEnArchive'."
+    }
+    Write-Host "[1/5] Located read-only Cyberpunk 2077 archives: '$GamedataArchive' & '$LangEnArchive'."
 
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force
@@ -620,32 +1663,92 @@ try {
     $SmasherDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_smasher.questphase"
     $MikoshiDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_the_mikoshi.questphase"
     $DeathDepot = "base\quest\main_quests\part1\q115\phases\q115_death.questphase"
+    $MikoshiSceneDepot = "base\quest\main_quests\part1\q115\scenes\q115_12d_mikoshi.scene"
 
-    Write-Host "[2/5] Unbundling vanilla q115_afterlife, q115_00_hanako, q115_solo_smasher, q115_solo_the_mikoshi & q115_death questphases into TEMP..."
-    Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", "q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$|q115_death\.questphase$") | Out-Null
+    # Epilogue opt-out targets (Patches F-I)
+    $Q203SceneDepot = "base\quest\main_quests\epilogue\q203\scenes\q203_05_afterlife.scene"
+    $Q203AfterlifeDepot = "base\quest\main_quests\epilogue\q203\phase\q203_afterlife.questphase"
+    $Q203LegendDepot = "base\quest\main_quests\epilogue\q203\q203_legend.questphase"
+    $Q204SceneDepot = "base\quest\main_quests\epilogue\q204\scenes\q204_09_bus_station.scene"
+    $Q204DadSceneDepot = "base\quest\main_quests\epilogue\q204\scenes\q204_03_steves_dad.scene"
+    $Q204CorridorDepot = "base\quest\main_quests\epilogue\q204\phases\q204_02_corridor.questphase"
+    $Q204BusDepot = "base\quest\main_quests\epilogue\q204\phases\q204_05_bus_station.questphase"
+    $Q204RebornDepot = "base\quest\main_quests\epilogue\q204\q204_reborn.questphase"
+    $Q203SubDepot = "base\localization\en-us\subtitles\quest\q203\q203_05_afterlife.json"
+    $Q204SubDepot = "base\localization\en-us\subtitles\quest\q204\q204_09_bus_station.json"
+    $Q204DadSubDepot = "base\localization\en-us\subtitles\quest\q204\q204_03_steves_dad.json"
+
+    Write-Host "[2/5] Unbundling vanilla q115 + q203/q204 epilogue questphases, scenes & subtitles into TEMP..."
+    $unbRegex = "q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$|q115_death\.questphase$|q115_12d_mikoshi\.scene$|q203\\scenes\\q203_05_afterlife\.scene$|q203\\phase\\q203_afterlife\.questphase$|q203\\q203_legend\.questphase$|q204\\scenes\\q204_09_bus_station\.scene$|q204\\scenes\\q204_03_steves_dad\.scene$|q204\\phases\\q204_02_corridor\.questphase$|q204\\phases\\q204_05_bus_station\.questphase$|q204\\q204_reborn\.questphase$"
+    Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", $unbRegex) | Out-Null
+    Invoke-Wkit -Arguments @("unbundle", $LangEnArchive, "-o", $UnbDir, "-r", "subtitles\\quest\\q203\\q203_05_afterlife\.json$|subtitles\\quest\\q204\\q204_09_bus_station\.json$|subtitles\\quest\\q204\\q204_03_steves_dad\.json$") | Out-Null
 
     $AfterlifeRaw = Join-Path $UnbDir $AfterlifeDepot
     $HanakoRaw = Join-Path $UnbDir $HanakoDepot
     $SmasherRaw = Join-Path $UnbDir $SmasherDepot
     $MikoshiRaw = Join-Path $UnbDir $MikoshiDepot
     $DeathRaw = Join-Path $UnbDir $DeathDepot
-    if (-not (Test-Path -LiteralPath $AfterlifeRaw)) { throw "Failed to extract '$AfterlifeDepot'." }
-    if (-not (Test-Path -LiteralPath $HanakoRaw)) { throw "Failed to extract '$HanakoDepot'." }
-    if (-not (Test-Path -LiteralPath $SmasherRaw)) { throw "Failed to extract '$SmasherDepot'." }
-    if (-not (Test-Path -LiteralPath $MikoshiRaw)) { throw "Failed to extract '$MikoshiDepot'." }
-    if (-not (Test-Path -LiteralPath $DeathRaw)) { throw "Failed to extract '$DeathDepot'." }
+    $MikoshiSceneRaw = Join-Path $UnbDir $MikoshiSceneDepot
+    $Q203SceneRaw = Join-Path $UnbDir $Q203SceneDepot
+    $Q203AfterlifeRaw = Join-Path $UnbDir $Q203AfterlifeDepot
+    $Q203LegendRaw = Join-Path $UnbDir $Q203LegendDepot
+    $Q204SceneRaw = Join-Path $UnbDir $Q204SceneDepot
+    $Q204DadSceneRaw = Join-Path $UnbDir $Q204DadSceneDepot
+    $Q204CorridorRaw = Join-Path $UnbDir $Q204CorridorDepot
+    $Q204BusRaw = Join-Path $UnbDir $Q204BusDepot
+    $Q204RebornRaw = Join-Path $UnbDir $Q204RebornDepot
+    $Q203SubRaw = Join-Path $UnbDir $Q203SubDepot
+    $Q204SubRaw = Join-Path $UnbDir $Q204SubDepot
+    $Q204DadSubRaw = Join-Path $UnbDir $Q204DadSubDepot
 
-    Invoke-Wkit -Arguments @("convert", "serialize", $AfterlifeRaw, "-o", $SerDir) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", $HanakoRaw, "-o", $SerDir) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", $SmasherRaw, "-o", $SerDir) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", $MikoshiRaw, "-o", $SerDir) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", $DeathRaw, "-o", $SerDir) | Out-Null
+    foreach ($pair in @(
+        @($AfterlifeDepot, $AfterlifeRaw),
+        @($HanakoDepot, $HanakoRaw),
+        @($SmasherDepot, $SmasherRaw),
+        @($MikoshiDepot, $MikoshiRaw),
+        @($DeathDepot, $DeathRaw),
+        @($MikoshiSceneDepot, $MikoshiSceneRaw),
+        @($Q203SceneDepot, $Q203SceneRaw),
+        @($Q203AfterlifeDepot, $Q203AfterlifeRaw),
+        @($Q203LegendDepot, $Q203LegendRaw),
+        @($Q204SceneDepot, $Q204SceneRaw),
+        @($Q204DadSceneDepot, $Q204DadSceneRaw),
+        @($Q204CorridorDepot, $Q204CorridorRaw),
+        @($Q204BusDepot, $Q204BusRaw),
+        @($Q204RebornDepot, $Q204RebornRaw),
+        @($Q203SubDepot, $Q203SubRaw),
+        @($Q204SubDepot, $Q204SubRaw),
+        @($Q204DadSubDepot, $Q204DadSubRaw)
+    )) {
+        if (-not (Test-Path -LiteralPath $pair[1])) { throw "Failed to extract '$($pair[0])'." }
+    }
+
+    foreach ($rawPath in @(
+        $AfterlifeRaw, $HanakoRaw, $SmasherRaw, $MikoshiRaw, $DeathRaw, $MikoshiSceneRaw,
+        $Q203SceneRaw, $Q203AfterlifeRaw, $Q203LegendRaw,
+        $Q204SceneRaw, $Q204DadSceneRaw, $Q204CorridorRaw, $Q204BusRaw, $Q204RebornRaw,
+        $Q203SubRaw, $Q204SubRaw, $Q204DadSubRaw
+    )) {
+        Invoke-Wkit -Arguments @("convert", "serialize", $rawPath, "-o", $SerDir) | Out-Null
+    }
 
     $AfterlifeJsonPath = Join-Path $SerDir "q115_afterlife.questphase.json"
     $HanakoJsonPath = Join-Path $SerDir "q115_00_hanako.questphase.json"
     $SmasherJsonPath = Join-Path $SerDir "q115_solo_smasher.questphase.json"
     $MikoshiJsonPath = Join-Path $SerDir "q115_solo_the_mikoshi.questphase.json"
     $DeathJsonPath = Join-Path $SerDir "q115_death.questphase.json"
+    $MikoshiSceneJsonPath = Join-Path $SerDir "q115_12d_mikoshi.scene.json"
+    $Q203SceneJsonPath = Join-Path $SerDir "q203_05_afterlife.scene.json"
+    $Q203AfterlifeJsonPath = Join-Path $SerDir "q203_afterlife.questphase.json"
+    $Q203LegendJsonPath = Join-Path $SerDir "q203_legend.questphase.json"
+    $Q204SceneJsonPath = Join-Path $SerDir "q204_09_bus_station.scene.json"
+    $Q204DadSceneJsonPath = Join-Path $SerDir "q204_03_steves_dad.scene.json"
+    $Q204CorridorJsonPath = Join-Path $SerDir "q204_02_corridor.questphase.json"
+    $Q204BusJsonPath = Join-Path $SerDir "q204_05_bus_station.questphase.json"
+    $Q204RebornJsonPath = Join-Path $SerDir "q204_reborn.questphase.json"
+    $Q203SubJsonPath = Join-Path $SerDir "q203_05_afterlife.json.json"
+    $Q204SubJsonPath = Join-Path $SerDir "q204_09_bus_station.json.json"
+    $Q204DadSubJsonPath = Join-Path $SerDir "q204_03_steves_dad.json.json"
 
     # -------------------------------------------------------------------------
     # Patch A: q115_afterlife.questphase (Direct Arasaka Tower Solo Assault Jump)
@@ -1340,52 +2443,691 @@ try {
     Connect-Sockets $deathCtx $deathCutOut $deathCloseLobbyObjInactive
     Connect-Sockets $deathCtx $deathCloseLobbyObjOut $death28In2
 
+    # -------------------------------------------------------------------------
+    # Patch E: q115_12d_mikoshi.scene (Cut Vanilla Alt Speech Lines; Keep Spawn/FX/Door/Jack-In Intact)
+    # -------------------------------------------------------------------------
+    $sceneObj = Get-Content -LiteralPath $MikoshiSceneJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $sceneGraph = @($sceneObj.Data.RootChunk.sceneGraph.Data.graph)
+    $altNode157 = $null
+    $altNode170 = $null
+    foreach ($sn in $sceneGraph) {
+        $snid = [int]$sn.Data.nodeId.id
+        if ($snid -eq 157) { $altNode157 = $sn }
+        elseif ($snid -eq 170) { $altNode170 = $sn }
+    }
+    if ($null -eq $altNode157 -or $null -eq $altNode170) {
+        throw "q115_12d_mikoshi.scene structural assertion failed: missing section node 157 or 170."
+    }
+    if ($altNode157.Data.'$type' -ne "scnSectionNode" -or $altNode170.Data.'$type' -ne "scnSectionNode") {
+        throw "q115_12d_mikoshi.scene structural assertion failed: nodes 157/170 expected scnSectionNode."
+    }
+
+    $node157RemovedIds = New-Object System.Collections.Generic.List[int]
+    $node157HasVLine2305 = $false
+    $node157Kept = New-Object System.Collections.ArrayList
+    foreach ($ev in @($altNode157.Data.events)) {
+        if ($ev.Data.'$type' -eq "scnDialogLineEvent") {
+            $lid = [int]$ev.Data.screenplayLineId.id
+            if ($lid -in @(2561, 2817, 3073)) {
+                $node157RemovedIds.Add($lid) | Out-Null
+                continue
+            }
+            if ($lid -eq 2305) {
+                $node157HasVLine2305 = $true
+            }
+        }
+        [void]$node157Kept.Add($ev)
+    }
+    if ($node157RemovedIds.Count -ne 3 -or -not $node157HasVLine2305) {
+        throw "q115_12d_mikoshi.scene node 157 assertion failed (removed=$($node157RemovedIds -join ','), hasVLine2305=$node157HasVLine2305)."
+    }
+    $altNode157.Data.events = @($node157Kept)
+
+    $node170RemovedIds = New-Object System.Collections.Generic.List[int]
+    $node170Kept = New-Object System.Collections.ArrayList
+    foreach ($ev in @($altNode170.Data.events)) {
+        if ($ev.Data.'$type' -eq "scnDialogLineEvent") {
+            $lid = [int]$ev.Data.screenplayLineId.id
+            if ($lid -eq 4097) {
+                $node170RemovedIds.Add($lid) | Out-Null
+                continue
+            }
+        }
+        [void]$node170Kept.Add($ev)
+    }
+    if ($node170RemovedIds.Count -ne 1) {
+        throw "q115_12d_mikoshi.scene node 170 assertion failed (removed=$($node170RemovedIds -join ','))."
+    }
+    $altNode170.Data.events = @($node170Kept)
+
     # Normalize HandleId/HandleRefId DFS document order (WolvenKit ReferenceResolver requires definitions before refs)
     $normAft = Normalize-HandleOrder $aftObj $aftCtx.Handles
     $normHan = Normalize-HandleOrder $hanObj $hanCtx.Handles
     $normSm = Normalize-HandleOrder $smObj $smCtx.Handles
     $normMik = Normalize-HandleOrder $mikObj $mikCtx.Handles
     $normDeath = Normalize-HandleOrder $deathObj $deathCtx.Handles
+    $normScene = Normalize-HandleOrder $sceneObj
+
+    # -------------------------------------------------------------------------
+    # Patch F: q203_05_afterlife.scene (Mr. Blue Eyes Standing Couch [369] Opt-Out; [440] Vanilla)
+    # -------------------------------------------------------------------------
+    Write-Host "       Patching q203/q204 epilogue scenes, questphases & subtitles (Patches F-I)..."
+    $jss = New-FastJsonSerializer
+    $optOutText = "Actually, I changed my mind."
+    $q203OptRuid = "8076203000000000440"
+    $q203OptVarRuid = "8076203000000001440"
+    $q204Opt189Ruid = "8076204000000000189"
+    $q204Opt189VarRuid = "8076204000000001189"
+    $q204Opt191Ruid = "8076204000000000191"
+    $q204Opt191VarRuid = "8076204000000001191"
+    $q204DadOpt160Ruid = "8076204000000000160"
+    $q204DadOpt160VarRuid = "8076204000000001160"
+
+    $q203SceneDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($Q203SceneJsonPath, [System.Text.Encoding]::UTF8))
+    $q203SCtx = Build-SceneDictContext $q203SceneDoc
+    $q203Node440 = Get-SceneNodeById $q203SCtx 440
+    if ($null -eq $q203Node440 -or $q203Node440["Data"]['$type'] -ne "scnChoiceNode" -or @($q203Node440["Data"]["options"]).Count -ne 1 -or [int]$q203Node440["Data"]["options"][0]["screenplayOptionId"]["id"] -ne 2818) {
+        throw "q203_05_afterlife.scene structural assertion failed: expected vanilla scnChoiceNode [440] with single option 2818."
+    }
+    $q203Node369 = Get-SceneNodeById $q203SCtx 369
+    if ($null -eq $q203Node369 -or $q203Node369["Data"]['$type'] -ne "scnChoiceNode") {
+        throw "q203_05_afterlife.scene structural assertion failed: missing scnChoiceNode [369]."
+    }
+    if ([int]$q203Node369["Data"]["options"][0]["screenplayOptionId"]["id"] -ne 1026) {
+        throw "q203_05_afterlife.scene [369] expected vanilla screenplayOptionId 1026."
+    }
+    Add-SceneScreenplayOption $q203SCtx 7426 $q203OptRuid $q203OptVarRuid $optOutText
+
+    # New scnQuestNode: set edgerunners_q203_opt_out = 1 -> [1057]:1:0 (cancel lookAt) + [1246]:0:0 (cut trigger loops) + [246]:0:0 (Terminating scnEndNode)
+    $q203SetType = New-StrDict
+    $q203SetType['$type'] = "questSetVar_NodeType"
+    $q203SetType["factName"] = "edgerunners_q203_opt_out"
+    $q203SetType["setExactValue"] = 1
+    $q203SetType["value"] = 1
+    $q203SetTypeWrap = New-StrDict; $q203SetTypeWrap["HandleId"] = (Alloc-SceneHandleId $q203SCtx); $q203SetTypeWrap["Data"] = $q203SetType
+    $q203SetQData = New-StrDict
+    $q203SetQData['$type'] = "questFactsDBManagerNodeDefinition"
+    $q203SetQData["type"] = $q203SetTypeWrap
+    $q203SetFactNodeId = Add-SceneQuestNode $q203SCtx $q203SetQData @(
+        (New-SceneInputSocketId 1057 1 0),
+        (New-SceneInputSocketId 1246 0 0),
+        (New-SceneInputSocketId 246 0 0)
+    )
+    Prepend-ChoiceOption $q203SCtx $q203Node369 7426 @(
+        (New-SceneInputSocketId $q203SetFactNodeId 0 1)
+    ) $null
+    $q203SceneDoc = Normalize-SceneDictHandles $q203SceneDoc
+
+    # -------------------------------------------------------------------------
+    # Patch H1: q203_afterlife.questphase (Gate [135].Out on edgerunners_q203_opt_out >= 1)
+    # -------------------------------------------------------------------------
+    $q203AftObj = Get-Content -LiteralPath $Q203AfterlifeJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $q203AftCtx = Build-GraphContext $q203AftObj
+    $q203Aft135 = Get-NodeById $q203AftCtx 135
+    $q203Aft203 = Get-NodeById $q203AftCtx 203
+    $q203Aft215 = Get-NodeById $q203AftCtx 215
+    if ($null -eq $q203Aft135 -or $null -eq $q203Aft203 -or $null -eq $q203Aft215) {
+        throw "q203_afterlife.questphase structural assertion failed: missing nodes [135], [203], or [215]."
+    }
+    $q203Aft135Out = Get-ConnectedOutputSocket $q203AftCtx $q203Aft135
+    $q203Aft203In = Get-NodeSocket $q203AftCtx $q203Aft203 "In" "Input"
+    $q203Aft215In = Get-NodeSocket $q203AftCtx $q203Aft215 "In" "Input"
+    $q203AftOrigDsts = Detach-SocketAll $q203AftCtx $q203Aft135Out
+    if ($q203AftOrigDsts.Count -ne 3) {
+        throw "q203_afterlife [135].Out expected 3 vanilla targets ([203],[215],[1]), found $($q203AftOrigDsts.Count)."
+    }
+
+    $q203AftCond = New-ConditionNode $q203AftCtx "edgerunners_q203_opt_out" "GreaterOrEqual" 1
+    $q203AftCondId = [int]$q203AftCond.Data.id
+    Connect-Sockets $q203AftCtx $q203Aft135Out (Get-NodeSocket $q203AftCtx $q203AftCond "In" "Input")
+    # False (vanilla) -> exact original targets ([203], [215], [1] Out1 -> q203_cosmos)
+    $q203AftCondFalse = Get-NodeSocket $q203AftCtx $q203AftCond "False" "Output"
+    foreach ($ds in $q203AftOrigDsts) { Connect-Sockets $q203AftCtx $q203AftCondFalse $ds }
+    # True (opt-out) -> [203] audio mix + [215] lighting + unlock Afterlife doors + hide elevator blocker + close journal entries + set edgerunners_q203_opt_out = 2 (NO [1] Out1!)
+    $q203AftCondTrue = Get-NodeSocket $q203AftCtx $q203AftCond "True" "Output"
+    Connect-Sockets $q203AftCtx $q203AftCondTrue $q203Aft203In
+    Connect-Sockets $q203AftCtx $q203AftCondTrue $q203Aft215In
+    $q203AftDoneFact = New-SetFactNode $q203AftCtx "edgerunners_q203_opt_out" 2
+    $q203AftDoneFactId = [int]$q203AftDoneFact.Data.id
+    $q203AftCleanupNodes = @(
+        (New-DoorActionNode $q203AftCtx "#q103_dvc_door_afterlife_main" "ForceUnlock"),
+        (New-DoorActionNode $q203AftCtx "#q115_dvc_door_afterlife_front" "ForceUnlock"),
+        (New-DoorActionNode $q203AftCtx "#q103_dvc_door_afterlife_bar_right" "ForceUnlock"),
+        (New-DoorActionNode $q203AftCtx "#q103_dvc_door_afterlife_bar_left" "ForceUnlock"),
+        (New-DoorActionNode $q203AftCtx "#q103_dvc_door_afterlife_bar_double" "ForceUnlock"),
+        (New-ShowWorldNode $q203AftCtx "#q203_tr_collision_elevator_top_level" 0),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/enter_afterlife" "gameJournalQuestObjective" 0 0),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/meet_contact" "gameJournalQuestObjective" 0 0),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/drink" "gameJournalQuestObjective" 0 0),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/sit_with_blue_eye" "gameJournalQuestObjective" 0 0),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/talk_blue_eyes" "gameJournalQuestObjective" 0 0),
+        $q203AftDoneFact
+    )
+    [void](Connect-LinearChain $q203AftCtx $q203AftCondTrue $q203AftCleanupNodes)
+    $normQ203Aft = Normalize-HandleOrder $q203AftObj $q203AftCtx.Handles
+
+    # -------------------------------------------------------------------------
+    # Patch H2: q203_legend.questphase (Two-Stage Immediate Restore + Exit-Gated Afterlife Despawn; Dead-End)
+    # -------------------------------------------------------------------------
+    $q203LegObj = Get-Content -LiteralPath $Q203LegendJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $q203LegCtx = Build-GraphContext $q203LegObj
+    $q203Leg11 = Get-NodeById $q203LegCtx 11
+    $q203Leg16 = Get-NodeById $q203LegCtx 16
+    $q203Leg5 = Get-NodeById $q203LegCtx 5
+    $q203Leg6 = Get-NodeById $q203LegCtx 6
+    if ($null -eq $q203Leg11 -or $null -eq $q203Leg16 -or $null -eq $q203Leg5 -or $null -eq $q203Leg6) {
+        throw "q203_legend.questphase structural assertion failed: missing nodes [11], [16], [5], or [6]."
+    }
+
+    $q203LegPause = New-PauseFactNode $q203LegCtx "edgerunners_q203_opt_out" "GreaterOrEqual" 2
+    $q203LegPauseId = [int]$q203LegPause.Data.id
+    $q203LegGuard = New-ConditionNode $q203LegCtx "edgerunners_q203_opt_out" "Equal" 2
+    $q203LegGuardId = [int]$q203LegGuard.Data.id
+    $q203LegLatch = New-SetFactNode $q203LegCtx "edgerunners_q203_opt_out" 3
+    $q203LegLatchId = [int]$q203LegLatch.Data.id
+
+    # Stage A (Immediate): cut ONLY [6] (q203_cosmos) and restore freeroam without cutting [5] or despawning Mr. Blue Eyes yet.
+    $q203LegCutCosmos = New-CutControlNode $q203LegCtx
+    $q203LegCutCosmosId = [int]$q203LegCutCosmos.Data.id
+
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203Leg11 "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegPause "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203Leg16 "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegPause "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegPause "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegGuard "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegGuard "True" "Output") (Get-NodeSocket $q203LegCtx $q203LegLatch "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegLatch "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegCutCosmos "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegCutCosmos "CutSource" "CutSource") (Get-NodeSocket $q203LegCtx $q203Leg6 "CutDestination" "CutDestination")
+
+    $q203LegStageAChain = @(
+        (New-TimePauseNode $q203LegCtx 0 "q203"),
+        (New-ContentTokenUnblockNode $q203LegCtx),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "default"),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "q203"),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "q203_penthouse"),
+        (New-SetFactNode $q203LegCtx "air_traffic_off" 0),
+        (New-SetFactNode $q203LegCtx "q203_fact_cosmos_begun" 0),
+        (New-SetFactNode $q203LegCtx "claire_default_on" 1),
+        (New-WeatherResetNode $q203LegCtx "q203" 5),
+        (New-TogglePrefabVariantsNode $q203LegCtx "#q203_loc_prefab_space_shuttle" @("var_q203_space_shuttle", "station_var_a", "station_var_b") 0),
+        (New-ShowWorldNode $q203LegCtx "#q203_tr_collision_elevator_top_level" 0),
+        (New-JournalEntryNode $q203LegCtx "quests/main_quest/epilogues/q203_legend" "gameJournalQuest" 0 0)
+    )
+    $q203LegStageATail = Connect-LinearChain $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegCutCosmos "Out" "Output") $q203LegStageAChain
+
+    # Stage B (Deferred behind edgerunners_q203_left_afterlife >= 1): cut [5] (q203_afterlife) & deactivate Mr. Blue Eyes / Afterlife quest actors once V exits Afterlife.
+    $q203LegExitPause = New-PauseFactNode $q203LegCtx "edgerunners_q203_left_afterlife" "GreaterOrEqual" 1
+    $q203LegExitPauseId = [int]$q203LegExitPause.Data.id
+    $q203LegCutAfterlife = New-CutControlNode $q203LegCtx
+    $q203LegCutAfterlifeId = [int]$q203LegCutAfterlife.Data.id
+
+    Connect-Sockets $q203LegCtx $q203LegStageATail (Get-NodeSocket $q203LegCtx $q203LegExitPause "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegExitPause "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegCutAfterlife "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegCutAfterlife "CutSource" "CutSource") (Get-NodeSocket $q203LegCtx $q203Leg5 "CutDestination" "CutDestination")
+
+    $q203LegStageBChain = @(
+        (New-SpawnDeactivateCommunityNode $q203LegCtx "#q203_com_mr_x" "mr_blue_eyes" "q203_meeting"),
+        (New-SpawnDeactivateCommunityNode $q203LegCtx "#q203_com_mr_x" "mr_blue_eyes" "q203_cosmos"),
+        (New-SpawnDeactivateSetNode $q203LegCtx "#claire" "claire" "q203_behind_bar"),
+        (New-SpawnDeactivateSetNode $q203LegCtx "#weyland" "weyland" "q203_at_bar"),
+        (New-SpawnDeactivateSetNode $q203LegCtx "#emmerick" "emmerick" "q203_emmerick_front_door"),
+        (New-SpawnDeactivateSetNode $q203LegCtx "#delamain_vehicle" "None" "None"),
+        (New-SpawnDeactivateCommunityNode $q203LegCtx "#q203_com_afterlife_crowd" "None" "None"),
+        (New-TogglePrefabVariantsNode $q203LegCtx "#q203_pr_afterlife" @("active") 0)
+    )
+    [void](Connect-LinearChain $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegCutAfterlife "Out" "Output") $q203LegStageBChain)
+    $normQ203Leg = Normalize-HandleOrder $q203LegObj $q203LegCtx.Handles
+
+    # -------------------------------------------------------------------------
+    # Patch G: q204_09_bus_station.scene (Johnny Bus Ticket Machine [189] + Seat [191] Opt-Outs)
+    # -------------------------------------------------------------------------
+    $q204SceneDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($Q204SceneJsonPath, [System.Text.Encoding]::UTF8))
+    $q204SCtx = Build-SceneDictContext $q204SceneDoc
+    $q204Node189 = Get-SceneNodeById $q204SCtx 189
+    $q204Node191 = Get-SceneNodeById $q204SCtx 191
+    if ($null -eq $q204Node189 -or $q204Node189["Data"]['$type'] -ne "scnChoiceNode" -or $null -eq $q204Node191 -or $q204Node191["Data"]['$type'] -ne "scnChoiceNode") {
+        throw "q204_09_bus_station.scene structural assertion failed: missing scnChoiceNode [189] or [191]."
+    }
+    if ([int]$q204Node189["Data"]["options"][0]["screenplayOptionId"]["id"] -ne 770) {
+        throw "q204_09_bus_station.scene [189] expected vanilla screenplayOptionId 770."
+    }
+    if ([int]$q204Node191["Data"]["options"][0]["screenplayOptionId"]["id"] -ne 1282) {
+        throw "q204_09_bus_station.scene [191] expected vanilla screenplayOptionId 1282."
+    }
+
+    Add-SceneScreenplayOption $q204SCtx 1538 $q204Opt189Ruid $q204Opt189VarRuid $optOutText
+    Add-SceneScreenplayOption $q204SCtx 1794 $q204Opt191Ruid $q204Opt191VarRuid $optOutText
+
+    # Clone [189]'s #q204_tr_inside_bus trigger questCondition with a fresh HandleId
+    $q204Cond189 = $null
+    if ($null -ne $q204Node189["Data"]["options"][0]["questCondition"]) {
+        $q204Cond189 = $jss.DeserializeObject($jss.Serialize($q204Node189["Data"]["options"][0]["questCondition"]))
+        $q204Cond189["HandleId"] = Alloc-SceneHandleId $q204SCtx
+    }
+
+    # Shared [189] & [191] opt-out undo chain (built tail-to-head so all 7 scene-level undos execute FIRST,
+    # and single tail SetFact edgerunners_q204_opt_out = 1 runs LAST directly before [2] Terminating scnEndNode):
+    # 8) Set edgerunners_q204_opt_out = 1 -> [2]
+    $q204SetTailType = New-StrDict; $q204SetTailType['$type'] = "questSetVar_NodeType"; $q204SetTailType["factName"] = "edgerunners_q204_opt_out"; $q204SetTailType["setExactValue"] = 1; $q204SetTailType["value"] = 1
+    $q204SetTailTypeWrap = New-StrDict; $q204SetTailTypeWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204SetTailTypeWrap["Data"] = $q204SetTailType
+    $q204SetTailQData = New-StrDict; $q204SetTailQData['$type'] = "questFactsDBManagerNodeDefinition"; $q204SetTailQData["type"] = $q204SetTailTypeWrap
+    $q204SetTailNodeId = Add-SceneQuestNode $q204SCtx $q204SetTailQData @((New-SceneInputSocketId 2 0 0))
+
+    # 7) ForceOpen bus door (#q204_spwn_bus seat_front_right) -> setTail
+    $q204DoorType = New-StrDict
+    $q204DoorType['$type'] = "questToggleDoor_NodeType"
+    $q204DoorType["door"] = "seat_front_right"
+    $q204DoorType["doorAction"] = "ForceOpen"
+    $q204DoorType["doorID"] = New-SceneCName "None"
+    $q204DoorType["forceScene"] = 0
+    $q204DoorType["toOpen"] = 1
+    $q204BusRef = New-StrDict
+    $q204BusRef['$type'] = "gameEntityReference"
+    $q204BusRef["dynamicEntityUniqueName"] = New-SceneCName "None"
+    $q204BusRef["names"] = @()
+    $q204BusRef["reference"] = New-SceneNodeRef "#q204_spwn_bus"
+    $q204BusRef["sceneActorContextName"] = New-SceneCName "None"
+    $q204BusRef["slotName"] = New-SceneCName "None"
+    $q204BusRef["type"] = "EntityRef"
+    $q204DoorType["vehicleRef"] = $q204BusRef
+    $q204DoorWrap = New-StrDict; $q204DoorWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204DoorWrap["Data"] = $q204DoorType
+    $q204DoorQData = New-StrDict; $q204DoorQData['$type'] = "questVehicleNodeDefinition"; $q204DoorQData["type"] = $q204DoorWrap
+    $q204UndoDoorId = Add-SceneQuestNode $q204SCtx $q204DoorQData @((New-SceneInputSocketId $q204SetTailNodeId 0 1))
+
+    # 6) Hide #q204_pr_bus_station var_collision -> door
+    $q204ColVs = New-StrDict; $q204ColVs['$type'] = "questVariantState"; $q204ColVs["name"] = New-SceneCName "var_collision"; $q204ColVs["show"] = 0
+    $q204ColParam = New-StrDict; $q204ColParam['$type'] = "questTogglePrefabVariant_NodeTypeParams"; $q204ColParam["prefabNodeRef"] = New-SceneNodeRef "#q204_pr_bus_station"; $q204ColParam["variantStates"] = @($q204ColVs)
+    $q204ColType = New-StrDict; $q204ColType['$type'] = "questTogglePrefabVariant_NodeType"; $q204ColType["params"] = @($q204ColParam)
+    $q204ColWrap = New-StrDict; $q204ColWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204ColWrap["Data"] = $q204ColType
+    $q204ColQData = New-StrDict; $q204ColQData['$type'] = "questWorldDataManagerNodeDefinition"; $q204ColQData["type"] = $q204ColWrap
+    $q204UndoColId = Add-SceneQuestNode $q204SCtx $q204ColQData @((New-SceneInputSocketId $q204UndoDoorId 0 1))
+
+    # 5) Clear WardrobeManager blockReequipping -> col
+    $q204WardEv = New-StrDict; $q204WardEv['$type'] = "DisableVisualOverride"; $q204WardEv["blockReequipping"] = 0
+    $q204WardEvWrap = New-StrDict; $q204WardEvWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204WardEvWrap["Data"] = $q204WardEv
+    $q204WardObjRef = New-StrDict; $q204WardObjRef['$type'] = "gameEntityReference"; $q204WardObjRef["dynamicEntityUniqueName"] = New-SceneCName "None"; $q204WardObjRef["names"] = @(); $q204WardObjRef["reference"] = New-SceneNodeRef "0"; $q204WardObjRef["sceneActorContextName"] = New-SceneCName "None"; $q204WardObjRef["slotName"] = New-SceneCName "None"; $q204WardObjRef["type"] = "EntityRef"
+    $q204WardQData = New-StrDict
+    $q204WardQData['$type'] = "questEventManagerNodeDefinition"
+    $q204WardQData["PSClassName"] = New-SceneCName "None"
+    $q204WardQData["componentName"] = New-SceneCName "None"
+    $q204WardQData["event"] = $q204WardEvWrap
+    $q204WardQData["isObjectPlayer"] = 1
+    $q204WardQData["isUiEvent"] = 0
+    $q204WardQData["managerName"] = "WardrobeManager"
+    $q204WardQData["objectRef"] = $q204WardObjRef
+    $q204UndoWardId = Add-SceneQuestNode $q204SCtx $q204WardQData @((New-SceneInputSocketId $q204UndoColId 0 1))
+
+    # 4) Reset playerWalkType = Normal -> wardrobe
+    $q204WalkType = New-StrDict; $q204WalkType['$type'] = "questSetTier2Params_NodeType"; $q204WalkType["playerWalkType"] = "Normal"; $q204WalkType["useEnterAnim"] = 0; $q204WalkType["useExitAnim"] = 0; $q204WalkType["usePlayerWorkspot"] = 0
+    $q204WalkWrap = New-StrDict; $q204WalkWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204WalkWrap["Data"] = $q204WalkType
+    $q204WalkQData = New-StrDict; $q204WalkQData['$type'] = "questSceneManagerNodeDefinition"; $q204WalkQData["type"] = $q204WalkWrap
+    $q204UndoWalkId = Add-SceneQuestNode $q204SCtx $q204WalkQData @((New-SceneInputSocketId $q204UndoWardId 0 1))
+
+    # 3) Reset SceneTier to Tier1_FullGameplay -> walk
+    $q204McParams = New-StrDict; $q204McParams['$type'] = "gameMotionConstrainedTierDataParams"; $q204McParams["adjustingDuration"] = 0; $q204McParams["adjustingSpeed"] = 0; $q204McParams["notificationBackwardIndex"] = 0; $q204McParams["splineRef"] = New-SceneNodeRef "0"; $q204McParams["travellingDuration"] = 0; $q204McParams["travellingSpeed"] = 0
+    $q204TierType = New-StrDict; $q204TierType['$type'] = "questSetTier_NodeType"; $q204TierType["forceEmptyHands"] = 0; $q204TierType["motionConstrainedTierDataParams"] = $q204McParams; $q204TierType["tier"] = "Tier1_FullGameplay"; $q204TierType["useEnterAnim"] = 0; $q204TierType["useExitAnim"] = 0; $q204TierType["usePlayerWorkspot"] = 0
+    $q204TierWrap = New-StrDict; $q204TierWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204TierWrap["Data"] = $q204TierType
+    $q204TierQData = New-StrDict; $q204TierQData['$type'] = "questSceneManagerNodeDefinition"; $q204TierQData["type"] = $q204TierWrap
+    $q204UndoTierId = Add-SceneQuestNode $q204SCtx $q204TierQData @((New-SceneInputSocketId $q204UndoWalkId 0 1))
+
+    # 2) Restore HUD TierVisibility (HUDPreset.T3) -> tier
+    $q204HudType = New-StrDict; $q204HudType['$type'] = "questSetHUDEntryForcedVisibility_NodeType"; $q204HudType["hudEntryName"] = @(); $q204HudType["hudVisibilityPreset"] = New-SceneTdbid "HUDPreset.T3"; $q204HudType["skipAnimation"] = 0; $q204HudType["usePreset"] = 1; $q204HudType["visibility"] = "TierVisibility"
+    $q204HudWrap = New-StrDict; $q204HudWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204HudWrap["Data"] = $q204HudType
+    $q204HudQData = New-StrDict; $q204HudQData['$type'] = "questUIManagerNodeDefinition"; $q204HudQData["type"] = $q204HudWrap
+    $q204UndoHudId = Add-SceneQuestNode $q204SCtx $q204HudQData @((New-SceneInputSocketId $q204UndoTierId 0 1))
+
+    # 1) RemoveAllRestrictions source "q204_ending" -> hud
+    $q204RestrType = New-StrDict; $q204RestrType['$type'] = "questGameplayRestrictions_NodeType"; $q204RestrType["action"] = "RemoveAllRestrictions"; $q204RestrType["restrictionIDs"] = @(); $q204RestrType["source"] = New-SceneCName "q204_ending"
+    $q204RestrWrap = New-StrDict; $q204RestrWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204RestrWrap["Data"] = $q204RestrType
+    $q204RestrQData = New-StrDict; $q204RestrQData['$type'] = "questGameManagerNodeDefinition"; $q204RestrQData["type"] = $q204RestrWrap
+    $q204UndoRestrId = Add-SceneQuestNode $q204SCtx $q204RestrQData @((New-SceneInputSocketId $q204UndoHudId 0 1))
+
+    # Route BOTH [189].opt0 and [191].opt0 into the shared 7-node undo chain -> SetFact -> [2]
+    Prepend-ChoiceOption $q204SCtx $q204Node189 1538 @(
+        (New-SceneInputSocketId $q204UndoRestrId 0 1)
+    ) $q204Cond189
+    Prepend-ChoiceOption $q204SCtx $q204Node191 1794 @(
+        (New-SceneInputSocketId $q204UndoRestrId 0 1)
+    ) $null
+    $q204SceneDoc = Normalize-SceneDictHandles $q204SceneDoc
+
+    # -------------------------------------------------------------------------
+    # Patch G2: q204_03_steves_dad.scene (Johnny Earlier Bail Point at Steve's Dad [160])
+    # -------------------------------------------------------------------------
+    $q204DadSceneDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($Q204DadSceneJsonPath, [System.Text.Encoding]::UTF8))
+    $q204DadSCtx = Build-SceneDictContext $q204DadSceneDoc
+    $q204DadNode160 = Get-SceneNodeById $q204DadSCtx 160
+    if ($null -eq $q204DadNode160 -or $q204DadNode160["Data"]['$type'] -ne "scnChoiceNode") {
+        throw "q204_03_steves_dad.scene structural assertion failed: missing scnChoiceNode [160]."
+    }
+    $dadVanillaOptIds = @($q204DadNode160["Data"]["options"] | ForEach-Object { [int]$_["screenplayOptionId"]["id"] })
+    if (($dadVanillaOptIds -join ",") -ne "2,258,514") {
+        throw "q204_03_steves_dad.scene [160] expected vanilla screenplayOptionIds [2,258,514], found [$($dadVanillaOptIds -join ',')]."
+    }
+
+    Add-SceneScreenplayOption $q204DadSCtx 770 $q204DadOpt160Ruid $q204DadOpt160VarRuid $optOutText
+    $q204DadEndNodeId = Add-SceneEndNode $q204DadSCtx "Terminating"
+
+    # Build Steve's dad opt-out undo chain tail-to-head:
+    # 6) SetFact(edgerunners_q204_opt_out = 1) -> new Terminating scnEndNode
+    $dadSetType = New-StrDict; $dadSetType['$type'] = "questSetVar_NodeType"; $dadSetType["factName"] = "edgerunners_q204_opt_out"; $dadSetType["setExactValue"] = 1; $dadSetType["value"] = 1
+    $dadSetTypeWrap = New-StrDict; $dadSetTypeWrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadSetTypeWrap["Data"] = $dadSetType
+    $dadSetQData = New-StrDict; $dadSetQData['$type'] = "questFactsDBManagerNodeDefinition"; $dadSetQData["type"] = $dadSetTypeWrap
+    $q204DadSetFactNodeId = Add-SceneQuestNode $q204DadSCtx $dadSetQData @((New-SceneInputSocketId $q204DadEndNodeId 0 0))
+
+    # 5) WardrobeManager DisableVisualOverride (blockReequipping=0) -> SetFact
+    $dadWardEv = New-StrDict; $dadWardEv['$type'] = "DisableVisualOverride"; $dadWardEv["blockReequipping"] = 0
+    $dadWardEvWrap = New-StrDict; $dadWardEvWrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadWardEvWrap["Data"] = $dadWardEv
+    $dadWardObjRef = New-StrDict; $dadWardObjRef['$type'] = "gameEntityReference"; $dadWardObjRef["dynamicEntityUniqueName"] = New-SceneCName "None"; $dadWardObjRef["names"] = @(); $dadWardObjRef["reference"] = New-SceneNodeRef "0"; $dadWardObjRef["sceneActorContextName"] = New-SceneCName "None"; $dadWardObjRef["slotName"] = New-SceneCName "None"; $dadWardObjRef["type"] = "EntityRef"
+    $dadWardQData = New-StrDict
+    $dadWardQData['$type'] = "questEventManagerNodeDefinition"
+    $dadWardQData["PSClassName"] = New-SceneCName "None"
+    $dadWardQData["componentName"] = New-SceneCName "None"
+    $dadWardQData["event"] = $dadWardEvWrap
+    $dadWardQData["isObjectPlayer"] = 1
+    $dadWardQData["isUiEvent"] = 0
+    $dadWardQData["managerName"] = "WardrobeManager"
+    $dadWardQData["objectRef"] = $dadWardObjRef
+    $q204DadUndoWardId = Add-SceneQuestNode $q204DadSCtx $dadWardQData @((New-SceneInputSocketId $q204DadSetFactNodeId 0 1))
+
+    # 4) playerWalkType = Normal -> Wardrobe
+    $dadWalkType = New-StrDict; $dadWalkType['$type'] = "questSetTier2Params_NodeType"; $dadWalkType["playerWalkType"] = "Normal"; $dadWalkType["useEnterAnim"] = 0; $dadWalkType["useExitAnim"] = 0; $dadWalkType["usePlayerWorkspot"] = 0
+    $dadWalkWrap = New-StrDict; $dadWalkWrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadWalkWrap["Data"] = $dadWalkType
+    $dadWalkQData = New-StrDict; $dadWalkQData['$type'] = "questSceneManagerNodeDefinition"; $dadWalkQData["type"] = $dadWalkWrap
+    $q204DadUndoWalkId = Add-SceneQuestNode $q204DadSCtx $dadWalkQData @((New-SceneInputSocketId $q204DadUndoWardId 0 1))
+
+    # 3) Tier1_FullGameplay (forceEmptyHands=0) -> Walk
+    $dadMcParams = New-StrDict; $dadMcParams['$type'] = "gameMotionConstrainedTierDataParams"; $dadMcParams["adjustingDuration"] = 0; $dadMcParams["adjustingSpeed"] = 0; $dadMcParams["notificationBackwardIndex"] = 0; $dadMcParams["splineRef"] = New-SceneNodeRef "0"; $dadMcParams["travellingDuration"] = 0; $dadMcParams["travellingSpeed"] = 0
+    $dadTierType = New-StrDict; $dadTierType['$type'] = "questSetTier_NodeType"; $dadTierType["forceEmptyHands"] = 0; $dadTierType["motionConstrainedTierDataParams"] = $dadMcParams; $dadTierType["tier"] = "Tier1_FullGameplay"; $dadTierType["useEnterAnim"] = 0; $dadTierType["useExitAnim"] = 0; $dadTierType["usePlayerWorkspot"] = 0
+    $dadTierWrap = New-StrDict; $dadTierWrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadTierWrap["Data"] = $dadTierType
+    $dadTierQData = New-StrDict; $dadTierQData['$type'] = "questSceneManagerNodeDefinition"; $dadTierQData["type"] = $dadTierWrap
+    $q204DadUndoTierId = Add-SceneQuestNode $q204DadSCtx $dadTierQData @((New-SceneInputSocketId $q204DadUndoWalkId 0 1))
+
+    # 2b) new_phone (TierVisibility, usePreset=0) -> Tier1
+    $dadPhoneType = New-StrDict; $dadPhoneType['$type'] = "questSetHUDEntryForcedVisibility_NodeType"; $dadPhoneType["hudEntryName"] = @((New-SceneCName "new_phone")); $dadPhoneType["hudVisibilityPreset"] = New-SceneTdbid "0"; $dadPhoneType["skipAnimation"] = 0; $dadPhoneType["usePreset"] = 0; $dadPhoneType["visibility"] = "TierVisibility"
+    $dadPhoneWrap = New-StrDict; $dadPhoneWrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadPhoneWrap["Data"] = $dadPhoneType
+    $dadPhoneQData = New-StrDict; $dadPhoneQData['$type'] = "questUIManagerNodeDefinition"; $dadPhoneQData["type"] = $dadPhoneWrap
+    $q204DadUndoPhoneId = Add-SceneQuestNode $q204DadSCtx $dadPhoneQData @((New-SceneInputSocketId $q204DadUndoTierId 0 1))
+
+    # 2a) HUDPreset.T3 (TierVisibility, usePreset=1) -> new_phone
+    $dadHudType = New-StrDict; $dadHudType['$type'] = "questSetHUDEntryForcedVisibility_NodeType"; $dadHudType["hudEntryName"] = @(); $dadHudType["hudVisibilityPreset"] = New-SceneTdbid "HUDPreset.T3"; $dadHudType["skipAnimation"] = 0; $dadHudType["usePreset"] = 1; $dadHudType["visibility"] = "TierVisibility"
+    $dadHudWrap = New-StrDict; $dadHudWrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadHudWrap["Data"] = $dadHudType
+    $dadHudQData = New-StrDict; $dadHudQData['$type'] = "questUIManagerNodeDefinition"; $dadHudQData["type"] = $dadHudWrap
+    $q204DadUndoHudId = Add-SceneQuestNode $q204DadSCtx $dadHudQData @((New-SceneInputSocketId $q204DadUndoPhoneId 0 1))
+
+    # 1c) RemoveAllRestrictions("q204_reborn_CYB-677698") -> HUDPreset.T3
+    $dadRestr3Type = New-StrDict; $dadRestr3Type['$type'] = "questGameplayRestrictions_NodeType"; $dadRestr3Type["action"] = "RemoveAllRestrictions"; $dadRestr3Type["restrictionIDs"] = @(); $dadRestr3Type["source"] = New-SceneCName "q204_reborn_CYB-677698"
+    $dadRestr3Wrap = New-StrDict; $dadRestr3Wrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadRestr3Wrap["Data"] = $dadRestr3Type
+    $dadRestr3QData = New-StrDict; $dadRestr3QData['$type'] = "questGameManagerNodeDefinition"; $dadRestr3QData["type"] = $dadRestr3Wrap
+    $q204DadUndoRestr3Id = Add-SceneQuestNode $q204DadSCtx $dadRestr3QData @((New-SceneInputSocketId $q204DadUndoHudId 0 1))
+
+    # 1b) RemoveAllRestrictions("q204_reborn_01") -> 1c
+    $dadRestr2Type = New-StrDict; $dadRestr2Type['$type'] = "questGameplayRestrictions_NodeType"; $dadRestr2Type["action"] = "RemoveAllRestrictions"; $dadRestr2Type["restrictionIDs"] = @(); $dadRestr2Type["source"] = New-SceneCName "q204_reborn_01"
+    $dadRestr2Wrap = New-StrDict; $dadRestr2Wrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadRestr2Wrap["Data"] = $dadRestr2Type
+    $dadRestr2QData = New-StrDict; $dadRestr2QData['$type'] = "questGameManagerNodeDefinition"; $dadRestr2QData["type"] = $dadRestr2Wrap
+    $q204DadUndoRestr2Id = Add-SceneQuestNode $q204DadSCtx $dadRestr2QData @((New-SceneInputSocketId $q204DadUndoRestr3Id 0 1))
+
+    # 1a) RemoveAllRestrictions("q204_reborn") -> 1b
+    $dadRestr1Type = New-StrDict; $dadRestr1Type['$type'] = "questGameplayRestrictions_NodeType"; $dadRestr1Type["action"] = "RemoveAllRestrictions"; $dadRestr1Type["restrictionIDs"] = @(); $dadRestr1Type["source"] = New-SceneCName "q204_reborn"
+    $dadRestr1Wrap = New-StrDict; $dadRestr1Wrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadRestr1Wrap["Data"] = $dadRestr1Type
+    $dadRestr1QData = New-StrDict; $dadRestr1QData['$type'] = "questGameManagerNodeDefinition"; $dadRestr1QData["type"] = $dadRestr1Wrap
+    $q204DadUndoHeadId = Add-SceneQuestNode $q204DadSCtx $dadRestr1QData @((New-SceneInputSocketId $q204DadUndoRestr2Id 0 1))
+
+    Prepend-ChoiceOption $q204DadSCtx $q204DadNode160 770 @(
+        (New-SceneInputSocketId $q204DadUndoHeadId 0 1)
+    ) $null
+    $q204DadSceneDoc = Normalize-SceneDictHandles $q204DadSceneDoc
+
+    # -------------------------------------------------------------------------
+    # Patch I0: q204_02_corridor.questphase (Gate [5] Vanilla Exit Sockets on edgerunners_q204_opt_out >= 1)
+    # -------------------------------------------------------------------------
+    $q204CorObj = Get-Content -LiteralPath $Q204CorridorJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $q204CorCtx = Build-GraphContext $q204CorObj
+    $q204Cor5 = Get-NodeById $q204CorCtx 5
+    if ($null -eq $q204Cor5) {
+        throw "q204_02_corridor.questphase structural assertion failed: missing scene node [5]."
+    }
+    $q204CorGateIds = @{}
+    $q204CorExpectedVanillaDsts = @{}
+    foreach ($exitSockName in @("peace_done", "reason_done", "threaten_done", "steve_stands_up_done")) {
+        $exitSock = Get-NodeSocket $q204CorCtx $q204Cor5 $exitSockName "Output"
+        if ($null -eq $exitSock) {
+            throw "q204_02_corridor [5] missing expected Output socket '$exitSockName'."
+        }
+        $origDsts = Detach-SocketAll $q204CorCtx $exitSock
+        if ($origDsts.Count -lt 1) {
+            throw "q204_02_corridor [5].$exitSockName expected >= 1 vanilla outgoing connection, found 0."
+        }
+        $gateCond = New-ConditionNode $q204CorCtx "edgerunners_q204_opt_out" "GreaterOrEqual" 1
+        $q204CorGateIds[$exitSockName] = [int]$gateCond.Data.id
+        Connect-Sockets $q204CorCtx $exitSock (Get-NodeSocket $q204CorCtx $gateCond "In" "Input")
+        $gateFalse = Get-NodeSocket $q204CorCtx $gateCond "False" "Output"
+        foreach ($ds in $origDsts) { Connect-Sockets $q204CorCtx $gateFalse $ds }
+    }
+    $normQ204Cor = Normalize-HandleOrder $q204CorObj $q204CorCtx.Handles
+
+    # -------------------------------------------------------------------------
+    # Patch I1: q204_05_bus_station.questphase (Gate [5].Succeeded on edgerunners_q204_opt_out >= 1)
+    # -------------------------------------------------------------------------
+    $q204BusObj = Get-Content -LiteralPath $Q204BusJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $q204BusCtx = Build-GraphContext $q204BusObj
+    $q204Bus5 = Get-NodeById $q204BusCtx 5
+    if ($null -eq $q204Bus5) {
+        throw "q204_05_bus_station.questphase structural assertion failed: missing scene node [5]."
+    }
+    $q204Bus5Succ = Get-ConnectedOutputSocket $q204BusCtx $q204Bus5
+    $q204BusOrigDsts = @(Detach-SocketAll $q204BusCtx $q204Bus5Succ)
+    if ($q204BusOrigDsts.Count -ne 1) {
+        throw "q204_05_bus_station [5] expected 1 vanilla target ([6]), found $($q204BusOrigDsts.Count)."
+    }
+    $q204BusCond = New-ConditionNode $q204BusCtx "edgerunners_q204_opt_out" "GreaterOrEqual" 1
+    $q204BusCondId = [int]$q204BusCond.Data.id
+    Connect-Sockets $q204BusCtx $q204Bus5Succ (Get-NodeSocket $q204BusCtx $q204BusCond "In" "Input")
+    # False (vanilla) -> [6] Journal -> [10] Checkpoint -> [1] Out1; True (opt-out) -> dead-end!
+    Connect-Sockets $q204BusCtx (Get-NodeSocket $q204BusCtx $q204BusCond "False" "Output") $q204BusOrigDsts[0]
+    $normQ204Bus = Normalize-HandleOrder $q204BusObj $q204BusCtx.Handles
+
+    # -------------------------------------------------------------------------
+    # Patch I2: q204_reborn.questphase (Unified Parallel Opt-Out Watcher + Full Engine Restore; Dead-End)
+    # -------------------------------------------------------------------------
+    $q204RebObj = Get-Content -LiteralPath $Q204RebornJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $q204RebCtx = Build-GraphContext $q204RebObj
+    $q204Reb0 = Get-NodeById $q204RebCtx 0
+    $q204Reb13 = Get-NodeById $q204RebCtx 13
+    $q204Reb33 = Get-NodeById $q204RebCtx 33
+    $q204Reb3 = Get-NodeById $q204RebCtx 3
+    $q204Reb9 = Get-NodeById $q204RebCtx 9
+    $q204Reb4 = Get-NodeById $q204RebCtx 4
+    $q204Reb11 = Get-NodeById $q204RebCtx 11
+    $q204Reb5 = Get-NodeById $q204RebCtx 5
+    $q204Reb6 = Get-NodeById $q204RebCtx 6
+    if ($null -eq $q204Reb0 -or $null -eq $q204Reb13 -or $null -eq $q204Reb33 -or $null -eq $q204Reb3 -or $null -eq $q204Reb9 -or $null -eq $q204Reb4 -or $null -eq $q204Reb11 -or $null -eq $q204Reb5 -or $null -eq $q204Reb6) {
+        throw "q204_reborn.questphase structural assertion failed: missing one or more required nodes ([0],[13],[33],[3],[9],[4],[11],[5],[6])."
+    }
+
+    $q204RebPause = New-PauseFactNode $q204RebCtx "edgerunners_q204_opt_out" "GreaterOrEqual" 1
+    $q204RebPauseId = [int]$q204RebPause.Data.id
+    $q204RebGuard = New-ConditionNode $q204RebCtx "edgerunners_q204_opt_out" "Equal" 1
+    $q204RebGuardId = [int]$q204RebGuard.Data.id
+    $q204RebLatch = New-SetFactNode $q204RebCtx "edgerunners_q204_opt_out" 2
+    $q204RebCut = New-CutControlNode $q204RebCtx
+    $q204RebCutId = [int]$q204RebCut.Data.id
+
+    # Entry taps: [0] (In1), [13] (BusStationIn), AND [33] (DadIn)
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204Reb0 "Out" "Output") (Get-NodeSocket $q204RebCtx $q204RebPause "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204Reb13 "Out" "Output") (Get-NodeSocket $q204RebCtx $q204RebPause "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204Reb33 "Out" "Output") (Get-NodeSocket $q204RebCtx $q204RebPause "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204RebPause "Out" "Output") (Get-NodeSocket $q204RebCtx $q204RebGuard "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204RebGuard "True" "Output") (Get-NodeSocket $q204RebCtx $q204RebLatch "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204RebLatch "Out" "Output") (Get-NodeSocket $q204RebCtx $q204RebCut "In" "Input")
+
+    # Cut all 6 active q204 phases: [3] corridor, [9] drive_to_music_shop, [4] music_shop, [11] drive_to_columbarium, [5] columbarium, [6] bus_station
+    $q204RebCutSrc = Get-NodeSocket $q204RebCtx $q204RebCut "CutSource" "CutSource"
+    foreach ($cutPhaseNode in @($q204Reb3, $q204Reb9, $q204Reb4, $q204Reb11, $q204Reb5, $q204Reb6)) {
+        Connect-Sockets $q204RebCtx $q204RebCutSrc (Get-NodeSocket $q204RebCtx $cutPhaseNode "CutDestination" "CutDestination")
+    }
+
+    # Unified restore chain (keeps playerPossesion = Johnny untouched!)
+    $q204RebRestoreChain = @(
+        (New-SetTierNode $q204RebCtx "Tier1_FullGameplay" 0),
+        (New-SetTier2WalkTypeNode $q204RebCtx "Normal"),
+        (New-SetHudVisibilityNode $q204RebCtx "HUDPreset.T3" @() 1 "TierVisibility"),
+        (New-SetHudVisibilityNode $q204RebCtx "0" @("new_phone") 0 "TierVisibility"),
+        (New-TimePauseNode $q204RebCtx 0 "q204_reborn"),
+        (New-TimePauseNode $q204RebCtx 0 "q204_05_bus_station"),
+        (New-TimePauseNode $q204RebCtx 0 "q204_reborn_setup"),
+        (New-CrowdEnableNode $q204RebCtx "q204_05_bus_station"),
+        (New-CrowdNullAreaNode $q204RebCtx "#q204_tr_rundown_apartment_cowd_null_area" 0),
+        (New-ContentTokenUnblockNode $q204RebCtx),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "default"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_reborn"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_reborn_01"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_reborn_CYB-677698"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_04_to_music_store"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_ending"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_04_columbarium"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_05_bus_station"),
+        (New-WeatherResetNode $q204RebCtx "q204" 5),
+        (New-SwitchNameplateNode $q204RebCtx 1 0),
+        (New-WardrobeUnblockNode $q204RebCtx),
+        (New-DoorActionNode $q204RebCtx "#q204_dvc_terminal_door_johnny_apartment" "ForceEnabled" "TerminalControllerPS"),
+        (New-DoorActionNode $q204RebCtx "#q204_dvc_door_johnny_apartment" "ForceEnabled"),
+        (New-DoorActionNode $q204RebCtx "#q204_dvc_door_apartment_building_main" "ForceEnabled"),
+        (New-DoorActionNode $q204RebCtx "#pac_wwd_guns_02_door" "ForceEnabled"),
+        (New-TogglePrefabVariantsNode $q204RebCtx "#q204_pr_apartment_building" @("var_world_boundaries") 0),
+        (New-TogglePrefabVariantsNode $q204RebCtx "#loc_q204_rundown_apartment_devices" @("var_q204_active", "var_mirror", "var_jacket") 0),
+        (New-TogglePrefabVariantsNode $q204RebCtx "#q204_pr_columbarium" @("var_world_boundaries") 0),
+        (New-TogglePrefabVariantsNode $q204RebCtx "#q204_pr_bus_station" @("var_collision") 0),
+        (New-TogglePrefabVariantsNode $q204RebCtx "#pac_wwd_guns_01_devices" @("var_q204_active") 0),
+        (New-TogglePrefabVariantsNode $q204RebCtx "#loc_q204_rundown_apartment_exterior_deco" @("var_q204_active") 0),
+        (New-SpawnDeactivateCommunityNode $q204RebCtx "#q204_com_rundown_apartment" "None" "None"),
+        (New-SpawnDeactivateSetNode $q204RebCtx "#steve" "steve" "q204_01_apartment"),
+        (New-SpawnDeactivateCommunityNode $q204RebCtx "#q204_com_steves_mom" "steves_mom" "q204_apartment"),
+        (New-SpawnDeactivateCommunityNode $q204RebCtx "#q204_com_steves_dad" "None" "None"),
+        (New-SpawnDeactivateSetNode $q204RebCtx "#q204_steves_dad_car" "steves_dad_car" "q204_parking_lot"),
+        (New-SpawnDeactivateCommunityNode $q204RebCtx "#q204_com_bus" "bus" "start"),
+        (New-SpawnDeactivateCommunityNode $q204RebCtx "#q204_com_bus_station" "None" "None"),
+        (New-SpawnDeactivateCommunityNode $q204RebCtx "#q204_spwn_bus" "None" "None"),
+        (New-SpawnDeactivateSetNode $q204RebCtx "#steve" "steve" "q204_09_bus_station"),
+        (New-SpawnDeactivateSetNode $q204RebCtx "#q204_steves_dad_car" "steves_dad_car" "q204_bus_stop"),
+        (New-SpawnDeactivateSetNode $q204RebCtx "#q204_steves_dad_car" "steves_dad_car" "q204_columbarium"),
+        (New-SetFactNode $q204RebCtx "q204_active" 0),
+        (New-SetFactNode $q204RebCtx "cs_pac_wwd_road_disabled" 0),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/01_apartment/ring_the_door" "gameJournalQuestObjective" 0 0),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/02_dad/follow_steve" "gameJournalQuestObjective" 0 0),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/02_dad/talk_to_steves_dad" "gameJournalQuestObjective" 0 0),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn" "gameJournalQuest" 0 0)
+    )
+    [void](Connect-LinearChain $q204RebCtx (Get-NodeSocket $q204RebCtx $q204RebCut "Out" "Output") $q204RebRestoreChain)
+    $normQ204Reb = Normalize-HandleOrder $q204RebObj $q204RebCtx.Handles
+
+    # -------------------------------------------------------------------------
+    # Patch Subtitles (q203_05_afterlife.json, q204_09_bus_station.json & q204_03_steves_dad.json)
+    # -------------------------------------------------------------------------
+    function Add-SubtitleEntry {
+        param($SubDoc, [string]$StringId, [string]$Text)
+        $entries = New-Object System.Collections.ArrayList
+        foreach ($e in $SubDoc["Data"]["RootChunk"]["root"]["Data"]["entries"]) {
+            if ([string]$e["stringId"] -eq $StringId) {
+                throw "Subtitle JSON already contains stringId '$StringId'."
+            }
+            [void]$entries.Add($e)
+        }
+        $ne = New-StrDict
+        $ne['$type'] = "localizationPersistenceSubtitleEntry"
+        $ne["femaleVariant"] = $Text
+        $ne["maleVariant"] = ""
+        $ne["stringId"] = $StringId
+        [void]$entries.Add($ne)
+        $SubDoc["Data"]["RootChunk"]["root"]["Data"]["entries"] = $entries.ToArray()
+    }
+
+    $q203SubDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($Q203SubJsonPath, [System.Text.Encoding]::UTF8))
+    Add-SubtitleEntry $q203SubDoc $q203OptRuid $optOutText
+
+    $q204SubDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($Q204SubJsonPath, [System.Text.Encoding]::UTF8))
+    Add-SubtitleEntry $q204SubDoc $q204Opt189Ruid $optOutText
+    Add-SubtitleEntry $q204SubDoc $q204Opt191Ruid $optOutText
+
+    $q204DadSubDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($Q204DadSubJsonPath, [System.Text.Encoding]::UTF8))
+    Add-SubtitleEntry $q204DadSubDoc $q204DadOpt160Ruid $optOutText
 
     # Write patched JSON files
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     $patchedAftJson = Join-Path $PatchDir "q115_afterlife.questphase.json"
     $patchedHanJson = Join-Path $PatchDir "q115_00_hanako.questphase.json"
     $patchedSmJson = Join-Path $PatchDir "q115_solo_smasher.questphase.json"
     $patchedMikJson = Join-Path $PatchDir "q115_solo_the_mikoshi.questphase.json"
     $patchedDeathJson = Join-Path $PatchDir "q115_death.questphase.json"
-    [System.IO.File]::WriteAllText($patchedAftJson, ($normAft | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
-    [System.IO.File]::WriteAllText($patchedHanJson, ($normHan | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
-    [System.IO.File]::WriteAllText($patchedSmJson, ($normSm | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
-    [System.IO.File]::WriteAllText($patchedMikJson, ($normMik | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
-    [System.IO.File]::WriteAllText($patchedDeathJson, ($normDeath | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
+    $patchedSceneJson = Join-Path $PatchDir "q115_12d_mikoshi.scene.json"
+    $patchedQ203SceneJson = Join-Path $PatchDir "q203_05_afterlife.scene.json"
+    $patchedQ203AftJson = Join-Path $PatchDir "q203_afterlife.questphase.json"
+    $patchedQ203LegJson = Join-Path $PatchDir "q203_legend.questphase.json"
+    $patchedQ204SceneJson = Join-Path $PatchDir "q204_09_bus_station.scene.json"
+    $patchedQ204DadSceneJson = Join-Path $PatchDir "q204_03_steves_dad.scene.json"
+    $patchedQ204CorJson = Join-Path $PatchDir "q204_02_corridor.questphase.json"
+    $patchedQ204BusJson = Join-Path $PatchDir "q204_05_bus_station.questphase.json"
+    $patchedQ204RebJson = Join-Path $PatchDir "q204_reborn.questphase.json"
+    $patchedQ203SubJson = Join-Path $PatchDir "q203_05_afterlife.json.json"
+    $patchedQ204SubJson = Join-Path $PatchDir "q204_09_bus_station.json.json"
+    $patchedQ204DadSubJson = Join-Path $PatchDir "q204_03_steves_dad.json.json"
+
+    [System.IO.File]::WriteAllText($patchedAftJson, ($normAft | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedHanJson, ($normHan | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedSmJson, ($normSm | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedMikJson, ($normMik | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedDeathJson, ($normDeath | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedSceneJson, ($normScene | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ203SceneJson, (Serialize-FastJson $q203SceneDoc), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ203AftJson, ($normQ203Aft | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ203LegJson, ($normQ203Leg | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ204SceneJson, (Serialize-FastJson $q204SceneDoc), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ204DadSceneJson, (Serialize-FastJson $q204DadSceneDoc), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ204CorJson, ($normQ204Cor | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ204BusJson, ($normQ204Bus | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ204RebJson, ($normQ204Reb | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ203SubJson, (Serialize-FastJson $q203SubDoc), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ204SubJson, (Serialize-FastJson $q204SubDoc), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedQ204DadSubJson, (Serialize-FastJson $q204DadSubDoc), $utf8NoBom)
 
     # Deserialize back to CR2W into exact vanilla depot hierarchy
     $StageAftDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115"
     $StagePhasesDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115\phases"
-    New-Item -ItemType Directory -Path $StageAftDir, $StagePhasesDir -Force | Out-Null
+    $StageScenesDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115\scenes"
+    $StageQ203Dir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q203"
+    $StageQ203PhaseDir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q203\phase"
+    $StageQ203SceneDir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q203\scenes"
+    $StageQ204Dir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q204"
+    $StageQ204PhaseDir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q204\phases"
+    $StageQ204SceneDir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q204\scenes"
+    $StageQ203SubDir = Join-Path $StageRoot "base\localization\en-us\subtitles\quest\q203"
+    $StageQ204SubDir = Join-Path $StageRoot "base\localization\en-us\subtitles\quest\q204"
+    New-Item -ItemType Directory -Path $StageAftDir, $StagePhasesDir, $StageScenesDir, $StageQ203Dir, $StageQ203PhaseDir, $StageQ203SceneDir, $StageQ204Dir, $StageQ204PhaseDir, $StageQ204SceneDir, $StageQ203SubDir, $StageQ204SubDir -Force | Out-Null
 
-    Write-Host "[4/5] Cooking patched CR2W questphases & packing '$OutArchivePath'..."
-    $d1 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedAftJson, "-o", $StageAftDir)
-    if ($d1 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_afterlife deserialize error:`n$d1" }
-    $d2 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedHanJson, "-o", $StagePhasesDir)
-    if ($d2 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_00_hanako deserialize error:`n$d2" }
-    $d3 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedSmJson, "-o", $StagePhasesDir)
-    if ($d3 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_solo_smasher deserialize error:`n$d3" }
-    $d4 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedMikJson, "-o", $StagePhasesDir)
-    if ($d4 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_solo_the_mikoshi deserialize error:`n$d4" }
-    $d5 = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedDeathJson, "-o", $StagePhasesDir)
-    if ($d5 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI q115_death deserialize error:`n$d5" }
-
-    $cookedAft = Join-Path $StageAftDir "q115_afterlife.questphase"
-    $cookedHan = Join-Path $StagePhasesDir "q115_00_hanako.questphase"
-    $cookedSm = Join-Path $StagePhasesDir "q115_solo_smasher.questphase"
-    $cookedMik = Join-Path $StagePhasesDir "q115_solo_the_mikoshi.questphase"
-    $cookedDeath = Join-Path $StagePhasesDir "q115_death.questphase"
-    if (-not (Test-Path -LiteralPath $cookedAft)) { throw "Missing cooked '$cookedAft'." }
-    if (-not (Test-Path -LiteralPath $cookedHan)) { throw "Missing cooked '$cookedHan'." }
-    if (-not (Test-Path -LiteralPath $cookedSm)) { throw "Missing cooked '$cookedSm'." }
-    if (-not (Test-Path -LiteralPath $cookedMik)) { throw "Missing cooked '$cookedMik'." }
-    if (-not (Test-Path -LiteralPath $cookedDeath)) { throw "Missing cooked '$cookedDeath'." }
+    Write-Host "[4/5] Cooking patched CR2W questphases, scenes & subtitles, packing '$OutArchivePath'..."
+    $cookPlan = @(
+        @("q115_afterlife", $patchedAftJson, $StageAftDir, "q115_afterlife.questphase"),
+        @("q115_00_hanako", $patchedHanJson, $StagePhasesDir, "q115_00_hanako.questphase"),
+        @("q115_solo_smasher", $patchedSmJson, $StagePhasesDir, "q115_solo_smasher.questphase"),
+        @("q115_solo_the_mikoshi", $patchedMikJson, $StagePhasesDir, "q115_solo_the_mikoshi.questphase"),
+        @("q115_death", $patchedDeathJson, $StagePhasesDir, "q115_death.questphase"),
+        @("q115_12d_mikoshi.scene", $patchedSceneJson, $StageScenesDir, "q115_12d_mikoshi.scene"),
+        @("q203_05_afterlife.scene", $patchedQ203SceneJson, $StageQ203SceneDir, "q203_05_afterlife.scene"),
+        @("q203_afterlife", $patchedQ203AftJson, $StageQ203PhaseDir, "q203_afterlife.questphase"),
+        @("q203_legend", $patchedQ203LegJson, $StageQ203Dir, "q203_legend.questphase"),
+        @("q204_09_bus_station.scene", $patchedQ204SceneJson, $StageQ204SceneDir, "q204_09_bus_station.scene"),
+        @("q204_03_steves_dad.scene", $patchedQ204DadSceneJson, $StageQ204SceneDir, "q204_03_steves_dad.scene"),
+        @("q204_02_corridor", $patchedQ204CorJson, $StageQ204PhaseDir, "q204_02_corridor.questphase"),
+        @("q204_05_bus_station", $patchedQ204BusJson, $StageQ204PhaseDir, "q204_05_bus_station.questphase"),
+        @("q204_reborn", $patchedQ204RebJson, $StageQ204Dir, "q204_reborn.questphase"),
+        @("q203_05_afterlife.sub", $patchedQ203SubJson, $StageQ203SubDir, "q203_05_afterlife.json"),
+        @("q204_09_bus_station.sub", $patchedQ204SubJson, $StageQ204SubDir, "q204_09_bus_station.json"),
+        @("q204_03_steves_dad.sub", $patchedQ204DadSubJson, $StageQ204SubDir, "q204_03_steves_dad.json")
+    )
+    foreach ($item in $cookPlan) {
+        $dout = Invoke-Wkit -Arguments @("convert", "deserialize", $item[1], "-o", $item[2])
+        if ($dout -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI $($item[0]) deserialize error:`n$dout" }
+        $cookedPath = Join-Path $item[2] $item[3]
+        if (-not (Test-Path -LiteralPath $cookedPath)) { throw "Missing cooked '$cookedPath'." }
+    }
 
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
         New-Item -ItemType Directory -Path $OutArchiveDir -Force | Out-Null
@@ -1407,7 +3149,12 @@ try {
     # -------------------------------------------------------------------------
     Write-Host "[5/5] Running archiveinfo + unbundle + CR2W serialize round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
-    foreach ($dep in @($AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot, $DeathDepot)) {
+    foreach ($dep in @(
+        $AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot, $DeathDepot, $MikoshiSceneDepot,
+        $Q203SceneDepot, $Q203AfterlifeDepot, $Q203LegendDepot,
+        $Q204SceneDepot, $Q204DadSceneDepot, $Q204CorridorDepot, $Q204BusDepot, $Q204RebornDepot,
+        $Q203SubDepot, $Q204SubDepot, $Q204DadSubDepot
+    )) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
@@ -1417,11 +3164,14 @@ try {
     $rtSer = Join-Path $VerifyDir "ser"
     New-Item -ItemType Directory -Path $rtUnb, $rtSer -Force | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $OutArchivePath, "-o", $rtUnb) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $AfterlifeDepot), "-o", $rtSer) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $HanakoDepot), "-o", $rtSer) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $SmasherDepot), "-o", $rtSer) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $MikoshiDepot), "-o", $rtSer) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $DeathDepot), "-o", $rtSer) | Out-Null
+    foreach ($dep in @(
+        $AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot, $DeathDepot, $MikoshiSceneDepot,
+        $Q203SceneDepot, $Q203AfterlifeDepot, $Q203LegendDepot,
+        $Q204SceneDepot, $Q204DadSceneDepot, $Q204CorridorDepot, $Q204BusDepot, $Q204RebornDepot,
+        $Q203SubDepot, $Q204SubDepot, $Q204DadSubDepot
+    )) {
+        Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $dep), "-o", $rtSer) | Out-Null
+    }
 
     # Verify round-tripped q115_afterlife.questphase
     $rtAftRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_afterlife.questphase.json") -Raw -Encoding UTF8
@@ -1620,8 +3370,571 @@ try {
         throw "Round-trip q115_death.questphase edge verification failed (22->pause=$dHas22ToPause, 36->pause=$dHas36ToPause, pause->guard=$dHasPauseToGuard, guardTrue->mark=$dHasGuardTrueToMark, cut->26=$dHasCutTo26, cut->27=$dHasCutTo27, close->28.In2=$dHasCloseTo28In2)."
     }
 
+    # Verify round-tripped q115_12d_mikoshi.scene (Patch E: 4 Alt dialog lines removed, core scene nodes preserved)
+    $rtSceneObj = Get-Content -LiteralPath (Join-Path $rtSer "q115_12d_mikoshi.scene.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtSceneNodes = @($rtSceneObj.Data.RootChunk.sceneGraph.Data.graph)
+    $rtSceneIds = New-Object 'System.Collections.Generic.HashSet[int]'
+    $rtFoundForbiddenAlt = New-Object System.Collections.Generic.List[int]
+    $rtNode157HasV2305 = $false
+    foreach ($sn in $rtSceneNodes) {
+        $snid = [int]$sn.Data.nodeId.id
+        [void]$rtSceneIds.Add($snid)
+        if ($sn.Data.PSObject.Properties['events'] -and $null -ne $sn.Data.events) {
+            foreach ($ev in @($sn.Data.events)) {
+                if ($ev.Data.'$type' -eq "scnDialogLineEvent") {
+                    $lid = [int]$ev.Data.screenplayLineId.id
+                    if ($lid -in @(2561, 2817, 3073, 4097)) {
+                        $rtFoundForbiddenAlt.Add($lid) | Out-Null
+                    }
+                    if ($snid -eq 157 -and $lid -eq 2305) {
+                        $rtNode157HasV2305 = $true
+                    }
+                }
+            }
+        }
+    }
+    foreach ($reqSceneNode in @(157, 170, 207, 540, 505, 3803)) {
+        if (-not $rtSceneIds.Contains($reqSceneNode)) {
+            throw "Round-trip q115_12d_mikoshi.scene missing required node [$reqSceneNode]."
+        }
+    }
+    if ($rtFoundForbiddenAlt.Count -ne 0) {
+        throw "Round-trip q115_12d_mikoshi.scene still contains forbidden Alt dialog line(s): $($rtFoundForbiddenAlt -join ',')."
+    }
+    if (-not $rtNode157HasV2305) {
+        throw "Round-trip q115_12d_mikoshi.scene node 157 missing preserved V dialog line 2305."
+    }
+
+    # --- Verify round-tripped Patch F: q203_05_afterlife.scene & subtitle ---
+    $rtQ203Sub = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q203_05_afterlife.json.json"), [System.Text.Encoding]::UTF8))
+    $rtQ203SubMap = @{}
+    foreach ($e in $rtQ203Sub["Data"]["RootChunk"]["root"]["Data"]["entries"]) {
+        $rtQ203SubMap[[string]$e["stringId"]] = [string]$e["femaleVariant"]
+    }
+    if (-not $rtQ203SubMap.ContainsKey($q203OptRuid) -or $rtQ203SubMap[$q203OptRuid] -ne $optOutText) {
+        throw "Round-trip q203_05_afterlife.json subtitle missing '$q203OptRuid' -> '$optOutText'."
+    }
+
+    $rtQ203Scene = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q203_05_afterlife.scene.json"), [System.Text.Encoding]::UTF8))
+    $rtQ203OptMap = @{}
+    foreach ($o in $rtQ203Scene["Data"]["RootChunk"]["screenplayStore"]["options"]) {
+        $rtQ203OptMap[[int]$o["itemId"]["id"]] = [string]$o["locstringId"]["ruid"]
+    }
+    if ($rtQ203OptMap[7426] -ne $q203OptRuid) {
+        throw "Round-trip q203_05_afterlife.scene screenplayOptionId 7426 ruid mismatch ('$($rtQ203OptMap[7426])' != '$q203OptRuid')."
+    }
+    $rtQ203ById = @{}
+    foreach ($sn in $rtQ203Scene["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) {
+        $rtQ203ById[[int]$sn["Data"]["nodeId"]["id"]] = $sn["Data"]
+    }
+    $rt440 = $rtQ203ById[440]
+    if (@($rt440["options"]).Count -ne 1 -or [int]$rt440["options"][0]["screenplayOptionId"]["id"] -ne 2818) {
+        throw "Round-trip q203_05_afterlife.scene [440] MUST remain untouched vanilla (options.Count == 1, id == 2818)."
+    }
+    $rt369 = $rtQ203ById[369]
+    if (@($rt369["options"]).Count -ne 2 -or [int]$rt369["options"][0]["screenplayOptionId"]["id"] -ne 7426 -or [int]$rt369["options"][1]["screenplayOptionId"]["id"] -ne 1026) {
+        throw "Round-trip q203_05_afterlife.scene [369] option order mismatch (expected [7426, 1026])."
+    }
+    if (@($rt369["options"][0]["iconTagIds"]).Count -ne 0) {
+        throw "Round-trip q203_05_afterlife.scene [369] opt0 expected empty iconTagIds."
+    }
+    $rt369S0Dsts = @($rt369["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 0 -and [int]$_["stamp"]["ordinal"] -eq 0 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+    $rt369S1Dsts = @($rt369["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 0 -and [int]$_["stamp"]["ordinal"] -eq 1 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+    $rt369Out6Dsts = @($rt369["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 6 -and [int]$_["stamp"]["ordinal"] -eq 0 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+    if (($rt369S0Dsts -notcontains $q203SetFactNodeId) -or ($rt369S1Dsts -notcontains 239) -or ($rt369Out6Dsts -notcontains 746)) {
+        throw "Round-trip q203_05_afterlife.scene [369] socket wiring mismatch (opt0->$($rt369S0Dsts -join ','), opt1->$($rt369S1Dsts -join ','), out6->$($rt369Out6Dsts -join ','))."
+    }
+    $rtQ203SetNode = $rtQ203ById[$q203SetFactNodeId]
+    $rtQ203SetDsts = @($rtQ203SetNode["outputSockets"][0]["destinations"] | ForEach-Object { [int]$_["nodeId"]["id"] })
+    if ($rtQ203SetNode["questNode"]["Data"]["type"]["Data"]["factName"] -ne "edgerunners_q203_opt_out" -or ($rtQ203SetDsts -notcontains 1057) -or ($rtQ203SetDsts -notcontains 1246) -or ($rtQ203SetDsts -notcontains 246) -or ($rtQ203SetDsts -contains 1065)) {
+        throw "Round-trip q203_05_afterlife.scene opt-out quest node [$q203SetFactNodeId] failed to set edgerunners_q203_opt_out and route to [1057, 1246, 246] (no 1065); found: $($rtQ203SetDsts -join ',')."
+    }
+
+    # --- Verify round-tripped Patch G: q204_09_bus_station.scene & subtitle ---
+    $rtQ204Sub = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q204_09_bus_station.json.json"), [System.Text.Encoding]::UTF8))
+    $rtQ204SubMap = @{}
+    foreach ($e in $rtQ204Sub["Data"]["RootChunk"]["root"]["Data"]["entries"]) {
+        $rtQ204SubMap[[string]$e["stringId"]] = [string]$e["femaleVariant"]
+    }
+    if ($rtQ204SubMap[$q204Opt189Ruid] -ne $optOutText -or $rtQ204SubMap[$q204Opt191Ruid] -ne $optOutText) {
+        throw "Round-trip q204_09_bus_station.json subtitle missing expected opt-out entries."
+    }
+
+    $rtQ204Scene = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q204_09_bus_station.scene.json"), [System.Text.Encoding]::UTF8))
+    $rtQ204OptMap = @{}
+    foreach ($o in $rtQ204Scene["Data"]["RootChunk"]["screenplayStore"]["options"]) {
+        $rtQ204OptMap[[int]$o["itemId"]["id"]] = [string]$o["locstringId"]["ruid"]
+    }
+    if ($rtQ204OptMap[1538] -ne $q204Opt189Ruid -or $rtQ204OptMap[1794] -ne $q204Opt191Ruid) {
+        throw "Round-trip q204_09_bus_station.scene screenplayOptionId ruid mismatch."
+    }
+    $rtQ204ById = @{}
+    foreach ($sn in $rtQ204Scene["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) {
+        $rtQ204ById[[int]$sn["Data"]["nodeId"]["id"]] = $sn["Data"]
+    }
+    $rt189 = $rtQ204ById[189]
+    $rt191 = $rtQ204ById[191]
+    if ([int]$rt189["options"][0]["screenplayOptionId"]["id"] -ne 1538 -or [int]$rt189["options"][1]["screenplayOptionId"]["id"] -ne 770) {
+        throw "Round-trip q204_09_bus_station.scene [189] option order mismatch (expected [1538, 770])."
+    }
+    if ([int]$rt191["options"][0]["screenplayOptionId"]["id"] -ne 1794 -or [int]$rt191["options"][1]["screenplayOptionId"]["id"] -ne 1282) {
+        throw "Round-trip q204_09_bus_station.scene [191] option order mismatch (expected [1794, 1282])."
+    }
+    # BFS from [189].opt0 and [191].opt0 in scene graph to verify BOTH traverse all 7 undo nodes + tail SetFact -> [2] (Terminating)
+    foreach ($checkPair in @(
+        @("189", $rt189, $q204UndoRestrId, 223),
+        @("191", $rt191, $q204UndoRestrId, 930)
+    )) {
+        $lbl = $checkPair[0]; $cNode = $checkPair[1]; $expStart = $checkPair[2]; $expVanilla = $checkPair[3]
+        $s0Dsts = @($cNode["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 0 -and [int]$_["stamp"]["ordinal"] -eq 0 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+        $s1Dsts = @($cNode["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 0 -and [int]$_["stamp"]["ordinal"] -eq 1 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+        if (($s0Dsts -notcontains $expStart) -or ($s1Dsts -notcontains $expVanilla)) {
+            throw "Round-trip q204_09_bus_station.scene [$lbl] socket wiring mismatch (opt0->$($s0Dsts -join ','), opt1->$($s1Dsts -join ','))."
+        }
+        $scnVis = New-Object 'System.Collections.Generic.HashSet[int]'
+        $sq = New-Object System.Collections.Generic.Queue[int]
+        [void]$scnVis.Add($expStart); $sq.Enqueue($expStart)
+        $sawFact = $false; $sawRestr = $false; $sawHud = $false; $sawTier1 = $false; $sawWalk = $false; $sawWard = $false; $sawCol = $false; $sawDoor = $false
+        while ($sq.Count -gt 0) {
+            $curId = $sq.Dequeue()
+            $curN = $rtQ204ById[$curId]
+            if ($curN['$type'] -eq "scnQuestNode") {
+                $qd = $curN["questNode"]["Data"]
+                $qt = $qd['$type']
+                if ($qt -eq "questFactsDBManagerNodeDefinition" -and $qd["type"]["Data"]["factName"] -eq "edgerunners_q204_opt_out") { $sawFact = $true }
+                if ($qt -eq "questGameManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questGameplayRestrictions_NodeType" -and $qd["type"]["Data"]["action"] -eq "RemoveAllRestrictions" -and $qd["type"]["Data"]["source"]['$value'] -eq "q204_ending") { $sawRestr = $true }
+                if ($qt -eq "questUIManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetHUDEntryForcedVisibility_NodeType" -and $qd["type"]["Data"]["hudVisibilityPreset"]['$value'] -eq "HUDPreset.T3" -and $qd["type"]["Data"]["visibility"] -eq "TierVisibility") { $sawHud = $true }
+                if ($qt -eq "questSceneManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetTier_NodeType" -and $qd["type"]["Data"]["tier"] -eq "Tier1_FullGameplay" -and [int]$qd["type"]["Data"]["forceEmptyHands"] -eq 0) { $sawTier1 = $true }
+                if ($qt -eq "questSceneManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetTier2Params_NodeType" -and $qd["type"]["Data"]["playerWalkType"] -eq "Normal") { $sawWalk = $true }
+                if ($qt -eq "questEventManagerNodeDefinition" -and $qd["managerName"] -eq "WardrobeManager" -and $qd["event"]["Data"]['$type'] -eq "DisableVisualOverride" -and [int]$qd["event"]["Data"]["blockReequipping"] -eq 0) { $sawWard = $true }
+                if ($qt -eq "questWorldDataManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questTogglePrefabVariant_NodeType") {
+                    foreach ($p in @($qd["type"]["Data"]["params"])) {
+                        if ($p["prefabNodeRef"]['$value'] -eq "#q204_pr_bus_station") {
+                            foreach ($vs in @($p["variantStates"])) {
+                                if ($vs["name"]['$value'] -eq "var_collision" -and [int]$vs["show"] -eq 0) { $sawCol = $true }
+                            }
+                        }
+                    }
+                }
+                if ($qt -eq "questVehicleNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questToggleDoor_NodeType" -and $qd["type"]["Data"]["door"] -eq "seat_front_right" -and $qd["type"]["Data"]["doorAction"] -eq "ForceOpen") { $sawDoor = $true }
+            }
+            foreach ($os in @($curN["outputSockets"])) {
+                foreach ($dst in @($os["destinations"])) {
+                    $did = [int]$dst["nodeId"]["id"]
+                    if ($scnVis.Add($did)) { $sq.Enqueue($did) }
+                }
+            }
+        }
+        if (-not ($sawRestr -and $sawHud -and $sawTier1 -and $sawWalk -and $sawWard -and $sawCol -and $sawDoor -and $sawFact -and $scnVis.Contains(2))) {
+            throw "Round-trip q204_09_bus_station.scene [$lbl] opt-out BFS failed (restr=$sawRestr, hud=$sawHud, tier1=$sawTier1, walk=$sawWalk, ward=$sawWard, col=$sawCol, door=$sawDoor, fact=$sawFact, end2=$($scnVis.Contains(2)))."
+        }
+    }
+    # Assert shared tail SetFact node runs LAST directly before [2] (Terminating scnEndNode)
+    $rtQ204SetTailNode = $rtQ204ById[$q204SetTailNodeId]
+    $rtQ204SetTailDsts = @($rtQ204SetTailNode["outputSockets"][0]["destinations"] | ForEach-Object { [int]$_["nodeId"]["id"] })
+    if ($rtQ204SetTailDsts.Count -ne 1 -or $rtQ204SetTailDsts[0] -ne 2) {
+        throw "Round-trip q204_09_bus_station.scene tail SetFact node [$q204SetTailNodeId] must target [2] directly (found: $($rtQ204SetTailDsts -join ','))."
+    }
+
+    # --- Verify round-tripped Patch G2: q204_03_steves_dad.scene & subtitle ---
+    $rtQ204DadSub = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q204_03_steves_dad.json.json"), [System.Text.Encoding]::UTF8))
+    $rtQ204DadSubMap = @{}
+    foreach ($e in $rtQ204DadSub["Data"]["RootChunk"]["root"]["Data"]["entries"]) {
+        $rtQ204DadSubMap[[string]$e["stringId"]] = [string]$e["femaleVariant"]
+    }
+    if (-not $rtQ204DadSubMap.ContainsKey($q204DadOpt160Ruid) -or $rtQ204DadSubMap[$q204DadOpt160Ruid] -ne $optOutText) {
+        throw "Round-trip q204_03_steves_dad.json subtitle missing '$q204DadOpt160Ruid' -> '$optOutText'."
+    }
+
+    $rtQ204DadScene = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q204_03_steves_dad.scene.json"), [System.Text.Encoding]::UTF8))
+    $rtQ204DadOptMap = @{}
+    foreach ($o in $rtQ204DadScene["Data"]["RootChunk"]["screenplayStore"]["options"]) {
+        $rtQ204DadOptMap[[int]$o["itemId"]["id"]] = [string]$o["locstringId"]["ruid"]
+    }
+    if ($rtQ204DadOptMap[770] -ne $q204DadOpt160Ruid) {
+        throw "Round-trip q204_03_steves_dad.scene screenplayOptionId 770 ruid mismatch ('$($rtQ204DadOptMap[770])' != '$q204DadOpt160Ruid')."
+    }
+    $rtQ204DadById = @{}
+    foreach ($sn in $rtQ204DadScene["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) {
+        $rtQ204DadById[[int]$sn["Data"]["nodeId"]["id"]] = $sn["Data"]
+    }
+    $rt160 = $rtQ204DadById[160]
+    $rt160OptIds = @($rt160["options"] | ForEach-Object { [int]$_["screenplayOptionId"]["id"] })
+    if (($rt160OptIds -join ",") -ne "770,2,258,514") {
+        throw "Round-trip q204_03_steves_dad.scene [160] option order mismatch (expected [770,2,258,514], got [$($rt160OptIds -join ',')])."
+    }
+    $rt160S0 = @($rt160["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 0 -and [int]$_["stamp"]["ordinal"] -eq 0 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+    $rt160S1 = @($rt160["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 0 -and [int]$_["stamp"]["ordinal"] -eq 1 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+    $rt160S2 = @($rt160["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 0 -and [int]$_["stamp"]["ordinal"] -eq 2 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+    $rt160S3 = @($rt160["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 0 -and [int]$_["stamp"]["ordinal"] -eq 3 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] })
+    $rt160OnChosen = @($rt160["outputSockets"] | Where-Object { [int]$_["stamp"]["name"] -eq 1 -and [int]$_["stamp"]["ordinal"] -eq 0 } | ForEach-Object { $_["destinations"] } | ForEach-Object { [int]$_["nodeId"]["id"] } | Sort-Object)
+    if (($rt160S0 -notcontains $q204DadUndoHeadId) -or ($rt160S1 -notcontains 88) -or ($rt160S2 -notcontains 27) -or ($rt160S3 -notcontains 167)) {
+        throw "Round-trip q204_03_steves_dad.scene [160] name=0 socket shift mismatch (ord0->$($rt160S0 -join ','), ord1->$($rt160S1 -join ','), ord2->$($rt160S2 -join ','), ord3->$($rt160S3 -join ','))."
+    }
+    if (($rt160OnChosen -join ",") -ne "80,330,403") {
+        throw "Round-trip q204_03_steves_dad.scene [160] OnChosen (name=1, ord=0) socket mismatch (expected 80,330,403; got $($rt160OnChosen -join ','))."
+    }
+    $rtDadEnd = $rtQ204DadById[$q204DadEndNodeId]
+    if ($null -eq $rtDadEnd -or $rtDadEnd['$type'] -ne "scnEndNode" -or $rtDadEnd["type"] -ne "Terminating") {
+        throw "Round-trip q204_03_steves_dad.scene new end node [$q204DadEndNodeId] must be Terminating scnEndNode."
+    }
+    $dadVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $dq = New-Object System.Collections.Generic.Queue[int]
+    [void]$dadVis.Add($q204DadUndoHeadId); $dq.Enqueue($q204DadUndoHeadId)
+    $dadRestrs = New-Object 'System.Collections.Generic.HashSet[string]'
+    $dadSawHud = $false; $dadSawPhone = $false; $dadSawTier1 = $false; $dadSawWalk = $false; $dadSawWard = $false; $dadSawFact = $false
+    while ($dq.Count -gt 0) {
+        $curId = $dq.Dequeue()
+        $curN = $rtQ204DadById[$curId]
+        if ($curN['$type'] -eq "scnQuestNode") {
+            $qd = $curN["questNode"]["Data"]
+            $qt = $qd['$type']
+            if ($qt -eq "questGameManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questGameplayRestrictions_NodeType" -and $qd["type"]["Data"]["action"] -eq "RemoveAllRestrictions") {
+                [void]$dadRestrs.Add([string]$qd["type"]["Data"]["source"]['$value'])
+            }
+            if ($qt -eq "questUIManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetHUDEntryForcedVisibility_NodeType" -and $qd["type"]["Data"]["visibility"] -eq "TierVisibility") {
+                if ([int]$qd["type"]["Data"]["usePreset"] -eq 1 -and $qd["type"]["Data"]["hudVisibilityPreset"]['$value'] -eq "HUDPreset.T3") { $dadSawHud = $true }
+                if ([int]$qd["type"]["Data"]["usePreset"] -eq 0) {
+                    foreach ($he in @($qd["type"]["Data"]["hudEntryName"])) {
+                        if ($he['$value'] -eq "new_phone") { $dadSawPhone = $true }
+                    }
+                }
+            }
+            if ($qt -eq "questSceneManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetTier_NodeType" -and $qd["type"]["Data"]["tier"] -eq "Tier1_FullGameplay" -and [int]$qd["type"]["Data"]["forceEmptyHands"] -eq 0) { $dadSawTier1 = $true }
+            if ($qt -eq "questSceneManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetTier2Params_NodeType" -and $qd["type"]["Data"]["playerWalkType"] -eq "Normal") { $dadSawWalk = $true }
+            if ($qt -eq "questEventManagerNodeDefinition" -and $qd["managerName"] -eq "WardrobeManager" -and $qd["event"]["Data"]['$type'] -eq "DisableVisualOverride" -and [int]$qd["event"]["Data"]["blockReequipping"] -eq 0) { $dadSawWard = $true }
+            if ($qt -eq "questFactsDBManagerNodeDefinition" -and $qd["type"]["Data"]["factName"] -eq "edgerunners_q204_opt_out" -and [int]$qd["type"]["Data"]["value"] -eq 1) { $dadSawFact = $true }
+        }
+        foreach ($os in @($curN["outputSockets"])) {
+            foreach ($dst in @($os["destinations"])) {
+                $did = [int]$dst["nodeId"]["id"]
+                if ($dadVis.Add($did)) { $dq.Enqueue($did) }
+            }
+        }
+    }
+    foreach ($forbDadEnd in @(40, 122, 123, 152)) {
+        if ($dadVis.Contains($forbDadEnd)) {
+            throw "Round-trip q204_03_steves_dad.scene opt0 BFS MUST NOT reach vanilla NonTerminating exit [$forbDadEnd]."
+        }
+    }
+    if (-not ($dadRestrs.Contains("q204_reborn") -and $dadRestrs.Contains("q204_reborn_01") -and $dadRestrs.Contains("q204_reborn_CYB-677698") -and $dadSawHud -and $dadSawPhone -and $dadSawTier1 -and $dadSawWalk -and $dadSawWard -and $dadSawFact -and $dadVis.Contains($q204DadEndNodeId))) {
+        throw "Round-trip q204_03_steves_dad.scene opt0 BFS missing undo/exit steps (restr=$($dadRestrs -join ','), hud=$dadSawHud, phone=$dadSawPhone, tier1=$dadSawTier1, walk=$dadSawWalk, ward=$dadSawWard, fact=$dadSawFact, end=$($dadVis.Contains($q204DadEndNodeId)))."
+    }
+    $rtDadSetNode = $rtQ204DadById[$q204DadSetFactNodeId]
+    $rtDadSetDsts = @($rtDadSetNode["outputSockets"][0]["destinations"] | ForEach-Object { [int]$_["nodeId"]["id"] })
+    if ($rtDadSetDsts.Count -ne 1 -or $rtDadSetDsts[0] -ne $q204DadEndNodeId) {
+        throw "Round-trip q204_03_steves_dad.scene SetFact [$q204DadSetFactNodeId] must target new Terminating end [$q204DadEndNodeId] directly."
+    }
+
+    # --- Verify round-tripped Patch H1/H2: q203_afterlife & q203_legend BFS isolation ---
+    $rtQ203AftObj = Get-Content -LiteralPath (Join-Path $rtSer "q203_afterlife.questphase.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtQ203AftCtx = Build-GraphContext $rtQ203AftObj
+    $rtQ203AftEdges = Build-ResolvedEdgeList $rtQ203AftObj
+    $q203AftTrueVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qAft = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtQ203AftEdges | Where-Object { $_.Src.NodeId -eq $q203AftCondId -and $_.Src.SockName -eq "True" })) {
+        if ($q203AftTrueVis.Add($e.Dst.NodeId)) { $qAft.Enqueue($e.Dst.NodeId) }
+    }
+    while ($qAft.Count -gt 0) {
+        $cur = $qAft.Dequeue()
+        foreach ($e in @($rtQ203AftEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($q203AftTrueVis.Add($e.Dst.NodeId)) { $qAft.Enqueue($e.Dst.NodeId) }
+        }
+    }
+    if ($q203AftTrueVis.Contains(1)) {
+        throw "Round-trip q203_afterlife.questphase opt-out True branch MUST NOT reach [1] (Out1 -> q203_cosmos)."
+    }
+    if (-not $q203AftTrueVis.Contains(203) -or -not $q203AftTrueVis.Contains(215)) {
+        throw "Round-trip q203_afterlife.questphase opt-out True branch missing [203] audio mix or [215] lighting."
+    }
+    $rtQ203AftDoneNode = Get-NodeById $rtQ203AftCtx $q203AftDoneFactId
+    if (-not $q203AftTrueVis.Contains($q203AftDoneFactId) -or $null -eq $rtQ203AftDoneNode -or $rtQ203AftDoneNode.Data.type.Data.factName -ne "edgerunners_q203_opt_out" -or [int]$rtQ203AftDoneNode.Data.type.Data.value -ne 2) {
+        throw "Round-trip q203_afterlife.questphase opt-out True branch missing tail SetFact(edgerunners_q203_opt_out = 2) node [$q203AftDoneFactId]."
+    }
+
+    $rtQ203LegObj = Get-Content -LiteralPath (Join-Path $rtSer "q203_legend.questphase.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtQ203LegCtx = Build-GraphContext $rtQ203LegObj
+    $rtQ203LegEdges = Build-ResolvedEdgeList $rtQ203LegObj
+    $rtQ203LegPauseNode = Get-NodeById $rtQ203LegCtx $q203LegPauseId
+    $rtQ203LegGuardNode = Get-NodeById $rtQ203LegCtx $q203LegGuardId
+    $rtQ203LegLatchNode = Get-NodeById $rtQ203LegCtx $q203LegLatchId
+    if ($null -eq $rtQ203LegPauseNode -or $rtQ203LegPauseNode.Data.condition.Data.type.Data.factName -ne "edgerunners_q203_opt_out" -or $rtQ203LegPauseNode.Data.condition.Data.type.Data.comparisonType -ne "GreaterOrEqual" -or [int]$rtQ203LegPauseNode.Data.condition.Data.type.Data.value -ne 2) {
+        throw "Round-trip q203_legend.questphase pause barrier must wait for edgerunners_q203_opt_out >= 2."
+    }
+    if ($null -eq $rtQ203LegGuardNode -or $rtQ203LegGuardNode.Data.condition.Data.type.Data.factName -ne "edgerunners_q203_opt_out" -or $rtQ203LegGuardNode.Data.condition.Data.type.Data.comparisonType -ne "Equal" -or [int]$rtQ203LegGuardNode.Data.condition.Data.type.Data.value -ne 2) {
+        throw "Round-trip q203_legend.questphase guard must check edgerunners_q203_opt_out == 2."
+    }
+    if ($null -eq $rtQ203LegLatchNode -or $rtQ203LegLatchNode.Data.type.Data.factName -ne "edgerunners_q203_opt_out" -or [int]$rtQ203LegLatchNode.Data.type.Data.value -ne 3) {
+        throw "Round-trip q203_legend.questphase latch must set edgerunners_q203_opt_out = 3."
+    }
+    $rtQ203LegExitPauseNode = Get-NodeById $rtQ203LegCtx $q203LegExitPauseId
+    if ($null -eq $rtQ203LegExitPauseNode -or $rtQ203LegExitPauseNode.Data.condition.Data.type.Data.factName -ne "edgerunners_q203_left_afterlife" -or $rtQ203LegExitPauseNode.Data.condition.Data.type.Data.comparisonType -ne "GreaterOrEqual" -or [int]$rtQ203LegExitPauseNode.Data.condition.Data.type.Data.value -ne 1) {
+        throw "Round-trip q203_legend.questphase Stage B pause barrier must wait for edgerunners_q203_left_afterlife >= 1."
+    }
+
+    # Stage A BFS (from Guard.True, stopping AT $q203LegExitPauseId without traversing past it)
+    $q203LegStageAVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qLegA = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203LegGuardId -and $_.Src.SockName -eq "True" })) {
+        if ($q203LegStageAVis.Add($e.Dst.NodeId)) { $qLegA.Enqueue($e.Dst.NodeId) }
+    }
+    $q203StageASawCut5 = $false; $q203StageASawCut6 = $false; $q203StageASawTime = $false; $q203StageASawTokens = $false; $q203StageASawMrXDeact = $false
+    $q203StageARestrSrcs = New-Object 'System.Collections.Generic.HashSet[string]'
+    while ($qLegA.Count -gt 0) {
+        $cur = $qLegA.Dequeue()
+        if ($cur -eq $q203LegExitPauseId) { continue }
+        $nObj = Get-NodeById $rtQ203LegCtx $cur
+        if ($null -ne $nObj) {
+            $nt = $nObj.Data.'$type'
+            if ($nt -eq "questTimeManagerNodeDefinition" -and [int]$nObj.Data.type.Data.pause -eq 0 -and $nObj.Data.type.Data.source.'$value' -eq "q203") { $q203StageASawTime = $true }
+            if ($nt -eq "questGameManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questContentTokenManager_NodeType" -and $nObj.Data.type.Data.subtype.Data.action -eq "UnblockAll") { $q203StageASawTokens = $true }
+            if ($nt -eq "questGameManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questGameplayRestrictions_NodeType" -and $nObj.Data.type.Data.action -eq "RemoveAllRestrictions") { [void]$q203StageARestrSrcs.Add([string]$nObj.Data.type.Data.source.'$value') }
+            if ($nt -eq "questFactsDBManagerNodeDefinition" -and $nObj.Data.type.Data.factName -eq "q203_done") { throw "Round-trip q203_legend Stage A MUST NOT set q203_done." }
+            if ($nt -eq "questSpawnManagerNodeDefinition") {
+                foreach ($act in @($nObj.Data.actions)) {
+                    if ($act.type.Data.'$type' -eq "questCommunityTemplate_NodeType" -and $act.type.Data.spawnerReference.'$value' -eq "#q203_com_mr_x") {
+                        $q203StageASawMrXDeact = $true
+                    }
+                }
+            }
+        }
+        foreach ($e in @($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($e.Src.SockType -eq "CutSource") {
+                if ($e.Dst.NodeId -eq 5) { $q203StageASawCut5 = $true }
+                if ($e.Dst.NodeId -eq 6) { $q203StageASawCut6 = $true }
+            } elseif ($q203LegStageAVis.Add($e.Dst.NodeId)) {
+                $qLegA.Enqueue($e.Dst.NodeId)
+            }
+        }
+    }
+    foreach ($forb in @(6, 12, 20, 29, 30)) {
+        if ($q203LegStageAVis.Contains($forb)) {
+            throw "Round-trip q203_legend Stage A BFS reached forbidden ending/cosmos node [$forb]."
+        }
+    }
+    if (-not $q203LegStageAVis.Contains($q203LegExitPauseId)) {
+        throw "Round-trip q203_legend Stage A did not chain into Stage B exit pause node [$q203LegExitPauseId]."
+    }
+    if ($q203StageASawCut5 -or $q203StageASawMrXDeact) {
+        throw "Round-trip q203_legend Stage A MUST NOT cut [5] or deactivate #q203_com_mr_x before edgerunners_q203_left_afterlife >= 1 (cut5=$q203StageASawCut5, mrXDeact=$q203StageASawMrXDeact)."
+    }
+    if (-not ($q203StageASawCut6 -and $q203StageASawTime -and $q203StageASawTokens -and $q203StageARestrSrcs.Contains("q203") -and $q203StageARestrSrcs.Contains("default"))) {
+        throw "Round-trip q203_legend Stage A missing immediate restore steps (cut6=$q203StageASawCut6, time=$q203StageASawTime, tokens=$q203StageASawTokens, restr=$($q203StageARestrSrcs -join ','))."
+    }
+
+    # Stage B BFS (post-pause edgerunners_q203_left_afterlife >= 1)
+    $q203LegStageBVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qLegB = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203LegExitPauseId -and $_.Src.SockName -eq "Out" })) {
+        if ($q203LegStageBVis.Add($e.Dst.NodeId)) { $qLegB.Enqueue($e.Dst.NodeId) }
+    }
+    $q203StageBSawCut5 = $false; $q203StageBSawMrXMeeting = $false; $q203StageBSawMrXCosmos = $false
+    while ($qLegB.Count -gt 0) {
+        $cur = $qLegB.Dequeue()
+        $nObj = Get-NodeById $rtQ203LegCtx $cur
+        if ($null -ne $nObj) {
+            $nt = $nObj.Data.'$type'
+            if ($nt -eq "questFactsDBManagerNodeDefinition" -and $nObj.Data.type.Data.factName -eq "q203_done") { throw "Round-trip q203_legend Stage B MUST NOT set q203_done." }
+            if ($nt -eq "questSpawnManagerNodeDefinition") {
+                foreach ($act in @($nObj.Data.actions)) {
+                    if ($act.type.Data.'$type' -eq "questCommunityTemplate_NodeType" -and $act.type.Data.spawnerReference.'$value' -eq "#q203_com_mr_x" -and $act.type.Data.action -eq "Deactivate") {
+                        if ($act.type.Data.communityEntryPhaseName.'$value' -eq "q203_meeting") { $q203StageBSawMrXMeeting = $true }
+                        if ($act.type.Data.communityEntryPhaseName.'$value' -eq "q203_cosmos") { $q203StageBSawMrXCosmos = $true }
+                    }
+                }
+            }
+        }
+        foreach ($e in @($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($e.Src.SockType -eq "CutSource") {
+                if ($e.Dst.NodeId -eq 5) { $q203StageBSawCut5 = $true }
+            } elseif ($q203LegStageBVis.Add($e.Dst.NodeId)) {
+                $qLegB.Enqueue($e.Dst.NodeId)
+            }
+        }
+    }
+    foreach ($forb in @(6, 12, 20, 29, 30)) {
+        if ($q203LegStageBVis.Contains($forb)) {
+            throw "Round-trip q203_legend Stage B BFS reached forbidden ending/cosmos node [$forb]."
+        }
+    }
+    if (-not ($q203StageBSawCut5 -and $q203StageBSawMrXMeeting -and $q203StageBSawMrXCosmos)) {
+        throw "Round-trip q203_legend Stage B missing deferred cleanup steps (cut5=$q203StageBSawCut5, mrXMeeting=$q203StageBSawMrXMeeting, mrXCosmos=$q203StageBSawMrXCosmos)."
+    }
+
+    # --- Verify round-tripped Patch I0/I1/I2: q204_02_corridor, q204_05_bus_station & q204_reborn BFS isolation ---
+    $rtQ204CorObj = Get-Content -LiteralPath (Join-Path $rtSer "q204_02_corridor.questphase.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtQ204CorEdges = Build-ResolvedEdgeList $rtQ204CorObj
+    $corVanillaReach = New-Object 'System.Collections.Generic.HashSet[int]'
+    foreach ($exitSockName in @("peace_done", "reason_done", "threaten_done", "steve_stands_up_done")) {
+        $gateId = $q204CorGateIds[$exitSockName]
+        $from5 = @($rtQ204CorEdges | Where-Object { $_.Src.NodeId -eq 5 -and $_.Src.SockName -eq $exitSockName } | ForEach-Object { $_.Dst.NodeId })
+        if ($from5.Count -ne 1 -or $from5[0] -ne $gateId) {
+            throw "Round-trip q204_02_corridor.questphase [5].$exitSockName must route solely to gate [$gateId] (found: $($from5 -join ','))."
+        }
+        $trueOuts = @($rtQ204CorEdges | Where-Object { $_.Src.NodeId -eq $gateId -and $_.Src.SockName -eq "True" })
+        $falseOuts = @($rtQ204CorEdges | Where-Object { $_.Src.NodeId -eq $gateId -and $_.Src.SockName -eq "False" } | ForEach-Object { $_.Dst.NodeId })
+        if ($trueOuts.Count -ne 0 -or $falseOuts.Count -lt 1) {
+            throw "Round-trip q204_02_corridor.questphase gate [$gateId] ($exitSockName) mismatch (trueOuts=$($trueOuts.Count), falseOuts=$($falseOuts -join ','))."
+        }
+        foreach ($fid in $falseOuts) { [void]$corVanillaReach.Add($fid) }
+    }
+    foreach ($reqCorVanilla in @(46, 58, 9)) {
+        if (-not $corVanillaReach.Contains($reqCorVanilla)) {
+            throw "Round-trip q204_02_corridor.questphase False branches missing expected vanilla target [$reqCorVanilla] (found: $($corVanillaReach -join ','))."
+        }
+    }
+
+    $rtQ204BusObj = Get-Content -LiteralPath (Join-Path $rtSer "q204_05_bus_station.questphase.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtQ204BusEdges = Build-ResolvedEdgeList $rtQ204BusObj
+    $q204BusTrueOuts = @($rtQ204BusEdges | Where-Object { $_.Src.NodeId -eq $q204BusCondId -and $_.Src.SockName -eq "True" })
+    $q204BusFalseOuts = @($rtQ204BusEdges | Where-Object { $_.Src.NodeId -eq $q204BusCondId -and $_.Src.SockName -eq "False" } | ForEach-Object { $_.Dst.NodeId })
+    if ($q204BusTrueOuts.Count -ne 0 -or ($q204BusFalseOuts -notcontains 6)) {
+        throw "Round-trip q204_05_bus_station.questphase gate mismatch (trueOuts=$($q204BusTrueOuts.Count), falseOuts=$($q204BusFalseOuts -join ','))."
+    }
+
+    $rtQ204RebObj = Get-Content -LiteralPath (Join-Path $rtSer "q204_reborn.questphase.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtQ204RebCtx = Build-GraphContext $rtQ204RebObj
+    $rtQ204RebEdges = Build-ResolvedEdgeList $rtQ204RebObj
+    foreach ($entryTapId in @(0, 13, 33)) {
+        $hasTap = @($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $entryTapId -and $_.Dst.NodeId -eq $q204RebPauseId }).Count -eq 1
+        if (-not $hasTap) {
+            throw "Round-trip q204_reborn.questphase missing entry tap [$entryTapId] -> pause [$q204RebPauseId]."
+        }
+    }
+    $q204RebVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qReb = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $q204RebGuardId -and $_.Src.SockName -eq "True" })) {
+        if ($q204RebVis.Add($e.Dst.NodeId)) { $qReb.Enqueue($e.Dst.NodeId) }
+    }
+    $q204CutTargets = New-Object 'System.Collections.Generic.HashSet[int]'
+    $q204SawTier1 = $false; $q204SawWalk = $false; $q204SawHud = $false; $q204SawPhone = $false
+    $q204SawCrowd = $false; $q204SawNullArea = $false; $q204SawTokens = $false; $q204SawColBounds = $false; $q204SawAptBounds = $false
+    $q204TimeSrcs = New-Object 'System.Collections.Generic.HashSet[string]'
+    $q204RestrSrcs = New-Object 'System.Collections.Generic.HashSet[string]'
+    $q204DoorActions = New-Object 'System.Collections.Generic.HashSet[string]'
+    $q204DeactRefs = New-Object 'System.Collections.Generic.HashSet[string]'
+    $q204JournalClosed = New-Object 'System.Collections.Generic.HashSet[string]'
+    while ($qReb.Count -gt 0) {
+        $cur = $qReb.Dequeue()
+        $nObj = Get-NodeById $rtQ204RebCtx $cur
+        if ($null -ne $nObj) {
+            $nt = $nObj.Data.'$type'
+            if ($nt -eq "questSceneManagerNodeDefinition") {
+                $st = $nObj.Data.type.Data.'$type'
+                if ($st -eq "questSetTier_NodeType" -and $nObj.Data.type.Data.tier -eq "Tier1_FullGameplay" -and [int]$nObj.Data.type.Data.forceEmptyHands -eq 0) { $q204SawTier1 = $true }
+                if ($st -eq "questSetTier2Params_NodeType" -and $nObj.Data.type.Data.playerWalkType -eq "Normal") { $q204SawWalk = $true }
+            }
+            if ($nt -eq "questUIManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questSetHUDEntryForcedVisibility_NodeType" -and $nObj.Data.type.Data.visibility -eq "TierVisibility") {
+                if ([int]$nObj.Data.type.Data.usePreset -eq 1 -and $nObj.Data.type.Data.hudVisibilityPreset.'$value' -eq "HUDPreset.T3") { $q204SawHud = $true }
+                if ([int]$nObj.Data.type.Data.usePreset -eq 0) {
+                    foreach ($he in @($nObj.Data.type.Data.hudEntryName)) {
+                        if ($he.'$value' -eq "new_phone") { $q204SawPhone = $true }
+                    }
+                }
+            }
+            if ($nt -eq "questTimeManagerNodeDefinition" -and [int]$nObj.Data.type.Data.pause -eq 0) { [void]$q204TimeSrcs.Add([string]$nObj.Data.type.Data.source.'$value') }
+            if ($nt -eq "questCrowdManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questCrowdManagerNodeType_ControlCrowd" -and $nObj.Data.type.Data.action -eq "Enable") { $q204SawCrowd = $true }
+            if ($nt -eq "questCrowdManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questCrowdManagerNodeType_EnableNullArea" -and [int]$nObj.Data.type.Data.enable -eq 0) { $q204SawNullArea = $true }
+            if ($nt -eq "questGameManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questContentTokenManager_NodeType" -and $nObj.Data.type.Data.subtype.Data.action -eq "UnblockAll") { $q204SawTokens = $true }
+            if ($nt -eq "questGameManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questGameplayRestrictions_NodeType" -and $nObj.Data.type.Data.action -eq "RemoveAllRestrictions") { [void]$q204RestrSrcs.Add([string]$nObj.Data.type.Data.source.'$value') }
+            if ($nt -eq "questCharacterManagerNodeDefinition" -and $null -ne $nObj.Data.type -and $nObj.Data.type.Data.'$type' -match "Possesion") {
+                throw "Round-trip q204_reborn opt-out MUST NOT modify playerPossesion (must keep Johnny)."
+            }
+            if ($nt -eq "questInteractiveObjectManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questDeviceManager_NodeType") {
+                foreach ($p in @($nObj.Data.type.Data.params)) {
+                    $rp = Resolve-HandleObj $rtQ204RebCtx $p
+                    if ($null -ne $rp) {
+                        [void]$q204DoorActions.Add("$($rp.Data.objectRef.'$value')|$($rp.Data.deviceAction.'$value')|$($rp.Data.deviceControllerClass.'$value')")
+                    }
+                }
+            }
+            if ($nt -eq "questWorldDataManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questTogglePrefabVariant_NodeType") {
+                foreach ($p in @($nObj.Data.type.Data.params)) {
+                    if ($p.prefabNodeRef.'$value' -eq "#q204_pr_columbarium") {
+                        foreach ($vs in @($p.variantStates)) {
+                            if ($vs.name.'$value' -eq "var_world_boundaries" -and [int]$vs.show -eq 0) { $q204SawColBounds = $true }
+                        }
+                    }
+                    if ($p.prefabNodeRef.'$value' -eq "#q204_pr_apartment_building") {
+                        foreach ($vs in @($p.variantStates)) {
+                            if ($vs.name.'$value' -eq "var_world_boundaries" -and [int]$vs.show -eq 0) { $q204SawAptBounds = $true }
+                        }
+                    }
+                }
+            }
+            if ($nt -eq "questSpawnManagerNodeDefinition") {
+                foreach ($act in @($nObj.Data.actions)) {
+                    $at = $act.type.Data.'$type'
+                    if ($at -eq "questCommunityTemplate_NodeType" -and $act.type.Data.action -eq "Deactivate") {
+                        [void]$q204DeactRefs.Add([string]$act.type.Data.spawnerReference.'$value')
+                    } elseif ($at -eq "questSpawnSet_NodeType" -and $act.type.Data.action -eq "Deactivate") {
+                        [void]$q204DeactRefs.Add("$($act.type.Data.reference.'$value')|$($act.type.Data.phaseName.'$value')")
+                    }
+                }
+            }
+            if ($nt -eq "questJournalNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questJournalQuestEntry_NodeType") {
+                [void]$q204JournalClosed.Add([string]$nObj.Data.type.Data.path.Data.realPath)
+            }
+            if ($nt -eq "questFactsDBManagerNodeDefinition" -and $nObj.Data.type.Data.factName -eq "q204_done") { throw "Round-trip q204_reborn opt-out MUST NOT set q204_done." }
+        }
+        foreach ($e in @($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($e.Src.SockType -eq "CutSource") {
+                [void]$q204CutTargets.Add($e.Dst.NodeId)
+            } elseif ($q204RebVis.Add($e.Dst.NodeId)) {
+                $qReb.Enqueue($e.Dst.NodeId)
+            }
+        }
+    }
+    foreach ($forb in @(14, 15, 23, 29, 32, 37)) {
+        if ($q204RebVis.Contains($forb)) {
+            throw "Round-trip q204_reborn opt-out BFS reached forbidden ending/credits node [$forb]."
+        }
+    }
+    foreach ($reqCut in @(3, 9, 4, 11, 5, 6)) {
+        if (-not $q204CutTargets.Contains($reqCut)) {
+            throw "Round-trip q204_reborn opt-out missing CutControl target phase [$reqCut] (found: $($q204CutTargets -join ','))."
+        }
+    }
+    foreach ($reqDoor in @(
+        "#q204_dvc_terminal_door_johnny_apartment|ForceEnabled|TerminalControllerPS",
+        "#q204_dvc_door_johnny_apartment|ForceEnabled|DoorControllerPS",
+        "#q204_dvc_door_apartment_building_main|ForceEnabled|DoorControllerPS",
+        "#pac_wwd_guns_02_door|ForceEnabled|DoorControllerPS"
+    )) {
+        if (-not $q204DoorActions.Contains($reqDoor)) {
+            throw "Round-trip q204_reborn opt-out missing device ForceEnabled action '$reqDoor'."
+        }
+    }
+    foreach ($reqDeact in @(
+        "#q204_com_rundown_apartment",
+        "#steve|q204_01_apartment",
+        "#q204_com_steves_mom",
+        "#q204_com_steves_dad",
+        "#q204_steves_dad_car|q204_parking_lot"
+    )) {
+        if (-not $q204DeactRefs.Contains($reqDeact)) {
+            throw "Round-trip q204_reborn opt-out missing apartment/corridor deactivation '$reqDeact'."
+        }
+    }
+    foreach ($reqJournal in @(
+        "quests/main_quest/epilogues/q204_reborn/01_apartment/ring_the_door",
+        "quests/main_quest/epilogues/q204_reborn/02_dad/follow_steve",
+        "quests/main_quest/epilogues/q204_reborn/02_dad/talk_to_steves_dad",
+        "quests/main_quest/epilogues/q204_reborn"
+    )) {
+        if (-not $q204JournalClosed.Contains($reqJournal)) {
+            throw "Round-trip q204_reborn opt-out missing journal closure '$reqJournal'."
+        }
+    }
+    if (-not ($q204SawTier1 -and $q204SawWalk -and $q204SawHud -and $q204SawPhone -and $q204SawCrowd -and $q204SawNullArea -and $q204SawTokens -and $q204SawColBounds -and $q204SawAptBounds -and $q204TimeSrcs.Contains("q204_reborn") -and $q204TimeSrcs.Contains("q204_05_bus_station") -and $q204RestrSrcs.Contains("q204_reborn") -and $q204RestrSrcs.Contains("q204_reborn_01") -and $q204RestrSrcs.Contains("q204_04_to_music_store") -and $q204RestrSrcs.Contains("q204_ending") -and $q204RestrSrcs.Contains("default"))) {
+        throw "Round-trip q204_reborn opt-out missing restore steps (tier1=$q204SawTier1, walk=$q204SawWalk, hud=$q204SawHud, phone=$q204SawPhone, crowd=$q204SawCrowd, nullArea=$q204SawNullArea, tokens=$q204SawTokens, colBounds=$q204SawColBounds, aptBounds=$q204SawAptBounds, time=$($q204TimeSrcs -join ','), restr=$($q204RestrSrcs -join ','))."
+    }
+
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115_afterlife + q115_00_hanako + q115_solo_smasher + q115_solo_the_mikoshi + q115_death)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115 + q203/q204 epilogue opt-outs + subtitles)." -ForegroundColor Green
 } finally {
+    if (Test-Path -LiteralPath $WorkDir) {
+        Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
     $env:DOTNET_ROOT = $prevDotnetRoot
 }

@@ -65,6 +65,13 @@ public abstract class EdgerunnersRecords {
   public static func IsEdgerunnersDavid(recordID: TweakDBID) -> Bool {
     return recordID == EdgerunnersRecords.David();
   }
+
+  // Strict hologram whitelist for post-Mikoshi Johnny suppression (never matches playable johnny_replacer).
+  public static func IsJohnnyHologramRecord(recordID: TweakDBID) -> Bool {
+    return recordID == t"Character.Silverhand"
+      || recordID == t"Character.johnny_mirror"
+      || recordID == t"Character.q115_suicide_johnny";
+  }
 }
 
 // =============================================================================
@@ -89,6 +96,22 @@ public class EdgerunnersAllyBleedoutTickCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersJohnnySuppressTickCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersMortalitySystem>;
+
+  public static func Create(system: ref<EdgerunnersMortalitySystem>) -> ref<EdgerunnersJohnnySuppressTickCallback> {
+    let cb: ref<EdgerunnersJohnnySuppressTickCallback> = new EdgerunnersJohnnySuppressTickCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnJohnnySuppressTick();
+    }
+  }
+}
+
 // =============================================================================
 // Mortal Ally Combat, 6-8s Bleed-Out Rescue Window & David 10% Clamp System
 // Zero persistent fields; QuestsSystem facts remain sole persisted truth.
@@ -103,7 +126,11 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   private let m_mitchBleedoutDelayID: DelayID;
   private let m_lastPlayerHitSmasherTime: Float;
   private let m_isKillingSmasher: Bool;
+  private let m_isStrippingVendorGodMode: Bool;
   private let m_lastGutsDropEntityID: EntityID;
+  private let m_suppressedJohnnyPuppets: array<wref<NPCPuppet>>;
+  private let m_suppressedJohnnyIDs: array<EntityID>;
+  private let m_johnnySuppressDelayID: DelayID;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersMortalitySystem";
@@ -121,17 +148,25 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_mitchBleedoutDelayID = GetInvalidDelayID();
     this.m_lastPlayerHitSmasherTime = -999.0;
     this.m_isKillingSmasher = false;
+    this.m_isStrippingVendorGodMode = false;
     let emptyGutsID: EntityID;
     this.m_lastGutsDropEntityID = emptyGutsID;
+    this.m_johnnySuppressDelayID = GetInvalidDelayID();
+    ArrayClear(this.m_suppressedJohnnyPuppets);
+    ArrayClear(this.m_suppressedJohnnyIDs);
   }
 
   public func OnDetach() -> Void {
     this.CancelBleedoutTimer(EdgerunnersAllyId.Panam);
     this.CancelBleedoutTimer(EdgerunnersAllyId.Mitch);
+    this.CancelJohnnySuppressTimer();
+    ArrayClear(this.m_suppressedJohnnyPuppets);
+    ArrayClear(this.m_suppressedJohnnyIDs);
     this.m_panamPuppet = null;
     this.m_mitchPuppet = null;
     this.m_lastPlayerHitSmasherTime = -999.0;
     this.m_isKillingSmasher = false;
+    this.m_isStrippingVendorGodMode = false;
     let emptyGutsID: EntityID;
     this.m_lastGutsDropEntityID = emptyGutsID;
   }
@@ -139,10 +174,14 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
     this.CancelBleedoutTimer(EdgerunnersAllyId.Panam);
     this.CancelBleedoutTimer(EdgerunnersAllyId.Mitch);
+    this.CancelJohnnySuppressTimer();
+    ArrayClear(this.m_suppressedJohnnyPuppets);
+    ArrayClear(this.m_suppressedJohnnyIDs);
     this.m_panamPuppet = null;
     this.m_mitchPuppet = null;
     this.m_lastPlayerHitSmasherTime = -999.0;
     this.m_isKillingSmasher = false;
+    this.m_isStrippingVendorGodMode = false;
     let emptyGutsID: EntityID;
     this.m_lastGutsDropEntityID = emptyGutsID;
   }
@@ -535,14 +574,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if !IsDefined(npc) {
       return false;
     }
-    if EdgerunnersRecords.IsSmasherRecord(npc.GetRecordID()) {
-      return true;
-    }
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
-    if IsDefined(castSys) {
-      return castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Smasher);
-    }
-    return false;
+    return IsDefined(castSys) && castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Smasher);
   }
 
   public const func IsHostileMainePuppet(npc: ref<NPCPuppet>) -> Bool {
@@ -556,6 +589,20 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     let entID: EntityID = npc.GetEntityID();
     return castSys.GetCastRoleByEntityID(entID) == EnumInt(EdgerunnersCastRole.Maine)
       && castSys.IsCastEntityHostile(entID);
+  }
+
+  public const func IsLucyPuppet(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    if npc.GetRecordID() == EdgerunnersRecords.Lucy() {
+      return true;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(castSys) {
+      return castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Lucy);
+    }
+    return false;
   }
 
   public func RecordPlayerHitSmasher() -> Void {
@@ -736,13 +783,146 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
   }
 
+  public static func IsMortalVendorNpc(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    if npc.IsVendor() {
+      return true;
+    }
+    let recID: TweakDBID = npc.GetRecordID();
+    return recID == t"Character.Victor_Vector"
+      || recID == t"Character.Misty"
+      || recID == t"Character.q307_misty";
+  }
+
+  public static func IsShopSafeZoneVendorNpc(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    if !npc.IsCrowd() && npc.IsVendor() {
+      return true;
+    }
+    let recID: TweakDBID = npc.GetRecordID();
+    return recID == t"Character.Victor_Vector"
+      || recID == t"Character.Misty"
+      || recID == t"Character.q307_misty";
+  }
+
   public static func TryStripGodModeForPuppet(npc: ref<NPCPuppet>) -> Void {
     if !IsDefined(npc) {
       return;
     }
     let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(npc.GetGame());
-    if IsDefined(mortSys) && mortSys.IsFriendlyFireTargetPuppet(npc) {
+    if !IsDefined(mortSys) {
+      return;
+    }
+    if EdgerunnersMortalitySystem.IsMortalVendorNpc(npc) {
+      if mortSys.m_isStrippingVendorGodMode {
+        return;
+      }
+      mortSys.m_isStrippingVendorGodMode = true;
       mortSys.StripGodMode(npc);
+      npc.SetIsDefeatMechanicActive(false);
+      mortSys.m_isStrippingVendorGodMode = false;
+      return;
+    }
+    if mortSys.IsFriendlyFireTargetPuppet(npc) {
+      mortSys.StripGodMode(npc);
+    }
+  }
+
+  // Soft-lock-safe post-Mikoshi Johnny hologram suppression (never kills or despawns quest puppets).
+  public static func TrySuppressPostMikoshiJohnnyHologram(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) || npc.IsPlayer() {
+      return;
+    }
+    if !EdgerunnersRecords.IsJohnnyHologramRecord(npc.GetRecordID()) {
+      return;
+    }
+    let gi: GameInstance = npc.GetGame();
+    if !EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
+      return;
+    }
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    if IsDefined(mortSys) {
+      mortSys.TrackAndSuppressJohnnyHologram(npc);
+    }
+  }
+
+  public func TrackAndSuppressJohnnyHologram(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    npc.ApplyEdgerunnersJohnnyHologramSuppression(true);
+
+    let entID: EntityID = npc.GetEntityID();
+    let found: Bool = false;
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_suppressedJohnnyIDs) {
+      if Equals(this.m_suppressedJohnnyIDs[i], entID) {
+        this.m_suppressedJohnnyPuppets[i] = npc;
+        found = true;
+        break;
+      }
+      i += 1;
+    }
+    if !found {
+      ArrayPush(this.m_suppressedJohnnyIDs, entID);
+      ArrayPush(this.m_suppressedJohnnyPuppets, npc);
+    }
+
+    if this.m_johnnySuppressDelayID == GetInvalidDelayID() {
+      this.ScheduleNextJohnnySuppressTick();
+    }
+  }
+
+  public func OnJohnnySuppressTick() -> Void {
+    this.m_johnnySuppressDelayID = GetInvalidDelayID();
+    let gi: GameInstance = this.GetGameInstance();
+    if !EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
+      ArrayClear(this.m_suppressedJohnnyPuppets);
+      ArrayClear(this.m_suppressedJohnnyIDs);
+      return;
+    }
+
+    let i: Int32 = ArraySize(this.m_suppressedJohnnyPuppets) - 1;
+    while i >= 0 {
+      let npc: ref<NPCPuppet> = this.m_suppressedJohnnyPuppets[i];
+      if !IsDefined(npc) || !npc.IsAttached() {
+        ArrayErase(this.m_suppressedJohnnyPuppets, i);
+        ArrayErase(this.m_suppressedJohnnyIDs, i);
+      } else {
+        npc.ApplyEdgerunnersJohnnyHologramSuppression(false);
+      }
+      i -= 1;
+    }
+
+    if ArraySize(this.m_suppressedJohnnyPuppets) > 0 {
+      this.ScheduleNextJohnnySuppressTick();
+    }
+  }
+
+  private func ScheduleNextJohnnySuppressTick() -> Void {
+    this.CancelJohnnySuppressTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_johnnySuppressDelayID = ds.DelayCallback(
+      EdgerunnersJohnnySuppressTickCallback.Create(this),
+      0.25,
+      false
+    );
+  }
+
+  private func CancelJohnnySuppressTimer() -> Void {
+    if this.m_johnnySuppressDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_johnnySuppressDelayID);
+      }
+      this.m_johnnySuppressDelayID = GetInvalidDelayID();
     }
   }
 
@@ -783,6 +963,9 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   public static func IsFriendlyFireAllowedOnNpc(npc: ref<NPCPuppet>) -> Bool {
     if !IsDefined(npc) {
       return false;
+    }
+    if EdgerunnersMortalitySystem.IsMortalVendorNpc(npc) {
+      return true;
     }
     let gi: GameInstance = npc.GetGame();
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
@@ -973,8 +1156,12 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       stateSys.RecordLucyDeath();
       let encSysL: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
       if IsDefined(encSysL) {
-        encSysL.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.Lucy);
-        encSysL.OnRevengeAmbushMemberKilled(npc, EdgerunnersCastRole.Lucy);
+        if encSysL.IsLucyApartmentActive() {
+          encSysL.OnLucyApartmentKilled(npc, killedByPlayer);
+        } else {
+          encSysL.OnConstructionSiteMemberKilled(npc, EdgerunnersCastRole.Lucy);
+          encSysL.OnRevengeAmbushMemberKilled(npc, EdgerunnersCastRole.Lucy);
+        }
       }
       return;
     }
@@ -1248,10 +1435,73 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
 // Vanilla 2.51 @wrapMethod Hooks (Scoped Strictly to Character.Edgerunners2076_*)
 // =============================================================================
 
+@addMethod(NPCPuppet)
+private func DisableEdgerunnersComponentByName(compName: CName) -> Void {
+  let comp: ref<IComponent> = this.FindComponentByName(compName);
+  if IsDefined(comp) {
+    comp.Toggle(false);
+  }
+}
+
+@addMethod(NPCPuppet)
+public func ApplyEdgerunnersJohnnyHologramSuppression(forceAppearance: Bool) -> Void {
+  let recID: TweakDBID = this.GetRecordID();
+  if recID == t"Character.Silverhand" {
+    if forceAppearance || NotEquals(this.GetCurrentAppearanceName(), n"silverhand_invisible") {
+      this.PrefetchAppearanceChange(n"silverhand_invisible");
+      this.ScheduleAppearanceChange(n"silverhand_invisible");
+    }
+  }
+
+  // Toggle off hologram lights, FX, audio, UI, senses, and collision components.
+  this.DisableEdgerunnersComponentByName(n"cyberspace_character_light");
+  this.DisableEdgerunnersComponentByName(n"RimLight");
+  this.DisableEdgerunnersComponentByName(n"blue_light");
+  this.DisableEdgerunnersComponentByName(n"silverhand_ep1_idles");
+  this.DisableEdgerunnersComponentByName(n"effects_johnny_silverhand");
+  this.DisableEdgerunnersComponentByName(n"EffectSpawner0111");
+  this.DisableEdgerunnersComponentByName(n"fx_man_base");
+  this.DisableEdgerunnersComponentByName(n"fx_npc_base");
+  this.DisableEdgerunnersComponentByName(n"fx_communities");
+  this.DisableEdgerunnersComponentByName(n"fx_status_effects");
+  this.DisableEdgerunnersComponentByName(n"fx_status_effects_extra");
+  this.DisableEdgerunnersComponentByName(n"VoicesetComponent");
+  this.DisableEdgerunnersComponentByName(n"SoundComponent");
+  this.DisableEdgerunnersComponentByName(n"Interaction");
+  this.DisableEdgerunnersComponentByName(n"scanning");
+  this.DisableEdgerunnersComponentByName(n"VisibleObject");
+  this.DisableEdgerunnersComponentByName(n"PhantomEntity7436");
+  this.DisableEdgerunnersComponentByName(n"HitPhysicalQueryMesh");
+
+  // Mirror & suicide Johnny .ent lack silverhand_invisible: keep alive and offset out of camera/mirror view.
+  if recID == t"Character.johnny_mirror" || recID == t"Character.q115_suicide_johnny" {
+    let gi: GameInstance = this.GetGame();
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerMainGameObject() : null;
+    if IsDefined(player) {
+      let pos: Vector4 = this.GetWorldPosition();
+      let playerPos: Vector4 = player.GetWorldPosition();
+      if pos.Z > playerPos.Z - 200.0 {
+        let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+        if IsDefined(tp) {
+          let hidePos: Vector4;
+          hidePos.X = pos.X;
+          hidePos.Y = pos.Y;
+          hidePos.Z = playerPos.Z - 500.0;
+          hidePos.W = 1.0;
+          let rot: EulerAngles;
+          tp.Teleport(this, hidePos, rot);
+        }
+      }
+    }
+  }
+}
+
 @wrapMethod(NPCPuppet)
 protected cb func OnPostInitialize(evt: ref<entPostInitializeEvent>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
+  EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(this);
   return result;
 }
 
@@ -1259,7 +1509,14 @@ protected cb func OnPostInitialize(evt: ref<entPostInitializeEvent>) -> Bool {
 protected cb func OnGameAttached() -> Bool {
   let result: Bool = wrappedMethod();
   EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
+  EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(this);
   return result;
+}
+
+@wrapMethod(NPCPuppet)
+public func OnGodModeChanged() -> Void {
+  EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
+  wrappedMethod();
 }
 
 @wrapMethod(NPCPuppet)
@@ -1281,8 +1538,8 @@ protected cb func OnDeath(evt: ref<gameDeathEvent>) -> Bool {
   return result;
 }
 
-// Unlocks aiming, firing, crosshair, melee & cyberware on friendly cast NPCs when Friendly Fire is ON
-// without flipping AttitudeAgent (so allies stay AIA_Friendly and never turn hostile on V).
+// Unlocks aiming, firing, crosshair, melee & cyberware on friendly cast NPCs (when Friendly Fire is ON)
+// and on all mortal vendors / Viktor / Misty unconditionally without flipping AttitudeAgent.
 @wrapMethod(PlayerPuppet)
 public static func IsTargetFriendlyNPC(player: ref<PlayerPuppet>, target: ref<Entity>) -> Bool {
   if IsDefined(player) && IsDefined(target) {
@@ -1292,14 +1549,8 @@ public static func IsTargetFriendlyNPC(player: ref<PlayerPuppet>, target: ref<En
       resolvedTarget = ws.GetOwner();
     }
     let npc: ref<NPCPuppet> = resolvedTarget as NPCPuppet;
-    if IsDefined(npc) {
-      let gi: GameInstance = player.GetGame();
-      let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
-      let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
-      if IsDefined(stateSys) && stateSys.IsAllyFriendlyFireEnabled()
-        && IsDefined(mortSys) && mortSys.IsFriendlyFireTargetPuppet(npc) {
-        return false;
-      }
+    if IsDefined(npc) && EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(npc) {
+      return false;
     }
   }
   return wrappedMethod(player, target);
@@ -1321,13 +1572,7 @@ private func ModifyHitFlagsForPlayer(hitEvent: ref<gameHitEvent>, cache: ref<Cac
     return;
   }
 
-  let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(targetPuppet.GetGame());
-  if !IsDefined(mortSys) || !mortSys.IsFriendlyFireTargetPuppet(targetPuppet) {
-    return;
-  }
-
-  let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(targetPuppet.GetGame());
-  if IsDefined(stateSys) && stateSys.IsAllyFriendlyFireEnabled() {
+  if EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(targetPuppet) {
     hitEvent.attackData.AddFlag(hitFlag.FriendlyFire, n"Edgerunners2076_FriendlyFire");
   }
 }
@@ -1366,6 +1611,7 @@ private func SendDamageEvents(hitEvent: ref<gameHitEvent>, const resourcesLost: 
       if IsDefined(encSys) {
         encSys.OnConstructionSiteMemberDamagedByPlayer(targetPuppet);
         encSys.OnAllFoodsRebeccaDamagedByPlayer(targetPuppet);
+        encSys.OnLucyApartmentDamagedByPlayer(targetPuppet);
         encSys.OnMaineMaxTacDamagedByPlayer(targetPuppet);
       }
     }
@@ -1374,6 +1620,12 @@ private func SendDamageEvents(hitEvent: ref<gameHitEvent>, const resourcesLost: 
 
 @wrapMethod(DamageSystem)
 private func PreProcess(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> Bool {
+  if IsDefined(hitEvent) && IsDefined(hitEvent.target) {
+    let preTargetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
+    if IsDefined(preTargetPuppet) && EdgerunnersMortalitySystem.IsMortalVendorNpc(preTargetPuppet) {
+      EdgerunnersMortalitySystem.TryStripGodModeForPuppet(preTargetPuppet);
+    }
+  }
   let shouldContinue: Bool = wrappedMethod(hitEvent, cache);
   if !shouldContinue || !IsDefined(hitEvent) || !IsDefined(hitEvent.attackData) || !IsDefined(hitEvent.target) {
     return shouldContinue;
@@ -1391,12 +1643,12 @@ private func PreProcess(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> B
     }
     let instigator: wref<GameObject> = hitEvent.attackData.GetInstigator();
     if IsDefined(instigator)
-      && EdgerunnersEncounterSystem.IsTrackedMaineMaxTacEntity(gi, instigator.GetEntityID())
+      && EdgerunnersEncounterSystem.IsTrackedLucyApartmentNetWatchEntity(gi, instigator.GetEntityID())
       && IsDefined(mortSys)
-      && mortSys.IsHostileMainePuppet(targetPuppet) {
-      let maineMinPct: Float = EdgerunnersConfig.MainePsychoMaxTacMinHpPercent();
-      if hitEvent.attackData.GetMinimumHealthPercent() < maineMinPct {
-        hitEvent.attackData.SetMinimumHealthPercent(maineMinPct);
+      && mortSys.IsLucyPuppet(targetPuppet) {
+      let lucyMinPct: Float = EdgerunnersConfig.LucyApartmentLucyMinHpPctVsNetWatch();
+      if hitEvent.attackData.GetMinimumHealthPercent() < lucyMinPct {
+        hitEvent.attackData.SetMinimumHealthPercent(lucyMinPct);
       }
     }
   }
@@ -1427,8 +1679,8 @@ private func CalculateGlobalModifiers(hitEvent: ref<gameHitEvent>, cache: ref<Ca
   if !IsDefined(targetPuppet) {
     return;
   }
-  if EdgerunnersEncounterSystem.IsTrackedMaineMaxTacEntity(gi, instigator.GetEntityID()) && mortSys.IsHostileMainePuppet(targetPuppet) {
-    hitEvent.attackComputed.MultAttackValue(EdgerunnersConfig.MainePsychoMaxTacDamageScale());
+  if EdgerunnersEncounterSystem.IsTrackedLucyApartmentNetWatchEntity(gi, instigator.GetEntityID()) && mortSys.IsLucyPuppet(targetPuppet) {
+    hitEvent.attackComputed.MultAttackValue(EdgerunnersConfig.LucyApartmentNetWatchDamageScaleVsLucy());
   }
 }
 
@@ -1568,7 +1820,7 @@ private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
   this.ProcessStatusEffectApplicationStats(hitEvent);
 }
 
-// Disables NCPD prevention de-aggro at 0 wanted stars for our spawned wave enemies and tracked cast puppets.
+// Disables NCPD prevention de-aggro at 0 wanted stars for our spawned wave enemies, apartment raid MaxTac, and tracked cast puppets.
 @wrapMethod(ScriptedPuppet)
 public const func IsPrevention() -> Bool {
   let gi: GameInstance = this.GetGame();
@@ -1577,6 +1829,15 @@ public const func IsPrevention() -> Bool {
     return false;
   }
   if EdgerunnersEncounterSystem.IsTrackedMaineMaxTacEntity(gi, entID) {
+    return false;
+  }
+  if EdgerunnersEncounterSystem.IsTrackedLucyApartmentNetWatchEntity(gi, entID) {
+    return false;
+  }
+  if EdgerunnersEncounterSystem.IsTrackedAptMaxTacEntity(gi, entID) {
+    return false;
+  }
+  if EdgerunnersEncounterSystem.IsTrackedMikoshiGuardEntity(gi, entID) {
     return false;
   }
   let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
@@ -1593,4 +1854,204 @@ public static func UpdateThreatsValue(puppet: ref<NPCPuppet>, newTargetObject: r
   wrappedMethod(puppet, newTargetObject, timeSinceTargetChange);
   EdgerunnersMortalitySystem.RebalanceSmasherThreats(puppet);
   EdgerunnersMortalitySystem.RebalanceWaveEnemyThreats(puppet);
+}
+
+// =============================================================================
+// V's Apartment & Vendor Shop Safe-Zone Bypass, No Wanted-Level Wipe & Zero-Star Raid Guards
+// =============================================================================
+
+@wrapMethod(PlayerPuppet)
+public func OnZoneFactChanged(val: Int32) -> Void {
+  let gi: GameInstance = this.GetGame();
+  if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassArea(gi, this)
+    && Equals(this.GetCurrentZoneType(val), gameCityAreaType.SafeZone) {
+    if !EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, this) {
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(encSys) {
+        encSys.SetVendorShopBypassActive(true);
+      }
+    }
+    this.OnExitSafeZone();
+    this.OnEnterPublicZone();
+    EdgerunnersEncounterSystem.ClearSafeZoneRestrictions(gi, this);
+    return;
+  }
+  wrappedMethod(val);
+}
+
+@wrapMethod(PlayerPuppet)
+private func OnEnterSafeZone() -> Void {
+  let gi: GameInstance = this.GetGame();
+  if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassArea(gi, this) {
+    if !EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, this) {
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(encSys) {
+        encSys.SetVendorShopBypassActive(true);
+      }
+    }
+    this.OnExitSafeZone();
+    this.OnEnterPublicZone();
+    EdgerunnersEncounterSystem.ClearSafeZoneRestrictions(gi, this);
+    return;
+  }
+  wrappedMethod();
+}
+
+@wrapMethod(PlayerPuppet)
+protected cb func OnStatusEffectApplied(evt: ref<ApplyStatusEffectEvent>) -> Bool {
+  let result: Bool = wrappedMethod(evt);
+  if IsDefined(evt) && IsDefined(evt.staticData) {
+    let effID: TweakDBID = evt.staticData.GetID();
+    let gi: GameInstance = this.GetGame();
+    if (effID == t"GameplayRestriction.NoCombat" || effID == t"GameplayRestriction.NoWeapons")
+      && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi)
+      && EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassArea(gi, this) {
+      StatusEffectHelper.RemoveStatusEffect(this, effID);
+    }
+  }
+  return result;
+}
+
+// =============================================================================
+// PSM DefaultTransition Safe-Zone & Weapon-Draw Bypass Hooks (O(1) Cached)
+// =============================================================================
+
+@wrapMethod(DefaultTransition)
+protected const func IsNoCombatActionsForced(const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
+    let owner: ref<GameObject> = scriptInterface.executionOwner;
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner) {
+      if StatusEffectSystem.ObjectHasStatusEffect(owner, t"BaseStatusEffect.Braindance")
+        || StatusEffectSystem.ObjectHasStatusEffect(owner, t"BaseStatusEffect.CyberspacePresence")
+        || StatusEffectSystem.ObjectHasStatusEffectWithTag(owner, n"VehicleScene") {
+        return wrappedMethod(scriptInterface);
+      }
+      return false;
+    }
+  }
+  return wrappedMethod(scriptInterface);
+}
+
+@wrapMethod(DefaultTransition)
+public const func IsEmptyHandsForced(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
+    let owner: ref<GameObject> = scriptInterface.executionOwner;
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner)
+      && !this.IsNoCombatActionsForced(scriptInterface) {
+      return false;
+    }
+  }
+  return wrappedMethod(stateContext, scriptInterface);
+}
+
+@wrapMethod(DefaultTransition)
+public const func IsSafeStateForced(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
+    let owner: ref<GameObject> = scriptInterface.executionOwner;
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner) {
+      return false;
+    }
+  }
+  return wrappedMethod(stateContext, scriptInterface);
+}
+
+@wrapMethod(DefaultTransition)
+protected const func IsInSafeZone(const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
+    let owner: ref<GameObject> = scriptInterface.executionOwner;
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner) {
+      return false;
+    }
+  }
+  return wrappedMethod(scriptInterface);
+}
+
+@wrapMethod(DefaultTransition)
+protected const func ShouldIgnoreWeaponSafe(const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
+    let owner: ref<GameObject> = scriptInterface.executionOwner;
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner) {
+      return true;
+    }
+  }
+  return wrappedMethod(scriptInterface);
+}
+
+@wrapMethod(PreventionSystem)
+private func StartSecurityAreaResetRequest(opt resetDelay: Float) -> Void {
+  if EdgerunnersEncounterSystem.IsLocalPlayerInAnyApartment(this.GetGameInstance()) {
+    return;
+  }
+  wrappedMethod(resetDelay);
+}
+
+@wrapMethod(PreventionSystem)
+private func OnSecurityAreaResetRequest(request: ref<SecurityAreaResetRequest>) -> Void {
+  if EdgerunnersEncounterSystem.IsLocalPlayerInAnyApartment(this.GetGameInstance()) {
+    this.m_securityAreaResetCheck = false;
+    return;
+  }
+  wrappedMethod(request);
+}
+
+@wrapMethod(PreventionSystem)
+protected func OnPreventionSecurityAreaRequest(request: ref<PreventionSecurityAreaRequest>) -> Void {
+  if IsDefined(request) && request.playerIsIn
+    && EdgerunnersEncounterSystem.IsLocalPlayerInAnyApartment(this.GetGameInstance()) {
+    return;
+  }
+  wrappedMethod(request);
+}
+
+@wrapMethod(PreventionSystem)
+private func OnPreventionForceDeescalateRequest(evt: ref<PreventionForceDeescalateRequest>) -> Void {
+  if EdgerunnersEncounterSystem.IsLocalPlayerInAnyApartment(this.GetGameInstance()) {
+    let info: String = IsDefined(evt) ? evt.telemetryInfo : "";
+    let infoLower: String = StrLower(info);
+    if Equals(info, "QuestPreventionTriggerForceDeescalation")
+      || Equals(info, "")
+      || StrContains(infoLower, "safe")
+      || StrContains(infoLower, "area")
+      || StrContains(infoLower, "quest") {
+      return;
+    }
+  }
+  wrappedMethod(evt);
+}
+
+@wrapMethod(PreventionSystem)
+private func UpdatePreventionFreeAreas(isPlayerInFreeArea: Bool) -> Void {
+  if isPlayerInFreeArea && EdgerunnersEncounterSystem.IsLocalPlayerInAnyApartment(this.GetGameInstance()) {
+    return;
+  }
+  wrappedMethod(isPlayerInFreeArea);
+}
+
+@wrapMethod(PreventionSystem)
+protected func OnTryResetPreventionFreeArea(request: ref<TryResetPreventionFreeArea>) -> Void {
+  if EdgerunnersEncounterSystem.IsLocalPlayerInAnyApartment(this.GetGameInstance()) {
+    this.m_freeAreaResetDelayID = GetInvalidDelayID();
+    return;
+  }
+  wrappedMethod(request);
+}
+
+@wrapMethod(PreventionSystem)
+private func execInstructionSafe(heatChangeReason: String) -> Void {
+  if EdgerunnersEncounterSystem.IsLocalPlayerInAnyApartment(this.GetGameInstance()) {
+    if Equals(heatChangeReason, "SecurityAreaReset")
+      || Equals(heatChangeReason, "QuestPreventionTriggerForceDeescalation") {
+      return;
+    }
+  }
+  wrappedMethod(heatChangeReason);
+}
+
+@wrapMethod(PreventionSystem)
+protected func OnCombatStartedRequest(request: ref<PreventionCombatStartedRequest>) -> Void {
+  if IsDefined(request) && IsDefined(request.requester)
+    && EdgerunnersEncounterSystem.IsTrackedAptMaxTacEntity(this.GetGameInstance(), request.requester.GetEntityID()) {
+    return;
+  }
+  wrappedMethod(request);
 }
