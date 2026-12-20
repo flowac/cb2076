@@ -75,7 +75,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "SHARD: HONEYPOT BREACH DOSSIER (KIWI BD / 15 INT DECRYPT)\\n\\nTwo-layer spiked braindance routed through Arasaka Counterintel. The Badlands convoy is bait designed to draw Maine's crew into a back-to-back Arasaka hit squad and MaxTac drop. Secondary manifest lists an unmarked cache of experimental immunoblockers (Cyberskeleton Limiter Override + Apex Counter-ICE) stashed in Sunset Motel Room 102—retrieve them in the Badlands and deliver them to David at Corpo Plaza.",
+            "femaleVariant": "SHARD: HONEYPOT BREACH DOSSIER (KIWI BD / 9 INT DECRYPT)\\n\\nTwo-layer spiked braindance routed through Arasaka Counterintel. The Badlands convoy is bait designed to draw Maine's crew into a back-to-back Arasaka hit squad and MaxTac drop. Secondary manifest lists an unmarked cache of experimental immunoblockers (Cyberskeleton Limiter Override + Apex Counter-ICE) stashed in Sunset Motel Room 102—retrieve them in the Badlands and deliver them to David at Corpo Plaza.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Shard_HoneypotDossier"
@@ -656,7 +656,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Hey V, spending some quality time out in the Badlands with Mitch and the crew. Get your ass out here for free drinks or be square. Shutting down my holo for the night to actually unwind — see you at the Sunset Motel if you make it.",
+            "femaleVariant": "Hey V, spending some quality time out in the Badlands with Mitch and a surprise guest—Ozob brought some ridiculous sandwich out here. Get your ass to Sunset Motel for free drinks or be square. Shutting down my holo for the night to actually unwind.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Msg_PanamBadlandsDrinks"
@@ -681,6 +681,118 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_HUD_SeveredThread_Judy"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Falco",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Falco_Name"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Clear the Scav ambush in Little China",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_ScavTest"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Create a distraction in Arasaka Tower basement",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_ArasakaDistraction"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "V — I'm sorry, alright?! Faraday burned me and everything just went to hell at once! Wraiths have me pinned at the Badlands gas station south of Sunset Motel, Arasaka's locking down the prototype immunoblockers in Room 102, and David's losing it at Corpo Plaza! Hit Arasaka Tower's basement if you want to pull heat off him — just move NOW!",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_KiwiApologySos"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "I Really Want to Stay at Your House (Ozob)",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_OzobHangoutTitle"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Ozob Bozo wants to swing by your apartment. Head to any of your Night City apartments to spend some time with him.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_OzobHangoutDesc"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Head to any of your apartments to meet Ozob",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_OzobHeadToApt"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Spend time with Ozob",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_OzobHangout"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Ozob Bozo",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Contact_Ozob"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Ozob",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Conv_OzobRomance"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Hey V! Got a quiet night and a head full of bad ideas. Wanna let a clown with a grenade for a nose crash at your place for a bit?",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_OzobInvite"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Come over to my place.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Reply_OzobComeOver"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Maybe another time.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Reply_OzobNotNow"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Hell yeah! Pick whichever apartment you want — I'll meet you there. Don't worry, I'll keep the pin in.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_OzobOnMyWay"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "No sweat, V. Raincheck it is — hit me up in a couple days when Night City stops trying to kill us.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_OzobRaincheck"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Best night I've had in ages, V. Next time I'm bringing the takeout — and zero shrapnel. Promise.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_OzobFollowup"
           }
         ]
       }

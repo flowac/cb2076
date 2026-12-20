@@ -153,6 +153,7 @@ Reference: `tools/build_cast_archive.ps1` & `source/archive/edgerunners2076/CUST
 
 ## 4. 2.51 "Do Not Repeat" Engine Gotchas
 
+- **REDscript 1.0.5 No-Migration Syntax (prevents modal migration popups)**: REDscript 1.0.5's `migration.rs` triggers a blocking modal dialog on only two patterns: (1) using `new StructName(...)` on a `struct` (such as `Vector2/3/4`, `EulerAngles`, `Quaternion`, `WorldPosition`, `WorldTransform`, `MountingSlotId`, `AIPositionSpec`, `MappinData`, `ListChoiceHubData`, `ListChoiceData`, `SimpleScreenMessage`) — use `StructName(...)` without `new` or field-initialize `let s: StructName;` (`new` is for `class` / `ref<T>` only); (2) referencing a non-`public` `enum` across modules — always declare `public enum`. Also assign struct return values (e.g., `let slot: MountingSlotId = VehicleComponent.GetDriverSlotID();`) to a local variable before accessing `.id` to avoid `INVALID_TEMP`.
 - **Zero `persistent let` fields**: Persist everything as `Int32` `QuestsSystem` facts (`n"edgerunners_*"`) and document every fact in `docs/ARCHITECTURE.md`.
 - **Bare keys in `.journal.json`, `LocKey#` in `.yaml`**: ArchiveXL hashes bare `secondaryKey` strings in `.journal.json`; adding `LocKey#` there breaks lookup and fails `build_journal_archive.ps1`.
 - **No synchronous `JournalManager` mutation inside `QuestTrackerGameController` hooks**: Causes a native `JournalManager` mutex deadlock.

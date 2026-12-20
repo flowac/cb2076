@@ -7,6 +7,7 @@ journal:
 streaming:
   blocks:
     - edgerunners2076\world\edgerunners2076_afterlife.streamingblock
+    - edgerunners2076\world\edgerunners2076_sunset_motel.streamingblock
   sectors:
     # Guts shotgun (Corpo Plaza Memorial Park) — preserves Items.Preset_Carnage_Edgerunners TweakDB record
     - path: base\worlds\03_night_city\_compiled\default\exterior_-23_-2_0_0.streamingsector

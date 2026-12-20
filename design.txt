@@ -1,69 +1,39 @@
-# Cyberpunk 2077 — Edgerunners 2076 Parallel-Timeline Mod (Design & System Specification)
+# Cyberpunk 2077 — Edgerunners 2076 (Design & System Specification)
 
-## Overview & Core Architecture
-**Edgerunners 2076** is a free, open-source parallel-timeline quest and gameplay mod for *Cyberpunk 2077* (2.51 + Phantom Liberty).
+## Architecture
+- **Target**: Cyberpunk 2077 Patch 2.51 + RED4ext, REDscript 1.0.5, TweakXL, ArchiveXL (zero Codeware/Audioware dependencies).
+- **6 REDscript Systems** (`r6/scripts/Edgerunners2076/`): `EdgerunnersConfig`, `EdgerunnersStateSystem`, `EdgerunnersMortalitySystem`, `EdgerunnersFeedbackSystem`, `EdgerunnersCastSystem`, `EdgerunnersEncounterSystem`.
+- **Zero `persistent let` Fields**: All persisted state lives in `QuestsSystem` `Int32` facts (`edgerunners_*`), documented in `docs/ARCHITECTURE.md`.
+- **REDscript 1.0.5 Syntax**: Never use `new` on RED4 structs (`Vector4`, `EulerAngles`, `WorldPosition`, `AIPositionSpec`, etc.) and always declare `public enum`.
 
-- **Logic-First Modularity**: State tracking, timers, encounter choreography, mortality overrides, Relic seizures, apartment raids, and ending lockouts live in 6 decoupled **REDscript (`.reds`)** systems (`EdgerunnersConfig`, `EdgerunnersStateSystem`, `EdgerunnersMortalitySystem`, `EdgerunnersFeedbackSystem`, `EdgerunnersCastSystem`, `EdgerunnersEncounterSystem`), backed by TweakXL YAML records and WolvenKit/ArchiveXL `.archive` bundles.
-- **Zero `persistent let` Fields**: All persisted state is stored exclusively as `Int32` `QuestsSystem` facts (`edgerunners_*`). Zero-default derived facts keep unplayed or pre-mod saves identical to vanilla Cyberpunk 2077.
-- **Repository Layout**:
-  - `r6/scripts/Edgerunners2076/` — Core REDscript gameplay, state machine, mortality, cast spawner, feedback, and encounter director systems.
-  - `r6/tweaks/Edgerunners2076/` — TweakXL YAML patches for custom cast records, non-prevention MaxTac/NetWatch/Wraith units, quest items, shards, and status effects.
-  - `archive/pc/mod/` — ArchiveXL manifest (`edgerunners2076.xl`) and packed `.archive` bundles (`Edgerunners2076.archive` custom cast outfits, `Edgerunners2076_Loc.archive` localization, `Edgerunners2076_Journal.archive` native `.journal` + Afterlife booth workspot, `Edgerunners2076_Endgame.archive` `q115` questphase patches).
-  - `docs/` — Authoritative `QuestFact` registry (`ARCHITECTURE.md`), authoring playbook (`MISSION_WORKFLOW.md`), and vanilla 2.51 engine reference (`VANILLA_251_REF.md`).
-  - `tools/` — PowerShell build scripts, shadow-root verification suite (`verify_phase1.ps1`), and CET dev harness (`tools/cet_dev_harness/init.lua`).
+## Narrative & Gameplay Flow
 
----
+### 1. Pre-Afterlife Prologue (Simultaneous Sightings -> NCPD Hustle / Revenge Chase)
+- **All 3 Cyberpsycho Sightings Available Simultaneously** (staggered Regina SMS):
+  - **Maine (Arroyo West)**: 4 dead Trauma Team + 16 dead NCPD + 4 full-damage non-prevention MaxTac elites; Maine deals 10x damage, drops 2 readable shards (`MaineDorio`, `IsThisMyFault`). Leaving >115m abandons Maine (dies, €0 payout, disappointed Regina SMS).
+  - **Lucy (Japantown)**: 2 dead Arasaka netrunners + 2 weak NetWatch; 20m sighting false-alarm end + Regina SMS; 10m immediate hostility + fast 1.2s quickhacks; €2000 on kill.
+  - **Rebecca (All Foods)**: 12 dead + 2 live Maelstrom; 20m sighting end, 10m aggro / 10s warning / leash; always drops 1 seeded 3D Guts shotgun on the ground; killing her triggers €2000 + 60s Lucy warning SMS (if Lucy alive).
+- **Construction Site NCPD Hustle (Northside Crane Dockyard)**: Unlocks once all 3 sightings resolve and at least one of Rebecca or Lucy is alive (mutually exclusive with active/pending Revenge Ambush).
+- **Quadra Type-66 Revenge Ambush**: Replaces Construction Site if Rebecca was killed while Lucy is alive; 30s one-time chase with 0-star `PreventionSpawnSystem` arming, Lucy in-car quickhacks, and David shooting out the window.
 
-## Complete Narrative & Mechanical Flow
+### 2. Afterlife Kiwi Shard Test (9 INT) -> 6-Scav Ambush -> 1 Game-Day Delay
+- Unlocks right after Act 1 opening (`q001_ripperdoc_done >= 1`) without lifting Watson lockdown (`watson_prolog_lock` untouched).
+- **Option 1 (`Slot shard`)**: Skips Scav test, triggers 2s spiked-BD knockout -> Vik's clinic wakeup -> arms 1 in-game day `GameTime` timer.
+- **Option 2 (`[9 INT] Inspect shard`)**: Passes test and routes V to a nearby **6-Scav ambush** in Watson/Little China -> clearing arms the 1 in-game day timer. Kiwi despawns once V leaves Afterlife.
+- **1 In-Game Day Later**:
+  - **T-10s**: Panam texts inviting V to Sunset Motel with Mitch and surprise guest **Ozob** (only if `PanamDead == 0` and V started at least one Panam quest `q103_active/done`).
+  - **T+0s**: Panicked Kiwi apologizes and launches **4 simultaneous optional objectives**:
+    1. Prototype Immunoblocker (Sunset Motel Room 102)
+    2. Create a distraction in Arasaka Tower basement (disguised front-door Reaper entry)
+    3. Save Kiwi (Badlands gas station, 4-min HP drain)
+    4. Save David (Corpo Plaza, 8-min HP drain)
 
-### 1. Pre-Afterlife Prologue Chain (Stage 1 -> Stage 2 -> Stage 3)
-Active before V resolves Kiwi's BD in Afterlife (`edgerunners_honeypot_exposed == 0 && edgerunners_kiwi_breach_failed == 0`):
-- **Stage 1A — Maine Cyberpsycho Sighting (Arroyo West, `(-722.0, -1568.0, 7.55)`)**:
-  - Native `HuntForPsychoVariant` map pin + Regina briefing SMS (`msg_regina_maine_brief`).
-  - Lazy-spawns hostile `Maine` (`3200` HP, `180` Armor, non-lethal takedowns enabled), fallen NCPD/Arasaka corpses, neutral MaxTac scene responders, and 2 readable shards (`Items.Edgerunners2076_Shard_MaineDorio`, `Items.Edgerunners2076_Shard_IsThisMyFault`).
-  - Peaceful neutralization pays `€$ 3000` (keeps `edgerunners_maine_dead = 0`); lethal kill pays `€$ 2076` (`edgerunners_maine_dead = 1`).
-- **Stage 1B — Lucy Fake Cyberpsycho Sighting (Japantown, `ma_wbr_jpn_16` `(-582.25, 986.23, 20.05)`)**:
-  - Native `HuntForPsychoVariant` pin + Regina opening SMS (`msg_regina_lucy_pin`). Safe street approach at `wbr_jpn_food_01` `(-651.53, 926.33, 9.40)`.
-  - Lazy-spawns isolated neutral `Lucy` fighting weak NetWatch agents. Approaching `<= 20m` fails the false-alarm sighting and opens Regina's SMS reply (`reply_regina_lucy_not_psycho`). Killing Lucy sets `edgerunners_lucy_dead = 1` and pays `€$ 2000`.
-- **Stage 2 — Rebecca Fake Cyberpsycho Sighting (All Foods Exterior Yard, `(-754.0, 2168.0, 52.85)`)**:
-  - Unlocks once Stage 1 (Maine + Lucy) is resolved. Native `HuntForPsychoVariant` pin + Regina SMS (`msg_regina_allfoods_pin`).
-  - Isolated neutral `Rebecca` (armed with Guts) clears 2 live Maelstrom beside 6 corpses. Approaching `<= 20m` triggers a false-alarm standoff and Regina's SMS reply (`reply_regina_rebecca_not_psycho`).
-  - If V kills Rebecca (`edgerunners_rebecca_dead = 1`), Regina pays `€$ 2000`, sends `msg_regina_allfoods_killed`, and starts a save/reload-safe 60s countdown delivering `msg_regina_allfoods_lucy_warning`.
-- **Stage 3 — Northside Industrial Crane Dockyard NCPD Hustle OR Quadra Type-66 Revenge Chase**:
-  - **If Rebecca survived**: Unlocks a native `GangWatchVariant` NCPD Scanner Hustle at `(-1115.0, 2666.0, 7.16)` with isolated neutral David (Sandevistan), Rebecca (Guts), and Lucy (`HackTargetEvent` quickhacks) beside 4 Tyger Claws corpses. Escalating/clearing all 3 pays `€$ 2076` + `NCPDJobDoneEvent`.
-  - **If Rebecca died**: Replaced by a one-time **Quadra Type-66 Revenge Ambush** (`Vehicle.v_sport2_quadra_type66_sport`) after Regina's warning SMS (`3s` initial grace) with Lucy driving/quickhacking (`1.2s` upload, `1.5s` cadence) and David shooting from the passenger seat, tracked by a live blue NCPD marker. Dismounts `<= 28m` on foot or if wrecked/stalled; disengages after `30s` with no retries; killing both pays `€$ 2076` + `NCPDJobDoneEvent`.
+### 3. Sunset Motel Hangout (Ozob Sandwich), Badlands Raid & Corpo Plaza Extraction
+- **Sunset Motel**: If Panam hangout is active and Ozob is alive, mortal Ozob chats with Panam & Mitch, drops his vanilla massive sandwich (`mq025_ozob_sandwich.ent`, `gameTransformAnimationPlayEvent(n"fall")`) when V arrives, and triggers the 3-wave Arasaka/MaxTac/NetWatch raid **5.0s later**. If Ozob dies, `edgerunners_ozob_dead = 1` disables *Beat on the Brat: Pacifica* (`mq025_06_pacifica`), *Send in the Clowns* (`mq035_ozob`), and blocks `contacts/ozob`.
+- **Corpo Plaza**: Adam Smasher scales from `100% - 20%` per surviving David/Lucy/Rebecca, OR is swapped for **4 Elite Arasaka Ninjas** if Smasher was already killed in Mikoshi. After victory with David alive, **Falco** (`Character.Edgerunners2076_Falco`) extracts surviving crew in a parked 4-seat yellow SUV (`Vehicle.Edgerunners2076_GetawaySUV`: Falco driver, Lucy front passenger, David rear right, Rebecca rear left); if blown up, passengers survive and jog toward the Badlands.
 
-### 2. Afterlife Kiwi (`15 INT` Inspection vs Spiked-BD Knockout)
-- Entering `LittleChina_Afterlife` spawns Kiwi in the NE booth (`worldAISpotNode` workspot) with a scrollable `UIInteractions.DialogChoiceHubs` prompt (`id = 207601`):
-  - **`[15 INT] Inspect Shard`** (checks real `Intelligence + IntelligenceSkillcheckBonus >= 15`): Exposes the Arasaka/MaxTac honeypot (`edgerunners_honeypot_exposed = 1`), fires Panam's Badlands drinks SMS (`msg_panam_badlands_drinks`), and directs V to **Sunset Motel** in the Badlands.
-  - **`Take Shard Without Inspecting`** (or failing `< 15 INT`): Triggers a 2.0s spiked-BD knockout glitch, teleports V safely beside Viktor Vektor's basement clinic chair `(-1544.5, 1231.0, 11.65)`, starts the **8-minute (`480s`) David HP drain (`60% -> 0%`)** and **30s Faraday blackmail SMS timer**, and routes straight to Corpo Plaza without the override.
-
-### 3. Badlands 3-Wave Raid, Sunset Motel Room 102 Stash & Optional Save Kiwi
-- **Sunset Motel Courtyard (`(1628.26, -775.43, 49.98)`)**:
-  - 3-wave combat encounter: **Wave 1** (4 Arasaka) -> **Wave 2** (6 Arasaka) -> **Wave 3** (4 non-prevention MaxTac + 4 non-prevention NetWatch), flanked by mortal Panam (`2400` HP, `180` Armor) and Mitch (`2200` HP, `180` Armor) with a **12–18s (default `15s`) downed/bleed-out rescue window** and runtime-toggleable friendly fire (`edgerunners_cfg_friendly_fire`).
-  - **Sunset Motel Room 102 Stash (`(1661.30, -788.40, 49.82)`)**: Spawns the **Cyberskeleton Limiter Override & Apex Counter-ICE Daemon** (`Items.Edgerunners2076_CyberskeletonLimiterOverride`, Kiroshi scan radius `18m`, tracked via `TransactionSystem.GetItemQuantity`).
-  - **2-Minute (`120s`) Extraction Gamble**: Westbound highway exit `(1557.94, -761.49, 49.95)` (`isAffectedByTimeDilation = true`). Extracting with the override unlocks David stabilization & boss buffs in Corpo Plaza; extracting without it activates a real **`5.0 km` Ghost Ping** waypoint when trying to stabilize David; `0:00` timeout fails the rescue storyline.
-- **Optional Save Kiwi (Badlands Gas Station Front-NW Dumpster `(1480.91, -1392.51, 51.21)`)**:
-  - After Badlands extraction, Kiwi sends a panicked SOS SMS starting a **4-minute (`240s`) Kiwi HP drain (`60% -> 0%`)** and activating optional `.journal` objective `03b_save_kiwi`.
-  - Rescuing mortal Kiwi (`2800` HP, `280` Armor) from 2 non-prevention Wraith goons unlocks a 2-choice `[F/R]` prompt (`id = 207602`) to accept `Items.Edgerunners2076_KiwiTrackingShard` (Mysterious Stranger) or decline.
-
-### 4. Corpo Plaza Showdown, Smasher HP Scaling & Mortal Cast
-- **8-Minute David Drain**: Ticks `60% -> 0%` before Corpo Plaza arrival, transferring David's remaining HP % on spawn (`2750` HP, `400` Armor, `50%` explosion resistance).
-- **Crew & Smasher Scaling**: Surviving David, Lucy, Rebecca (Guts), and Maine flank V (plus optional Panam/Mitch if `edgerunners_aldec_deploy == 2`; legacy `edgerunners_rogue_deploy` defaults to `0`). Adam Smasher's starting HP scales from a **`100%`** baseline minus **`20%`** per surviving David/Lucy/Rebecca (`40%` all 3 alive, `60%` 2 alive, `80%` 1 alive, `100%` all 3 dead).
-- **Custom Cast Outfits & Native `.journal`**: Custom appearances for David, Lucy, Maine, Kiwi, and Rebecca (`Edgerunners2076.archive`) plus native ArchiveXL `quests/side_quest/edgerunners_2076` GPS tracking (`Edgerunners2076_Journal.archive`).
-
-### 5. Endgame Integration (`Edgerunners2076_Endgame.archive`), Embers Trap & Direct Reaper
-- **Embers Elevator Trap**: Armed whenever `Nocturne Op55N1` (`q115`) is unfinished and Direct Reaper has not fired. Entering the Embers elevator triggers Faraday's **3-second Arasaka netrunner trace** -> clean vehicle unmount & guaranteed flatline -> **N54 News TV ending movie (`MenuScenario_FinalBoards`)** -> `MenuScenario_DeathMenu`.
-- **Direct `(Don't Fear) The Reaper` & Smasher Skip**: Patched `q115_afterlife.questphase`, `q115_00_hanako.questphase`, `q115_death.questphase`, and `q115_solo_smasher.questphase` let V storm the Arasaka Tower front-entrance podium `(-1445.65, 105.50, 15.35)` directly into solo Reaper (skipping Embers), and skip straight to Mikoshi if Adam Smasher was already defeated at Corpo Plaza (`edgerunners_smasher_defeated == 1`).
-- **Derived `q115` / Credits Lockouts**: `SyncRooftopAndCreditsFacts()` maintains zero-default `edgerunners_q115_*` and `edgerunners_credits_skip_*` facts based on Panam, Mitch, and Rogue mortality.
-
-### 6. V's 5 Night City Apartments (Safe-Zone Bypass, No Wanted Wipe & 4-MaxTac Raid)
-Applies across all 5 Night City apartment interiors: **H10** `(-1382.20, 1270.59, 123.06)`, **Corpo Plaza** `(-1606.57, 359.04, 49.42)`, **The Glen** `(-1525.41, -969.75, 87.37)`, **Northside** `(-1504.78, 2228.61, 22.27)`, and **Japantown** `(-784.79, 978.12, 28.21)` (`2D <= 18.0m`, `|dz| <= 6.5m`):
-- **Safe-Zone Bypass**: Weapons, melee, quickhacks, cyberware, and grenades remain usable inside V's apartments (`PlayerPuppet.OnZoneFactChanged` / `OnEnterSafeZone` / `OnStatusEffectApplied` + clearing `GameplayRestriction.NoCombat` & `NoWeapons`, keeping `PlayerStateMachine.Zones` at `Public`).
-- **No Wanted-Level Wipe**: Entering V's apartment never resets or de-escalates active NCPD wanted stars (`PreventionSystem` wraps on `StartSecurityAreaResetRequest`, `OnSecurityAreaResetRequest`, `OnPreventionSecurityAreaRequest`, `OnPreventionForceDeescalateRequest`, `UpdatePreventionFreeAreas`, `OnTryResetPreventionFreeArea`, and `execInstructionSafe`).
-- **30% / 30s 4-MaxTac Apartment Raid (Zero Wanted Stars)**:
-  - Strictly counts succeeded **vanilla** Regina Cyberpsycho Sightings (exact 17 vanilla `CyberPsycho` quest IDs; excludes mod sightings).
-  - If count `> 10` and not on cooldown, entering any of V's 5 apartments rolls a **30%** chance to arm a **30-second** delay (cancelled cleanly if V leaves before 30s).
-  - Spawns 4 hostile MaxTac (`Character.Edgerunners2076_MaxTac_{Melee,Sniper,Gunner,Rifle}`) on raycasted interior floor points with horizontal wall-clearance (`ProbeIndoorGroundZ`), firing a HUD breach banner with a 3-layer zero-wanted-star guard (`isPrevention: false` + `DoNotTriggerPrevention`, `ScriptedPuppet.IsPrevention() -> false`, `PreventionSystem.OnCombatStartedRequest` early-return).
-  - **Persistent Corpses**: Leaving the apartment (`> 35m` 2D or `|dz| > 10m`) or resetting only despawns living, undefeated MaxTac — **dead/defeated MaxTac corpses stay in V's apartment**.
-  - **2 In-Game Day Cooldown**: Once a MaxTac raid triggers, a save/reload-safe **2 in-game day** cooldown (`edgerunners_apt_raid_cd_set`, `edgerunners_apt_raid_cd_day`, `edgerunners_apt_raid_cd_sec` via `TimeSystem.GetGameTime()`) prevents another natural raid until 2 in-game days elapse (CET `"Trigger Apartment MaxTac Raid"` bypasses cooldown for instant testing).
+### 4. Endgame, Infinite Reaper, Epilogue Opt-Outs & World Sandbox
+- **Embers Elevator Trap**: Always armed -> 3s netrunner trace -> flatline -> fullscreen looping N54 News TV (`tv_n54_news_01.bk2`) credits with zero voicemails.
+- **Ungated Infinite `(Don't Fear) The Reaper`**: Walking through Arasaka Tower's front doors launches solo Reaper at any Act/level and is infinitely replayable. Dying in Reaper rolls the same N54 News TV credits. Killing Smasher in either Corpo Plaza or Mikoshi switches Mikoshi to **6 Elite Arasaka Ninjas + 2 Elite Netrunners**, unlocks only `#q116_dvc_mikoshi_room_door`, cuts vanilla Alt VO, and plays custom Mikoshi music (`nocop55n1_b5.mp3`, `Edgerunners2076_Audio.archive`).
+- **Epilogue Opt-Outs (`q203` & `q204`) & Post-Mikoshi Johnny Suppression**: Standing couch bail (`[369]`) at Mr. Blue Eyes (exit-gated despawn) and 2 Johnny bail points (Steve's dad `[160]` & bus `[189]`/`[191]`) restore full Night City free-roam; Johnny holograms are soft-lock-safely suppressed post-Mikoshi across all missions, cars, and apartments.
+- **Mortal Sandbox & World Cleanup**: All vendors (incl. Viktor/Misty) and all 4 romance interests (Panam `3.2x`, River `3.0x`, Judy `2.5x`, Kerry `2.2x` level-scaled HP, no 0.1% downed state, Option B quest-fail + stay-dead calls/SMS/`mq055`) are mortal outside Tier 3+ cutscenes/vehicle rides; V's 5 apartments disable safe-zone/wanted-wipe with a 30%/30s hallway 4-MaxTac raid (`>10` vanilla cyberpsychos, 2-day cooldown, persistent corpses); vanilla Guts bush, H4 BD wreath (graffiti kept), and 7 Columbarium plaques/holograms are removed; Claire's David Martinez drink hides while David is alive and returns once David dies.

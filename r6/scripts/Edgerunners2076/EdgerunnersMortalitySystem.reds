@@ -18,6 +18,8 @@ public abstract class EdgerunnersRecords {
   public static func Maine() -> TweakDBID { return t"Character.Edgerunners2076_Maine"; }
   public static func Kiwi() -> TweakDBID { return t"Character.Edgerunners2076_Kiwi"; }
   public static func Rebecca() -> TweakDBID { return t"Character.Edgerunners2076_Rebecca"; }
+  public static func Ozob() -> TweakDBID { return t"Character.Edgerunners2076_Ozob"; }
+  public static func Falco() -> TweakDBID { return t"Character.Edgerunners2076_Falco"; }
 
   // Bleed-out status effect (with vanilla DefeatedWithRecover fallback)
   public static func AllyBleedoutEffect() -> TweakDBID { return t"BaseStatusEffect.Edgerunners2076_AllyBleedout"; }
@@ -52,7 +54,15 @@ public abstract class EdgerunnersRecords {
       || recordID == EdgerunnersRecords.Lucy()
       || recordID == EdgerunnersRecords.Maine()
       || recordID == EdgerunnersRecords.Kiwi()
-      || recordID == EdgerunnersRecords.Rebecca();
+      || recordID == EdgerunnersRecords.Rebecca()
+      || recordID == EdgerunnersRecords.Ozob()
+      || recordID == EdgerunnersRecords.Falco();
+  }
+
+  public static func IsAnyOzobRecord(recordID: TweakDBID) -> Bool {
+    return recordID == EdgerunnersRecords.Ozob()
+      || recordID == t"Character.Ozob"
+      || recordID == t"Character.mq025_ozob_fist_fight";
   }
 
   public static func IsSmasherRecord(recordID: TweakDBID) -> Bool {
@@ -531,6 +541,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     else if Equals(role, EdgerunnersCastRole.Kiwi) { targetHP = EdgerunnersConfig.KiwiMaxHealth(); }
     else if Equals(role, EdgerunnersCastRole.Rebecca) { targetHP = EdgerunnersConfig.RebeccaMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Falco) { targetHP = EdgerunnersConfig.FalcoMaxHealth(); }
 
     let targetArmor: Float = EdgerunnersConfig.MortalCastArmor();
     if Equals(role, EdgerunnersCastRole.David) {
@@ -608,6 +619,9 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if !IsDefined(npc) {
       return false;
     }
+    if EdgerunnersRecords.IsSmasherRecord(npc.GetRecordID()) {
+      return true;
+    }
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
     return IsDefined(castSys) && castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Smasher);
   }
@@ -652,8 +666,14 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return;
     }
     let gi: GameInstance = npc.GetGame();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let isCorpoPlazaSmasher: Bool = IsDefined(castSys)
+      && castSys.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Smasher);
+    if !isCorpoPlazaSmasher {
+      return;
+    }
     let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
-    if !IsDefined(mortSys) || !mortSys.IsSmasherPuppet(npc) {
+    if !IsDefined(mortSys) {
       return;
     }
     mortSys.RecordPlayerHitSmasher();
@@ -1029,6 +1049,26 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       }
       return;
     }
+    if EdgerunnersRecords.IsAnyOzobRecord(npc.GetRecordID()) {
+      if EdgerunnersStateSystem.IsOzobDeadStatic(gi) {
+        let stateSysOz: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+        if IsDefined(stateSysOz) {
+          stateSysOz.SyncOzobStayDeadState();
+        }
+        npc.ApplyEdgerunnersDeadRomanceSuppression();
+        return;
+      }
+      if mortSys.m_isStrippingGodMode {
+        return;
+      }
+      mortSys.m_isStrippingGodMode = true;
+      mortSys.StripGodMode(npc);
+      StatusEffectHelper.RemoveStatusEffect(npc, t"BaseStatusEffect.Invulnerable");
+      StatusEffectHelper.RemoveStatusEffect(npc, t"BaseStatusEffect.InvulnerableAfterDefeated");
+      npc.SetIsDefeatMechanicActive(false);
+      mortSys.m_isStrippingGodMode = false;
+      return;
+    }
     if EdgerunnersMortalitySystem.IsMortalVendorNpc(npc) {
       if mortSys.m_isStrippingGodMode {
         return;
@@ -1178,6 +1218,9 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   public static func IsFriendlyFireAllowedOnNpc(npc: ref<NPCPuppet>) -> Bool {
     if !IsDefined(npc) {
       return false;
+    }
+    if EdgerunnersRecords.IsAnyOzobRecord(npc.GetRecordID()) {
+      return true;
     }
     if EdgerunnersMortalitySystem.IsMortalVendorNpc(npc) {
       return true;
@@ -1373,12 +1416,23 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return;
     }
     if this.IsSmasherPuppet(npc) {
-      stateSys.RecordSmasherDefeated();
+      let castSysSm: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+      let isCorpoPlazaSmasher: Bool = IsDefined(castSysSm)
+        && castSysSm.GetCastRoleByEntityID(npc.GetEntityID()) == EnumInt(EdgerunnersCastRole.Smasher);
+      if isCorpoPlazaSmasher {
+        stateSys.RecordSmasherDefeated();
+      } else {
+        stateSys.RecordSmasherDeadGlobally();
+      }
       return;
     }
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     let roleIdx: Int32 = IsDefined(castSys) ? castSys.GetCastRoleByEntityID(npc.GetEntityID()) : 0;
     let recID: TweakDBID = npc.GetRecordID();
+    if EdgerunnersRecords.IsAnyOzobRecord(recID) || roleIdx == EnumInt(EdgerunnersCastRole.Ozob) {
+      stateSys.RecordOzobDeath();
+      return;
+    }
     if recID == EdgerunnersRecords.Kiwi() || roleIdx == EnumInt(EdgerunnersCastRole.Kiwi) {
       stateSys.RecordKiwiDeath();
       return;
@@ -1415,6 +1469,10 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       if IsDefined(encSysM) {
         encSysM.OnMaineCyberpsychoKilled(npc);
       }
+      return;
+    }
+    if recID == EdgerunnersRecords.Falco() || roleIdx == EnumInt(EdgerunnersCastRole.Falco) {
+      stateSys.RecordFalcoDeath();
     }
   }
 
@@ -1934,8 +1992,14 @@ private func CalculateGlobalModifiers(hitEvent: ref<gameHitEvent>, cache: ref<Ca
     return;
   }
   let instigatorNpc: ref<NPCPuppet> = instigator as NPCPuppet;
-  if IsDefined(instigatorNpc) && mortSys.IsHostileMainePuppet(instigatorNpc) {
-    hitEvent.attackComputed.MultAttackValue(EdgerunnersConfig.MainePsychoDamageMultiplier());
+  if IsDefined(instigatorNpc) {
+    if mortSys.IsHostileMainePuppet(instigatorNpc) {
+      hitEvent.attackComputed.MultAttackValue(EdgerunnersConfig.MainePsychoDamageMultiplier());
+    }
+    let mikoshiDmgMult: Float = EdgerunnersEncounterSystem.GetMikoshiGuardDamageMultiplier(gi, instigatorNpc.GetEntityID());
+    if mikoshiDmgMult > 1.0 {
+      hitEvent.attackComputed.MultAttackValue(mikoshiDmgMult);
+    }
   }
   let targetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
   if !IsDefined(targetPuppet) {
@@ -2329,4 +2393,24 @@ protected func OnCombatStartedRequest(request: ref<PreventionCombatStartedReques
     return;
   }
   wrappedMethod(request);
+}
+
+// Allows vanilla BaseStatusEffect.ForceKill to kill all mounted passengers in our tracked Corpo Plaza
+// getaway SUV, then notifies EdgerunnersEncounterSystem so unmounted living survivors jog on foot.
+@wrapMethod(VehicleComponent)
+protected func KillPassengers(instigator: wref<GameObject>) -> Void {
+  wrappedMethod(instigator);
+  let veh: ref<VehicleObject> = this.GetVehicle();
+  if IsDefined(veh) {
+    let gi: GameInstance = veh.GetGame();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if IsDefined(encSys) {
+      let vehID: EntityID = veh.GetEntityID();
+      if encSys.IsTrackedGetawaySuv(vehID) {
+        encSys.OnGetawaySuvDestroyed();
+      } else if encSys.IsTrackedReunionSuv(vehID) {
+        encSys.OnReunionSuvDestroyed();
+      }
+    }
+  }
 }

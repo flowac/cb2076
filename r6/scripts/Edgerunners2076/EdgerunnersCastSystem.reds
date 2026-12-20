@@ -17,7 +17,9 @@ public enum EdgerunnersCastRole {
   Weyland = 8,
   Smasher = 9,
   Rebecca = 10,
-  Johnny = 11
+  Johnny = 11,
+  Ozob = 12,
+  Falco = 13
 }
 
 public class EdgerunnersCastMappinData extends MappinScriptData {
@@ -747,6 +749,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if Equals(role, EdgerunnersCastRole.Weyland) { return "Crispin Weyland"; }
     if Equals(role, EdgerunnersCastRole.Smasher) { return "Adam Smasher"; }
     if Equals(role, EdgerunnersCastRole.Johnny) { return "Johnny Silverhand"; }
+    if Equals(role, EdgerunnersCastRole.Ozob) { return "Ozob Bozo"; }
+    if Equals(role, EdgerunnersCastRole.Falco) { return "Falco"; }
     return "";
   }
 
@@ -786,6 +790,12 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         return "DAVID MARTINEZ [DEAD]";
       }
       return "DAVID MARTINEZ";
+    }
+    if Equals(role, EdgerunnersCastRole.Falco) {
+      if isPuppetDead || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FalcoDead()) == 1) {
+        return "FALCO [DEAD]";
+      }
+      return "FALCO";
     }
     if isPuppetDead {
       return s"\(this.GetDisplayLabelForRole(role)) [DEAD]";
@@ -1093,7 +1103,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
 
   // Registers an externally spawned puppet (e.g., from PreventionSpawnSystem.RequestChaseVehicle)
   // with full cast tracking, mortality stats, attitude, overhead tag, and custom appearance WITHOUT teleporting.
-  public func RegisterExternallySpawnedCastPuppet(npc: ref<NPCPuppet>, role: EdgerunnersCastRole, isHostile: Bool) -> Void {
+  public func RegisterExternallySpawnedCastPuppet(npc: ref<NPCPuppet>, role: EdgerunnersCastRole, isHostile: Bool, opt isPassiveSocial: Bool) -> Void {
     if !IsDefined(npc) {
       return;
     }
@@ -1160,11 +1170,13 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
     npc.SetIsDefeatMechanicActive(false);
 
-    let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
-    if IsDefined(rmc) {
-      rmc.EdgerunnersForceAggressivePreset();
+    if !isPassiveSocial {
+      let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
+      if IsDefined(rmc) {
+        rmc.EdgerunnersForceAggressivePreset();
+      }
+      SenseComponent.RequestMainPresetChange(npc, "Combat");
     }
-    SenseComponent.RequestMainPresetChange(npc, "Combat");
 
     if IsDefined(ms) {
       let data: MappinData;
@@ -1681,6 +1693,12 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       }
       customID = t"Character.Silverhand";
       fallbackID = t"Character.johnny_mirror";
+    } else if Equals(role, EdgerunnersCastRole.Ozob) {
+      customID = EdgerunnersRecords.Ozob();
+      fallbackID = t"Character.Ozob";
+    } else if Equals(role, EdgerunnersCastRole.Falco) {
+      customID = EdgerunnersRecords.Falco();
+      fallbackID = t"Character.Cassidy";
     } else {
       return t"";
     }
@@ -1701,6 +1719,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if recordID == EdgerunnersRecords.Mitch() { return EdgerunnersCastRole.Mitch; }
     if recordID == EdgerunnersRecords.Rogue() { return EdgerunnersCastRole.Rogue; }
     if recordID == EdgerunnersRecords.Weyland() { return EdgerunnersCastRole.Weyland; }
+    if recordID == EdgerunnersRecords.Ozob() { return EdgerunnersCastRole.Ozob; }
+    if recordID == EdgerunnersRecords.Falco() { return EdgerunnersCastRole.Falco; }
     return EdgerunnersCastRole.None;
   }
 
@@ -1716,6 +1736,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if Equals(role, EdgerunnersCastRole.Weyland) { return "WEYLAND"; }
     if Equals(role, EdgerunnersCastRole.Smasher) { return "ADAM SMASHER"; }
     if Equals(role, EdgerunnersCastRole.Johnny) { return "JOHNNY SILVERHAND"; }
+    if Equals(role, EdgerunnersCastRole.Ozob) { return "OZOB"; }
+    if Equals(role, EdgerunnersCastRole.Falco) { return "FALCO"; }
     return "";
   }
 
@@ -2141,6 +2163,12 @@ protected func SpawnRequestFinished(requestResult: SpawnRequestResult) -> Void {
   if IsDefined(encSys) && encSys.TryHandleRevengeVehicleSpawnFinished(requestResult) {
     return;
   }
+  if IsDefined(encSys) && encSys.TryHandleGetawaySuvSpawnFinished(requestResult) {
+    return;
+  }
+  if IsDefined(encSys) && encSys.TryHandleReunionSuvSpawnFinished(requestResult) {
+    return;
+  }
   if IsDefined(encSys) && encSys.TryHandleWaveSpawnFinished(requestResult) {
     return;
   }
@@ -2154,7 +2182,9 @@ protected func DespawnCallback(entityID: EntityID) -> Void {
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   let castHandled: Bool = IsDefined(castSys) && castSys.TryHandleDespawnCallback(entityID);
   let revengeHandled: Bool = IsDefined(encSys) && encSys.TryHandleRevengeEntityDespawn(entityID);
-  if castHandled || revengeHandled {
+  let suvHandled: Bool = IsDefined(encSys) && encSys.TryHandleGetawaySuvDespawn(entityID);
+  let reunionSuvHandled: Bool = IsDefined(encSys) && encSys.TryHandleReunionSuvDespawn(entityID);
+  if castHandled || revengeHandled || suvHandled || reunionSuvHandled {
     return;
   }
   if IsDefined(encSys) && encSys.TryHandleWaveDespawnCallback(entityID) {
@@ -2167,7 +2197,7 @@ protected func DespawnCallback(entityID: EntityID) -> Void {
 protected func VehicleEarlyInit(vehicleObject: ref<WheeledObject>) -> Void {
   let gi: GameInstance = IsDefined(vehicleObject) ? vehicleObject.GetGame() : GetGameInstance();
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-  if IsDefined(encSys) && encSys.ShouldSuppressRevengeVehicleEarlyInit(vehicleObject) {
+  if IsDefined(encSys) && (encSys.ShouldSuppressRevengeVehicleEarlyInit(vehicleObject) || encSys.ShouldSuppressGetawaySuvEarlyInit(vehicleObject) || encSys.ShouldSuppressReunionSuvEarlyInit(vehicleObject)) {
     return;
   }
   wrappedMethod(vehicleObject);

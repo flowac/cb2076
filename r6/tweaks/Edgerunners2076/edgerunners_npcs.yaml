@@ -610,6 +610,75 @@ Character.Edgerunners2076_MikoshiNetrunner_Wa:
   abilities:
     - !append-once Ability.IsAggressive
 
+Character.Edgerunners2076_MikoshiHeavy_HMG:
+  $base: Character.arasaka_rare2_gunner3_hmg_mm_elite
+  rarity: NPCRarity.Elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MikoshiHeavy_Terminator:
+  $base: Character.arasaka_terminator_shotgun3_zhuo_mah_elite
+  rarity: NPCRarity.Elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_MikoshiMech_Minotaur:
+  $base: Character.arasaka_minotaur
+  rarity: NPCRarity.Elite
+  baseAttitudeGroup: enemyHostile
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+# =============================================================================
+# 4C. Mortal Ozob Clone (Sunset Motel Hangout), Falco & Corpo Plaza Getaway SUV
+# =============================================================================
+
+Character.Edgerunners2076_Ozob:
+  $base: Character.Ozob
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !remove Immortal
+    - !remove Invulnerable
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Character.Edgerunners2076_Falco:
+  $base: Character.Cassidy
+  displayName: LocKey#Edgerunners2076_NPC_Falco_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Falco_Name
+  uiNameplate: UINameplate.QuestSettings
+  baseAttitudeGroup: follower
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  isPrevention: false
+  tags:
+    - !remove Immortal
+    - !remove Invulnerable
+    - !append-once DoNotTriggerPrevention
+  abilities:
+    - !append-once Ability.IsAggressive
+
+Vehicle.Edgerunners2076_GetawaySUV:
+  $base: Vehicle.v_standard3_chevalier_emperor
+  appearanceName: chevalier_emperor__basic_suburban_1_3
+
 # =============================================================================
 # 5. Ally Bleed-Out Rescue Status Effect (6-8s Window Managed by REDscript)
 # =============================================================================

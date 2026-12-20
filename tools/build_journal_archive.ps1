@@ -77,8 +77,13 @@ try {
     $questNode = $questEntry.Data
     $phaseNode = $questNode.entries[1].Data
     $srcObjCount = @($phaseNode.entries).Count
-    if ($srcObjCount -ne 6) {
-        throw "Expected 6 quest objectives under '$($phaseNode.id)', found $srcObjCount."
+    if ($srcObjCount -ne 8) {
+        throw "Expected 8 quest objectives under '$($phaseNode.id)', found $srcObjCount."
+    }
+    $scavObj = $phaseNode.entries | Where-Object { $_.Data.id -eq "01b_scav_test" } | Select-Object -First 1
+    $distractObj = $phaseNode.entries | Where-Object { $_.Data.id -eq "04c_arasaka_distraction" } | Select-Object -First 1
+    if ($null -eq $scavObj -or $null -eq $distractObj -or $distractObj.Data.optional -ne 1) {
+        throw "Source edgerunners2076.journal.json missing '01b_scav_test' or optional '04c_arasaka_distraction' under '$($phaseNode.id)'."
     }
     $metaQuest = $metaFolder.Data.entries | Where-Object { $_.Data.id -eq "02_sickness" } | Select-Object -First 1
     $metaPhase = if ($null -ne $metaQuest) { $metaQuest.Data.entries | Where-Object { $_.Data.id -eq "q115" } | Select-Object -First 1 } else { $null }
@@ -109,8 +114,9 @@ try {
     $kiwiConv = if ($null -ne $kiwiContact) { $kiwiContact.Data.entries | Where-Object { $_.Data.id -eq "kiwi_thread" } | Select-Object -First 1 } else { $null }
     $kiwiSosMsg = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_gas_sos" } | Select-Object -First 1 } else { $null }
     $kiwiSavedMsg = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_saved_thanks" } | Select-Object -First 1 } else { $null }
-    if ($null -eq $kiwiSosMsg -or $null -eq $kiwiSavedMsg) {
-        throw "Source edgerunners2076.journal.json missing Kiwi contact messages ('edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos' or 'msg_kiwi_saved_thanks')."
+    $kiwiApologyMsg = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_apology_sos" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $kiwiSosMsg -or $null -eq $kiwiSavedMsg -or $null -eq $kiwiApologyMsg) {
+        throw "Source edgerunners2076.journal.json missing Kiwi contact messages ('msg_kiwi_gas_sos', 'msg_kiwi_saved_thanks', or 'msg_kiwi_apology_sos')."
     }
     $reginaContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "regina_jones" } | Select-Object -First 1
     $reginaMaineConv = if ($null -ne $reginaContact) { $reginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_maine_psycho" } | Select-Object -First 1 } else { $null }
@@ -142,6 +148,24 @@ try {
     $panamContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "panam" } | Select-Object -First 1
     $panamConv = if ($null -ne $panamContact) { $panamContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_panam_badlands" } | Select-Object -First 1 } else { $null }
     $panamDrinksMsg = if ($null -ne $panamConv) { $panamConv.Data.entries | Where-Object { $_.Data.id -eq "msg_panam_badlands_drinks" } | Select-Object -First 1 } else { $null }
+    $ozobQuest = $sideQuestFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_ozob_hangout" } | Select-Object -First 1
+    $ozobPhase = if ($null -ne $ozobQuest) { $ozobQuest.Data.entries | Where-Object { $_.Data.id -eq "phase_hangout" } | Select-Object -First 1 } else { $null }
+    $ozobObj1 = if ($null -ne $ozobPhase) { $ozobPhase.Data.entries | Where-Object { $_.Data.id -eq "01_head_to_apartment" } | Select-Object -First 1 } else { $null }
+    $ozobObj2 = if ($null -ne $ozobPhase) { $ozobPhase.Data.entries | Where-Object { $_.Data.id -eq "02_hangout_ozob" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $ozobQuest -or $null -eq $ozobObj1 -or $null -eq $ozobObj2) {
+        throw "Source edgerunners2076.journal.json missing Ozob hangout quest 'quests/side_quest/edgerunners_ozob_hangout' or objectives."
+    }
+    $ozobContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "ozob" } | Select-Object -First 1
+    $ozobConv = if ($null -ne $ozobContact) { $ozobContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_ozob_romance" } | Select-Object -First 1 } else { $null }
+    $ozobInvite = if ($null -ne $ozobConv) { $ozobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_invite" } | Select-Object -First 1 } else { $null }
+    $ozobGroup = if ($null -ne $ozobConv) { $ozobConv.Data.entries | Where-Object { $_.Data.id -eq "ch_ozob_invite_reply" } | Select-Object -First 1 } else { $null }
+    $ozobReplyIds = if ($null -ne $ozobGroup) { @($ozobGroup.Data.entries | ForEach-Object { $_.Data.id }) } else { @() }
+    $ozobOnMyWay = if ($null -ne $ozobConv) { $ozobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_on_my_way" } | Select-Object -First 1 } else { $null }
+    $ozobRaincheck = if ($null -ne $ozobConv) { $ozobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_raincheck" } | Select-Object -First 1 } else { $null }
+    $ozobFollowup = if ($null -ne $ozobConv) { $ozobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_followup" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $ozobContact -or $null -eq $ozobInvite -or ($ozobReplyIds -join ',') -ne "reply_ozob_come_over,reply_ozob_not_now" -or $null -eq $ozobOnMyWay -or $null -eq $ozobRaincheck -or $null -eq $ozobFollowup) {
+        throw "Source edgerunners2076.journal.json missing Ozob romance SMS thread under 'contacts/ozob/edgerunners_ozob_romance'."
+    }
     if ($null -eq $panamContact -or $null -eq $panamConv -or $null -eq $panamDrinksMsg) {
         throw "Source edgerunners2076.journal.json missing Panam Badlands drinks SMS ('contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks')."
     }
@@ -344,7 +368,140 @@ public static class EdgerunnersFnv1a64 {
     [System.IO.File]::WriteAllText($inSectorJson, ($sectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($inBlockJson, ($blockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
 
-    Write-Host "[2/4] Cooking CR2W journal + Afterlife booth seat streamingsector/streamingblock via WolvenKit CLI..."
+    # 2B. Emit second ArchiveXL streamingsector + streamingblock for Sunset Motel Ozob massive sandwich rig
+    $motelSectorDepot = "edgerunners2076\world\edgerunners2076_sunset_motel.streamingsector"
+    $motelBlockDepot = "edgerunners2076\world\edgerunners2076_sunset_motel.streamingblock"
+    $sandwichEntPath = "base\quest\minor_quests\mq025\entities\mq025_ozob_sandwich.ent"
+    $sandwichNodeRef = '$/03_night_city/c_badlands/sunset_motel/#edgerunners_ozob_sandwich'
+    $sandwichGlobalNodeHash = [EdgerunnersFnv1a64]::Compute($sandwichNodeRef)
+
+    # Ozob Sunset Motel apron pos (1635.0, -775.5, 49.98) facing West (-X) -> sandwich at (1634.72, -775.50, 51.24), yaw 90 deg
+    $sandwichNodeDataEntry = [ordered]@{
+        '$type' = "worldCompiledNodeInstanceSetupInfo"
+        dataGroup = "Base"
+        externalInplaceResourceHash = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+            Flags = "Default"
+        }
+        globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $sandwichGlobalNodeHash }
+        instanceIndex = 4294967295
+        nodeFlags = "FLAG_AllowForceStreamIn"
+        nodeIdx = "0"
+        patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = 1634.72; Y = -775.50; Z = 51.24 }
+        proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+        scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+        secondaryRefPointDistance = 0.0
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = 1634.72; Y = -775.50; Z = 51.24 }
+        streamingDistance = 80.0
+        streamingPriority = "1"
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = 1634.72; Y = -775.50; Z = 51.24 }
+        todvisMask = "0"
+        transform = [ordered]@{
+            '$type' = "Transform"
+            orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.7071068; r = 0.7071068 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = 1634.72; Y = -775.50; Z = 51.24 }
+        }
+    }
+
+    $motelSectorJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingSector"
+                category = "Exterior"
+                cookingPlatform = "PLATFORM_PC"
+                externInplaceResource = [ordered]@{
+                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+                    Flags = "Default"
+                }
+                level = 0
+                localInplaceResource = @()
+                nodeData = [ordered]@{
+                    BufferId = "0"
+                    Flags = 7471104
+                    Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
+                    Data = @($sandwichNodeDataEntry)
+                }
+                nodeRefs = @(
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $sandwichNodeRef }
+                )
+                nodes = @(
+                    [ordered]@{
+                        HandleId = "0"
+                        Data = [ordered]@{
+                            '$type' = "worldEntityNode"
+                            appearanceName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "default" }
+                            debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_ozob_sandwich" }
+                            entityTemplate = [ordered]@{
+                                DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $sandwichEntPath }
+                                Flags = "Soft"
+                            }
+                            instanceData = $null
+                            isVisibleInGame = 1
+                            sourcePrefabHash = "0"
+                        }
+                    }
+                )
+                persistentNodeIndex = 0
+                persistentNodes = @($sandwichNodeDataEntry)
+                variantIndices = @(0)
+                variantNodes = @()
+                version = 68
+            }
+            EmbeddedFiles = @()
+        }
+    }
+
+    $motelBlockJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingBlock"
+                cookingPlatform = "PLATFORM_PC"
+                descriptors = @(
+                    [ordered]@{
+                        '$type' = "worldStreamingSectorDescriptor"
+                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 8425322 }
+                        category = "Exterior"
+                        data = [ordered]@{
+                            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $motelSectorDepot }
+                            Flags = "Soft"
+                        }
+                        level = 0
+                        numNodeRanges = 1
+                        questPrefabNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                        streamingBox = [ordered]@{
+                            '$type' = "Box"
+                            Max = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = 1690.0; Y = -720.0; Z = 75.0 }
+                            Min = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = 1580.0; Y = -830.0; Z = 35.0 }
+                        }
+                        variants = @()
+                    }
+                )
+            }
+            EmbeddedFiles = @()
+        }
+    }
+
+    $inMotelSectorJson = Join-Path $InDir "edgerunners2076_sunset_motel.streamingsector.json"
+    $inMotelBlockJson = Join-Path $InDir "edgerunners2076_sunset_motel.streamingblock.json"
+    [System.IO.File]::WriteAllText($inMotelSectorJson, ($motelSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($inMotelBlockJson, ($motelBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+
+    Write-Host "[2/4] Cooking CR2W journal + Afterlife & Sunset Motel streamingsector/streamingblock via WolvenKit CLI..."
     $deserOut1 = Invoke-Wkit -Arguments @("convert", "deserialize", $inJournalJson, "-o", $StageJournalDir)
     if ($deserOut1 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI journal deserialize error:`n$deserOut1" }
 
@@ -354,13 +511,21 @@ public static class EdgerunnersFnv1a64 {
     $deserOut3 = Invoke-Wkit -Arguments @("convert", "deserialize", $inBlockJson, "-o", $StageWorldDir)
     if ($deserOut3 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI streamingblock deserialize error:`n$deserOut3" }
 
+    $deserOut4 = Invoke-Wkit -Arguments @("convert", "deserialize", $inMotelSectorJson, "-o", $StageWorldDir)
+    if ($deserOut4 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Sunset Motel streamingsector deserialize error:`n$deserOut4" }
+
+    $deserOut5 = Invoke-Wkit -Arguments @("convert", "deserialize", $inMotelBlockJson, "-o", $StageWorldDir)
+    if ($deserOut5 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Sunset Motel streamingblock deserialize error:`n$deserOut5" }
+
     $cookedJournal = Join-Path $StageJournalDir "edgerunners2076.journal"
     $cookedSector = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingsector"
     $cookedBlock = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingblock"
-    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock)) {
+    $cookedMotelSector = Join-Path $StageWorldDir "edgerunners2076_sunset_motel.streamingsector"
+    $cookedMotelBlock = Join-Path $StageWorldDir "edgerunners2076_sunset_motel.streamingblock"
+    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock)) {
         if (-not (Test-Path -LiteralPath $p)) { throw "Cooked CR2W file missing at '$p'." }
     }
-    Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), sector ($((Get-Item -LiteralPath $cookedSector).Length)B), block ($((Get-Item -LiteralPath $cookedBlock).Length)B)."
+    Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), afterlife sector/block, sunset_motel sector ($((Get-Item -LiteralPath $cookedMotelSector).Length)B), block ($((Get-Item -LiteralPath $cookedMotelBlock).Length)B)."
 
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
         New-Item -ItemType Directory -Path $OutArchiveDir -Force | Out-Null
@@ -383,7 +548,7 @@ public static class EdgerunnersFnv1a64 {
     Write-Host "[4/4] Running archiveinfo + extract & CR2W round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
     $expectedJournalDepot = "edgerunners2076\journal\edgerunners2076.journal"
-    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot)) {
+    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
@@ -396,6 +561,9 @@ public static class EdgerunnersFnv1a64 {
     if ($xlRaw -notmatch [regex]::Escape($blockDepot)) {
         throw "edgerunners2076.xl does not reference '$blockDepot'."
     }
+    if ($xlRaw -notmatch [regex]::Escape($motelBlockDepot)) {
+        throw "edgerunners2076.xl does not reference '$motelBlockDepot'."
+    }
 
     $unbundleDir = Join-Path $VerifyDir "unbundled"
     $rtDir = Join-Path $VerifyDir "roundtrip"
@@ -405,9 +573,13 @@ public static class EdgerunnersFnv1a64 {
     $extractedJournal = Join-Path $unbundleDir $expectedJournalDepot
     $extractedSector = Join-Path $unbundleDir $sectorDepot
     $extractedBlock = Join-Path $unbundleDir $blockDepot
+    $extractedMotelSector = Join-Path $unbundleDir $motelSectorDepot
+    $extractedMotelBlock = Join-Path $unbundleDir $motelBlockDepot
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedJournal, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedBlock, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedMotelSector, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedMotelBlock, "-o", $rtDir) | Out-Null
 
     $rtJournalRaw = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076.journal.json") -Raw -Encoding UTF8
     if ($rtJournalRaw -match 'LocKey#') {
@@ -467,8 +639,9 @@ public static class EdgerunnersFnv1a64 {
     $rtKiwiConv = if ($null -ne $rtKiwiContact) { $rtKiwiContact.Data.entries | Where-Object { $_.Data.id -eq "kiwi_thread" } | Select-Object -First 1 } else { $null }
     $rtKiwiSosMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_gas_sos" } | Select-Object -First 1 } else { $null }
     $rtKiwiSavedMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_saved_thanks" } | Select-Object -First 1 } else { $null }
-    if ($null -eq $rtKiwiSosMsg -or $null -eq $rtKiwiSavedMsg) {
-        throw "Round-trip Kiwi SMS contact mismatch (missing 'edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos' or 'msg_kiwi_saved_thanks')."
+    $rtKiwiApologyMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_apology_sos" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtKiwiSosMsg -or $null -eq $rtKiwiSavedMsg -or $null -eq $rtKiwiApologyMsg) {
+        throw "Round-trip Kiwi SMS contact mismatch (missing 'msg_kiwi_gas_sos', 'msg_kiwi_saved_thanks', or 'msg_kiwi_apology_sos')."
     }
     $rtReginaContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "regina_jones" } | Select-Object -First 1
     $rtReginaMaineConv = if ($null -ne $rtReginaContact) { $rtReginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_maine_psycho" } | Select-Object -First 1 } else { $null }
@@ -502,6 +675,24 @@ public static class EdgerunnersFnv1a64 {
     $rtPanamDrinksMsg = if ($null -ne $rtPanamConv) { $rtPanamConv.Data.entries | Where-Object { $_.Data.id -eq "msg_panam_badlands_drinks" } | Select-Object -First 1 } else { $null }
     if ($null -eq $rtPanamContact -or $null -eq $rtPanamConv -or $null -eq $rtPanamDrinksMsg) {
         throw "Round-trip Panam Badlands drinks SMS mismatch under 'contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks'."
+    }
+    $rtOzobQuest = $rtSideQuestFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_ozob_hangout" } | Select-Object -First 1
+    $rtOzobPhase = if ($null -ne $rtOzobQuest) { $rtOzobQuest.Data.entries | Where-Object { $_.Data.id -eq "phase_hangout" } | Select-Object -First 1 } else { $null }
+    $rtOzobObj1 = if ($null -ne $rtOzobPhase) { $rtOzobPhase.Data.entries | Where-Object { $_.Data.id -eq "01_head_to_apartment" } | Select-Object -First 1 } else { $null }
+    $rtOzobObj2 = if ($null -ne $rtOzobPhase) { $rtOzobPhase.Data.entries | Where-Object { $_.Data.id -eq "02_hangout_ozob" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtOzobQuest -or $null -eq $rtOzobObj1 -or $null -eq $rtOzobObj2) {
+        throw "Round-trip Ozob hangout quest mismatch under 'quests/side_quest/edgerunners_ozob_hangout'."
+    }
+    $rtOzobContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "ozob" } | Select-Object -First 1
+    $rtOzobConv = if ($null -ne $rtOzobContact) { $rtOzobContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_ozob_romance" } | Select-Object -First 1 } else { $null }
+    $rtOzobInvite = if ($null -ne $rtOzobConv) { $rtOzobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_invite" } | Select-Object -First 1 } else { $null }
+    $rtOzobGroup = if ($null -ne $rtOzobConv) { $rtOzobConv.Data.entries | Where-Object { $_.Data.id -eq "ch_ozob_invite_reply" } | Select-Object -First 1 } else { $null }
+    $rtOzobReplyIds = if ($null -ne $rtOzobGroup) { @($rtOzobGroup.Data.entries | ForEach-Object { $_.Data.id }) } else { @() }
+    $rtOzobOnMyWay = if ($null -ne $rtOzobConv) { $rtOzobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_on_my_way" } | Select-Object -First 1 } else { $null }
+    $rtOzobRaincheck = if ($null -ne $rtOzobConv) { $rtOzobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_raincheck" } | Select-Object -First 1 } else { $null }
+    $rtOzobFollowup = if ($null -ne $rtOzobConv) { $rtOzobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_followup" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtOzobContact -or $null -eq $rtOzobInvite -or ($rtOzobReplyIds -join ',') -ne "reply_ozob_come_over,reply_ozob_not_now" -or $null -eq $rtOzobOnMyWay -or $null -eq $rtOzobRaincheck -or $null -eq $rtOzobFollowup) {
+        throw "Round-trip Ozob romance SMS mismatch under 'contacts/ozob/edgerunners_ozob_romance'."
     }
     $rtOnscreensFolder = $rtRootEntries | Where-Object { $_.Data.id -eq "onscreens" } | Select-Object -First 1
     $rtEmailsFolder = if ($null -ne $rtOnscreensFolder) { $rtOnscreensFolder.Data.entries | Where-Object { $_.Data.id -eq "emails" } | Select-Object -First 1 } else { $null }
@@ -545,8 +736,22 @@ public static class EdgerunnersFnv1a64 {
         throw "Round-trip streamingblock descriptor mismatch (depot='$($rtDesc.data.DepotPath.'$value')', oup='$($rtDesc.blockIndex.oup)', cell='$($rtDesc.blockIndex.rldGridCell)')."
     }
 
+    $rtMotelSectorObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_sunset_motel.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtMotelNode = $rtMotelSectorObj.Data.RootChunk.nodes[0].Data
+    $rtMotelRef = $rtMotelSectorObj.Data.RootChunk.nodeRefs[0].'$value'
+    $rtMotelEnt = $rtMotelNode.entityTemplate.DepotPath.'$value'
+    $rtMotelHash = $rtMotelSectorObj.Data.RootChunk.nodeData.Data[0].globalNodeId.hash
+    if ($rtMotelNode.'$type' -ne "worldEntityNode" -or $rtMotelRef -ne $sandwichNodeRef -or $rtMotelEnt -ne $sandwichEntPath -or $rtMotelHash -ne $sandwichGlobalNodeHash) {
+        throw "Round-trip Sunset Motel streamingsector mismatch (type='$($rtMotelNode.'$type')', nodeRef='$rtMotelRef', ent='$rtMotelEnt', hash='$rtMotelHash', expected='$sandwichGlobalNodeHash')."
+    }
+    $rtMotelBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_sunset_motel.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtMotelDesc = $rtMotelBlockObj.Data.RootChunk.descriptors[0]
+    if ($rtMotelDesc.data.DepotPath.'$value' -ne $motelSectorDepot -or $rtMotelDesc.blockIndex.oup -ne "Base" -or $rtMotelDesc.blockIndex.rldGridCell -ne 8425322) {
+        throw "Round-trip Sunset Motel streamingblock descriptor mismatch (depot='$($rtMotelDesc.data.DepotPath.'$value')', oup='$($rtMotelDesc.blockIndex.oup)', cell='$($rtMotelDesc.blockIndex.rldGridCell)')."
+    }
+
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat workspot '#edgerunners_kiwi_booth_ws')." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat '#edgerunners_kiwi_booth_ws', Sunset Motel sandwich '#edgerunners_ozob_sandwich')." -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue

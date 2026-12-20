@@ -127,6 +127,76 @@
                                       }
                                     },
                                     {
+                                      "HandleId": "96",
+                                      "Data": {
+                                        "$type": "gameJournalQuestObjective",
+                                        "counter": 0,
+                                        "description": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Obj_ScavTest"
+                                        },
+                                        "districtID": "Districts.Watson",
+                                        "entries": [
+                                          {
+                                            "HandleId": "97",
+                                            "Data": {
+                                              "$type": "gameJournalQuestMapPin",
+                                              "enableGPS": 1,
+                                              "entries": [],
+                                              "id": "pin_scav_test",
+                                              "journalEntryOverrideDataList": [],
+                                              "mappinData": {
+                                                "$type": "gamemappinsMappinData",
+                                                "active": 1,
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_ScavTest",
+                                                "localizedCaption": {
+                                                  "unk1": "0",
+                                                  "value": "Edgerunners2076_Journal_Obj_ScavTest"
+                                                },
+                                                "mappinType": {
+                                                  "$type": "TweakDBID",
+                                                  "$storage": "string",
+                                                  "$value": "Mappins.QuestStaticMappinDefinition"
+                                                },
+                                                "scriptData": null,
+                                                "variant": "DefaultQuestVariant",
+                                                "visibleThroughWalls": 1
+                                              },
+                                              "offset": {
+                                                "$type": "Vector3",
+                                                "X": -1642.0,
+                                                "Y": 1008.0,
+                                                "Z": 28.90
+                                              },
+                                              "slotName": {
+                                                "$type": "CName",
+                                                "$storage": "string",
+                                                "$value": "None"
+                                              },
+                                              "uiAnimation": {
+                                                "$type": "TweakDBID",
+                                                "$storage": "uint64",
+                                                "$value": "0"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "id": "01b_scav_test",
+                                        "itemID": {
+                                          "$type": "TweakDBID",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "journalEntryOverrideDataList": [],
+                                        "locationPrefabRef": {
+                                          "$type": "NodeRef",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "optional": 0
+                                      }
+                                    },
+                                    {
                                       "HandleId": "7",
                                       "Data": {
                                         "$type": "gameJournalQuestObjective",
@@ -475,6 +545,76 @@
                                         },
                                         "optional": 1
                                       }
+                                    },
+                                    {
+                                      "HandleId": "98",
+                                      "Data": {
+                                        "$type": "gameJournalQuestObjective",
+                                        "counter": 0,
+                                        "description": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Obj_ArasakaDistraction"
+                                        },
+                                        "districtID": "Districts.CityCenter",
+                                        "entries": [
+                                          {
+                                            "HandleId": "99",
+                                            "Data": {
+                                              "$type": "gameJournalQuestMapPin",
+                                              "enableGPS": 1,
+                                              "entries": [],
+                                              "id": "pin_arasaka_distraction",
+                                              "journalEntryOverrideDataList": [],
+                                              "mappinData": {
+                                                "$type": "gamemappinsMappinData",
+                                                "active": 1,
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_ArasakaDistraction",
+                                                "localizedCaption": {
+                                                  "unk1": "0",
+                                                  "value": "Edgerunners2076_Journal_Obj_ArasakaDistraction"
+                                                },
+                                                "mappinType": {
+                                                  "$type": "TweakDBID",
+                                                  "$storage": "string",
+                                                  "$value": "Mappins.QuestStaticMappinDefinition"
+                                                },
+                                                "scriptData": null,
+                                                "variant": "DefaultQuestVariant",
+                                                "visibleThroughWalls": 1
+                                              },
+                                              "offset": {
+                                                "$type": "Vector3",
+                                                "X": -1445.65,
+                                                "Y": 105.50,
+                                                "Z": 15.35
+                                              },
+                                              "slotName": {
+                                                "$type": "CName",
+                                                "$storage": "string",
+                                                "$value": "None"
+                                              },
+                                              "uiAnimation": {
+                                                "$type": "TweakDBID",
+                                                "$storage": "uint64",
+                                                "$value": "0"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "id": "04c_arasaka_distraction",
+                                        "itemID": {
+                                          "$type": "TweakDBID",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "journalEntryOverrideDataList": [],
+                                        "locationPrefabRef": {
+                                          "$type": "NodeRef",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "optional": 1
+                                      }
                                     }
                                   ],
                                   "id": "phase_main",
@@ -497,6 +637,106 @@
                             "title": {
                               "unk1": "0",
                               "value": "Edgerunners2076_Journal_QuestTitle"
+                            },
+                            "type": "SideQuest"
+                          }
+                        },
+                        {
+                          "HandleId": "101",
+                          "Data": {
+                            "$type": "gameJournalQuest",
+                            "districtID": "",
+                            "entries": [
+                              {
+                                "HandleId": "102",
+                                "Data": {
+                                  "$type": "gameJournalQuestDescription",
+                                  "description": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_OzobHangoutDesc"
+                                  },
+                                  "id": "description",
+                                  "journalEntryOverrideDataList": []
+                                }
+                              },
+                              {
+                                "HandleId": "103",
+                                "Data": {
+                                  "$type": "gameJournalQuestPhase",
+                                  "entries": [
+                                    {
+                                      "HandleId": "104",
+                                      "Data": {
+                                        "$type": "gameJournalQuestObjective",
+                                        "counter": 0,
+                                        "description": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Obj_OzobHeadToApt"
+                                        },
+                                        "districtID": "",
+                                        "entries": [],
+                                        "id": "01_head_to_apartment",
+                                        "itemID": {
+                                          "$type": "TweakDBID",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "journalEntryOverrideDataList": [],
+                                        "locationPrefabRef": {
+                                          "$type": "NodeRef",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "optional": 0
+                                      }
+                                    },
+                                    {
+                                      "HandleId": "105",
+                                      "Data": {
+                                        "$type": "gameJournalQuestObjective",
+                                        "counter": 0,
+                                        "description": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Obj_OzobHangout"
+                                        },
+                                        "districtID": "",
+                                        "entries": [],
+                                        "id": "02_hangout_ozob",
+                                        "itemID": {
+                                          "$type": "TweakDBID",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "journalEntryOverrideDataList": [],
+                                        "locationPrefabRef": {
+                                          "$type": "NodeRef",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "optional": 0
+                                      }
+                                    }
+                                  ],
+                                  "id": "phase_hangout",
+                                  "journalEntryOverrideDataList": [],
+                                  "locationPrefabRef": {
+                                    "$type": "NodeRef",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "edgerunners_ozob_hangout",
+                            "journalEntryOverrideDataList": [],
+                            "recommendedLevelID": {
+                              "$type": "TweakDBID",
+                              "$storage": "uint64",
+                              "$value": "0"
+                            },
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_OzobHangoutTitle"
                             },
                             "type": "SideQuest"
                           }
@@ -873,6 +1113,27 @@
                                   "text": {
                                     "unk1": "0",
                                     "value": "Edgerunners2076_Journal_SMS_KiwiSavedThanks"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "100",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_kiwi_apology_sos",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_KiwiApologySos"
                                   }
                                 }
                               }
@@ -1390,6 +1651,164 @@
                       "name": {
                         "unk1": "0",
                         "value": "Edgerunners2076_Journal_Contact_Panam"
+                      },
+                      "type": "Caller",
+                      "useFlatMessageLayout": 1
+                    }
+                  },
+                  {
+                    "HandleId": "106",
+                    "Data": {
+                      "$type": "gameJournalContact",
+                      "avatarID": {
+                        "$type": "TweakDBID",
+                        "$storage": "string",
+                        "$value": "PhoneAvatars.Avatar_Ozob"
+                      },
+                      "entries": [
+                        {
+                          "HandleId": "107",
+                          "Data": {
+                            "$type": "gameJournalPhoneConversation",
+                            "entries": [
+                              {
+                                "HandleId": "108",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_ozob_invite",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_OzobInvite"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "109",
+                                "Data": {
+                                  "$type": "gameJournalPhoneChoiceGroup",
+                                  "entries": [
+                                    {
+                                      "HandleId": "110",
+                                      "Data": {
+                                        "$type": "gameJournalPhoneChoiceEntry",
+                                        "id": "reply_ozob_come_over",
+                                        "isQuestImportant": 1,
+                                        "journalEntryOverrideDataList": [],
+                                        "questCondition": null,
+                                        "text": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Reply_OzobComeOver"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "HandleId": "111",
+                                      "Data": {
+                                        "$type": "gameJournalPhoneChoiceEntry",
+                                        "id": "reply_ozob_not_now",
+                                        "isQuestImportant": 1,
+                                        "journalEntryOverrideDataList": [],
+                                        "questCondition": null,
+                                        "text": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Reply_OzobNotNow"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "id": "ch_ozob_invite_reply",
+                                  "journalEntryOverrideDataList": []
+                                }
+                              },
+                              {
+                                "HandleId": "112",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_ozob_on_my_way",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_OzobOnMyWay"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "113",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_ozob_raincheck",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_OzobRaincheck"
+                                  }
+                                }
+                              },
+                              {
+                                "HandleId": "114",
+                                "Data": {
+                                  "$type": "gameJournalPhoneMessage",
+                                  "attachment": null,
+                                  "delay": 0,
+                                  "id": "msg_ozob_followup",
+                                  "imageId": {
+                                    "$type": "TweakDBID",
+                                    "$storage": "uint64",
+                                    "$value": "0"
+                                  },
+                                  "isQuestImportant": 1,
+                                  "journalEntryOverrideDataList": [],
+                                  "sender": "NPC",
+                                  "text": {
+                                    "unk1": "0",
+                                    "value": "Edgerunners2076_Journal_SMS_OzobFollowup"
+                                  }
+                                }
+                              }
+                            ],
+                            "id": "edgerunners_ozob_romance",
+                            "journalEntryOverrideDataList": [],
+                            "title": {
+                              "unk1": "0",
+                              "value": "Edgerunners2076_Journal_Conv_OzobRomance"
+                            }
+                          }
+                        }
+                      ],
+                      "id": "ozob",
+                      "isCallableDefault": 1,
+                      "journalEntryOverrideDataList": [],
+                      "name": {
+                        "unk1": "0",
+                        "value": "Edgerunners2076_Journal_Contact_Ozob"
                       },
                       "type": "Caller",
                       "useFlatMessageLayout": 1

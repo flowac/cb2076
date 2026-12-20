@@ -82,6 +82,33 @@ Write-Host "RepoRoot: $RepoRoot"
 Write-Host "GameDir : $GameDir"
 
 # -----------------------------------------------------------------------------
+# Check 0: REDscript 1.0.5 Migration-Popup Pre-Check (Struct `new` / Private Enums)
+# -----------------------------------------------------------------------------
+Write-Host "`n--- Check 0: REDscript 1.0.5 No-Migration Syntax Check ---"
+$StructNewPattern = '\bnew\s+(Vector[234]|EulerAngles|Quaternion|WorldPosition|WorldTransform|MountingSlotId|AIPositionSpec|MappinData|ListChoiceHubData|ListChoiceData|DialogChoiceHubs|SimpleScreenMessage|EntityID|StatsObjectID|ItemID|DelayID|GameTime|SHitStatusEffect|SItemStack|NodeRef)\s*\('
+$MigrationHits = New-Object System.Collections.Generic.List[string]
+Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -Filter "*.reds" | ForEach-Object {
+    $lines = Get-Content -LiteralPath $_.FullName
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match '^\s*//') { continue }
+        if ($line -match $StructNewPattern) {
+            $MigrationHits.Add("$($_.Name):$($i + 1) struct 'new' triggers REDscript 1.0.5 migration popup -> $($line.Trim())") | Out-Null
+        }
+        if ($line -match '^\s*(private|protected)?\s*enum\s+\w+') {
+            $MigrationHits.Add("$($_.Name):$($i + 1) non-public enum can trigger REDscript 1.0.5 migration popup -> $($line.Trim())") | Out-Null
+        }
+    }
+}
+if ($MigrationHits.Count -gt 0) {
+    foreach ($hit in $MigrationHits) { Add-Failure $hit }
+    Write-Host "`nAborting before scc_compile to avoid blocking REDscript migration popup." -ForegroundColor Red
+    exit 1
+} else {
+    Write-Pass "Zero struct 'new' calls or non-public enums across r6/scripts/Edgerunners2076/*.reds."
+}
+
+# -----------------------------------------------------------------------------
 # Check 1: Shadow-Root 2.51 REDscript Compilation via scc_lib.dll (Non-Mutating)
 # -----------------------------------------------------------------------------
 Write-Host "`n--- Check 1: Shadow-Root 2.51 REDscript Compile ---"

@@ -70,6 +70,25 @@ public abstract class EdgerunnersConfig {
     return 30;
   }
 
+  // Afterlife Kiwi shard inspection INT requirement (lowered from 15 -> 9).
+  public static func KiwiInspectIntRequired() -> Int32 {
+    return 9;
+  }
+
+  // Post-test wait duration (1 in-game day) and Panam-to-Kiwi real-time separation (10s).
+  public static func PostTestDelayDays() -> Int32 {
+    return 1;
+  }
+
+  public static func PostTestPanamToKiwiDelaySec() -> Float {
+    return 10.0;
+  }
+
+  // Delay (seconds) after Ozob drops his massive sandwich before Arasaka Wave 1 spawns.
+  public static func SunsetMotelWave1DelayAfterSandwichSec() -> Float {
+    return 5.0;
+  }
+
   // ---------------------------------------------------------------------------
   // Spatial & Quest-Anchor Constants
   // ---------------------------------------------------------------------------
@@ -97,6 +116,124 @@ public abstract class EdgerunnersConfig {
 
   public static func BadlandsSpawnYaw() -> Float {
     return -53.0;
+  }
+
+  // Sunset Motel Ozob hangout spot beside Panam & Mitch + ArchiveXL sandwich rig NodeRef.
+  public static func SunsetMotelOzobPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1635.0;
+    pos.Y = -775.5;
+    pos.Z = 49.98;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func SunsetMotelSandwichNodeRef() -> String {
+    return "$/03_night_city/c_badlands/sunset_motel/#edgerunners_ozob_sandwich";
+  }
+
+  public static func SunsetMotelOzobTriggerRadius() -> Float {
+    return 28.0;
+  }
+
+  // Watson / Little China 6-Scav ambush anchor (~172m WSW of Afterlife front entrance).
+  public static func WatsonScavAmbushAnchorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1642.0;
+    pos.Y = 1008.0;
+    pos.Z = 28.90;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func WatsonScavAmbushSpawnRadius() -> Float {
+    return 60.0;
+  }
+
+  public static func WatsonScavAmbushDespawnRadius() -> Float {
+    return 110.0;
+  }
+
+  // Corpo Plaza Falco 4-seat Getaway SUV (Chevalier Emperor yellow/amber, curbside facing exit road).
+  public static func GetawaySuvRecordID() -> TweakDBID {
+    return t"Vehicle.Edgerunners2076_GetawaySUV";
+  }
+
+  public static func CorpoPlazaGetawaySuvPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1542.0;
+    pos.Y = 266.0;
+    pos.Z = 9.8;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func CorpoPlazaGetawaySuvYaw() -> Float {
+    return -135.0;
+  }
+
+  // Intermediate road waypoint ~150m SE along Corpo Plaza exit route toward Badlands.
+  public static func CorpoPlazaExitIntermediateWaypoint() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1420.0;
+    pos.Y = 180.0;
+    pos.Z = 11.0;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Mid-route Badlands highway approach waypoint between Corpo Plaza and Sunset Motel.
+  public static func CorpoPlazaBadlandsMidWaypoint() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 100.0;
+    pos.Y = -320.0;
+    pos.Z = 22.0;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Sunset Motel road apron arrival point for autonomous getaway vehicle dismount.
+  public static func SunsetMotelRoadApronPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1615.0;
+    pos.Y = -772.0;
+    pos.Z = 50.0;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Open Sunset Motel courtyard parking spot for the intact getaway SUV during reunion hangout.
+  public static func SunsetMotelParkedSuvPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1622.0;
+    pos.Y = -776.0;
+    pos.Z = 50.0;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func SunsetMotelParkedSuvYaw() -> Float {
+    return -53.0;
+  }
+
+  public static func CorpoPlazaHijackSearchRadius() -> Float {
+    return 35.0;
+  }
+
+  public static func CorpoPlazaGetawayDespawnDistance() -> Float {
+    return 100.0;
+  }
+
+  public static func CorpoPlazaGetawayTransitBubbleDistance() -> Float {
+    return 130.0;
+  }
+
+  public static func SunsetMotelReunionSpawnRadius() -> Float {
+    return 85.0;
+  }
+
+  public static func SunsetMotelReunionDespawnRadius() -> Float {
+    return 125.0;
   }
 
   // Tight Sunset Motel courtyard arrival trigger radius (meters) so allies do not engage before V arrives.
@@ -166,6 +303,78 @@ public abstract class EdgerunnersConfig {
     pos.Z = 15.35;
     pos.W = 1.0;
     return pos;
+  }
+
+  // --- Repeat Arasaka Data-Heist Raid Tuning & Verified Anchor Coordinates ---
+
+  public static func MikoshiRaidTotalWaves(raidCount: Int32) -> Int32 {
+    return Clamp(1 + Max(0, raidCount), 1, 3);
+  }
+
+  public static func MikoshiRaidHpMultiplier(raidCount: Int32) -> Float {
+    return MinF(1.0 + 0.25 * Cast<Float>(Max(0, raidCount)), 4.0);
+  }
+
+  public static func MikoshiRaidDamageMultiplier(raidCount: Int32) -> Float {
+    return MinF(1.0 + 0.15 * Cast<Float>(Max(0, raidCount)), 2.8);
+  }
+
+  public static func MikoshiRaidPayoutEddies(raidCount: Int32) -> Int32 {
+    return 25000 + Max(0, raidCount) * 10000;
+  }
+
+  public static func MikoshiRaidPayoutItemComponents(raidCount: Int32) -> Int32 {
+    return 10 + Max(0, raidCount) * 5;
+  }
+
+  public static func MikoshiRaidPayoutQuickhackComponents(raidCount: Int32) -> Int32 {
+    return 5 + Max(0, raidCount) * 3;
+  }
+
+  // Verified Mikoshi terminal / port anchor (interior_-21_2_-1_1, floor level Z=-26.65).
+  public static func MikoshiTerminalPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1301.01;
+    pos.Y = 140.67;
+    pos.Z = -26.65;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified Nest basement Service Elevator bank center (interior_-23_2_-1_1, 36m below Lobby).
+  public static func MikoshiNestElevatorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1442.38;
+    pos.Y = 184.55;
+    pos.Z = -20.65;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified ground-floor Lobby elevator exit facing South toward the front doors (Yaw 180).
+  public static func MikoshiLobbyElevatorExitPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1442.38;
+    pos.Y = 180.50;
+    pos.Z = 15.35;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func MikoshiLobbyElevatorExitYaw() -> Float {
+    return 180.0;
+  }
+
+  public static func IsInsideArasakaFrontDoorExitZone(pos: Vector4) -> Bool {
+    return pos.X >= -1456.0 && pos.X <= -1435.0
+      && pos.Y <= 105.5
+      && pos.Z >= 11.0 && pos.Z <= 21.0;
+  }
+
+  public static func IsInsideArasakaReentryHysteresisBox(pos: Vector4) -> Bool {
+    return pos.X >= -1458.0 && pos.X <= -1433.0
+      && pos.Y >= 99.0 && pos.Y <= 132.0
+      && pos.Z >= 9.0 && pos.Z <= 24.0;
   }
 
   // Verified open Afterlife main hall floor spot beside the NE booth (standing, facing WSW into bar hall).
@@ -654,6 +863,18 @@ public abstract class EdgerunnersConfig {
     return 2;
   }
 
+  public static func OzobRomanceCooldownDays() -> Int32 {
+    return 2;
+  }
+
+  public static func OzobHangoutInteractRadius() -> Float {
+    return 3.2;
+  }
+
+  public static func OzobHangoutClearHubRadius() -> Float {
+    return 3.8;
+  }
+
   // Static frame-0 safe-zone bypass anchors for Misty's Esoterica & Viktor's Clinic
   // so weapons can be drawn immediately on entry even before Misty/Vik stream in.
   public static func MistyShopAnchorPosition() -> Vector4 {
@@ -732,6 +953,14 @@ public abstract class EdgerunnersConfig {
 
   public static func RebeccaMaxHealth() -> Float {
     return 550.0;
+  }
+
+  public static func OzobMaxHealth() -> Float {
+    return 900.0;
+  }
+
+  public static func FalcoMaxHealth() -> Float {
+    return 800.0;
   }
 
   // Human-merc armor for mortal cast NPCs (strips Elite subdermal tanking while preventing 1-taps).

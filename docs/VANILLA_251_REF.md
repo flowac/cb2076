@@ -75,6 +75,8 @@ Concise reference of verified Cyberpunk 2077 2.51 archive layouts, deconstructed
 
 ## 3. Verified 2.51 Engine API Recipes
 
+> **REDscript 1.0.5 Struct & Enum Rule**: Never use `new` on RED4 `struct` types (`Vector2/3/4`, `EulerAngles`, `Quaternion`, `WorldPosition`, `WorldTransform`, `MountingSlotId`, `AIPositionSpec`, `MappinData`, `ListChoiceHubData`, `ListChoiceData`, `SimpleScreenMessage`, etc.) — `new` on a struct triggers REDscript 1.0.5's blocking `"REDscript migration"` popup. Construct structs without `new` or field-initialize `let s: StructName;`, always declare `public enum`, and bind struct return values to locals before reading fields (`.id`).
+
 ### 3.1 Native NCPD Mappin & Completion Payout
 ```swift
 let mappinData: MappinData;

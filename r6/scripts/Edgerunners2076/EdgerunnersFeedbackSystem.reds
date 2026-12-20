@@ -1400,6 +1400,53 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     FTLog(s"[Edgerunners2076:Feedback] RestoreWorldAfterEndingOptOut completed (isQ204=\(isQ204), sceneTier=\(sceneTier), wasMounted=\(wasMounted), isQ204Bus=\(isQ204Bus), vehRecId=\(vehRecId)).");
   }
 
+  public func RestoreWorldAfterReaperRaidExtract() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if !IsDefined(player) {
+      return;
+    }
+
+    this.StripEpilogueRestrictions();
+
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if IsDefined(encSys) {
+      encSys.ReleaseActiveMissionLock();
+      encSys.ForceClosePhoneAndModalUI();
+    }
+
+    let ts: ref<TimeSystem> = GameInstance.GetTimeSystem(gi);
+    if IsDefined(ts) {
+      ts.UnsetTimeDilation(n"radial");
+      ts.UnsetTimeDilation(n"hubMenu");
+      ts.UnsetTimeDilation(n"scene");
+      ts.UnsetTimeDilation(n"dialog");
+    }
+
+    SaveLocksManager.RequestSaveLockRemove(gi, n"PlayerBeingHacked");
+    SaveLocksManager.RequestSaveLockRemove(gi, n"EdgerunnersActiveMission");
+
+    let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+    if IsDefined(prevSys) {
+      let toggleReq: ref<TogglePreventionSystem> = new TogglePreventionSystem();
+      toggleReq.isActive = true;
+      toggleReq.sourceName = n"Edgerunners2076_ReaperRaidExtract";
+      prevSys.QueueRequest(toggleReq);
+    }
+
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    if IsDefined(jm) {
+      let soloEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/09_solo", "gameJournalQuest");
+      if IsDefined(soloEntry) {
+        jm.ChangeEntryState("quests/meta/09_solo", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+      }
+    }
+
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let sceneTier: Int32 = IsDefined(playerPuppet) ? PlayerPuppet.GetSceneTier(playerPuppet) : -1;
+    FTLog(s"[Edgerunners2076:Feedback] RestoreWorldAfterReaperRaidExtract completed (sceneTier=\(sceneTier)).");
+  }
+
   private func CancelEpilogueRestoreTimers() -> Void {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if this.m_epilogueRestorePollDelayID != GetInvalidDelayID() {

@@ -1914,11 +1914,17 @@ try {
     # Add Input socket "InDirectSolo" on [33] (act_1.questphase)
     $cp33InDirectSolo = Add-SocketToNode $cpCtx $cpN33 "InDirectSolo" "Input"
 
-    # New-save hook: parallel pause off [0].Out waiting for edgerunners_trigger_direct_reaper == 1 -> [33].InDirectSolo
+    # New-save + replay handshake loop:
+    # cpNewPauseNode (trigger==1) -> [33].InDirectSolo AND cpRearmWaitNode (trigger==2) -> cpNewPauseNode.In
+    # Because re-arm waits for the A1 latch (trigger=2), it can never spin or double-launch.
     $cpNewPauseNode = New-PauseFactNode $cpCtx "edgerunners_trigger_direct_reaper" "Equal" 1
     $cpNewPauseId = [int]$cpNewPauseNode.Data.id
+    $cpRearmWaitNode = New-PauseFactNode $cpCtx "edgerunners_trigger_direct_reaper" "Equal" 2
+    $cpRearmWaitId = [int]$cpRearmWaitNode.Data.id
     Connect-Sockets $cpCtx $cp0Out (Get-NodeSocket $cpCtx $cpNewPauseNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpNewPauseNode "Out" "Output") $cp33InDirectSolo
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpNewPauseNode "Out" "Output") (Get-NodeSocket $cpCtx $cpRearmWaitNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpRearmWaitNode "Out" "Output") (Get-NodeSocket $cpCtx $cpNewPauseNode "In" "Input")
 
     # Existing-save hook: wrap live waiting pause [106] (fed by [108] XOR from [0].Out / [82] / [95]) in OR(q307_before_tomorrow, edgerunners_trigger_direct_reaper == 1)
     $cp106ReaperCond = New-FactsConditionObj $cpCtx "edgerunners_trigger_direct_reaper" "Equal" 1
@@ -1937,6 +1943,7 @@ try {
     Connect-Sockets $cpCtx $cp106Out (Get-NodeSocket $cpCtx $cp106CondNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "False" "Output") $cp109In
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") $cp33InDirectSolo
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") (Get-NodeSocket $cpCtx $cpRearmWaitNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") (Get-NodeSocket $cpCtx $cp106RearmNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106RearmNode "Out" "Output") $cp109In
 
@@ -1974,15 +1981,17 @@ try {
     Connect-Sockets $a1Ctx $a1_149Out1 (Get-NodeSocket $a1Ctx $a1Gate149Node "In" "Input")
     Connect-Sockets $a1Ctx (Get-NodeSocket $a1Ctx $a1Gate149Node "True" "Output") $a1_161In1
 
-    # Embedded [161] subgraph: InDirectSolo -> guards (trigger==1, q115_active==0, q115_done==0) -> latch=2 -> q115_active=1 -> conditional q115_test_def_solo=1 -> [4].InSolo
+    # Embedded [161] subgraph: InDirectSolo -> guards (trigger==1, q115_active==0) -> latch=2 -> q115_active=1 -> conditional q115_test_def_solo=1 -> CutControl([4]) -> [4].InSolo
+    # q115_done == 0 gate intentionally removed + CutControl([4]) inserted so infinite Reaper replays tear down any prior epilogue instance cleanly.
     $a1SubCtx = Build-SubgraphContext $a1Ctx $a1N161.Data.phaseGraph
     $subN4 = Get-NodeById $a1SubCtx 4
     if ($null -eq $subN4 -or $subN4.Data.phaseResource.DepotPath.'$value' -ne "base\quest\main_quests\part1\q115\q115_afterlife.questphase") {
         throw "act_1 [161] embedded [4] expected q115_afterlife.questphase."
     }
     $sub4InSolo = Get-NodeSocket $a1SubCtx $subN4 "InSolo" "Input"
-    if ($null -eq $sub4InSolo) {
-        throw "act_1 [161] embedded [4] missing InSolo Input socket."
+    $sub4CutDest = Get-NodeSocket $a1SubCtx $subN4 "CutDestination" "CutDestination"
+    if ($null -eq $sub4InSolo -or $null -eq $sub4CutDest) {
+        throw "act_1 [161] embedded [4] missing InSolo Input or CutDestination socket."
     }
 
     $subInDirectSoloNode = New-InputNode $a1SubCtx "InDirectSolo"
@@ -1991,8 +2000,6 @@ try {
     $subGuardReaperId = [int]$subGuardReaperNode.Data.id
     $subGuardQ115ActiveNode = New-ConditionNode $a1SubCtx "q115_active" "Equal" 0
     $subGuardQ115ActiveId = [int]$subGuardQ115ActiveNode.Data.id
-    $subGuardQ115DoneNode = New-ConditionNode $a1SubCtx "q115_done" "Equal" 0
-    $subGuardQ115DoneId = [int]$subGuardQ115DoneNode.Data.id
     $subLatchUsedNode = New-SetFactNode $a1SubCtx "edgerunners_trigger_direct_reaper" 2
     $subLatchUsedId = [int]$subLatchUsedNode.Data.id
     $subSetQ115ActiveNode = New-SetFactNode $a1SubCtx "q115_active" 1
@@ -2001,16 +2008,19 @@ try {
     $subGuardSoloDefId = [int]$subGuardSoloDefNode.Data.id
     $subSetSoloDefNode = New-SetFactNode $a1SubCtx "q115_test_def_solo" 1
     $subSetSoloDefId = [int]$subSetSoloDefNode.Data.id
+    $subCutAfterlifeNode = New-CutControlNode $a1SubCtx
+    $subCutAfterlifeId = [int]$subCutAfterlifeNode.Data.id
 
     Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subInDirectSoloNode "Out" "Output") (Get-NodeSocket $a1SubCtx $subGuardReaperNode "In" "Input")
     Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardReaperNode "True" "Output") (Get-NodeSocket $a1SubCtx $subGuardQ115ActiveNode "In" "Input")
-    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardQ115ActiveNode "True" "Output") (Get-NodeSocket $a1SubCtx $subGuardQ115DoneNode "In" "Input")
-    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardQ115DoneNode "True" "Output") (Get-NodeSocket $a1SubCtx $subLatchUsedNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardQ115ActiveNode "True" "Output") (Get-NodeSocket $a1SubCtx $subLatchUsedNode "In" "Input")
     Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subLatchUsedNode "Out" "Output") (Get-NodeSocket $a1SubCtx $subSetQ115ActiveNode "In" "Input")
     Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subSetQ115ActiveNode "Out" "Output") (Get-NodeSocket $a1SubCtx $subGuardSoloDefNode "In" "Input")
     Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardSoloDefNode "True" "Output") (Get-NodeSocket $a1SubCtx $subSetSoloDefNode "In" "Input")
-    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subSetSoloDefNode "Out" "Output") $sub4InSolo
-    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardSoloDefNode "False" "Output") $sub4InSolo
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subSetSoloDefNode "Out" "Output") (Get-NodeSocket $a1SubCtx $subCutAfterlifeNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subGuardSoloDefNode "False" "Output") (Get-NodeSocket $a1SubCtx $subCutAfterlifeNode "In" "Input")
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subCutAfterlifeNode "CutSource" "CutSource") $sub4CutDest
+    Connect-Sockets $a1SubCtx (Get-NodeSocket $a1SubCtx $subCutAfterlifeNode "Out" "Output") $sub4InSolo
 
     # -------------------------------------------------------------------------
     # Patch A: q115_afterlife.questphase (Direct Arasaka Tower Solo Assault Jump)
@@ -2142,6 +2152,71 @@ try {
     Connect-Sockets $aftCtx $cutSrc $aft69CutDest
     Connect-Sockets $aftCtx $cutOut $closeHanakoInactive
     Connect-Sockets $aftCtx $closeHanakoOut $aft70InSolo
+
+    # -------------------------------------------------------------------------
+    # Patch A3: q115_afterlife.questphase (Clean Repeat-Raid Exit Cut & Free-Roam Restore)
+    # -------------------------------------------------------------------------
+    $aftInSoloNode = $null
+    foreach ($n in @($aftCtx.GraphObj.Data.nodes)) {
+        if ($n.Data.'$type' -eq "questInputNodeDefinition" -and $n.Data.socketName.'$value' -eq "InSolo") {
+            $aftInSoloNode = $n
+            break
+        }
+    }
+    if ($null -eq $aftInSoloNode) {
+        throw "q115_afterlife.questphase structural assertion failed: missing InSolo input node."
+    }
+    $aftInSoloNodeId = [int]$aftInSoloNode.Data.id
+    $aftInSoloNodeOut = Get-NodeSocket $aftCtx $aftInSoloNode "Out" "Output"
+    $aft70CutDest = Get-NodeSocket $aftCtx $aftN70 "CutDestination" "CutDestination"
+    if ($null -eq $aftInSoloNodeOut -or $null -eq $aft70CutDest) {
+        throw "q115_afterlife.questphase missing expected sockets (InSolo.Out or [70].CutDestination)."
+    }
+
+    $aftRaidExtractPauseNode = New-PauseFactNode $aftCtx "edgerunners_reaper_raid_extract_done" "Equal" 1
+    $aftRaidExtractPauseId = [int]$aftRaidExtractPauseNode.Data.id
+    $aftRaidExtractPauseIn = Get-NodeSocket $aftCtx $aftRaidExtractPauseNode "In" "Input"
+    $aftRaidExtractPauseOut = Get-NodeSocket $aftCtx $aftRaidExtractPauseNode "Out" "Output"
+
+    $aftRaidExtractGuardNode = New-ConditionNode $aftCtx "edgerunners_reaper_raid_extract_done" "Equal" 1
+    $aftRaidExtractGuardId = [int]$aftRaidExtractGuardNode.Data.id
+    $aftRaidExtractLatchNode = New-SetFactNode $aftCtx "edgerunners_reaper_raid_extract_done" 2
+    $aftRaidExtractLatchId = [int]$aftRaidExtractLatchNode.Data.id
+
+    $aftRaidCut70Node = New-CutControlNode $aftCtx
+    $aftRaidCut70Id = [int]$aftRaidCut70Node.Data.id
+    $aftRaidCut70Src = Get-NodeSocket $aftCtx $aftRaidCut70Node "CutSource" "CutSource"
+
+    $aftRaidRestoreNodes = @(
+        $aftRaidExtractLatchNode,
+        $aftRaidCut70Node,
+        (New-TimePauseNode $aftCtx 0 "q115_ripperdoc"),
+        (New-ContentTokenUnblockNode $aftCtx),
+        (New-RemoveAllRestrictionsNode $aftCtx "q115_solo_tower_lobby"),
+        (New-RemoveAllRestrictionsNode $aftCtx "q115_hanako_scene"),
+        (New-RemoveAllRestrictionsNode $aftCtx "default"),
+        (New-CrowdEnableNode $aftCtx "q115_solo_lobby_elevator"),
+        (New-SetTierNode $aftCtx "Tier1_FullGameplay" 0),
+        (New-SetTier2WalkTypeNode $aftCtx "Normal"),
+        (New-TogglePrefabVariantsNode $aftCtx "#loc_arasaka_tower" @("mikoshi_port_bottom") 0),
+        (New-TogglePrefabVariantsNode $aftCtx "#loc_arasaka_tower_devices_nest" @("q115_normal_elevator") 1),
+        (New-TogglePrefabVariantsNode $aftCtx "#loc_arasaka_tower_devices_nest" @("q115_solo_elevator") 0),
+        (New-JournalEntryNode $aftCtx "quests/meta/09_solo" "gameJournalQuest" 0 0),
+        (New-SetFactNode $aftCtx "air_traffic_off" 0),
+        (New-SetFactNode $aftCtx "block_death_menu" 0),
+        (New-SetFactNode $aftCtx "q115_solo_health_tick_fx" 0),
+        (New-SetFactNode $aftCtx "q115_active" 0),
+        (New-SetFactNode $aftCtx "q115_test_def_solo" 0),
+        (New-SetFactNode $aftCtx "edgerunners_mikoshi_raid_phase" 0)
+    )
+
+    # Tap ALL solo entry paths feeding [70].InSolo in parallel into the repeat-raid exit pause barrier
+    Connect-Sockets $aftCtx $aftInSoloNodeOut $aftRaidExtractPauseIn
+    Connect-Sockets $aftCtx $closeHanakoOut $aftRaidExtractPauseIn
+    Connect-Sockets $aftCtx $aft69OutSolo $aftRaidExtractPauseIn
+    Connect-Sockets $aftCtx $aftRaidExtractPauseOut (Get-NodeSocket $aftCtx $aftRaidExtractGuardNode "In" "Input")
+    Connect-Sockets $aftCtx $aftRaidCut70Src $aft70CutDest
+    [void](Connect-LinearChain $aftCtx (Get-NodeSocket $aftCtx $aftRaidExtractGuardNode "True" "Output") $aftRaidRestoreNodes)
 
     # -------------------------------------------------------------------------
     # Patch A2: q115_00_hanako.questphase (Existing-Save Direct Reaper Hook via [40])
@@ -2578,8 +2653,89 @@ try {
     }
     Add-GraphNode $mikCtx $mikPrefabNode
 
-    # Tap [0].Out in parallel (vanilla [0]->[1] and [0]->[13] remain 100% untouched)
+    # Parallel bidirectional Smasher sync: if vanilla Mikoshi Smasher was defeated (q116_smasher_defeated == 1),
+    # sync back to edgerunners_smasher_defeated = 1 so Corpo Plaza & future Reaper runs stay consistent.
+    $mikSyncCondNode = New-ConditionNode $mikCtx "q116_smasher_defeated" "Equal" 1
+    $mikSyncCondId = [int]$mikSyncCondNode.Data.id
+    $mikSyncSetNode = New-SetFactNode $mikCtx "edgerunners_smasher_defeated" 1
+    $mikSyncSetId = [int]$mikSyncSetNode.Data.id
+
+    # -------------------------------------------------------------------------
+    # Patch C2: q115_solo_the_mikoshi.questphase (First-Run Marker & Repeat-Run Bypass)
+    # -------------------------------------------------------------------------
+    # 1) Splice SetFact(edgerunners_mikoshi_first_done = 1) onto vanilla completion chain [27].Out -> [22].In (before [11] mikoshi_out)
+    $mikN27 = Get-NodeById $mikCtx 27
+    if ($null -eq $mikN27) {
+        throw "q115_solo_the_mikoshi.questphase structural assertion failed: missing node [27]."
+    }
+    $mik27Out = Get-NodeSocket $mikCtx $mikN27 "Out" "Output"
+    if ($null -eq $mik27Out) {
+        throw "q115_solo_the_mikoshi.questphase missing expected socket [27].Out."
+    }
+    $mik27OrigDsts = Detach-SocketAll $mikCtx $mik27Out
+    if ($mik27OrigDsts.Count -lt 1) {
+        throw "q115_solo_the_mikoshi.questphase [27].Out expected >= 1 vanilla outgoing edge."
+    }
+    $mikSetFirstDoneNode = New-SetFactNode $mikCtx "edgerunners_mikoshi_first_done" 1
+    $mikSetFirstDoneId = [int]$mikSetFirstDoneNode.Data.id
+    Connect-Sockets $mikCtx $mik27Out (Get-NodeSocket $mikCtx $mikSetFirstDoneNode "In" "Input")
+    foreach ($dstSock in $mik27OrigDsts) {
+        Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikSetFirstDoneNode "Out" "Output") $dstSock
+    }
+
+    # 2) Gate vanilla [0].Out -> [1].Active & [13].q115_12d_to_mikoshi_in on edgerunners_mikoshi_first_done == 0
+    $mik0OrigDsts = Detach-SocketAll $mikCtx $mik0Out
+    if ($mik0OrigDsts.Count -lt 2) {
+        throw "q115_solo_the_mikoshi.questphase [0].Out expected >= 2 vanilla outgoing edges ([1], [13]), found $($mik0OrigDsts.Count)."
+    }
+    $mikFirstGate0Node = New-ConditionNode $mikCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $mikFirstGate0Id = [int]$mikFirstGate0Node.Data.id
+    $mikPhase0GuardNode = New-ConditionNode $mikCtx "edgerunners_mikoshi_raid_phase" "Equal" 0
+    $mikPhase0GuardId = [int]$mikPhase0GuardNode.Data.id
+    $mikSetPhase1Node = New-SetFactNode $mikCtx "edgerunners_mikoshi_raid_phase" 1
+    $mikSetPhase1Id = [int]$mikSetPhase1Node.Data.id
+
+    Connect-Sockets $mikCtx $mik0Out (Get-NodeSocket $mikCtx $mikFirstGate0Node "In" "Input")
+    foreach ($dstSock in $mik0OrigDsts) {
+        Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikFirstGate0Node "True" "Output") $dstSock
+    }
+    Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikFirstGate0Node "False" "Output") (Get-NodeSocket $mikCtx $mikPhase0GuardNode "In" "Input")
+    Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikPhase0GuardNode "True" "Output") (Get-NodeSocket $mikCtx $mikSetPhase1Node "In" "Input")
+
+    # 3) Gate [18].Out -> [13] (dev In2 path) on edgerunners_mikoshi_first_done == 0
+    $mikN18 = Get-NodeById $mikCtx 18
+    $mikFirstGate18Id = -1
+    if ($null -ne $mikN18) {
+        $mik18Out = Get-NodeSocket $mikCtx $mikN18 "Out" "Output"
+        if ($null -ne $mik18Out -and @($mik18Out.Data.connections).Count -gt 0) {
+            $mik18OrigDsts = Detach-SocketAll $mikCtx $mik18Out
+            $mikFirstGate18Node = New-ConditionNode $mikCtx "edgerunners_mikoshi_first_done" "Equal" 0
+            $mikFirstGate18Id = [int]$mikFirstGate18Node.Data.id
+            Connect-Sockets $mikCtx $mik18Out (Get-NodeSocket $mikCtx $mikFirstGate18Node "In" "Input")
+            foreach ($dstSock in $mik18OrigDsts) {
+                Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikFirstGate18Node "True" "Output") $dstSock
+            }
+        }
+    }
+
+    # 4) Defense-in-depth: gate [20].Out1 -> [14].q115_12d_mikoshi_room_in on edgerunners_mikoshi_first_done == 0
+    $mikN20 = Get-NodeById $mikCtx 20
+    if ($null -eq $mikN20) {
+        throw "q115_solo_the_mikoshi.questphase structural assertion failed: missing XOR node [20]."
+    }
+    $mik20Out = Get-ConnectedOutputSocket $mikCtx $mikN20
+    $mik20OrigDsts = Detach-SocketAll $mikCtx $mik20Out
+    $mikFirstGate20Node = New-ConditionNode $mikCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $mikFirstGate20Id = [int]$mikFirstGate20Node.Data.id
+    Connect-Sockets $mikCtx $mik20Out (Get-NodeSocket $mikCtx $mikFirstGate20Node "In" "Input")
+    foreach ($dstSock in $mik20OrigDsts) {
+        Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikFirstGate20Node "True" "Output") $dstSock
+    }
+
+    # Tap [0].Out in parallel for Patch C (Smasher sync, mikoshi_port_bottom=1, door unseal/open)
     Connect-Sockets $mikCtx $mik0Out $mikCondIn
+    Connect-Sockets $mikCtx $mik0Out (Get-NodeSocket $mikCtx $mikSyncCondNode "In" "Input")
+    Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikSyncCondNode "True" "Output") (Get-NodeSocket $mikCtx $mikSyncSetNode "In" "Input")
     Connect-Sockets $mikCtx $mikCondTrue $mikPrefabIn
     Connect-Sockets $mikCtx $mikCondTrue $mikWaitGate1In
     Connect-Sockets $mikCtx $mikWaitGate1Out $mikUnsealGate1In
@@ -3537,17 +3693,20 @@ try {
     $rtCpEdges = Build-ResolvedEdgeList $rtCpObj
     $cpHas0ToNewPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 0 -and $_.Dst.NodeId -eq $cpNewPauseId }).Count -eq 1
     $cpHasNewPauseTo33 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpNewPauseId -and $_.Dst.NodeId -eq 33 -and $_.Dst.SockName -eq "InDirectSolo" }).Count -eq 1
+    $cpHasNewPauseToRearm = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpNewPauseId -and $_.Dst.NodeId -eq $cpRearmWaitId }).Count -eq 1
+    $cpHasRearmToNewPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpRearmWaitId -and $_.Dst.NodeId -eq $cpNewPauseId }).Count -eq 1
     $rtCpN106 = Get-NodeById $rtCpCtx 106
     $rtCp106Cond = Resolve-HandleObj $rtCpCtx $rtCpN106.Data.condition
     $cp106IsOr = ($null -ne $rtCp106Cond -and $rtCp106Cond.Data.'$type' -eq "questLogicalCondition" -and $rtCp106Cond.Data.operation -eq "OR" -and @($rtCp106Cond.Data.conditions).Count -eq 2)
     $cpHas106ToCond = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 106 -and $_.Dst.NodeId -eq $cp106CondId }).Count -eq 1
     $cpHas106CondTrueTo33 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq 33 -and $_.Dst.SockName -eq "InDirectSolo" }).Count -eq 1
+    $cpHas106CondTrueToRearm = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cpRearmWaitId }).Count -eq 1
     $cpHas106CondFalseTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 109 }).Count -eq 1
     $cpHasRearmTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106RearmId -and $_.Dst.NodeId -eq 109 }).Count -eq 1
     $cpHas33To91 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 33 -and $_.Src.SockName -eq "Q115 Final Boards" -and $_.Dst.NodeId -eq 91 }).Count -eq 1
     $cpHas91To56 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 91 -and $_.Dst.NodeId -eq 56 -and $_.Dst.SockName -eq "Q115" }).Count -eq 1
-    if (-not ($cpHas0ToNewPause -and $cpHasNewPauseTo33 -and $cp106IsOr -and $cpHas106ToCond -and $cpHas106CondTrueTo33 -and $cpHas106CondFalseTo109 -and $cpHasRearmTo109 -and $cpHas33To91 -and $cpHas91To56)) {
-        throw "Round-trip cyberpunk2077.questphase verification failed (0->pause=$cpHas0ToNewPause, pause->33=$cpHasNewPauseTo33, 106OR=$cp106IsOr, 106->cond=$cpHas106ToCond, condT->33=$cpHas106CondTrueTo33, condF->109=$cpHas106CondFalseTo109, rearm->109=$cpHasRearmTo109, 33->91=$cpHas33To91, 91->56=$cpHas91To56)."
+    if (-not ($cpHas0ToNewPause -and $cpHasNewPauseTo33 -and $cpHasNewPauseToRearm -and $cpHasRearmToNewPause -and $cp106IsOr -and $cpHas106ToCond -and $cpHas106CondTrueTo33 -and $cpHas106CondTrueToRearm -and $cpHas106CondFalseTo109 -and $cpHasRearmTo109 -and $cpHas33To91 -and $cpHas91To56)) {
+        throw "Round-trip cyberpunk2077.questphase verification failed (0->pause=$cpHas0ToNewPause, pause->33=$cpHasNewPauseTo33, pause->rearm=$cpHasNewPauseToRearm, rearm->pause=$cpHasRearmToNewPause, 106OR=$cp106IsOr, 106->cond=$cpHas106ToCond, condT->33=$cpHas106CondTrueTo33, condT->rearm=$cpHas106CondTrueToRearm, condF->109=$cpHas106CondFalseTo109, rearm->109=$cpHasRearmTo109, 33->91=$cpHas33To91, 91->56=$cpHas91To56)."
     }
 
     # Verify round-tripped Patch A1: act_1.questphase + embedded [161]
@@ -3572,7 +3731,7 @@ try {
     $subVis = New-Object 'System.Collections.Generic.HashSet[int]'
     $subQ = New-Object System.Collections.Generic.Queue[int]
     [void]$subVis.Add($subInDirectSoloId); $subQ.Enqueue($subInDirectSoloId)
-    $subSawLatch2 = $false; $subSawQ115Act1 = $false; $subSawSoloDef1 = $false; $subReached4InSolo = $false
+    $subSawLatch2 = $false; $subSawQ115Act1 = $false; $subSawSoloDef1 = $false; $subSawCut4 = $false; $subCutTo4InSolo = $false; $subReached4InSolo = $false
     while ($subQ.Count -gt 0) {
         $cur = $subQ.Dequeue()
         $nObj = Get-NodeById $rtA1SubCtx $cur
@@ -3582,12 +3741,14 @@ try {
             if ($nObj.Data.type.Data.factName -eq "q115_test_def_solo" -and [int]$nObj.Data.type.Data.value -eq 1) { $subSawSoloDef1 = $true }
         }
         foreach ($e in @($rtA1SubEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($cur -eq $subCutAfterlifeId -and $e.Src.SockName -eq "CutSource" -and $e.Dst.NodeId -eq 4 -and $e.Dst.SockName -eq "CutDestination") { $subSawCut4 = $true }
+            if ($cur -eq $subCutAfterlifeId -and $e.Src.SockName -eq "Out" -and $e.Dst.NodeId -eq 4 -and $e.Dst.SockName -eq "InSolo") { $subCutTo4InSolo = $true }
             if ($e.Dst.NodeId -eq 4 -and $e.Dst.SockName -eq "InSolo") { $subReached4InSolo = $true }
             if ($subVis.Add($e.Dst.NodeId)) { $subQ.Enqueue($e.Dst.NodeId) }
         }
     }
-    if (-not ($subSawLatch2 -and $subSawQ115Act1 -and $subSawSoloDef1 -and $subReached4InSolo)) {
-        throw "Round-trip act_1 [161] embedded BFS failed (latch2=$subSawLatch2, q115Act1=$subSawQ115Act1, soloDef1=$subSawSoloDef1, reached4InSolo=$subReached4InSolo)."
+    if (-not ($subSawLatch2 -and $subSawQ115Act1 -and $subSawSoloDef1 -and $subSawCut4 -and $subCutTo4InSolo -and $subReached4InSolo)) {
+        throw "Round-trip act_1 [161] embedded BFS failed (latch2=$subSawLatch2, q115Act1=$subSawQ115Act1, soloDef1=$subSawSoloDef1, cut4=$subSawCut4, cutTo4InSolo=$subCutTo4InSolo, reached4InSolo=$subReached4InSolo)."
     }
 
     # Verify round-tripped Patch J: final_boards.questphase embedded [12] (Reaper Death Voicemail Suppression)
@@ -3658,6 +3819,92 @@ try {
     $hasCloseTo70Solo = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $closeHanakoNode.Data.id -and $_.Dst.NodeId -eq 70 -and $_.Dst.SockName -eq "InSolo" }).Count -eq 1
     if (-not ($has62ToPause -and $hasPauseToGuard -and $hasGuardTrueToMark -and $has62To69 -and $has69OutSoloTo70 -and $hasCutTo69 -and $hasCloseTo70Solo)) {
         throw "Round-trip q115_afterlife.questphase edge verification failed (62->pause=$has62ToPause, pause->guard=$hasPauseToGuard, guardTrue->mark=$hasGuardTrueToMark, 62->69=$has62To69, 69.OutSolo->70.InSolo=$has69OutSoloTo70, cut->69=$hasCutTo69, close->70.InSolo=$hasCloseTo70Solo)."
+    }
+
+    # Verify round-tripped Patch A3 (q115_afterlife clean repeat-raid exit cut & free-roam restore)
+    $rtAftCtx = Build-GraphContext $rtAftObj
+    $hasInSoloToRaidPause = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $aftInSoloNodeId -and $_.Dst.NodeId -eq $aftRaidExtractPauseId }).Count -eq 1
+    $hasCloseToRaidPause = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $closeHanakoNode.Data.id -and $_.Dst.NodeId -eq $aftRaidExtractPauseId }).Count -eq 1
+    $has69OutSoloToRaidPause = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq 69 -and $_.Src.SockName -eq "OutSolo" -and $_.Dst.NodeId -eq $aftRaidExtractPauseId }).Count -eq 1
+    $hasRaidPauseToGuard = @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $aftRaidExtractPauseId -and $_.Dst.NodeId -eq $aftRaidExtractGuardId }).Count -eq 1
+    if (-not ($hasInSoloToRaidPause -and $hasCloseToRaidPause -and $has69OutSoloToRaidPause -and $hasRaidPauseToGuard)) {
+        throw "Round-trip q115_afterlife Patch A3 entry taps failed (inSolo=$hasInSoloToRaidPause, closeHanako=$hasCloseToRaidPause, 69OutSolo=$has69OutSoloToRaidPause, pause->guard=$hasRaidPauseToGuard)."
+    }
+    $aftRaidVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qAftRaid = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $aftRaidExtractGuardId -and $_.Src.SockName -eq "True" })) {
+        if ($aftRaidVis.Add($e.Dst.NodeId)) { $qAftRaid.Enqueue($e.Dst.NodeId) }
+    }
+    $aftRaidSawCut70 = $false; $aftRaidSawTime = $false; $aftRaidSawTokens = $false; $aftRaidSawCrowd = $false
+    $aftRaidSawTier1 = $false; $aftRaidSawWalk = $false; $aftRaidSawMikoshiOff = $false; $aftRaidSawNormElevOn = $false; $aftRaidSawSoloElevOff = $false
+    $aftRaidSawJournal = $false
+    $aftRaidRestrSrcs = New-Object 'System.Collections.Generic.HashSet[string]'
+    $aftRaidFacts = New-Object 'System.Collections.Generic.HashSet[string]'
+    while ($qAftRaid.Count -gt 0) {
+        $cur = $qAftRaid.Dequeue()
+        $nObj = Get-NodeById $rtAftCtx $cur
+        if ($null -ne $nObj) {
+            $nt = $nObj.Data.'$type'
+            if ($nt -eq "questCharacterManagerNodeDefinition" -and $null -ne $nObj.Data.type -and $nObj.Data.type.Data.'$type' -match "Possesion") {
+                throw "Round-trip q115_afterlife Patch A3 MUST NOT modify playerPossesion."
+            }
+            if ($nt -eq "questTimeManagerNodeDefinition" -and [int]$nObj.Data.type.Data.pause -eq 0 -and $nObj.Data.type.Data.source.'$value' -eq "q115_ripperdoc") { $aftRaidSawTime = $true }
+            if ($nt -eq "questGameManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questContentTokenManager_NodeType" -and $nObj.Data.type.Data.subtype.Data.action -eq "UnblockAll") { $aftRaidSawTokens = $true }
+            if ($nt -eq "questGameManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questGameplayRestrictions_NodeType" -and $nObj.Data.type.Data.action -eq "RemoveAllRestrictions") { [void]$aftRaidRestrSrcs.Add([string]$nObj.Data.type.Data.source.'$value') }
+            if ($nt -eq "questCrowdManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questCrowdManagerNodeType_ControlCrowd" -and $nObj.Data.type.Data.action -eq "Enable" -and $nObj.Data.type.Data.debugSource.'$value' -eq "q115_solo_lobby_elevator") { $aftRaidSawCrowd = $true }
+            if ($nt -eq "questSceneManagerNodeDefinition") {
+                $st = $nObj.Data.type.Data.'$type'
+                if ($st -eq "questSetTier_NodeType" -and $nObj.Data.type.Data.tier -eq "Tier1_FullGameplay" -and [int]$nObj.Data.type.Data.forceEmptyHands -eq 0) { $aftRaidSawTier1 = $true }
+                if ($st -eq "questSetTier2Params_NodeType" -and $nObj.Data.type.Data.playerWalkType -eq "Normal") { $aftRaidSawWalk = $true }
+            }
+            if ($nt -eq "questWorldDataManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questTogglePrefabVariant_NodeType") {
+                foreach ($p in @($nObj.Data.type.Data.params)) {
+                    if ($p.prefabNodeRef.'$value' -eq "#loc_arasaka_tower") {
+                        foreach ($vs in @($p.variantStates)) {
+                            if ($vs.name.'$value' -eq "mikoshi_port_bottom" -and [int]$vs.show -eq 0) { $aftRaidSawMikoshiOff = $true }
+                        }
+                    }
+                    if ($p.prefabNodeRef.'$value' -eq "#loc_arasaka_tower_devices_nest") {
+                        foreach ($vs in @($p.variantStates)) {
+                            if ($vs.name.'$value' -eq "q115_normal_elevator" -and [int]$vs.show -eq 1) { $aftRaidSawNormElevOn = $true }
+                            if ($vs.name.'$value' -eq "q115_solo_elevator" -and [int]$vs.show -eq 0) { $aftRaidSawSoloElevOff = $true }
+                        }
+                    }
+                }
+            }
+            if ($nt -eq "questJournalNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questJournalQuestEntry_NodeType" -and $nObj.Data.type.Data.path.Data.realPath -eq "quests/meta/09_solo") { $aftRaidSawJournal = $true }
+            if ($nt -eq "questFactsDBManagerNodeDefinition") {
+                $fn = [string]$nObj.Data.type.Data.factName
+                $fv = [int]$nObj.Data.type.Data.value
+                if ($fn -eq "edgerunners_trigger_direct_reaper") {
+                    throw "Round-trip q115_afterlife Patch A3 MUST NOT touch edgerunners_trigger_direct_reaper."
+                }
+                [void]$aftRaidFacts.Add("$fn=$fv")
+            }
+        }
+        foreach ($e in @($rtAftEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($e.Src.SockType -eq "CutSource") {
+                if ($e.Dst.NodeId -eq 70) { $aftRaidSawCut70 = $true }
+            } elseif ($aftRaidVis.Add($e.Dst.NodeId)) {
+                $qAftRaid.Enqueue($e.Dst.NodeId)
+            }
+        }
+    }
+    if ($aftRaidVis.Contains(99)) {
+        throw "Round-trip q115_afterlife Patch A3 BFS MUST NOT reach [99] (mikoshi_out)."
+    }
+    foreach ($reqRestr in @("q115_solo_tower_lobby", "q115_hanako_scene", "default")) {
+        if (-not $aftRaidRestrSrcs.Contains($reqRestr)) {
+            throw "Round-trip q115_afterlife Patch A3 missing RemoveAllRestrictions for '$reqRestr'."
+        }
+    }
+    foreach ($reqFact in @("edgerunners_reaper_raid_extract_done=2", "air_traffic_off=0", "block_death_menu=0", "q115_solo_health_tick_fx=0", "q115_active=0", "q115_test_def_solo=0", "edgerunners_mikoshi_raid_phase=0")) {
+        if (-not $aftRaidFacts.Contains($reqFact)) {
+            throw "Round-trip q115_afterlife Patch A3 missing fact reset '$reqFact' (found: $($aftRaidFacts -join ','))."
+        }
+    }
+    if (-not ($aftRaidSawCut70 -and $aftRaidSawTime -and $aftRaidSawTokens -and $aftRaidSawCrowd -and $aftRaidSawTier1 -and $aftRaidSawWalk -and $aftRaidSawMikoshiOff -and $aftRaidSawNormElevOn -and $aftRaidSawSoloElevOff -and $aftRaidSawJournal)) {
+        throw "Round-trip q115_afterlife Patch A3 missing restore steps (cut70=$aftRaidSawCut70, time=$aftRaidSawTime, tokens=$aftRaidSawTokens, crowd=$aftRaidSawCrowd, tier1=$aftRaidSawTier1, walk=$aftRaidSawWalk, mikOff=$aftRaidSawMikoshiOff, normElev=$aftRaidSawNormElevOn, soloElev=$aftRaidSawSoloElevOff, journal=$aftRaidSawJournal)."
     }
 
     # Verify round-tripped q115_00_hanako.questphase
@@ -3759,8 +4006,60 @@ try {
     $rtMikCtx = Build-GraphContext $rtMikObj
     $rtMikEdges = Build-ResolvedEdgeList $rtMikObj
     $mik0Targets = @($rtMikEdges | Where-Object { $_.Src.NodeId -eq 0 } | ForEach-Object { $_.Dst.NodeId })
-    if (($mik0Targets -notcontains 1) -or ($mik0Targets -notcontains 13) -or ($mik0Targets -notcontains $mikCondId)) {
-        throw "Round-trip q115_solo_the_mikoshi [0].Out targets mismatch (found: $($mik0Targets -join ','); expected 1, 13, $mikCondId)."
+    if (($mik0Targets -notcontains $mikFirstGate0Id) -or ($mik0Targets -notcontains $mikCondId) -or ($mik0Targets -notcontains $mikSyncCondId) -or ($mik0Targets -contains 1) -or ($mik0Targets -contains 13)) {
+        throw "Round-trip q115_solo_the_mikoshi [0].Out targets mismatch (found: $($mik0Targets -join ','); expected $mikFirstGate0Id, $mikCondId, $mikSyncCondId and NOT direct 1/13)."
+    }
+    # Verify Patch C2 first-run (True) vs repeat-run (False) BFS isolation
+    $mikFirstVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qMikFirst = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtMikEdges | Where-Object { $_.Src.NodeId -eq $mikFirstGate0Id -and $_.Src.SockName -eq "True" })) {
+        if ($mikFirstVis.Add($e.Dst.NodeId)) { $qMikFirst.Enqueue($e.Dst.NodeId) }
+    }
+    while ($qMikFirst.Count -gt 0) {
+        $cur = $qMikFirst.Dequeue()
+        foreach ($e in @($rtMikEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($cur -eq $mikFirstGate20Id -and $e.Src.SockName -ne "True") { continue }
+            if ($mikFirstVis.Add($e.Dst.NodeId)) { $qMikFirst.Enqueue($e.Dst.NodeId) }
+        }
+    }
+    foreach ($reqFirstNode in @(1, 13, 14, $mikSetFirstDoneId, 11)) {
+        if (-not $mikFirstVis.Contains($reqFirstNode)) {
+            throw "Round-trip q115_solo_the_mikoshi Patch C2 first-run (True) BFS missing required node [$reqFirstNode]."
+        }
+    }
+    $rtMikFirstDoneObj = Get-NodeById $rtMikCtx $mikSetFirstDoneId
+    if ($null -eq $rtMikFirstDoneObj -or $rtMikFirstDoneObj.Data.type.Data.factName -ne "edgerunners_mikoshi_first_done" -or [int]$rtMikFirstDoneObj.Data.type.Data.value -ne 1) {
+        throw "Round-trip q115_solo_the_mikoshi Patch C2 SetFact(edgerunners_mikoshi_first_done=1) node [$mikSetFirstDoneId] mismatch."
+    }
+
+    $mikRepeatVis = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qMikRep = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtMikEdges | Where-Object { $_.Src.NodeId -eq $mikFirstGate0Id -and $_.Src.SockName -eq "False" })) {
+        if ($mikRepeatVis.Add($e.Dst.NodeId)) { $qMikRep.Enqueue($e.Dst.NodeId) }
+    }
+    while ($qMikRep.Count -gt 0) {
+        $cur = $qMikRep.Dequeue()
+        foreach ($e in @($rtMikEdges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($mikRepeatVis.Add($e.Dst.NodeId)) { $qMikRep.Enqueue($e.Dst.NodeId) }
+        }
+    }
+    if (-not $mikRepeatVis.Contains($mikSetPhase1Id)) {
+        throw "Round-trip q115_solo_the_mikoshi Patch C2 repeat (False) BFS missing SetFact(edgerunners_mikoshi_raid_phase=1) [$mikSetPhase1Id]."
+    }
+    $rtMikPhase1Obj = Get-NodeById $rtMikCtx $mikSetPhase1Id
+    if ($null -eq $rtMikPhase1Obj -or $rtMikPhase1Obj.Data.type.Data.factName -ne "edgerunners_mikoshi_raid_phase" -or [int]$rtMikPhase1Obj.Data.type.Data.value -ne 1) {
+        throw "Round-trip q115_solo_the_mikoshi Patch C2 SetFact(edgerunners_mikoshi_raid_phase=1) node [$mikSetPhase1Id] mismatch."
+    }
+    foreach ($forbRepNode in @(1, 13, 14, 15, 28, 11)) {
+        if ($mikRepeatVis.Contains($forbRepNode)) {
+            throw "Round-trip q115_solo_the_mikoshi Patch C2 repeat (False) BFS MUST NOT reach vanilla node [$forbRepNode]."
+        }
+    }
+    $mikHasSyncEdge = @($rtMikEdges | Where-Object { $_.Src.NodeId -eq $mikSyncCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $mikSyncSetId }).Count -eq 1
+    $mikSyncSetObj = Get-NodeById $rtMikCtx $mikSyncSetId
+    $mikSyncSetOk = ($null -ne $mikSyncSetObj -and $mikSyncSetObj.Data.'$type' -eq "questFactsDBManagerNodeDefinition" -and $mikSyncSetObj.Data.type.Data.factName -eq "edgerunners_smasher_defeated" -and [int]$mikSyncSetObj.Data.type.Data.value -eq 1)
+    if (-not ($mikHasSyncEdge -and $mikSyncSetOk)) {
+        throw "Round-trip q115_solo_the_mikoshi Smasher bidirectional sync verification failed (edge=$mikHasSyncEdge, setOk=$mikSyncSetOk)."
     }
     $mikTrueVisited = New-Object 'System.Collections.Generic.HashSet[int]'
     $mq = New-Object System.Collections.Generic.Queue[int]

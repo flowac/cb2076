@@ -67,6 +67,7 @@ public final class EdgerunnersFacts {
   public static func RebeccaDead() -> CName { return n"edgerunners_rebecca_dead"; }
   public static func LucyDead() -> CName { return n"edgerunners_lucy_dead"; }
   public static func MaineDead() -> CName { return n"edgerunners_maine_dead"; }
+  public static func FalcoDead() -> CName { return n"edgerunners_falco_dead"; }
   public static func KiwiTrackerAccepted() -> CName { return n"edgerunners_kiwi_tracker_accepted"; }
   public static func KiwiTrackerDeclined() -> CName { return n"edgerunners_kiwi_tracker_declined"; }
   public static func ConstructionNcpdDone() -> CName { return n"edgerunners_construction_ncpd_done"; }
@@ -179,6 +180,37 @@ public final class EdgerunnersFacts {
   public static func Q203LeftAfterlife() -> CName { return n"edgerunners_q203_left_afterlife"; }
   public static func Q204OptOut() -> CName { return n"edgerunners_q204_opt_out"; }
   public static func EpilogueFreeroamRestored() -> CName { return n"edgerunners_epilogue_freeroam_restored"; }
+
+  // --- 9 INT Scav Test, 1-Day Post-Test Wait, Panam Motel Hangout & Mortal Ozob ---
+  public static func ScavTestDone() -> CName { return n"edgerunners_scav_test_done"; }
+  public static func PostTestWaitActive() -> CName { return n"edgerunners_post_test_wait_active"; }
+  public static func PostTestTargetDay() -> CName { return n"edgerunners_post_test_target_day"; }
+  public static func PostTestTargetSec() -> CName { return n"edgerunners_post_test_target_sec"; }
+  public static func PostTestPanamSent() -> CName { return n"edgerunners_post_test_panam_sent"; }
+  public static func PostTestKiwiApologySent() -> CName { return n"edgerunners_post_test_kiwi_apology_sent"; }
+  public static func PanamMotelHangoutActive() -> CName { return n"edgerunners_panam_motel_hangout_active"; }
+  public static func OzobDead() -> CName { return n"edgerunners_ozob_dead"; }
+
+  // --- Ozob Romance Partner (Native SMS + 5-Apartment Hangout) ---
+  public static func OzobMotelSurvived() -> CName { return n"edgerunners_ozob_motel_survived"; }
+  public static func OzobRomanceUnlocked() -> CName { return n"edgerunners_ozob_romance_unlocked"; }
+  public static func OzobRomanceActive() -> CName { return n"edgerunners_ozob_romance_active"; }
+  public static func OzobHangoutStage() -> CName { return n"edgerunners_ozob_hangout_stage"; }
+  public static func OzobAptIdx() -> CName { return n"edgerunners_ozob_apt_idx"; }
+  public static func OzobVisitCount() -> CName { return n"edgerunners_ozob_visit_count"; }
+  public static func OzobCdSet() -> CName { return n"edgerunners_ozob_cd_set"; }
+  public static func OzobCdDay() -> CName { return n"edgerunners_ozob_cd_day"; }
+  public static func OzobCdSec() -> CName { return n"edgerunners_ozob_cd_sec"; }
+
+  // --- Corpo Plaza -> Sunset Motel Transit & Reunion Hangout ---
+  public static func CrewArrivedMotel() -> CName { return n"edgerunners_crew_arrived_motel"; }
+  public static func GetawaySuvDestroyed() -> CName { return n"edgerunners_getaway_suv_destroyed"; }
+
+  // --- Repeat Arasaka Data-Heist Raid & Clean Self-Extraction ---
+  public static func MikoshiFirstDone() -> CName { return n"edgerunners_mikoshi_first_done"; }
+  public static func MikoshiRaidCount() -> CName { return n"edgerunners_mikoshi_raid_count"; }
+  public static func MikoshiRaidPhase() -> CName { return n"edgerunners_mikoshi_raid_phase"; }
+  public static func ReaperRaidExtractDone() -> CName { return n"edgerunners_reaper_raid_extract_done"; }
 }
 
 // =============================================================================
@@ -394,8 +426,13 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.m_sessionInitialized = false;
 
     this.BackfillDavidStatusFacts();
+    EdgerunnersStateSystem.SyncMikoshiFirstDoneBackfill(this.GetQuestsSystem());
     this.SyncPostMikoshiJohnnySuppression();
     this.SyncDeadRomanceStayDeadState();
+    this.SyncOzobStayDeadState();
+    if this.GetFact(n"q116_smasher_defeated") >= 1 && this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 0 {
+      this.RecordSmasherDeadGlobally();
+    }
 
     let gi: GameInstance = this.GetGameInstance();
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
@@ -413,6 +450,21 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       && this.GetFact(EdgerunnersFacts.DavidDead()) == 0
       && this.GetFact(EdgerunnersFacts.DavidStatus()) < 4 {
       this.SetFact(EdgerunnersFacts.DavidStatus(), 4);
+    }
+  }
+
+  public static func SyncMikoshiFirstDoneBackfill(qs: ref<QuestsSystem>) -> Void {
+    if !IsDefined(qs) {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0 {
+      if qs.GetFact(n"q115_done") >= 1
+        || qs.GetFact(n"q115_did_it_solo") >= 1
+        || qs.GetFact(EdgerunnersFacts.Q203OptOut()) >= 1
+        || qs.GetFact(EdgerunnersFacts.Q204OptOut()) >= 1
+        || qs.GetFact(EdgerunnersFacts.MikoshiRaidCount()) >= 1 {
+        qs.SetFact(EdgerunnersFacts.MikoshiFirstDone(), 1);
+      }
     }
   }
 
@@ -454,10 +506,15 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
     // Backfill legacy saves before computing derived facts.
     this.BackfillDavidStatusFacts();
+    EdgerunnersStateSystem.SyncMikoshiFirstDoneBackfill(this.GetQuestsSystem());
 
     // Recompute all derived q115 / credits / Embers trap facts from current state.
     this.SyncRooftopAndCreditsFacts();
     this.SyncDeadRomanceStayDeadState();
+    this.SyncOzobStayDeadState();
+    if this.GetFact(n"q116_smasher_defeated") >= 1 && this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 0 {
+      this.RecordSmasherDeadGlobally();
+    }
 
     // Defensive re-arm: if a save somehow occurred during an active countdown, resume from facts.
     if this.GetFact(EdgerunnersFacts.BadlandsExtractionActive()) == 1
@@ -818,6 +875,18 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       fb.ShowAllyKiaBanner("MAINE", false);
     }
     this.DebugLog("Maine killed in action.");
+  }
+
+  public func RecordFalcoDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.FalcoDead()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.FalcoDead(), 1);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(fb) {
+      fb.ShowAllyKiaBanner("FALCO", false);
+    }
+    this.DebugLog("Falco killed in action.");
   }
 
   public func RecordKiwiTrackerDecision(accepted: Bool) -> Void {
@@ -1223,6 +1292,11 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public static func IsDeadRomanceContactId(gi: GameInstance, contactId: String) -> Bool {
+    let lower: String = StrLower(contactId);
+    if (Equals(lower, "ozob") || StrContains(lower, "ozob"))
+      && EdgerunnersStateSystem.IsOzobDeadStatic(gi) {
+      return true;
+    }
     let romance: EdgerunnersRomanceId;
     if !EdgerunnersStateSystem.ResolveRomanceByContactId(contactId, romance) {
       return false;
@@ -1511,6 +1585,126 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       if riverDead { this.DeactivateJournalDescendants(jm, mq055Quest, 0, "river_"); }
       if kerryDead { this.DeactivateJournalDescendants(jm, mq055Quest, 0, "kerry_"); }
     }
+  }
+
+  public const func IsOzobDead() -> Bool {
+    return this.GetFact(EdgerunnersFacts.OzobDead()) == 1;
+  }
+
+  public static func IsOzobDeadStatic(gi: GameInstance) -> Bool {
+    if !GameInstance.IsValid(gi) {
+      return false;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    return IsDefined(qs) && qs.GetFact(EdgerunnersFacts.OzobDead()) == 1;
+  }
+
+  public func RecordOzobDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.OzobDead()) == 1 {
+      this.SyncOzobStayDeadState();
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.OzobDead(), 1);
+    this.SetFact(n"mq025_ozob_exploded", 1);
+    this.SetFact(n"mq035_done", 1);
+    this.SetFact(n"mq035_ow_despawn", 1);
+    this.SetFact(EdgerunnersFacts.OzobRomanceActive(), 0);
+    this.SetFact(EdgerunnersFacts.OzobHangoutStage(), 0);
+    this.SetFact(EdgerunnersFacts.OzobAptIdx(), -1);
+    this.SetFact(EdgerunnersFacts.OzobCdSet(), 0);
+    this.SetFact(EdgerunnersFacts.OzobCdDay(), 0);
+    this.SetFact(EdgerunnersFacts.OzobCdSec(), 0);
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.OnOzobDiedCleanup();
+    }
+    this.SyncOzobStayDeadState();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(fb) {
+      fb.ShowAllyKiaBanner("OZOB", false);
+    }
+    this.DebugLog("Ozob died -> persisted edgerunners_ozob_dead=1 + mq025/mq035 stay-dead facts + failed Ozob romance hangout.");
+  }
+
+  private func ForceFailOrHideJournalEntry(jm: ref<JournalManager>, path: String, className: String, failIfActive: Bool) -> Void {
+    if !IsDefined(jm) {
+      return;
+    }
+    let entry: wref<JournalEntry> = jm.GetEntryByString(path, className);
+    if !IsDefined(entry) {
+      return;
+    }
+    let state: gameJournalEntryState = jm.GetEntryState(entry);
+    if Equals(state, gameJournalEntryState.Active) {
+      this.UntrackIfEntryOrAncestorTracked(jm, entry);
+      let targetState: gameJournalEntryState = failIfActive ? gameJournalEntryState.Failed : gameJournalEntryState.Inactive;
+      jm.ChangeEntryState(path, className, targetState, JournalNotifyOption.DoNotNotify);
+    } else if !failIfActive && !Equals(state, gameJournalEntryState.Inactive) {
+      jm.ChangeEntryState(path, className, gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+    }
+  }
+
+  public func SyncOzobStayDeadState() -> Void {
+    if this.GetFact(EdgerunnersFacts.OzobDead()) != 1 {
+      return;
+    }
+    this.SetFact(n"mq025_ozob_exploded", 1);
+    this.SetFact(n"mq035_done", 1);
+    this.SetFact(n"mq035_ow_despawn", 1);
+    this.SetFact(EdgerunnersFacts.OzobRomanceActive(), 0);
+    this.SetFact(EdgerunnersFacts.OzobHangoutStage(), 0);
+    this.SetFact(EdgerunnersFacts.OzobAptIdx(), -1);
+    this.SetFact(EdgerunnersFacts.OzobCdSet(), 0);
+    this.SetFact(EdgerunnersFacts.OzobCdDay(), 0);
+    this.SetFact(EdgerunnersFacts.OzobCdSec(), 0);
+
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSys) {
+      encSys.OnOzobDiedCleanup();
+    }
+
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(this.GetGameInstance());
+    if !IsDefined(jm) {
+      return;
+    }
+
+    // Fail/hide Beat on the Brat: Pacifica + sub-objectives + finder + POI.
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq025_06_pacifica/pacifica/06_talk_announcer", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq025_06_pacifica/pacifica/06_talk_ozob", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq025_06_pacifica/pacifica/06_pacifica_fight", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq025_06_pacifica/pacifica/06_fight_ozob", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq025_06_pacifica", "gameJournalQuest", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq025_psycho_brawl/find_fights/find_pacifica", "gameJournalQuestObjective", false);
+    this.ForceFailOrHideJournalEntry(jm, "points_of_interest/minor_quests/mq025_pacifica_start", "gameJournalPointOfInterestMappin", false);
+
+    // Fail/hide Send in the Clowns (mq035_ozob) + sub-objectives.
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/00_call_ozob", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/02_meet_ozob", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/03_drive_to_casino", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/04_wait", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/05_drive_to_ambush", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/06_kill_enemies", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/07_talk_ozob", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/wait_for_ozob_to_get_in_car", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/return_to_car", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob/mq035_ozob/honk", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/minor_quest/mq035_ozob", "gameJournalQuest", true);
+
+    // Fail/hide Ozob Romance apartment hangout quest + sub-objectives.
+    this.ForceFailOrHideJournalEntry(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective", true);
+    this.ForceFailOrHideJournalEntry(jm, "quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest", true);
+
+    // Deactivate Ozob Romance SMS conversation/choices and hide Ozob phone contact.
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance/ch_ozob_invite_reply/reply_ozob_come_over", "gameJournalPhoneChoiceEntry", false);
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance/ch_ozob_invite_reply/reply_ozob_not_now", "gameJournalPhoneChoiceEntry", false);
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance/ch_ozob_invite_reply", "gameJournalPhoneChoiceGroup", false);
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance/msg_ozob_invite", "gameJournalPhoneMessage", false);
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance/msg_ozob_on_my_way", "gameJournalPhoneMessage", false);
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance/msg_ozob_raincheck", "gameJournalPhoneMessage", false);
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance/msg_ozob_followup", "gameJournalPhoneMessage", false);
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance", "gameJournalPhoneConversation", false);
+    this.ForceFailOrHideJournalEntry(jm, "contacts/ozob", "gameJournalContact", false);
   }
 
   public func RecordWeylandCrashDeath() -> Void {
@@ -1905,6 +2099,17 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       encSys.RefreshWorldProgressionWatches();
     }
     this.DebugLog("Corpo Plaza Smasher retreat recorded -> Embers Devil trap armed.");
+  }
+
+  // Bidirectional Smasher sync (Mikoshi-first safe): marks Smasher dead globally WITHOUT
+  // setting CorpoPlazaResolved or SmasherAttempted so edgerunners_2076 never completes prematurely.
+  public func RecordSmasherDeadGlobally() -> Void {
+    if this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.SmasherDefeated(), 1);
+    this.SyncRooftopAndCreditsFacts();
+    this.DebugLog("Adam Smasher killed globally (Mikoshi/world) -> edgerunners_smasher_defeated=1 (CorpoPlazaResolved untouched).");
   }
 
   public func RecordSmasherDefeated() -> Void {
@@ -2306,6 +2511,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.RebeccaDead(), 0);
     this.SetFact(EdgerunnersFacts.LucyDead(), 0);
     this.SetFact(EdgerunnersFacts.MaineDead(), 0);
+    this.SetFact(EdgerunnersFacts.FalcoDead(), 0);
     this.SetFact(EdgerunnersFacts.KiwiTrackerAccepted(), 0);
     this.SetFact(EdgerunnersFacts.KiwiTrackerDeclined(), 0);
     this.SetFact(EdgerunnersFacts.ConstructionNcpdDone(), 0);
@@ -2399,6 +2605,29 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.AptRaidCdSet(), 0);
     this.SetFact(EdgerunnersFacts.AptRaidCdDay(), 0);
     this.SetFact(EdgerunnersFacts.AptRaidCdSec(), 0);
+    this.SetFact(EdgerunnersFacts.ScavTestDone(), 0);
+    this.SetFact(EdgerunnersFacts.PostTestWaitActive(), 0);
+    this.SetFact(EdgerunnersFacts.PostTestTargetDay(), 0);
+    this.SetFact(EdgerunnersFacts.PostTestTargetSec(), 0);
+    this.SetFact(EdgerunnersFacts.PostTestPanamSent(), 0);
+    this.SetFact(EdgerunnersFacts.PostTestKiwiApologySent(), 0);
+    this.SetFact(EdgerunnersFacts.PanamMotelHangoutActive(), 0);
+    this.SetFact(EdgerunnersFacts.OzobDead(), 0);
+    this.SetFact(EdgerunnersFacts.OzobMotelSurvived(), 0);
+    this.SetFact(EdgerunnersFacts.OzobRomanceUnlocked(), 0);
+    this.SetFact(EdgerunnersFacts.OzobRomanceActive(), 0);
+    this.SetFact(EdgerunnersFacts.OzobHangoutStage(), 0);
+    this.SetFact(EdgerunnersFacts.OzobAptIdx(), -1);
+    this.SetFact(EdgerunnersFacts.OzobVisitCount(), 0);
+    this.SetFact(EdgerunnersFacts.OzobCdSet(), 0);
+    this.SetFact(EdgerunnersFacts.OzobCdDay(), 0);
+    this.SetFact(EdgerunnersFacts.OzobCdSec(), 0);
+    this.SetFact(EdgerunnersFacts.CrewArrivedMotel(), 0);
+    this.SetFact(EdgerunnersFacts.GetawaySuvDestroyed(), 0);
+    this.SetFact(EdgerunnersFacts.MikoshiFirstDone(), 0);
+    this.SetFact(EdgerunnersFacts.MikoshiRaidCount(), 0);
+    this.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 0);
+    this.SetFact(EdgerunnersFacts.ReaperRaidExtractDone(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 
