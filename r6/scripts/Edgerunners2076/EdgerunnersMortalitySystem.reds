@@ -1102,6 +1102,88 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
   }
 
+  public static func SweepWeaponBlockingRestrictions(gi: GameInstance, player: ref<GameObject>, sourceLabel: String) -> Int32 {
+    if !GameInstance.IsValid(gi) || !IsDefined(player) {
+      return 0;
+    }
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if !IsDefined(ses) {
+      return 0;
+    }
+    let pid: EntityID = player.GetEntityID();
+    let mounted: Bool = VehicleComponent.IsMountedToVehicle(gi, player);
+    let applied: array<ref<StatusEffect>>;
+    ses.GetAppliedEffects(pid, applied);
+    let removed: Int32 = 0;
+    let i: Int32 = 0;
+    while i < ArraySize(applied) {
+      let eff: ref<StatusEffect> = applied[i];
+      if IsDefined(eff) && IsDefined(eff.GetRecord()) {
+        let rec: ref<StatusEffect_Record> = eff.GetRecord();
+        let recID: TweakDBID = rec.GetID();
+        if recID != t"BaseStatusEffect.Braindance"
+          && recID != t"BaseStatusEffect.CyberspacePresence"
+          && !rec.GameplayTagsContains(n"Berserk")
+          && !rec.GameplayTagsContains(n"VehicleScene") {
+          let isBaseBlock: Bool = rec.GameplayTagsContains(n"NoCombat")
+            || rec.GameplayTagsContains(n"NoWeapons")
+            || rec.GameplayTagsContains(n"Fists")
+            || rec.GameplayTagsContains(n"Melee");
+          let isVehicleWeaponBlock: Bool = !mounted
+            && (rec.GameplayTagsContains(n"OneHandedFirearms")
+              || rec.GameplayTagsContains(n"DriverCombatFirearms")
+              || rec.GameplayTagsContains(n"DriverCombatBikeWeapons"));
+          if isBaseBlock || isVehicleWeaponBlock {
+            ses.RemoveStatusEffect(pid, recID, 999u);
+            removed += 1;
+            FTLog(s"[Edgerunners2076:WeaponUnlock] Stripped \(TDBID.ToStringDEBUG(recID)) via \(sourceLabel).");
+          }
+        }
+      }
+      i += 1;
+    }
+    return removed;
+  }
+
+  public static func LogActivePlayerStatusEffects(gi: GameInstance, player: ref<GameObject>, context: String) -> Void {
+    if !GameInstance.IsValid(gi) || !IsDefined(player) {
+      return;
+    }
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let sceneTier: Int32 = IsDefined(playerPuppet) ? PlayerPuppet.GetSceneTier(playerPuppet) : -1;
+    let inBypass: Bool = EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, player);
+    let lockout: Bool = EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi);
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    let listStr: String = "";
+    if IsDefined(ses) {
+      let applied: array<ref<StatusEffect>>;
+      ses.GetAppliedEffects(player.GetEntityID(), applied);
+      let i: Int32 = 0;
+      while i < ArraySize(applied) {
+        let eff: ref<StatusEffect> = applied[i];
+        if IsDefined(eff) && IsDefined(eff.GetRecord()) {
+          let rec: ref<StatusEffect_Record> = eff.GetRecord();
+          let tagStr: String = "";
+          let tags: array<CName> = rec.GameplayTags();
+          let ti: Int32 = 0;
+          while ti < ArraySize(tags) {
+            if NotEquals(tagStr, "") {
+              tagStr += ",";
+            }
+            tagStr += NameToString(tags[ti]);
+            ti += 1;
+          }
+          if NotEquals(listStr, "") {
+            listStr += "; ";
+          }
+          listStr += s"\(TDBID.ToStringDEBUG(rec.GetID()))[\(tagStr)]";
+        }
+        i += 1;
+      }
+    }
+    FTLog(s"[Edgerunners2076:WeaponUnlock] \(context): sceneTier=\(sceneTier) inBypass=\(inBypass) lockout=\(lockout) effects=[\(listStr)]");
+  }
+
   public static func SweepTrackedJohnnyHolograms(gi: GameInstance) -> Void {
     if !GameInstance.IsValid(gi) || !EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
       return;
@@ -2273,15 +2355,78 @@ private func OnEnterSafeZone() -> Void {
 protected cb func OnStatusEffectApplied(evt: ref<ApplyStatusEffectEvent>) -> Bool {
   let result: Bool = wrappedMethod(evt);
   if IsDefined(evt) && IsDefined(evt.staticData) {
-    let effID: TweakDBID = evt.staticData.GetID();
+    let rec: ref<StatusEffect_Record> = evt.staticData;
+    let effID: TweakDBID = rec.GetID();
     let gi: GameInstance = this.GetGame();
-    if (effID == t"GameplayRestriction.NoCombat" || effID == t"GameplayRestriction.NoWeapons")
+    let isExact: Bool = effID == t"GameplayRestriction.NoCombat" || effID == t"GameplayRestriction.NoWeapons";
+    let isTaggedBlock: Bool = rec.GameplayTagsContains(n"GameplayRestriction")
+      && (rec.GameplayTagsContains(n"NoWeapons")
+        || rec.GameplayTagsContains(n"NoCombat")
+        || rec.GameplayTagsContains(n"Fists")
+        || rec.GameplayTagsContains(n"Melee"));
+    if (isExact || isTaggedBlock)
+      && effID != t"BaseStatusEffect.Braindance"
+      && effID != t"BaseStatusEffect.CyberspacePresence"
+      && !rec.GameplayTagsContains(n"Berserk")
+      && !rec.GameplayTagsContains(n"VehicleScene")
+      && !VehicleComponent.IsMountedToVehicle(gi, this)
       && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi)
       && EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassArea(gi, this) {
-      StatusEffectHelper.RemoveStatusEffect(this, effID);
+      StatusEffectHelper.RemoveStatusEffect(this, effID, 999u);
+      FTLog(s"[Edgerunners2076:WeaponUnlock] OnStatusEffectApplied stripped \(TDBID.ToStringDEBUG(effID)) in safe-zone bypass.");
     }
   }
   return result;
+}
+
+@wrapMethod(EquipmentSystemPlayerData)
+public func CheckWeaponAgainstGameplayRestrictions(weaponItem: ItemID, opt suppressDriverWarnings: Bool, opt isLeftWeapon: Bool) -> Bool {
+  let canBypass: Bool = false;
+  let gi: GameInstance;
+  if IsDefined(this.m_owner) {
+    gi = this.m_owner.GetGame();
+    let inBypass: Bool = EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, this.m_owner);
+    let lockout: Bool = EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi);
+    let mounted: Bool = VehicleComponent.IsMountedToVehicle(gi, this.m_owner);
+    let hasBerserk: Bool = StatusEffectSystem.ObjectHasStatusEffectWithTag(this.m_owner, n"Berserk");
+    let hasProtectedScene: Bool = StatusEffectSystem.ObjectHasStatusEffect(this.m_owner, t"BaseStatusEffect.Braindance")
+      || StatusEffectSystem.ObjectHasStatusEffect(this.m_owner, t"BaseStatusEffect.CyberspacePresence")
+      || StatusEffectSystem.ObjectHasStatusEffectWithTag(this.m_owner, n"VehicleScene");
+    canBypass = inBypass && !lockout && !mounted && !hasBerserk && !hasProtectedScene;
+    if canBypass {
+      EdgerunnersMortalitySystem.SweepWeaponBlockingRestrictions(gi, this.m_owner, "CheckWeapon");
+    }
+  }
+  let allowed: Bool = wrappedMethod(weaponItem, suppressDriverWarnings, isLeftWeapon);
+  if !allowed && IsDefined(this.m_owner) {
+    let itemRecStr: String = TDBID.ToStringDEBUG(ItemID.GetTDBID(weaponItem));
+    EdgerunnersMortalitySystem.LogActivePlayerStatusEffects(gi, this.m_owner, s"CheckWeaponBlocked(\(itemRecStr))");
+    if canBypass && !isLeftWeapon {
+      return true;
+    }
+  }
+  return allowed;
+}
+
+@wrapMethod(UpperBodyEventsTransition)
+protected func QueueActionBlocked(scriptInterface: ref<StateGameScriptInterface>) -> Void {
+  if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
+    let owner: ref<GameObject> = scriptInterface.executionOwner;
+    let gi: GameInstance = owner.GetGame();
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, owner) {
+      EdgerunnersMortalitySystem.LogActivePlayerStatusEffects(gi, owner, "QueueActionBlocked");
+      if !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi)
+        && !VehicleComponent.IsMountedToVehicle(gi, owner)
+        && !StatusEffectSystem.ObjectHasStatusEffectWithTag(owner, n"Berserk")
+        && !StatusEffectSystem.ObjectHasStatusEffect(owner, t"BaseStatusEffect.Braindance")
+        && !StatusEffectSystem.ObjectHasStatusEffect(owner, t"BaseStatusEffect.CyberspacePresence")
+        && !StatusEffectSystem.ObjectHasStatusEffectWithTag(owner, n"VehicleScene") {
+        EdgerunnersMortalitySystem.SweepWeaponBlockingRestrictions(gi, owner, "QueueActionBlocked");
+        return;
+      }
+    }
+  }
+  wrappedMethod(scriptInterface);
 }
 
 // =============================================================================
@@ -2302,6 +2447,33 @@ protected const func IsNoCombatActionsForced(const scriptInterface: ref<StateGam
     }
   }
   return wrappedMethod(scriptInterface);
+}
+
+@wrapMethod(WeaponReadyListenerTransition)
+protected func UpdateWeaponReadyListenerReturnValue() -> Void {
+  wrappedMethod();
+  if !this.m_beingCreated && !this.m_weaponReadyListenerReturnValue && IsDefined(this.m_executionOwner) {
+    let hasNonSafeBlocker: Bool = (this.m_isVaulting && !this.m_canWeaponShootWhileVaulting)
+      || (this.m_isDodging && !this.m_canShootWhileDodging)
+      || this.m_hasStatusEffectVehicleScene
+      || this.m_hasStunnedStatusEffect
+      || this.m_isInTakedown
+      || this.m_isUsingCombatGadget
+      || this.m_hasJamStatusEffect
+      || (!this.m_canWeaponShootWhileSliding && this.m_isSliding);
+    if !hasNonSafeBlocker {
+      let gi: GameInstance = this.m_executionOwner.GetGame();
+      let playerPuppet: ref<PlayerPuppet> = this.m_executionOwner as PlayerPuppet;
+      if IsDefined(playerPuppet)
+        && PlayerPuppet.GetSceneTier(playerPuppet) <= 2
+        && EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, this.m_executionOwner)
+        && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi)
+        && !StatusEffectSystem.ObjectHasStatusEffect(this.m_executionOwner, t"BaseStatusEffect.Braindance")
+        && !StatusEffectSystem.ObjectHasStatusEffect(this.m_executionOwner, t"BaseStatusEffect.CyberspacePresence") {
+        this.m_weaponReadyListenerReturnValue = true;
+      }
+    }
+  }
 }
 
 @wrapMethod(DefaultTransition)

@@ -11353,7 +11353,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(ps) {
       return false;
     }
-    return EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, ps.GetLocalPlayerMainGameObject());
+    let controlled: ref<GameObject> = ps.GetLocalPlayerControlledGameObject();
+    let targetPlayer: ref<GameObject> = IsDefined(controlled) ? controlled : ps.GetLocalPlayerMainGameObject();
+    return EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, targetPlayer);
   }
 
   public static func IsModWeaponLockoutActive(gi: GameInstance) -> Bool {
@@ -11527,8 +11529,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
 
-    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.NoCombat");
-    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.NoWeapons");
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.NoCombat", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.NoWeapons", 999u);
+    EdgerunnersMortalitySystem.SweepWeaponBlockingRestrictions(gi, player, "ClearSafeZone");
 
     let emptyHandsEvent: ref<PSMPostponedParameterBool> = new PSMPostponedParameterBool();
     emptyHandsEvent.id = n"ForceEmptyHandsByZone";
@@ -15019,6 +15022,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if !IsDefined(ps) {
       return null;
+    }
+    let controlled: ref<GameObject> = ps.GetLocalPlayerControlledGameObject();
+    if IsDefined(controlled) {
+      return controlled;
     }
     return ps.GetLocalPlayerMainGameObject();
   }
