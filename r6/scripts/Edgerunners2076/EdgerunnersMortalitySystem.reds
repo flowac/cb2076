@@ -2477,6 +2477,25 @@ protected func UpdateWeaponReadyListenerReturnValue() -> Void {
 }
 
 @wrapMethod(DefaultTransition)
+protected const func IsInSafeSceneTier(const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
+  if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
+    let owner: ref<GameObject> = scriptInterface.executionOwner;
+    let gi: GameInstance = owner.GetGame();
+    let playerPuppet: ref<PlayerPuppet> = owner as PlayerPuppet;
+    if IsDefined(playerPuppet)
+      && PlayerPuppet.GetSceneTier(playerPuppet) <= 2
+      && EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, owner)
+      && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi)
+      && !StatusEffectSystem.ObjectHasStatusEffect(owner, t"BaseStatusEffect.Braindance")
+      && !StatusEffectSystem.ObjectHasStatusEffect(owner, t"BaseStatusEffect.CyberspacePresence")
+      && !StatusEffectSystem.ObjectHasStatusEffectWithTag(owner, n"VehicleScene") {
+      return false;
+    }
+  }
+  return wrappedMethod(scriptInterface);
+}
+
+@wrapMethod(DefaultTransition)
 public const func IsEmptyHandsForced(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
   if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
     let owner: ref<GameObject> = scriptInterface.executionOwner;

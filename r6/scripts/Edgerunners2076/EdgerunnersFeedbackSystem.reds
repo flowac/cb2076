@@ -665,9 +665,21 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     FTLog("[Edgerunners2076:Feedback] ApplyBurnoutAndFlatlineNow: V flatlined at 3.0s; FinalBoards ending scheduled in +2.0s.");
   }
 
+  public func ArmFaradayEndingWatchdog() -> Void {
+    this.CancelFaradaySafetyWatchdogTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      this.m_faradaySafetyWatchdogDelayID = ds.DelayCallback(
+        EdgerunnersFaradayEndingWatchdogCallback.Create(this),
+        7.5,
+        false
+      );
+    }
+  }
+
   public func OnFaradayEndingDelayTick() -> Void {
     this.m_faradayEndingDelayID = GetInvalidDelayID();
-    if !this.m_faradaySuicideEndingPending {
+    if !this.m_faradaySuicideEndingPending || this.m_faradayFinalBoardsEntered || this.m_faradayCreditsShown {
       return;
     }
     let gi: GameInstance = this.GetGameInstance();
@@ -1355,7 +1367,13 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     tierEvt.value = sceneTier;
     tierEvt.aspect = gamestateMachineParameterAspect.Permanent;
     player.QueueEvent(tierEvt);
-    FTLog(s"[Edgerunners2076:Feedback] ForceSceneTier1FullGameplay queued (prevSceneTier=\(curTier) -> SceneTier/Tier1_FullGameplay).");
+
+    let forceSafeEvt: ref<PSMPostponedParameterBool> = new PSMPostponedParameterBool();
+    forceSafeEvt.id = n"ForceSafeState";
+    forceSafeEvt.value = false;
+    forceSafeEvt.aspect = gamestateMachineParameterAspect.Permanent;
+    player.QueueEvent(forceSafeEvt);
+    FTLog(s"[Edgerunners2076:Feedback] ForceSceneTier1FullGameplay queued (prevSceneTier=\(curTier) -> SceneTier/Tier1_FullGameplay, ForceSafeState=false).");
   }
 
   private func UntrackIfEpilogueEntryTracked(jm: ref<JournalManager>, targetEntry: wref<JournalEntry>) -> Void {
@@ -1903,8 +1921,20 @@ protected cb func OnDisplayDeathMenu(value: Bool) -> Bool {
   if value {
     let player: ref<GameObject> = this.GetPlayerControlledObject();
     if IsDefined(player) {
-      let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(player.GetGame());
-      if IsDefined(fb) && (fb.IsFaradaySuicideEndingPending() || (fb.IsFaradayCreditsActive() && !fb.IsFaradayFinalBoardsEntered())) {
+      let gi: GameInstance = player.GetGame();
+      let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+      if IsDefined(fb) && fb.IsFaradaySuicideEndingPending() {
+        fb.SetFaradayCreditsActive(true);
+        fb.ArmFaradayEndingWatchdog();
+        let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+        if IsDefined(ds) {
+          let delayEvt: ref<DeathMenuDelayEvent> = new DeathMenuDelayEvent();
+          ds.DelayEvent(player, delayEvt, 2.0);
+        }
+        FTLog("[Edgerunners2076:Feedback] OnDisplayDeathMenu: armed Faraday WNS credits via native DeathMenuDelayEvent (+2.0s).");
+        return true;
+      }
+      if IsDefined(fb) && fb.IsFaradayCreditsActive() && !fb.IsFaradayFinalBoardsEntered() {
         return true;
       }
     }
@@ -1916,8 +1946,29 @@ protected cb func OnDisplayDeathMenu(value: Bool) -> Bool {
 protected cb func OnDeathScreenDelayEvent(evt: ref<DeathMenuDelayEvent>) -> Bool {
   let player: ref<GameObject> = this.GetPlayerControlledObject();
   if IsDefined(player) {
-    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(player.GetGame());
+    let gi: GameInstance = player.GetGame();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if IsDefined(fb) && (fb.IsFaradaySuicideEndingPending() || (fb.IsFaradayCreditsActive() && !fb.IsFaradayFinalBoardsEntered())) {
+      let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+      if IsDefined(ses) {
+        ses.RemoveStatusEffect(player.GetEntityID(), t"GameplayRestriction.BlockAllMenu", 999u);
+      }
+      let ts: ref<TimeSystem> = GameInstance.GetTimeSystem(gi);
+      if IsDefined(ts) {
+        ts.UnsetTimeDilation(n"radial");
+        ts.UnsetTimeDilation(n"hubMenu");
+      }
+      GameObjectEffectHelper.StopEffectEvent(player, n"dying");
+      GameObjectEffectHelper.StopEffectEvent(player, n"hacks_brain_bolt");
+      GameObjectEffectHelper.StopEffectEvent(player, n"hacks_brain_bolt_kill");
+      GameObjectEffectHelper.StopEffectEvent(player, n"hacking_interference_shot");
+
+      let tvData: ref<EdgerunnersTvCreditsData> = new EdgerunnersTvCreditsData();
+      tvData.isFaradayTrap = true;
+      tvData.isFinalBoards = false;
+      tvData.showRewardPrompt = false;
+      this.SpawnMenuInstanceDataEvent(n"OnShowFaradayDeathCredits", tvData);
+      FTLog("[Edgerunners2076:Feedback] OnDeathScreenDelayEvent: spawned OnShowFaradayDeathCredits natively (stopped dying/hack VFX).");
       return true;
     }
   }
@@ -1947,12 +1998,33 @@ protected cb func OnEnterScenario(prevScenario: CName, userData: ref<IScriptable
   let tvData: ref<EdgerunnersTvCreditsData> = userData as EdgerunnersTvCreditsData;
   if IsDefined(tvData) {
     this.m_edgerunnersShowingTvCredits = true;
+    let menuState: wref<inkMenusState> = this.GetMenusState();
+    if IsDefined(menuState) {
+      menuState.ShowMenus(true);
+    }
     this.SwitchMenu(n"finalboards_credits", tvData);
-    FTLog(s"[Edgerunners2076:Feedback] MenuScenario_DeathMenu.OnEnterScenario -> finalboards_credits (Faraday N54 TV credits via marker; prev=\(NameToString(prevScenario))).");
+    FTLog(s"[Edgerunners2076:Feedback] MenuScenario_DeathMenu.OnEnterScenario -> finalboards_credits (unpaused, ShowMenus=true; prev=\(NameToString(prevScenario))).");
     return true;
   }
   this.m_edgerunnersShowingTvCredits = false;
   return wrappedMethod(prevScenario, userData);
+}
+
+@addMethod(MenuScenario_DeathMenu)
+protected cb func OnOpenPauseMenu() -> Bool {
+  if this.m_edgerunnersShowingTvCredits || Equals(this.m_currMenuName, n"finalboards_credits") {
+    this.m_edgerunnersShowingTvCredits = false;
+    this.CloseMenu();
+    let menuState: wref<inkMenusState> = this.GetMenusState();
+    if IsDefined(menuState) {
+      menuState.OpenMenu(n"pause_menu_background");
+    }
+    let deathData: ref<DeathMenuUserData> = new DeathMenuUserData();
+    this.SwitchMenu(n"death_menu", deathData);
+    FTLog("[Edgerunners2076:Feedback] MenuScenario_DeathMenu.OnOpenPauseMenu -> death_menu.");
+    return true;
+  }
+  return false;
 }
 
 @addMethod(MenuScenario_DeathMenu)
@@ -2007,6 +2079,9 @@ protected cb func OnEnterScenario(prevScenario: CName, userData: ref<IScriptable
 @addField(CreditsGameController)
 private let m_edgerunnersTvCreditsMode: Bool;
 
+@addField(CreditsGameController)
+private let m_edgerunnersBroadcastMenuMode: Bool;
+
 @addMethod(CreditsGameController)
 private func GetEdgerunnersFeedbackSystem() -> ref<EdgerunnersFeedbackSystem> {
   let player: ref<GameObject> = this.GetPlayerControlledObject();
@@ -2033,6 +2108,11 @@ private func ApplyFaradaySuicideVideoOverride() -> Void {
   if inkWidgetRef.IsValid(this.m_videoContainer) {
     inkWidgetRef.SetVisible(this.m_videoContainer, true);
   }
+  if this.m_edgerunnersBroadcastMenuMode {
+    let modeEvt: ref<inkMenuLayer_SetMenuModeEvent> = new inkMenuLayer_SetMenuModeEvent();
+    modeEvt.Init(inkMenuMode.PauseMenu, inkMenuState.Enabled);
+    this.QueueBroadcastEvent(modeEvt);
+  }
   if inkWidgetRef.IsValid(this.m_binkVideo) {
     let invalidPath: ResRef;
     inkVideoRef.Stop(this.m_binkVideo);
@@ -2043,15 +2123,18 @@ private func ApplyFaradaySuicideVideoOverride() -> Void {
     inkWidgetRef.SetTranslation(this.m_binkVideo, 0.0, -340.0);
     inkWidgetRef.SetVisible(this.m_binkVideo, true);
     inkWidgetRef.SetOpacity(this.m_binkVideo, 1.0);
-    let vidWidget: wref<inkVideo> = inkWidgetRef.Get(this.m_binkVideo) as inkVideo;
-    if IsDefined(vidWidget) {
-      vidWidget.SetAudioEvent(n"amb_g_city_el_tv_p_wns_news_01");
-      vidWidget.SetSyncToAudio(false);
-    }
     inkVideoRef.Play(this.m_binkVideo);
+    let player: ref<GameObject> = this.GetPlayerControlledObject();
+    if IsDefined(player) {
+      let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
+      if IsDefined(audioSys) {
+        audioSys.Play(n"global_death_exit");
+        audioSys.Play(n"amb_g_city_el_tv_p_wns_news_01", player.GetEntityID());
+      }
+    }
     let isPlaying: Bool = inkVideoRef.IsPlayingVideo(this.m_binkVideo);
     let summary: VideoWidgetSummary = inkVideoRef.GetVideoWidgetSummary(this.m_binkVideo);
-    FTLog(s"[Edgerunners2076:Feedback] ApplyFaradaySuicideVideoOverride: m_binkVideo playing=\(isPlaying) size=\(summary.width)x\(summary.height).");
+    FTLog(s"[Edgerunners2076:Feedback] ApplyFaradaySuicideVideoOverride: m_binkVideo playing=\(isPlaying) size=\(summary.width)x\(summary.height) (unpaused, 3D-on-player amb_g_city_el_tv_p_wns_news_01).");
   } else {
     FTLog("[Edgerunners2076:Feedback] ApplyFaradaySuicideVideoOverride: m_binkVideo ref invalid.");
   }
@@ -2064,10 +2147,12 @@ private func ApplyFaradaySuicideVideoOverride() -> Void {
 protected cb func OnSetUserData(data: ref<IScriptable>) -> Bool {
   let res: Bool = wrappedMethod(data);
   let fb: ref<EdgerunnersFeedbackSystem> = this.GetEdgerunnersFeedbackSystem();
-  let isFaraday: Bool = IsDefined(data as EdgerunnersTvCreditsData) || (IsDefined(fb) && fb.IsFaradayCreditsActive());
+  let isFaradayMarker: Bool = IsDefined(data as EdgerunnersTvCreditsData);
+  let isFaraday: Bool = isFaradayMarker || (IsDefined(fb) && fb.IsFaradayCreditsActive());
   let isReaper: Bool = IsDefined(fb) && fb.IsReaperDeathCreditsActive();
   if isFaraday || isReaper {
     this.m_edgerunnersTvCreditsMode = true;
+    this.m_edgerunnersBroadcastMenuMode = isFaradayMarker;
     this.isInFinalBoardsMode = false;
     if inkWidgetRef.IsValid(this.m_sceneTexture) {
       inkWidgetRef.SetVisible(this.m_sceneTexture, false);
@@ -2114,21 +2199,24 @@ private func PlayNextVideo() -> Void {
 
 @wrapMethod(CreditsGameController)
 protected cb func OnUninitialize() -> Bool {
+  if this.m_edgerunnersBroadcastMenuMode {
+    this.m_edgerunnersBroadcastMenuMode = false;
+    let modeEvt: ref<inkMenuLayer_SetMenuModeEvent> = new inkMenuLayer_SetMenuModeEvent();
+    modeEvt.Init(inkMenuMode.PauseMenu, inkMenuState.Disabled);
+    this.QueueBroadcastEvent(modeEvt);
+  }
   if this.m_edgerunnersTvCreditsMode {
     this.m_edgerunnersTvCreditsMode = false;
     if inkWidgetRef.IsValid(this.m_binkVideo) {
       let invalidPath: ResRef;
       inkVideoRef.Stop(this.m_binkVideo);
       inkVideoRef.SetVideoPath(this.m_binkVideo, invalidPath);
-      let vidWidget: wref<inkVideo> = inkWidgetRef.Get(this.m_binkVideo) as inkVideo;
-      if IsDefined(vidWidget) {
-        vidWidget.SetAudioEvent(n"");
-      }
     }
     let player: ref<GameObject> = this.GetPlayerControlledObject();
     if IsDefined(player) {
       let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
       if IsDefined(audioSys) {
+        audioSys.Stop(n"amb_g_city_el_tv_p_wns_news_01", player.GetEntityID());
         audioSys.Stop(n"amb_g_city_el_tv_p_wns_news_01");
       }
     }

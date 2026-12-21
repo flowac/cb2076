@@ -356,6 +356,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_hasMikoshiObjectiveMappin: Bool;
   private let m_mikoshiObjectiveMappinMode: Int32;
   private let m_lastJohnnyQuestSweepSimTime: Float;
+  private let m_lastApartmentTier1PushSimTime: Float;
 
   // Infinite Reaper replay launch debounce (transient only).
   private let m_lastReaperLaunchSimTime: Float;
@@ -571,6 +572,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_hasMikoshiObjectiveMappin = false;
     this.m_mikoshiObjectiveMappinMode = 0;
     this.m_lastJohnnyQuestSweepSimTime = -999.0;
+    this.m_lastApartmentTier1PushSimTime = -999.0;
     this.m_lastReaperLaunchSimTime = -999.0;
     this.m_corpoPlazaUsesNinjas = false;
     ArrayClear(this.m_pendingCorpoNinjaRequests);
@@ -6962,6 +6964,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_hasMikoshiObjectiveMappin = false;
     this.m_mikoshiObjectiveMappinMode = 0;
     this.m_lastJohnnyQuestSweepSimTime = -999.0;
+    this.m_lastApartmentTier1PushSimTime = -999.0;
     this.m_lastReaperLaunchSimTime = -999.0;
     this.m_corpoPlazaUsesNinjas = false;
     ArrayClear(this.m_pendingCorpoNinjaRequests);
@@ -11531,6 +11534,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.NoCombat", 999u);
     StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.NoWeapons", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.Tier2Locomotion", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.Tier2LocomotionSlow", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.Tier2LocomotionFast", 999u);
     EdgerunnersMortalitySystem.SweepWeaponBlockingRestrictions(gi, player, "ClearSafeZone");
 
     let emptyHandsEvent: ref<PSMPostponedParameterBool> = new PSMPostponedParameterBool();
@@ -11544,6 +11550,27 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     safeStateEvent.value = false;
     safeStateEvent.aspect = gamestateMachineParameterAspect.Permanent;
     player.QueueEvent(safeStateEvent);
+
+    let forceSafeEvent: ref<PSMPostponedParameterBool> = new PSMPostponedParameterBool();
+    forceSafeEvent.id = n"ForceSafeState";
+    forceSafeEvent.value = false;
+    forceSafeEvent.aspect = gamestateMachineParameterAspect.Permanent;
+    player.QueueEvent(forceSafeEvent);
+
+    if PlayerPuppet.GetSceneTier(playerPuppet) == 2
+      && !VehicleComponent.IsMountedToVehicle(gi, player) {
+      let encSysTier: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      let nowTier: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+      if !IsDefined(encSysTier) || (nowTier - encSysTier.m_lastApartmentTier1PushSimTime) >= 2.0 {
+        if IsDefined(encSysTier) {
+          encSysTier.m_lastApartmentTier1PushSimTime = nowTier;
+        }
+        let fbTier: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+        if IsDefined(fbTier) {
+          fbTier.ForceSceneTier1FullGameplay(player);
+        }
+      }
+    }
 
     let publicZoneEvent: ref<PSMPostponedParameterBool> = new PSMPostponedParameterBool();
     publicZoneEvent.id = n"InPublicZone";
