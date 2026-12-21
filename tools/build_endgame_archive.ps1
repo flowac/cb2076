@@ -470,7 +470,8 @@ function New-JournalEntryNode {
         [string]$RealPath,
         [string]$ClassName,
         [int]$SendNotification,
-        [int]$TrackQuest
+        [int]$TrackQuest,
+        [int]$FileEntryIndex = 2
     )
     $nodeHId = Alloc-HandleId $Ctx
     $nodeId = Alloc-NodeId $Ctx
@@ -499,7 +500,7 @@ function New-JournalEntryNode {
                             '$type' = "gameJournalPath"
                             className = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $ClassName }
                             editorPath = ""
-                            fileEntryIndex = 2
+                            fileEntryIndex = $FileEntryIndex
                             realPath = $RealPath
                         }
                     }
@@ -508,6 +509,43 @@ function New-JournalEntryNode {
                     version = "Initial"
                 }
             }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-PauseDelayNode {
+    param([PSCustomObject]$Ctx, [int]$Seconds, [int]$Milliseconds)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $condHId = Alloc-HandleId $Ctx
+    $typeHId = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questPauseConditionNodeDefinition"
+            condition = [PSCustomObject]@{
+                HandleId = $condHId
+                Data = [PSCustomObject]@{
+                    '$type' = "questTimeCondition"
+                    type = [PSCustomObject]@{
+                        HandleId = $typeHId
+                        Data = [PSCustomObject]@{
+                            '$type' = "questRealtimeDelay_ConditionType"
+                            hours = 0
+                            miliseconds = $Milliseconds
+                            minutes = 0
+                            seconds = $Seconds
+                        }
+                    }
+                }
+            }
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
         }
     }
     Add-GraphNode $Ctx $node
@@ -1314,6 +1352,169 @@ function New-SetHudVisibilityNode {
     return $node
 }
 
+function New-TransferItemsNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [bool]$GiverIsPlayer,
+        [string]$GiverNodeRef,
+        [bool]$ReceiverIsPlayer,
+        [string]$ReceiverNodeRef
+    )
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $gHId = Alloc-HandleId $Ctx
+    $rHId = Alloc-HandleId $Ctx
+    $taHId = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $giverObj = [PSCustomObject]@{
+        HandleId = $gHId
+        Data = [PSCustomObject]@{
+            '$type' = "questUniversalRef"
+            entityReference = [PSCustomObject]@{
+                '$type' = "gameEntityReference"
+                dynamicEntityUniqueName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                names = @()
+                reference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $(if ($GiverIsPlayer) { "" } else { $GiverNodeRef }) }
+                sceneActorContextName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                slotName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                type = "EntityRef"
+            }
+            mainPlayerObject = $(if ($GiverIsPlayer) { 1 } else { 0 })
+            refLocalPlayer = $(if ($GiverIsPlayer) { 1 } else { 0 })
+        }
+    }
+    $receiverObj = [PSCustomObject]@{
+        HandleId = $rHId
+        Data = [PSCustomObject]@{
+            '$type' = "questUniversalRef"
+            entityReference = [PSCustomObject]@{
+                '$type' = "gameEntityReference"
+                dynamicEntityUniqueName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                names = @()
+                reference = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $(if ($ReceiverIsPlayer) { "" } else { $ReceiverNodeRef }) }
+                sceneActorContextName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                slotName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
+                type = "EntityRef"
+            }
+            mainPlayerObject = $(if ($ReceiverIsPlayer) { 1 } else { 0 })
+            refLocalPlayer = $(if ($ReceiverIsPlayer) { 1 } else { 0 })
+        }
+    }
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questItemManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questTransferItem_NodeType"
+                    params = @(
+                        [PSCustomObject]@{
+                            '$type' = "questTransferItems_NodeTypeParams"
+                            giver = $giverObj
+                            itemOperations = @(
+                                [PSCustomObject]@{
+                                    '$type' = "questTransferItems_NodeTypeParams_OperationData"
+                                    itemTDBID = [PSCustomObject]@{ '$type' = "TweakDBID"; '$storage' = "uint64"; '$value' = "0" }
+                                    quantity = -1
+                                }
+                            )
+                            receiver = $receiverObj
+                            tagOperations = @()
+                            transferAllOperation = [PSCustomObject]@{
+                                HandleId = $taHId
+                                Data = [PSCustomObject]@{
+                                    '$type' = "questTransferItems_NodeTypeParams_TransferAllOperationData"
+                                    itemIDsToIgnore = @()
+                                    tagsToIgnore = @(
+                                        [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "Cyberware" }
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-SetFadeInOutNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [int]$FadeIn,
+        [double]$Duration,
+        [int]$Red = 0,
+        [int]$Green = 0,
+        [int]$Blue = 0,
+        [int]$Alpha = 255
+    )
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questRenderFxManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questSetFadeInOut_NodeType"
+                    duration = $Duration
+                    fadeColor = [PSCustomObject]@{
+                        '$type' = "Color"
+                        Alpha = $Alpha
+                        Blue = $Blue
+                        Green = $Green
+                        Red = $Red
+                    }
+                    fadeIn = $FadeIn
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-CheckpointNode {
+    param([PSCustomObject]$Ctx, [string]$DebugString)
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questCheckpointNodeDefinition"
+            additionalEndGameRewardsTweak = @()
+            debugString = $DebugString
+            endGameSave = 0
+            id = $nid
+            ignoreSaveLocks = 1
+            pointOfNoReturn = 0
+            retryOnFailure = 0
+            saveLock = 0
+            sockets = @($sCut, $sIn, $sOut)
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
 function Connect-LinearChain {
     param([PSCustomObject]$Ctx, $StartOutSock, [object[]]$Nodes)
     $prevOut = $StartOutSock
@@ -1757,6 +1958,200 @@ function Prepend-ChoiceOption {
     $d["outputSockets"] = $newSocks.ToArray()
 }
 
+function New-SceneFactsCondObj {
+    param([PSCustomObject]$SCtx, [string]$FactName, [string]$ComparisonType, [int]$Value)
+    $tHId = Alloc-SceneHandleId $SCtx
+    $cHId = Alloc-SceneHandleId $SCtx
+    $tData = New-StrDict
+    $tData['$type'] = "questVarComparison_ConditionType"
+    $tData["comparisonType"] = $ComparisonType
+    $tData["factName"] = $FactName
+    $tData["value"] = $Value
+    $tWrap = New-StrDict; $tWrap["HandleId"] = $tHId; $tWrap["Data"] = $tData
+    $cData = New-StrDict
+    $cData['$type'] = "questFactsDBCondition"
+    $cData["type"] = $tWrap
+    $cWrap = New-StrDict; $cWrap["HandleId"] = $cHId; $cWrap["Data"] = $cData
+    return $cWrap
+}
+
+function New-SceneLogicalAndCondObj {
+    param([PSCustomObject]$SCtx, [object[]]$Conditions)
+    $lHId = Alloc-SceneHandleId $SCtx
+    $lData = New-StrDict
+    $lData['$type'] = "questLogicalCondition"
+    $lData["conditions"] = $Conditions
+    $lData["operation"] = "AND"
+    $lWrap = New-StrDict; $lWrap["HandleId"] = $lHId; $lWrap["Data"] = $lData
+    return $lWrap
+}
+
+function Add-SceneConditionNode {
+    param([PSCustomObject]$SCtx, $CondWrap, [object[]]$TrueDests, [object[]]$FalseDests)
+    $nid = Alloc-SceneNodeId $SCtx
+    $outerHId = Alloc-SceneHandleId $SCtx
+    $innerHId = Alloc-SceneHandleId $SCtx
+    $sCutHId = Alloc-SceneHandleId $SCtx
+    $sInHId = Alloc-SceneHandleId $SCtx
+    $sTrueHId = Alloc-SceneHandleId $SCtx
+    $sFalseHId = Alloc-SceneHandleId $SCtx
+
+    function Make-CSock($hid, $name, $type) {
+        $sd = New-StrDict
+        $sd['$type'] = "questSocketDefinition"
+        $sd["connections"] = @()
+        $sd["name"] = New-SceneCName $name
+        $sd["type"] = $type
+        $w = New-StrDict; $w["HandleId"] = $hid; $w["Data"] = $sd
+        return $w
+    }
+
+    $qData = New-StrDict
+    $qData['$type'] = "questConditionNodeDefinition"
+    $qData["condition"] = $CondWrap
+    $qData["id"] = $nid
+    $qData["sockets"] = @(
+        (Make-CSock $sCutHId "CutDestination" "CutDestination"),
+        (Make-CSock $sInHId "In" "Input"),
+        (Make-CSock $sTrueHId "True" "Output"),
+        (Make-CSock $sFalseHId "False" "Output")
+    )
+    $qWrap = New-StrDict; $qWrap["HandleId"] = $innerHId; $qWrap["Data"] = $qData
+
+    $stT = New-StrDict; $stT['$type'] = "scnOutputSocketStamp"; $stT["name"] = 0; $stT["ordinal"] = 0
+    $osT = New-StrDict; $osT['$type'] = "scnOutputSocket"; $osT["destinations"] = $TrueDests; $osT["stamp"] = $stT
+    $stF = New-StrDict; $stF['$type'] = "scnOutputSocketStamp"; $stF["name"] = 0; $stF["ordinal"] = 1
+    $osF = New-StrDict; $osF['$type'] = "scnOutputSocket"; $osF["destinations"] = $FalseDests; $osF["stamp"] = $stF
+
+    $nidObj = New-StrDict; $nidObj['$type'] = "scnNodeId"; $nidObj["id"] = $nid
+    $scnData = New-StrDict
+    $scnData['$type'] = "scnQuestNode"
+    $scnData["ffStrategy"] = "automatic"
+    $scnData["isockMappings"] = @((New-SceneCName "CutDestination"), (New-SceneCName "In"))
+    $scnData["nodeId"] = $nidObj
+    $scnData["osockMappings"] = @((New-SceneCName "True"), (New-SceneCName "False"))
+    $scnData["outputSockets"] = @($osT, $osF)
+    $scnData["questNode"] = $qWrap
+
+    $outer = New-StrDict; $outer["HandleId"] = $outerHId; $outer["Data"] = $scnData
+    $gList = New-Object System.Collections.ArrayList
+    foreach ($gn in $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) { [void]$gList.Add($gn) }
+    [void]$gList.Add($outer)
+    $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"] = $gList.ToArray()
+    return $nid
+}
+
+function Add-SceneDelayNode {
+    param([PSCustomObject]$SCtx, [int]$Seconds, [int]$Milliseconds, [object[]]$Destinations)
+    $tHId = Alloc-SceneHandleId $SCtx
+    $cHId = Alloc-SceneHandleId $SCtx
+    $tData = New-StrDict
+    $tData['$type'] = "questRealtimeDelay_ConditionType"
+    $tData["hours"] = 0
+    $tData["miliseconds"] = $Milliseconds
+    $tData["minutes"] = 0
+    $tData["seconds"] = $Seconds
+    $tWrap = New-StrDict; $tWrap["HandleId"] = $tHId; $tWrap["Data"] = $tData
+    $cData = New-StrDict
+    $cData['$type'] = "questTimeCondition"
+    $cData["type"] = $tWrap
+    $cWrap = New-StrDict; $cWrap["HandleId"] = $cHId; $cWrap["Data"] = $cData
+    $pData = New-StrDict
+    $pData['$type'] = "questPauseConditionNodeDefinition"
+    $pData["condition"] = $cWrap
+    return (Add-SceneQuestNode $SCtx $pData $Destinations)
+}
+
+function Add-SceneScreenplayLine {
+    param(
+        [PSCustomObject]$SCtx,
+        [int]$LineId,
+        [int]$SpeakerActorId,
+        [int]$AddresseeActorId,
+        [string]$LocRuid,
+        [string]$VariantRuid,
+        [string]$Text
+    )
+    $rc = $SCtx.Doc["Data"]["RootChunk"]
+    $lines = New-Object System.Collections.ArrayList
+    foreach ($l in $rc["screenplayStore"]["lines"]) {
+        if ([int]$l["itemId"]["id"] -eq $LineId) {
+            throw "Scene already contains screenplayLineId $LineId."
+        }
+        [void]$lines.Add($l)
+    }
+    $spObj = New-StrDict; $spObj['$type'] = "scnActorId"; $spObj["id"] = $SpeakerActorId
+    $adObj = New-StrDict; $adObj['$type'] = "scnActorId"; $adObj["id"] = $AddresseeActorId
+    $itObj = New-StrDict; $itObj['$type'] = "scnscreenplayItemId"; $itObj["id"] = $LineId
+    $locObj = New-StrDict; $locObj['$type'] = "scnlocLocstringId"; $locObj["ruid"] = $LocRuid
+    $mask = New-StrDict; $mask['$type'] = "scnGenderMask"; $mask["mask"] = 3
+    $usage = New-StrDict; $usage['$type'] = "scnscreenplayLineUsage"; $usage["playerGenderMask"] = $mask
+    $newLine = New-StrDict
+    $newLine['$type'] = "scnscreenplayDialogLine"
+    $newLine["addressee"] = $adObj
+    $newLine["femaleLipsyncAnimationName"] = New-SceneCName "None"
+    $newLine["itemId"] = $itObj
+    $newLine["locstringId"] = $locObj
+    $newLine["maleLipsyncAnimationName"] = New-SceneCName "None"
+    $newLine["speaker"] = $spObj
+    $newLine["usage"] = $usage
+    [void]$lines.Add($newLine)
+    $rc["screenplayStore"]["lines"] = $lines.ToArray()
+
+    $vpList = New-Object System.Collections.ArrayList
+    foreach ($vp in $rc["locStore"]["vpEntries"]) { [void]$vpList.Add($vp) }
+    $vpeIndex = $vpList.Count
+    $varId1 = New-StrDict; $varId1['$type'] = "scnlocVariantId"; $varId1["ruid"] = $VariantRuid
+    $newVp = New-StrDict
+    $newVp['$type'] = "scnlocLocStoreEmbeddedVariantPayloadEntry"
+    $newVp["content"] = $Text
+    $newVp["variantId"] = $varId1
+    [void]$vpList.Add($newVp)
+    $rc["locStore"]["vpEntries"] = $vpList.ToArray()
+
+    $vdList = New-Object System.Collections.ArrayList
+    foreach ($vd in $rc["locStore"]["vdEntries"]) { [void]$vdList.Add($vd) }
+    $locId2 = New-StrDict; $locId2['$type'] = "scnlocLocstringId"; $locId2["ruid"] = $LocRuid
+    $sig = New-StrDict; $sig['$type'] = "scnlocSignature"; $sig["val"] = "3"
+    $varId2 = New-StrDict; $varId2['$type'] = "scnlocVariantId"; $varId2["ruid"] = $VariantRuid
+    $newVd = New-StrDict
+    $newVd['$type'] = "scnlocLocStoreEmbeddedVariantDescriptorEntry"
+    $newVd["localeId"] = "db_db"
+    $newVd["locstringId"] = $locId2
+    $newVd["signature"] = $sig
+    $newVd["variantId"] = $varId2
+    $newVd["vpeIndex"] = $vpeIndex
+    [void]$vdList.Add($newVd)
+    $rc["locStore"]["vdEntries"] = $vdList.ToArray()
+}
+
+function Gate-SceneNodeOnFirstRun {
+    param([PSCustomObject]$SCtx, [int]$TargetNodeId, [object[]]$FalseDests)
+    $condWrap = New-SceneFactsCondObj $SCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $gateId = Add-SceneConditionNode $SCtx $condWrap @((New-SceneInputSocketId $TargetNodeId 0 0)) $FalseDests
+    $rewired = 0
+    foreach ($gn in $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) {
+        $nd = $gn["Data"]
+        if ([int]$nd["nodeId"]["id"] -eq $gateId) { continue }
+        if ($nd.ContainsKey("outputSockets") -and $null -ne $nd["outputSockets"]) {
+            foreach ($os in $nd["outputSockets"]) {
+                foreach ($dst in $os["destinations"]) {
+                    if ([int]$dst["nodeId"]["id"] -eq $TargetNodeId) {
+                        $dst["nodeId"]["id"] = $gateId
+                        $dst["isockStamp"]["name"] = 0
+                        $dst["isockStamp"]["ordinal"] = 1
+                        $rewired++
+                    }
+                }
+            }
+        }
+    }
+    if ($rewired -lt 1) {
+        throw "Gate-SceneNodeOnFirstRun: found 0 incoming edges to target node [$TargetNodeId]."
+    }
+    return $gateId
+}
+
 try {
     Write-Host "=== Building Endgame Questphase Override Pack: Edgerunners2076_Endgame.archive ==="
     $ResolvedGameDir = Resolve-Cp2077GameDir -ExplicitDir $GameDir
@@ -1787,6 +2182,14 @@ try {
     $DeathDepot = "base\quest\main_quests\part1\q115\phases\q115_death.questphase"
     $MikoshiSceneDepot = "base\quest\main_quests\part1\q115\scenes\q115_12d_mikoshi.scene"
 
+    # Mikoshi overhaul targets (Patches K & L)
+    $CyberspaceDepot = "base\quest\main_quests\part1\q116\phases\q116_cyberspace.questphase"
+    $SoloNestDepot = "base\quest\main_quests\part1\q115\phases\q115_solo_nest.questphase"
+    $NestSceneDepot = "base\quest\main_quests\part1\q115\scenes\q115_12c_tower_nest.scene"
+    $NestSubDepot = "base\localization\en-us\subtitles\quest\q115\q115_12c_tower_nest.json"
+    $NetrunnersSceneDepot = "base\quest\main_quests\part1\q115\scenes\q115_11_netrunners_nest.scene"
+    $LobbySceneDepot = "base\quest\main_quests\part1\q115\scenes\q115_12b_tower_lobby.scene"
+
     # Epilogue opt-out targets (Patches F-I)
     $Q203SceneDepot = "base\quest\main_quests\epilogue\q203\scenes\q203_05_afterlife.scene"
     $Q203AfterlifeDepot = "base\quest\main_quests\epilogue\q203\phase\q203_afterlife.questphase"
@@ -1800,10 +2203,10 @@ try {
     $Q204SubDepot = "base\localization\en-us\subtitles\quest\q204\q204_09_bus_station.json"
     $Q204DadSubDepot = "base\localization\en-us\subtitles\quest\q204\q204_03_steves_dad.json"
 
-    Write-Host "[2/5] Unbundling vanilla cyberpunk2077, act_1, final_boards, q115 + q203/q204 epilogue questphases, scenes & subtitles into TEMP..."
-    $unbRegex = "base\\quest\\cyberpunk2077\.questphase$|part1\\act_1\.questphase$|epilogue\\final_boards\.questphase$|q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$|q115_death\.questphase$|q115_12d_mikoshi\.scene$|q203\\scenes\\q203_05_afterlife\.scene$|q203\\phase\\q203_afterlife\.questphase$|q203\\q203_legend\.questphase$|q204\\scenes\\q204_09_bus_station\.scene$|q204\\scenes\\q204_03_steves_dad\.scene$|q204\\phases\\q204_02_corridor\.questphase$|q204\\phases\\q204_05_bus_station\.questphase$|q204\\q204_reborn\.questphase$"
+    Write-Host "[2/5] Unbundling vanilla cyberpunk2077, act_1, final_boards, q115/q116 + q203/q204 epilogue questphases, scenes & subtitles into TEMP..."
+    $unbRegex = "base\\quest\\cyberpunk2077\.questphase$|part1\\act_1\.questphase$|epilogue\\final_boards\.questphase$|q115_afterlife\.questphase$|q115_00_hanako\.questphase$|q115_solo_smasher\.questphase$|q115_solo_the_mikoshi\.questphase$|q115_solo_nest\.questphase$|q115_death\.questphase$|q115\\scenes\\q115_12d_mikoshi\.scene$|q115\\scenes\\q115_12c_tower_nest\.scene$|q115\\scenes\\q115_11_netrunners_nest\.scene$|q115\\scenes\\q115_12b_tower_lobby\.scene$|q116\\phases\\q116_cyberspace\.questphase$|q203\\scenes\\q203_05_afterlife\.scene$|q203\\phase\\q203_afterlife\.questphase$|q203\\q203_legend\.questphase$|q204\\scenes\\q204_09_bus_station\.scene$|q204\\scenes\\q204_03_steves_dad\.scene$|q204\\phases\\q204_02_corridor\.questphase$|q204\\phases\\q204_05_bus_station\.questphase$|q204\\q204_reborn\.questphase$"
     Invoke-Wkit -Arguments @("unbundle", $GamedataArchive, "-o", $UnbDir, "-r", $unbRegex) | Out-Null
-    Invoke-Wkit -Arguments @("unbundle", $LangEnArchive, "-o", $UnbDir, "-r", "subtitles\\quest\\q203\\q203_05_afterlife\.json$|subtitles\\quest\\q204\\q204_09_bus_station\.json$|subtitles\\quest\\q204\\q204_03_steves_dad\.json$") | Out-Null
+    Invoke-Wkit -Arguments @("unbundle", $LangEnArchive, "-o", $UnbDir, "-r", "subtitles\\quest\\q115\\q115_12c_tower_nest\.json$|subtitles\\quest\\q203\\q203_05_afterlife\.json$|subtitles\\quest\\q204\\q204_09_bus_station\.json$|subtitles\\quest\\q204\\q204_03_steves_dad\.json$") | Out-Null
 
     $Cp2077Raw = Join-Path $UnbDir $Cp2077Depot
     $Act1Raw = Join-Path $UnbDir $Act1Depot
@@ -1814,6 +2217,12 @@ try {
     $MikoshiRaw = Join-Path $UnbDir $MikoshiDepot
     $DeathRaw = Join-Path $UnbDir $DeathDepot
     $MikoshiSceneRaw = Join-Path $UnbDir $MikoshiSceneDepot
+    $CyberspaceRaw = Join-Path $UnbDir $CyberspaceDepot
+    $SoloNestRaw = Join-Path $UnbDir $SoloNestDepot
+    $NestSceneRaw = Join-Path $UnbDir $NestSceneDepot
+    $NestSubRaw = Join-Path $UnbDir $NestSubDepot
+    $NetrunnersSceneRaw = Join-Path $UnbDir $NetrunnersSceneDepot
+    $LobbySceneRaw = Join-Path $UnbDir $LobbySceneDepot
     $Q203SceneRaw = Join-Path $UnbDir $Q203SceneDepot
     $Q203AfterlifeRaw = Join-Path $UnbDir $Q203AfterlifeDepot
     $Q203LegendRaw = Join-Path $UnbDir $Q203LegendDepot
@@ -1836,6 +2245,12 @@ try {
         @($MikoshiDepot, $MikoshiRaw),
         @($DeathDepot, $DeathRaw),
         @($MikoshiSceneDepot, $MikoshiSceneRaw),
+        @($CyberspaceDepot, $CyberspaceRaw),
+        @($SoloNestDepot, $SoloNestRaw),
+        @($NestSceneDepot, $NestSceneRaw),
+        @($NestSubDepot, $NestSubRaw),
+        @($NetrunnersSceneDepot, $NetrunnersSceneRaw),
+        @($LobbySceneDepot, $LobbySceneRaw),
         @($Q203SceneDepot, $Q203SceneRaw),
         @($Q203AfterlifeDepot, $Q203AfterlifeRaw),
         @($Q203LegendDepot, $Q203LegendRaw),
@@ -1854,6 +2269,7 @@ try {
     foreach ($rawPath in @(
         $Cp2077Raw, $Act1Raw, $FinalBoardsRaw,
         $AfterlifeRaw, $HanakoRaw, $SmasherRaw, $MikoshiRaw, $DeathRaw, $MikoshiSceneRaw,
+        $CyberspaceRaw, $SoloNestRaw, $NestSceneRaw, $NestSubRaw, $NetrunnersSceneRaw, $LobbySceneRaw,
         $Q203SceneRaw, $Q203AfterlifeRaw, $Q203LegendRaw,
         $Q204SceneRaw, $Q204DadSceneRaw, $Q204CorridorRaw, $Q204BusRaw, $Q204RebornRaw,
         $Q203SubRaw, $Q204SubRaw, $Q204DadSubRaw
@@ -1870,6 +2286,12 @@ try {
     $MikoshiJsonPath = Join-Path $SerDir "q115_solo_the_mikoshi.questphase.json"
     $DeathJsonPath = Join-Path $SerDir "q115_death.questphase.json"
     $MikoshiSceneJsonPath = Join-Path $SerDir "q115_12d_mikoshi.scene.json"
+    $CyberspaceJsonPath = Join-Path $SerDir "q116_cyberspace.questphase.json"
+    $SoloNestJsonPath = Join-Path $SerDir "q115_solo_nest.questphase.json"
+    $NestSceneJsonPath = Join-Path $SerDir "q115_12c_tower_nest.scene.json"
+    $NestSubJsonPath = Join-Path $SerDir "q115_12c_tower_nest.json.json"
+    $NetrunnersSceneJsonPath = Join-Path $SerDir "q115_11_netrunners_nest.scene.json"
+    $LobbySceneJsonPath = Join-Path $SerDir "q115_12b_tower_lobby.scene.json"
     $Q203SceneJsonPath = Join-Path $SerDir "q203_05_afterlife.scene.json"
     $Q203AfterlifeJsonPath = Join-Path $SerDir "q203_afterlife.questphase.json"
     $Q203LegendJsonPath = Join-Path $SerDir "q203_legend.questphase.json"
@@ -2463,17 +2885,6 @@ try {
                         },
                         [PSCustomObject]@{
                             '$type' = "questTogglePrefabVariant_NodeTypeParams"
-                            prefabNodeRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = "#loc_arasaka_tower_devices_mikoshi" }
-                            variantStates = @(
-                                [PSCustomObject]@{
-                                    '$type' = "questVariantState"
-                                    name = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "alt_emitters" }
-                                    show = 1
-                                }
-                            )
-                        },
-                        [PSCustomObject]@{
-                            '$type' = "questTogglePrefabVariant_NodeTypeParams"
                             prefabNodeRef = [PSCustomObject]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $mikoshiGameplayPrefabRef }
                             variantStates = @(
                                 [PSCustomObject]@{
@@ -2501,12 +2912,19 @@ try {
     }
     Add-GraphNode $smCtx $prefabNode
 
+    # Gate #loc_arasaka_tower_devices_mikoshi[alt_emitters=1] on edgerunners_mikoshi_first_done == 0
+    $smAltFdGate = New-ConditionNode $smCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $smAltFdGateId = [int]$smAltFdGate.Data.id
+    $smAltEmittersNode = New-TogglePrefabVariantsNode $smCtx "#loc_arasaka_tower_devices_mikoshi" @("alt_emitters") 1
+    $smAltEmittersId = [int]$smAltEmittersNode.Data.id
+
     # New node B3 (True branch): dedicated isolated setFact (q116_smasher_defeated = 1)
     $setDefeatedNode = New-SetFactNode $smCtx "q116_smasher_defeated" 1
     $setDefeatedIn = Get-NodeSocket $smCtx $setDefeatedNode "In" "Input"
     $setDefeatedOut = Get-NodeSocket $smCtx $setDefeatedNode "Out" "Output"
 
-    # New nodes B4a..B4f (True branch): ForceUnseal + ForceOpen on #q116_dvc_smasher_lockdown_gate, #q116_dvc_smasher_lockdown_gate_002, and #q116_dvc_mikoshi_room_door
+    # New nodes B4a..B4f (True branch): ForceUnseal + ForceOpen on #q116_dvc_smasher_lockdown_gate, #q116_dvc_smasher_lockdown_gate_002,
+    # and first-run-gated (edgerunners_mikoshi_first_done == 0) #q116_dvc_mikoshi_room_door
     $unsealGate1Node = New-DoorActionNode $smCtx "#q116_dvc_smasher_lockdown_gate" "ForceUnseal"
     $unsealGate1In = Get-NodeSocket $smCtx $unsealGate1Node "In" "Input"
     $unsealGate1Out = Get-NodeSocket $smCtx $unsealGate1Node "Out" "Output"
@@ -2523,6 +2941,8 @@ try {
     $openGateIn = Get-NodeSocket $smCtx $openGateNode "In" "Input"
     $openGateOut = Get-NodeSocket $smCtx $openGateNode "Out" "Output"
 
+    $smDoorFdGate = New-ConditionNode $smCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $smDoorFdGateId = [int]$smDoorFdGate.Data.id
     $unsealDoorNode = New-DoorActionNode $smCtx "#q116_dvc_mikoshi_room_door" "ForceUnseal"
     $unsealDoorIn = Get-NodeSocket $smCtx $unsealDoorNode "In" "Input"
     $unsealDoorOut = Get-NodeSocket $smCtx $unsealDoorNode "Out" "Output"
@@ -2544,14 +2964,18 @@ try {
     }
     # True branch -> isolated sequential chain strictly ending at [1].In (Out1)
     Connect-Sockets $smCtx $condTrue $prefabIn
+    Connect-Sockets $smCtx $condTrue (Get-NodeSocket $smCtx $smAltFdGate "In" "Input")
+    Connect-Sockets $smCtx (Get-NodeSocket $smCtx $smAltFdGate "True" "Output") (Get-NodeSocket $smCtx $smAltEmittersNode "In" "Input")
     Connect-Sockets $smCtx $prefabOut $setDefeatedIn
     Connect-Sockets $smCtx $setDefeatedOut $unsealGate1In
     Connect-Sockets $smCtx $unsealGate1Out $openGate1In
     Connect-Sockets $smCtx $openGate1Out $unsealGateIn
     Connect-Sockets $smCtx $unsealGateOut $openGateIn
-    Connect-Sockets $smCtx $openGateOut $unsealDoorIn
+    Connect-Sockets $smCtx $openGateOut (Get-NodeSocket $smCtx $smDoorFdGate "In" "Input")
+    Connect-Sockets $smCtx (Get-NodeSocket $smCtx $smDoorFdGate "True" "Output") $unsealDoorIn
     Connect-Sockets $smCtx $unsealDoorOut $openDoorIn
     Connect-Sockets $smCtx $openDoorOut $jDoneSucceeded
+    Connect-Sockets $smCtx (Get-NodeSocket $smCtx $smDoorFdGate "False" "Output") $jDoneSucceeded
     Connect-Sockets $smCtx $jDoneOut $sm1In
 
     # -------------------------------------------------------------------------
@@ -2607,7 +3031,9 @@ try {
     $mikOpenGateNode = New-DoorActionNode $mikCtx "#q116_dvc_smasher_lockdown_gate_002" "ForceOpen"
     $mikOpenGateIn = Get-NodeSocket $mikCtx $mikOpenGateNode "In" "Input"
 
-    # Parallel loading-guarded branch 2: #q116_dvc_mikoshi_room_door
+    # Parallel loading-guarded branch 2: #q116_dvc_mikoshi_room_door (gated on edgerunners_mikoshi_first_done == 0)
+    $mikDoorFdGate = New-ConditionNode $mikCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $mikDoorFdGateId = [int]$mikDoorFdGate.Data.id
     $mikWaitDoorNode = New-NodeLoadingPauseNode $mikCtx "#q116_dvc_mikoshi_room_door"
     $mikWaitDoorIn = Get-NodeSocket $mikCtx $mikWaitDoorNode "In" "Input"
     $mikWaitDoorOut = Get-NodeSocket $mikCtx $mikWaitDoorNode "Out" "Output"
@@ -2663,7 +3089,8 @@ try {
     # -------------------------------------------------------------------------
     # Patch C2: q115_solo_the_mikoshi.questphase (First-Run Marker & Repeat-Run Bypass)
     # -------------------------------------------------------------------------
-    # 1) Splice SetFact(edgerunners_mikoshi_first_done = 1) onto vanilla completion chain [27].Out -> [22].In (before [11] mikoshi_out)
+    # 1) Splice SetFact(edgerunners_first_escape_phase = 1) onto vanilla completion chain [27].Out -> [22].In (before [11] mikoshi_out)
+    # (Arms 1st-run Cyberspace + post-Cyberspace fight-out; edgerunners_mikoshi_first_done is set later at peak white flash.)
     $mikN27 = Get-NodeById $mikCtx 27
     if ($null -eq $mikN27) {
         throw "q115_solo_the_mikoshi.questphase structural assertion failed: missing node [27]."
@@ -2676,7 +3103,7 @@ try {
     if ($mik27OrigDsts.Count -lt 1) {
         throw "q115_solo_the_mikoshi.questphase [27].Out expected >= 1 vanilla outgoing edge."
     }
-    $mikSetFirstDoneNode = New-SetFactNode $mikCtx "edgerunners_mikoshi_first_done" 1
+    $mikSetFirstDoneNode = New-SetFactNode $mikCtx "edgerunners_first_escape_phase" 1
     $mikSetFirstDoneId = [int]$mikSetFirstDoneNode.Data.id
     Connect-Sockets $mikCtx $mik27Out (Get-NodeSocket $mikCtx $mikSetFirstDoneNode "In" "Input")
     foreach ($dstSock in $mik27OrigDsts) {
@@ -2743,7 +3170,8 @@ try {
     Connect-Sockets $mikCtx $mikCondTrue $mikWaitGateIn
     Connect-Sockets $mikCtx $mikWaitGateOut $mikUnsealGateIn
     Connect-Sockets $mikCtx $mikUnsealGateOut $mikOpenGateIn
-    Connect-Sockets $mikCtx $mikCondTrue $mikWaitDoorIn
+    Connect-Sockets $mikCtx $mikCondTrue (Get-NodeSocket $mikCtx $mikDoorFdGate "In" "Input")
+    Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikDoorFdGate "True" "Output") $mikWaitDoorIn
     Connect-Sockets $mikCtx $mikWaitDoorOut $mikUnsealDoorIn
     Connect-Sockets $mikCtx $mikUnsealDoorOut $mikOpenDoorIn
 
@@ -3092,11 +3520,11 @@ try {
         (New-DoorActionNode $q203AftCtx "#q103_dvc_door_afterlife_bar_left" "ForceUnlock"),
         (New-DoorActionNode $q203AftCtx "#q103_dvc_door_afterlife_bar_double" "ForceUnlock"),
         (New-ShowWorldNode $q203AftCtx "#q203_tr_collision_elevator_top_level" 0),
-        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/enter_afterlife" "gameJournalQuestObjective" 0 0),
-        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/meet_contact" "gameJournalQuestObjective" 0 0),
-        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/drink" "gameJournalQuestObjective" 0 0),
-        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/sit_with_blue_eye" "gameJournalQuestObjective" 0 0),
-        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/talk_blue_eyes" "gameJournalQuestObjective" 0 0),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/enter_afterlife" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/meet_contact" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/drink" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/sit_with_blue_eye" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q203AftCtx "quests/main_quest/epilogues/q203_legend/afterlife/talk_blue_eyes" "gameJournalQuestObjective" 0 0 3),
         $q203AftDoneFact
     )
     [void](Connect-LinearChain $q203AftCtx $q203AftCondTrue $q203AftCleanupNodes)
@@ -3126,6 +3554,14 @@ try {
     $q203LegCutCosmos = New-CutControlNode $q203LegCtx
     $q203LegCutCosmosId = [int]$q203LegCutCosmos.Data.id
 
+    # Clear 1st-run cyberspace/escape facts in parallel once q203_legend [11] actually starts
+    $q203ClearCyberspace = New-SetFactNode $q203LegCtx "edgerunners_q116_cyberspace_active" 0
+    $q203ClearCyberspaceId = [int]$q203ClearCyberspace.Data.id
+    $q203ClearEscape = New-SetFactNode $q203LegCtx "edgerunners_first_escape_phase" 0
+    $q203ClearEscapeId = [int]$q203ClearEscape.Data.id
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203Leg11 "Out" "Output") (Get-NodeSocket $q203LegCtx $q203ClearCyberspace "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203ClearCyberspace "Out" "Output") (Get-NodeSocket $q203LegCtx $q203ClearEscape "In" "Input")
+
     Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203Leg11 "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegPause "In" "Input")
     Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203Leg16 "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegPause "In" "Input")
     Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegPause "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegGuard "In" "Input")
@@ -3134,20 +3570,34 @@ try {
     Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegCutCosmos "CutSource" "CutSource") (Get-NodeSocket $q203LegCtx $q203Leg6 "CutDestination" "CutDestination")
 
     $q203LegStageAChain = @(
+        (New-SetTierNode $q203LegCtx "Tier1_FullGameplay" 0),
+        (New-SetTier2WalkTypeNode $q203LegCtx "Normal"),
         (New-TimePauseNode $q203LegCtx 0 "q203"),
         (New-ContentTokenUnblockNode $q203LegCtx),
         (New-RemoveAllRestrictionsNode $q203LegCtx "default"),
         (New-RemoveAllRestrictionsNode $q203LegCtx "q203"),
         (New-RemoveAllRestrictionsNode $q203LegCtx "q203_penthouse"),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "q203_legend"),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "q203_afterlife"),
         (New-SetFactNode $q203LegCtx "air_traffic_off" 0),
         (New-SetFactNode $q203LegCtx "q203_fact_cosmos_begun" 0),
         (New-SetFactNode $q203LegCtx "claire_default_on" 1),
         (New-WeatherResetNode $q203LegCtx "q203" 5),
         (New-TogglePrefabVariantsNode $q203LegCtx "#q203_loc_prefab_space_shuttle" @("var_q203_space_shuttle", "station_var_a", "station_var_b") 0),
         (New-ShowWorldNode $q203LegCtx "#q203_tr_collision_elevator_top_level" 0),
-        (New-JournalEntryNode $q203LegCtx "quests/main_quest/epilogues/q203_legend" "gameJournalQuest" 0 0)
+        (New-PauseDelayNode $q203LegCtx 0 500),
+        (New-SetTierNode $q203LegCtx "Tier1_FullGameplay" 0),
+        (New-SetTier2WalkTypeNode $q203LegCtx "Normal"),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "q203"),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "q203_penthouse"),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "q203_legend"),
+        (New-RemoveAllRestrictionsNode $q203LegCtx "q203_afterlife")
     )
     $q203LegStageATail = Connect-LinearChain $q203LegCtx (Get-NodeSocket $q203LegCtx $q203LegCutCosmos "Out" "Output") $q203LegStageAChain
+    # Strict dead-end Succeeded journal node for q203_legend (Out unconnected, fileEntryIndex=3, zero credits/q203_done leak)
+    $q203LegQuestSucceededNode = New-JournalEntryNode $q203LegCtx "quests/main_quest/epilogues/q203_legend" "gameJournalQuest" 1 0 3
+    $q203LegQuestSucceededId = [int]$q203LegQuestSucceededNode.Data.id
+    Connect-Sockets $q203LegCtx $q203LegStageATail (Get-NodeSocket $q203LegCtx $q203LegQuestSucceededNode "Succeeded" "Input")
 
     # Stage B (Deferred behind edgerunners_q203_left_afterlife >= 1): cut [5] (q203_afterlife) & deactivate Mr. Blue Eyes / Afterlife quest actors once V exits Afterlife.
     $q203LegExitPause = New-PauseFactNode $q203LegCtx "edgerunners_q203_left_afterlife" "GreaterOrEqual" 1
@@ -3447,6 +3897,14 @@ try {
     $q204RebCut = New-CutControlNode $q204RebCtx
     $q204RebCutId = [int]$q204RebCut.Data.id
 
+    # Clear 1st-run cyberspace/escape facts in parallel once q204_reborn [0] actually starts
+    $q204ClearCyberspace = New-SetFactNode $q204RebCtx "edgerunners_q116_cyberspace_active" 0
+    $q204ClearCyberspaceId = [int]$q204ClearCyberspace.Data.id
+    $q204ClearEscape = New-SetFactNode $q204RebCtx "edgerunners_first_escape_phase" 0
+    $q204ClearEscapeId = [int]$q204ClearEscape.Data.id
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204Reb0 "Out" "Output") (Get-NodeSocket $q204RebCtx $q204ClearCyberspace "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204ClearCyberspace "Out" "Output") (Get-NodeSocket $q204RebCtx $q204ClearEscape "In" "Input")
+
     # Entry taps: [0] (In1), [13] (BusStationIn), AND [33] (DadIn)
     Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204Reb0 "Out" "Output") (Get-NodeSocket $q204RebCtx $q204RebPause "In" "Input")
     Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204Reb13 "Out" "Output") (Get-NodeSocket $q204RebCtx $q204RebPause "In" "Input")
@@ -3507,12 +3965,34 @@ try {
         (New-SpawnDeactivateSetNode $q204RebCtx "#q204_steves_dad_car" "steves_dad_car" "q204_columbarium"),
         (New-SetFactNode $q204RebCtx "q204_active" 0),
         (New-SetFactNode $q204RebCtx "cs_pac_wwd_road_disabled" 0),
-        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/01_apartment/ring_the_door" "gameJournalQuestObjective" 0 0),
-        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/02_dad/follow_steve" "gameJournalQuestObjective" 0 0),
-        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/02_dad/talk_to_steves_dad" "gameJournalQuestObjective" 0 0),
-        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn" "gameJournalQuest" 0 0)
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/01_apartment/ring_the_door" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/02_dad/follow_steve" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/02_dad/talk_to_steves_dad" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/02_dad/get_a_ride" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/02_dad/get_into_car" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/03_music_shop/go_to_music_shop_with_steve" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/03_music_shop/02_enter_music_shop" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/00_car" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/01_drive_to_the_cementary_with_steve" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/02_check_map" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/go_to_the_graves" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/leave_columbarium" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/talk_steve" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/enter_bus" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/06a_use_ticket" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/06b_put_bag" "gameJournalQuestObjective" 0 0 3),
+        (New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn/04_columbarium/06c_sit_down" "gameJournalQuestObjective" 0 0 3),
+        (New-PauseDelayNode $q204RebCtx 0 500),
+        (New-SetTierNode $q204RebCtx "Tier1_FullGameplay" 0),
+        (New-SetTier2WalkTypeNode $q204RebCtx "Normal"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_reborn"),
+        (New-RemoveAllRestrictionsNode $q204RebCtx "q204_ending")
     )
-    [void](Connect-LinearChain $q204RebCtx (Get-NodeSocket $q204RebCtx $q204RebCut "Out" "Output") $q204RebRestoreChain)
+    $q204RebRestoreTail = Connect-LinearChain $q204RebCtx (Get-NodeSocket $q204RebCtx $q204RebCut "Out" "Output") $q204RebRestoreChain
+    # Strict dead-end Succeeded journal node for q204_reborn (Out unconnected, fileEntryIndex=3, zero credits/q204_done leak)
+    $q204RebQuestSucceededNode = New-JournalEntryNode $q204RebCtx "quests/main_quest/epilogues/q204_reborn" "gameJournalQuest" 1 0 3
+    $q204RebQuestSucceededId = [int]$q204RebQuestSucceededNode.Data.id
+    Connect-Sockets $q204RebCtx $q204RebRestoreTail (Get-NodeSocket $q204RebCtx $q204RebQuestSucceededNode "Succeeded" "Input")
     $normQ204Reb = Normalize-HandleOrder $q204RebObj $q204RebCtx.Handles
 
     # -------------------------------------------------------------------------
@@ -3546,6 +4026,365 @@ try {
     $q204DadSubDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($Q204DadSubJsonPath, [System.Text.Encoding]::UTF8))
     Add-SubtitleEntry $q204DadSubDoc $q204DadOpt160Ruid $optOutText
 
+    # -------------------------------------------------------------------------
+    # Patch K: q116_cyberspace.questphase (1st-Run Reaper Fight-Out -> Barrier #1/#2 -> Vanilla [55]/[56] Handoff)
+    # -------------------------------------------------------------------------
+    $q116Obj = Get-Content -LiteralPath $CyberspaceJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $q116Ctx = Build-GraphContext $q116Obj
+
+    $q116N9 = Get-NodeById $q116Ctx 9
+    $q116N4 = Get-NodeById $q116Ctx 4
+    $q116N42 = Get-NodeById $q116Ctx 42
+    $q116N55 = Get-NodeById $q116Ctx 55
+    $q116N56 = Get-NodeById $q116Ctx 56
+    if ($null -eq $q116N9 -or $null -eq $q116N4 -or $null -eq $q116N42 -or $null -eq $q116N55 -or $null -eq $q116N56) {
+        throw "q116_cyberspace.questphase structural assertion failed: missing nodes [9], [4], [42], [55], or [56]."
+    }
+
+    # Tap [9].Out (In2) -> cond(edgerunners_first_escape_phase == 1) -> SetFact(edgerunners_q116_cyberspace_active = 1)
+    $q116In9Gate = New-ConditionNode $q116Ctx "edgerunners_first_escape_phase" "Equal" 1
+    $q116In9GateId = [int]$q116In9Gate.Data.id
+    $q116SetCyberspaceActive = New-SetFactNode $q116Ctx "edgerunners_q116_cyberspace_active" 1
+    $q116SetCyberspaceActiveId = [int]$q116SetCyberspaceActive.Data.id
+    Connect-Sockets $q116Ctx (Get-NodeSocket $q116Ctx $q116N9 "Out" "Output") (Get-NodeSocket $q116Ctx $q116In9Gate "In" "Input")
+    Connect-Sockets $q116Ctx (Get-NodeSocket $q116Ctx $q116In9Gate "True" "Output") (Get-NodeSocket $q116Ctx $q116SetCyberspaceActive "In" "Input")
+
+    function Build-Q116EscapeBranch {
+        param([PSCustomObject]$Ctx, $SceneNode, [string]$OutSockName, $VanillaTransferNode, [string]$BranchTag)
+        $outSock = Get-NodeSocket $Ctx $SceneNode $OutSockName "Output"
+        if ($null -eq $outSock) { throw "q116_cyberspace [4] missing output socket '$OutSockName'." }
+        $origDsts = Detach-SocketAll $Ctx $outSock
+        if ($origDsts.Count -lt 2) { throw "q116_cyberspace [4].$OutSockName expected >= 2 vanilla destinations, found $($origDsts.Count)." }
+
+        $gate = New-ConditionNode $Ctx "edgerunners_first_escape_phase" "Equal" 1
+        Connect-Sockets $Ctx $outSock (Get-NodeSocket $Ctx $gate "In" "Input")
+        foreach ($d in $origDsts) {
+            Connect-Sockets $Ctx (Get-NodeSocket $Ctx $gate "False" "Output") $d
+        }
+
+        $restoreGear = New-TransferItemsNode $Ctx $false "#q116_dvc_inventory_locker" $true ""
+        $unloadCyber = New-TogglePrefabVariantsNode $Ctx "#loc_mikoshi_cyberspace_devices" @("q116_05_mikoshi") 0
+        $unloadAudio = New-TogglePrefabVariantsNode $Ctx "#loc_ma_wat_kab_02_audio" @("emitter") 0
+        $loadPort = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower" @("mikoshi_port_bottom") 1
+        $loadSoloElev = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower_devices_nest" @("q115_solo_elevator") 1
+        $clearBlocker = New-TogglePrefabVariantsNode $Ctx "#q116_pr_mikoshi_new" @("smasher_first_door_blocker") 0
+
+        $setPhase2 = New-SetFactNode $Ctx "edgerunners_first_escape_phase" 2
+        $barrier1 = New-PauseFactNode $Ctx "edgerunners_first_escape_phase" "GreaterOrEqual" 3
+        $fadeIn = New-SetFadeInOutNode $Ctx 1 1.0 0 0 0 255
+        $checkpoint = New-CheckpointNode $Ctx "edgerunners_first_escape_$BranchTag"
+        $barrier2 = New-PauseFactNode $Ctx "edgerunners_first_escape_phase" "GreaterOrEqual" 6
+
+        $unloadPort = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower" @("mikoshi_port_bottom") 0
+        $restoreNormElev = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower_devices_nest" @("q115_normal_elevator") 1
+        $hideSoloElev = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower_devices_nest" @("q115_solo_elevator") 0
+        $handoffGear = New-TransferItemsNode $Ctx $true "" $false "#q116_dvc_inventory_locker"
+
+        $chain = @(
+            $restoreGear,
+            $unloadCyber,
+            $unloadAudio,
+            $loadPort,
+            $loadSoloElev,
+            $clearBlocker,
+            (New-SetTierNode $Ctx "Tier1_FullGameplay" 0),
+            (New-SetTier2WalkTypeNode $Ctx "Normal"),
+            (New-SetHudVisibilityNode $Ctx "HUDPreset.T3" @() 1 "TierVisibility"),
+            (New-RemoveAllRestrictionsNode $Ctx "default"),
+            (New-RemoveAllRestrictionsNode $Ctx "q115_solo_tower_lobby"),
+            (New-RemoveAllRestrictionsNode $Ctx "q116_cyberspace"),
+            (New-RemoveAllRestrictionsNode $Ctx "q116_05_mikoshi"),
+            (New-TimePauseNode $Ctx 0 "q116_cyberspace"),
+            (New-ContentTokenUnblockNode $Ctx),
+            (New-SetFactNode $Ctx "block_death_menu" 0),
+            (New-SetFactNode $Ctx "q115_solo_health_tick_fx" 0),
+            (New-SetFactNode $Ctx "edgerunners_reaper_death_credits" 0),
+            $setPhase2,
+            $barrier1,
+            $fadeIn,
+            $checkpoint,
+            $barrier2,
+            $unloadPort,
+            $restoreNormElev,
+            $hideSoloElev,
+            $handoffGear
+        )
+        $tailOut = Connect-LinearChain $Ctx (Get-NodeSocket $Ctx $gate "True" "Output") $chain
+        Connect-Sockets $Ctx $tailOut (Get-NodeSocket $Ctx $VanillaTransferNode "In" "Input")
+
+        return [PSCustomObject]@{
+            GateId = [int]$gate.Data.id
+            RestoreGearId = [int]$restoreGear.Data.id
+            SetPhase2Id = [int]$setPhase2.Data.id
+            Barrier1Id = [int]$barrier1.Data.id
+            FadeInId = [int]$fadeIn.Data.id
+            CheckpointId = [int]$checkpoint.Data.id
+            Barrier2Id = [int]$barrier2.Data.id
+            HandoffGearId = [int]$handoffGear.Data.id
+        }
+    }
+
+    $q116Q203Meta = Build-Q116EscapeBranch $q116Ctx $q116N4 "q116_05_q203_out" $q116N55 "q203"
+    $q116Q204Meta = Build-Q116EscapeBranch $q116Ctx $q116N4 "q116_05_q204_out" $q116N56 "q204"
+    $normQ116 = Normalize-HandleOrder $q116Obj $q116Ctx.Handles
+
+    # -------------------------------------------------------------------------
+    # Patch L1: q115_solo_nest.questphase (Gate [124], [125] alt_emitters & [31] Johnny connecting_alt on fd == 0)
+    # -------------------------------------------------------------------------
+    $soloNestObj = Get-Content -LiteralPath $SoloNestJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $soloNestCtx = Build-GraphContext $soloNestObj
+
+    $snN37 = Get-NodeById $soloNestCtx 37
+    $snN124 = Get-NodeById $soloNestCtx 124
+    $snN2 = Get-NodeById $soloNestCtx 2
+    $snN125 = Get-NodeById $soloNestCtx 125
+    $snN112 = Get-NodeById $soloNestCtx 112
+    $snN30 = Get-NodeById $soloNestCtx 30
+    $snN31 = Get-NodeById $soloNestCtx 31
+    if ($null -eq $snN37 -or $null -eq $snN124 -or $null -eq $snN2 -or $null -eq $snN125 -or $null -eq $snN112 -or $null -eq $snN30 -or $null -eq $snN31) {
+        throw "q115_solo_nest.questphase structural assertion failed: missing nodes [2],[30],[31],[37],[112],[124],[125]."
+    }
+
+    # Gate [37].Out -> [124].In (alt_emitters=1) on fd == 0
+    $sn37Out = Get-NodeSocket $soloNestCtx $snN37 "Out" "Output"
+    $sn37OrigDsts = Detach-SocketAll $soloNestCtx $sn37Out
+    $snGate124 = New-ConditionNode $soloNestCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $snGate124Id = [int]$snGate124.Data.id
+    $sn124In = Get-NodeSocket $soloNestCtx $snN124 "In" "Input"
+    Connect-Sockets $soloNestCtx $sn37Out (Get-NodeSocket $soloNestCtx $snGate124 "In" "Input")
+    Connect-Sockets $soloNestCtx (Get-NodeSocket $soloNestCtx $snGate124 "True" "Output") $sn124In
+    foreach ($d in $sn37OrigDsts) {
+        if ($d.HandleId -ne $sn124In.HandleId) { Connect-Sockets $soloNestCtx $sn37Out $d }
+    }
+
+    # Gate [2].Out -> [125].In (alt_emitters=1, Out -> [112].In) on fd == 0; False bypasses straight to [112].In!
+    $sn2Out = Get-NodeSocket $soloNestCtx $snN2 "Out" "Output"
+    $sn2OrigDsts = Detach-SocketAll $soloNestCtx $sn2Out
+    $snGate125 = New-ConditionNode $soloNestCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $snGate125Id = [int]$snGate125.Data.id
+    $sn125In = Get-NodeSocket $soloNestCtx $snN125 "In" "Input"
+    $sn112In = Get-NodeSocket $soloNestCtx $snN112 "In" "Input"
+    Connect-Sockets $soloNestCtx $sn2Out (Get-NodeSocket $soloNestCtx $snGate125 "In" "Input")
+    Connect-Sockets $soloNestCtx (Get-NodeSocket $soloNestCtx $snGate125 "True" "Output") $sn125In
+    Connect-Sockets $soloNestCtx (Get-NodeSocket $soloNestCtx $snGate125 "False" "Output") $sn112In
+    foreach ($d in $sn2OrigDsts) {
+        if ($d.HandleId -ne $sn125In.HandleId) { Connect-Sockets $soloNestCtx $sn2Out $d }
+    }
+
+    # Gate [30].Out -> [31].q115_12c_connecting_alt_in (Johnny "Let's make Alt at home") on fd == 0
+    $sn30Out = Get-NodeSocket $soloNestCtx $snN30 "Out" "Output"
+    $sn30OrigDsts = Detach-SocketAll $soloNestCtx $sn30Out
+    $snGate31 = New-ConditionNode $soloNestCtx "edgerunners_mikoshi_first_done" "Equal" 0
+    $snGate31Id = [int]$snGate31.Data.id
+    $sn31In = Get-NodeSocket $soloNestCtx $snN31 "q115_12c_connecting_alt_in" "Input"
+    Connect-Sockets $soloNestCtx $sn30Out (Get-NodeSocket $soloNestCtx $snGate31 "In" "Input")
+    Connect-Sockets $soloNestCtx (Get-NodeSocket $soloNestCtx $snGate31 "True" "Output") $sn31In
+    foreach ($d in $sn30OrigDsts) {
+        if ($d.HandleId -ne $sn31In.HandleId) { Connect-Sockets $soloNestCtx $sn30Out $d }
+    }
+    $normSoloNest = Normalize-HandleOrder $soloNestObj $soloNestCtx.Handles
+
+    # -------------------------------------------------------------------------
+    # Patch L2: q115_12c_tower_nest.scene + q115_12c_tower_nest.json
+    #   - Mainframe [149] 3 mutually exclusive options (A / B1 / B2)
+    #   - Cloned [182']->[189']->Johnny reaction section ("Looks like we have summoned Alt.")->[76]
+    #   - Cloned [146r] (Alt & Johnny lines stripped, exact [106]/[340]/[192] timing preserved)
+    #   - Repeat-run Johnny VO suppression on all Johnny sections
+    # -------------------------------------------------------------------------
+    $nestSceneDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($NestSceneJsonPath, [System.Text.Encoding]::UTF8))
+    $nestSCtx = Build-SceneDictContext $nestSceneDoc
+
+    function Clone-SceneNodeWithFreshIds {
+        param([PSCustomObject]$SCtx, $SrcNodeDict)
+        $clone = $jss.DeserializeObject($jss.Serialize($SrcNodeDict))
+        function Realloc-Handles($o) {
+            if ($null -eq $o) { return }
+            if ($o -is [System.Collections.Generic.Dictionary[string,object]]) {
+                if ($o.ContainsKey("HandleId")) { $o["HandleId"] = Alloc-SceneHandleId $SCtx }
+                foreach ($k in @($o.Keys)) { Realloc-Handles $o[$k] }
+            } elseif ($o -is [System.Collections.IList]) {
+                foreach ($it in $o) { Realloc-Handles $it }
+            }
+        }
+        Realloc-Handles $clone
+        $newNid = Alloc-SceneNodeId $SCtx
+        $clone["Data"]["nodeId"]["id"] = $newNid
+        if ($clone["Data"]['$type'] -eq "scnQuestNode" -and $clone["Data"].ContainsKey("questNode")) {
+            $clone["Data"]["questNode"]["Data"]["id"] = $newNid
+        }
+        $gList = New-Object System.Collections.ArrayList
+        foreach ($gn in $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"]) { [void]$gList.Add($gn) }
+        [void]$gList.Add($clone)
+        $SCtx.Doc["Data"]["RootChunk"]["sceneGraph"]["Data"]["graph"] = $gList.ToArray()
+        return $clone
+    }
+
+    $nest149 = Get-SceneNodeById $nestSCtx 149
+    $nest182 = Get-SceneNodeById $nestSCtx 182
+    $nest189 = Get-SceneNodeById $nestSCtx 189
+    $nest146 = Get-SceneNodeById $nestSCtx 146
+    $nest62 = Get-SceneNodeById $nestSCtx 62
+    if ($null -eq $nest149 -or $null -eq $nest182 -or $null -eq $nest189 -or $null -eq $nest146 -or $null -eq $nest62) {
+        throw "q115_12c_tower_nest.scene structural assertion failed: missing nodes [62],[146],[149],[182],[189]."
+    }
+
+    $nestOptB1Text = "Insert System Collapse daemon into mainframe"
+    $nestOptB1Id = 9001
+    $nestOptB1Ruid = "20760011512000001"
+    $nestOptB1VarRuid = "20760011512000011"
+    $nestOptB2Id = 9002
+    $nestOptB2Ruid = "20760011512000003"
+    $nestOptB2VarRuid = "20760011512000013"
+    $nestJohnnyLineText = "Looks like we have summoned Alt."
+    $nestJohnnyLineId = 9001
+    $nestJohnnyLineRuid = "20760011512000002"
+    $nestJohnnyLineVarRuid = "20760011512000012"
+
+    Add-SceneScreenplayOption $nestSCtx $nestOptB1Id $nestOptB1Ruid $nestOptB1VarRuid $nestOptB1Text
+    Add-SceneScreenplayOption $nestSCtx $nestOptB2Id $nestOptB2Ruid $nestOptB2VarRuid $nestOptB1Text
+    Add-SceneScreenplayLine $nestSCtx $nestJohnnyLineId 0 14 $nestJohnnyLineRuid $nestJohnnyLineVarRuid $nestJohnnyLineText
+
+    # Clone [62] to build new Johnny subtitle-only reaction section (2500ms) -> [76](0,0)
+    $nestJohnnySec = Clone-SceneNodeWithFreshIds $nestSCtx $nest62
+    $nestJohnnySecId = [int]$nestJohnnySec["Data"]["nodeId"]["id"]
+    $nestJohnnySec["Data"]["sectionDuration"]["stu"] = 2500
+    $nestJohnnySec["Data"]["events"][0]["Data"]["startTime"] = 0
+    $nestJohnnySec["Data"]["events"][0]["Data"]["duration"] = 2500
+    $nestJohnnySec["Data"]["events"][0]["Data"]["id"]["id"] = "20760011512000099"
+    $nestJohnnySec["Data"]["events"][0]["Data"]["screenplayLineId"]["id"] = $nestJohnnyLineId
+    $nestJohnnySec["Data"]["outputSockets"][0]["destinations"] = @((New-SceneInputSocketId 76 0 0))
+
+    # Clone [182] -> [182'] and [189] -> [189'] for Option B1 -> $nestJohnnySecId -> [76]
+    $nest189Clone = Clone-SceneNodeWithFreshIds $nestSCtx $nest189
+    $nest189CloneId = [int]$nest189Clone["Data"]["nodeId"]["id"]
+    $nest189Clone["Data"]["outputSockets"][0]["destinations"] = @((New-SceneInputSocketId $nestJohnnySecId 0 0))
+
+    $nest182Clone = Clone-SceneNodeWithFreshIds $nestSCtx $nest182
+    $nest182CloneId = [int]$nest182Clone["Data"]["nodeId"]["id"]
+    $nest182Clone["Data"]["outputSockets"][0]["destinations"] = @((New-SceneInputSocketId $nest189CloneId 0 1))
+
+    # Clone [146] -> [146r] for Option B2: strip Alt (4097/4353/4609) & Johnny (4865) dialog lines, keep all timing & outputs ([106],[340],[192])
+    $nest146r = Clone-SceneNodeWithFreshIds $nestSCtx $nest146
+    $nest146rId = [int]$nest146r["Data"]["nodeId"]["id"]
+    $kept146rEvs = New-Object System.Collections.ArrayList
+    $evSeq = 1
+    foreach ($ev in $nest146r["Data"]["events"]) {
+        $ed = $ev["Data"]
+        if ($ed['$type'] -eq "scnDialogLineEvent" -and ([int]$ed["screenplayLineId"]["id"] -in @(4097, 4353, 4609, 4865))) {
+            continue
+        }
+        if ($ed.ContainsKey("id") -and $ed["id"] -is [System.Collections.Generic.Dictionary[string,object]] -and $ed["id"].ContainsKey("id")) {
+            $ed["id"]["id"] = [string](20760011512000100 + $evSeq)
+            $evSeq++
+        }
+        [void]$kept146rEvs.Add($ev)
+    }
+    $nest146r["Data"]["events"] = $kept146rEvs.ToArray()
+
+    # Configure [149] 3 mutually exclusive options: A (q110>=1 && fd==0), B1 (q110==0 && fd==0), B2 (fd>=1)
+    $optA = $nest149["Data"]["options"][0]
+    $optBaseJson = $jss.Serialize($optA)
+
+    $optA["questCondition"] = New-SceneLogicalAndCondObj $nestSCtx @(
+        (New-SceneFactsCondObj $nestSCtx "q110_done" "GreaterOrEqual" 1),
+        (New-SceneFactsCondObj $nestSCtx "edgerunners_mikoshi_first_done" "Equal" 0)
+    )
+
+    $optB1 = $jss.DeserializeObject($optBaseJson)
+    $optB1["screenplayOptionId"]["id"] = $nestOptB1Id
+    $optB1["questCondition"] = New-SceneLogicalAndCondObj $nestSCtx @(
+        (New-SceneFactsCondObj $nestSCtx "q110_done" "Equal" 0),
+        (New-SceneFactsCondObj $nestSCtx "edgerunners_mikoshi_first_done" "Equal" 0)
+    )
+
+    $optB2 = $jss.DeserializeObject($optBaseJson)
+    $optB2["screenplayOptionId"]["id"] = $nestOptB2Id
+    $optB2["questCondition"] = New-SceneFactsCondObj $nestSCtx "edgerunners_mikoshi_first_done" "GreaterOrEqual" 1
+
+    $nest149["Data"]["options"] = @($optA, $optB1, $optB2)
+
+    # Rebuild [149].outputSockets: (0,0)->A, (0,1)->B1, (0,2)->B2, preserving all name!=0 sockets
+    $new149Socks = New-Object System.Collections.ArrayList
+    $added149Opts = $false
+    foreach ($os in @($nest149["Data"]["outputSockets"])) {
+        if ([int]$os["stamp"]["name"] -eq 0) {
+            if (-not $added149Opts) {
+                [void]$new149Socks.Add($os) # (0,0) Option A -> vanilla [182](0,1), [336](0,1)
+                $st1 = New-StrDict; $st1['$type'] = "scnOutputSocketStamp"; $st1["name"] = 0; $st1["ordinal"] = 1
+                $os1 = New-StrDict; $os1['$type'] = "scnOutputSocket"; $os1["stamp"] = $st1
+                $os1["destinations"] = @((New-SceneInputSocketId 336 0 1), (New-SceneInputSocketId $nest182CloneId 0 1))
+                [void]$new149Socks.Add($os1)
+                $st2 = New-StrDict; $st2['$type'] = "scnOutputSocketStamp"; $st2["name"] = 0; $st2["ordinal"] = 2
+                $os2 = New-StrDict; $os2['$type'] = "scnOutputSocket"; $os2["stamp"] = $st2
+                $os2["destinations"] = @((New-SceneInputSocketId 336 0 1), (New-SceneInputSocketId 498 0 1), (New-SceneInputSocketId $nest146rId 0 0))
+                [void]$new149Socks.Add($os2)
+                $added149Opts = $true
+            }
+        } else {
+            [void]$new149Socks.Add($os)
+        }
+    }
+    $nest149["Data"]["outputSockets"] = $new149Socks.ToArray()
+
+    # Suppress repeat-run Johnny VO sections in q115_12c_tower_nest.scene (preserving all non-Johnny flow/exits)
+    $nest36DelayId = Add-SceneDelayNode $nestSCtx 0 500 @((New-SceneInputSocketId 35 0 0))
+    $nestJohnnyGates = @{
+        6   = (Gate-SceneNodeOnFirstRun $nestSCtx 6   @((New-SceneInputSocketId 157 0 1)))
+        23  = (Gate-SceneNodeOnFirstRun $nestSCtx 23  @((New-SceneInputSocketId 161 0 1)))
+        36  = (Gate-SceneNodeOnFirstRun $nestSCtx 36  @((New-SceneInputSocketId 196 0 0), (New-SceneInputSocketId $nest36DelayId 0 1)))
+        49  = (Gate-SceneNodeOnFirstRun $nestSCtx 49  @((New-SceneInputSocketId 98 0 1)))
+        62  = (Gate-SceneNodeOnFirstRun $nestSCtx 62  @())
+        100 = (Gate-SceneNodeOnFirstRun $nestSCtx 100 @((New-SceneInputSocketId 167 0 1)))
+        127 = (Gate-SceneNodeOnFirstRun $nestSCtx 127 @((New-SceneInputSocketId 118 0 0)))
+        138 = (Gate-SceneNodeOnFirstRun $nestSCtx 138 @((New-SceneInputSocketId 133 0 0)))
+        143 = (Gate-SceneNodeOnFirstRun $nestSCtx 143 @((New-SceneInputSocketId 86 0 1)))
+    }
+    Normalize-SceneDictHandles $nestSceneDoc
+
+    # Patch q115_12c_tower_nest.json subtitles
+    $nestSubDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($NestSubJsonPath, [System.Text.Encoding]::UTF8))
+    Add-SubtitleEntry $nestSubDoc $nestOptB1Ruid $nestOptB1Text
+    Add-SubtitleEntry $nestSubDoc $nestOptB2Ruid $nestOptB1Text
+    Add-SubtitleEntry $nestSubDoc $nestJohnnyLineRuid $nestJohnnyLineText
+
+    # -------------------------------------------------------------------------
+    # Patch L3: q115_11_netrunners_nest.scene (Skip Alt intro on fd >= 1; [759] + 1.0s delay -> [1205])
+    # -------------------------------------------------------------------------
+    $netrSceneDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($NetrunnersSceneJsonPath, [System.Text.Encoding]::UTF8))
+    $netrSCtx = Build-SceneDictContext $netrSceneDoc
+    $netr1204 = Get-SceneNodeById $netrSCtx 1204
+    if ($null -eq $netr1204) { throw "q115_11_netrunners_nest.scene structural assertion failed: missing node [1204]." }
+
+    $netrDelayId = Add-SceneDelayNode $netrSCtx 1 0 @((New-SceneInputSocketId 1205 0 0))
+    $netrGateCond = New-SceneFactsCondObj $netrSCtx "edgerunners_mikoshi_first_done" "GreaterOrEqual" 1
+    $netrGateId = Add-SceneConditionNode $netrSCtx $netrGateCond @(
+        (New-SceneInputSocketId 759 0 0),
+        (New-SceneInputSocketId $netrDelayId 0 1)
+    ) @(
+        (New-SceneInputSocketId 1206 0 1)
+    )
+    $netr1204["Data"]["outputSockets"][0]["destinations"] = @((New-SceneInputSocketId $netrGateId 0 1))
+    Normalize-SceneDictHandles $netrSceneDoc
+
+    # -------------------------------------------------------------------------
+    # Patch L4: q115_12b_tower_lobby.scene (Repeat-run Johnny VO suppression on fd == 0)
+    # -------------------------------------------------------------------------
+    $lobbySceneDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText($LobbySceneJsonPath, [System.Text.Encoding]::UTF8))
+    $lobbySCtx = Build-SceneDictContext $lobbySceneDoc
+    $lobbyJohnnyGates = @{
+        6    = (Gate-SceneNodeOnFirstRun $lobbySCtx 6    @((New-SceneInputSocketId 262 0 0)))
+        11   = (Gate-SceneNodeOnFirstRun $lobbySCtx 11   @((New-SceneInputSocketId 276 0 1)))
+        31   = (Gate-SceneNodeOnFirstRun $lobbySCtx 31   @((New-SceneInputSocketId 191 0 1)))
+        42   = (Gate-SceneNodeOnFirstRun $lobbySCtx 42   @((New-SceneInputSocketId 285 0 1)))
+        53   = (Gate-SceneNodeOnFirstRun $lobbySCtx 53   @((New-SceneInputSocketId 194 0 1)))
+        75   = (Gate-SceneNodeOnFirstRun $lobbySCtx 75   @((New-SceneInputSocketId 953 0 1)))
+        86   = (Gate-SceneNodeOnFirstRun $lobbySCtx 86   @((New-SceneInputSocketId 208 0 1)))
+        99   = (Gate-SceneNodeOnFirstRun $lobbySCtx 99   @((New-SceneInputSocketId 208 0 1)))
+        100  = (Gate-SceneNodeOnFirstRun $lobbySCtx 100  @((New-SceneInputSocketId 581 0 0)))
+        1003 = (Gate-SceneNodeOnFirstRun $lobbySCtx 1003 @())
+    }
+    Normalize-SceneDictHandles $lobbySceneDoc
+
     # Write patched JSON files
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     $patchedCpJson = Join-Path $PatchDir "cyberpunk2077.questphase.json"
@@ -3557,6 +4396,12 @@ try {
     $patchedMikJson = Join-Path $PatchDir "q115_solo_the_mikoshi.questphase.json"
     $patchedDeathJson = Join-Path $PatchDir "q115_death.questphase.json"
     $patchedSceneJson = Join-Path $PatchDir "q115_12d_mikoshi.scene.json"
+    $patchedCyberspaceJson = Join-Path $PatchDir "q116_cyberspace.questphase.json"
+    $patchedSoloNestJson = Join-Path $PatchDir "q115_solo_nest.questphase.json"
+    $patchedNestSceneJson = Join-Path $PatchDir "q115_12c_tower_nest.scene.json"
+    $patchedNestSubJson = Join-Path $PatchDir "q115_12c_tower_nest.json.json"
+    $patchedNetrSceneJson = Join-Path $PatchDir "q115_11_netrunners_nest.scene.json"
+    $patchedLobbySceneJson = Join-Path $PatchDir "q115_12b_tower_lobby.scene.json"
     $patchedQ203SceneJson = Join-Path $PatchDir "q203_05_afterlife.scene.json"
     $patchedQ203AftJson = Join-Path $PatchDir "q203_afterlife.questphase.json"
     $patchedQ203LegJson = Join-Path $PatchDir "q203_legend.questphase.json"
@@ -3578,6 +4423,12 @@ try {
     [System.IO.File]::WriteAllText($patchedMikJson, ($normMik | ConvertTo-Json -Depth 100), $utf8NoBom)
     [System.IO.File]::WriteAllText($patchedDeathJson, ($normDeath | ConvertTo-Json -Depth 100), $utf8NoBom)
     [System.IO.File]::WriteAllText($patchedSceneJson, ($normScene | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedCyberspaceJson, ($normQ116 | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedSoloNestJson, ($normSoloNest | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedNestSceneJson, (Serialize-FastJson $nestSceneDoc), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedNestSubJson, (Serialize-FastJson $nestSubDoc), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedNetrSceneJson, (Serialize-FastJson $netrSceneDoc), $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchedLobbySceneJson, (Serialize-FastJson $lobbySceneDoc), $utf8NoBom)
     [System.IO.File]::WriteAllText($patchedQ203SceneJson, (Serialize-FastJson $q203SceneDoc), $utf8NoBom)
     [System.IO.File]::WriteAllText($patchedQ203AftJson, ($normQ203Aft | ConvertTo-Json -Depth 100), $utf8NoBom)
     [System.IO.File]::WriteAllText($patchedQ203LegJson, ($normQ203Leg | ConvertTo-Json -Depth 100), $utf8NoBom)
@@ -3597,6 +4448,8 @@ try {
     $StageAftDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115"
     $StagePhasesDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115\phases"
     $StageScenesDir = Join-Path $StageRoot "base\quest\main_quests\part1\q115\scenes"
+    $StageQ116PhasesDir = Join-Path $StageRoot "base\quest\main_quests\part1\q116\phases"
+    $StageQ115SubDir = Join-Path $StageRoot "base\localization\en-us\subtitles\quest\q115"
     $StageQ203Dir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q203"
     $StageQ203PhaseDir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q203\phase"
     $StageQ203SceneDir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q203\scenes"
@@ -3605,7 +4458,7 @@ try {
     $StageQ204SceneDir = Join-Path $StageRoot "base\quest\main_quests\epilogue\q204\scenes"
     $StageQ203SubDir = Join-Path $StageRoot "base\localization\en-us\subtitles\quest\q203"
     $StageQ204SubDir = Join-Path $StageRoot "base\localization\en-us\subtitles\quest\q204"
-    New-Item -ItemType Directory -Path $StageQuestDir, $StagePart1Dir, $StageEpilogueDir, $StageAftDir, $StagePhasesDir, $StageScenesDir, $StageQ203Dir, $StageQ203PhaseDir, $StageQ203SceneDir, $StageQ204Dir, $StageQ204PhaseDir, $StageQ204SceneDir, $StageQ203SubDir, $StageQ204SubDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $StageQuestDir, $StagePart1Dir, $StageEpilogueDir, $StageAftDir, $StagePhasesDir, $StageScenesDir, $StageQ116PhasesDir, $StageQ115SubDir, $StageQ203Dir, $StageQ203PhaseDir, $StageQ203SceneDir, $StageQ204Dir, $StageQ204PhaseDir, $StageQ204SceneDir, $StageQ203SubDir, $StageQ204SubDir -Force | Out-Null
 
     Write-Host "[4/5] Cooking patched CR2W questphases, scenes & subtitles, packing '$OutArchivePath'..."
     $cookPlan = @(
@@ -3618,6 +4471,12 @@ try {
         @("q115_solo_the_mikoshi", $patchedMikJson, $StagePhasesDir, "q115_solo_the_mikoshi.questphase"),
         @("q115_death", $patchedDeathJson, $StagePhasesDir, "q115_death.questphase"),
         @("q115_12d_mikoshi.scene", $patchedSceneJson, $StageScenesDir, "q115_12d_mikoshi.scene"),
+        @("q116_cyberspace", $patchedCyberspaceJson, $StageQ116PhasesDir, "q116_cyberspace.questphase"),
+        @("q115_solo_nest", $patchedSoloNestJson, $StagePhasesDir, "q115_solo_nest.questphase"),
+        @("q115_12c_tower_nest.scene", $patchedNestSceneJson, $StageScenesDir, "q115_12c_tower_nest.scene"),
+        @("q115_12c_tower_nest.sub", $patchedNestSubJson, $StageQ115SubDir, "q115_12c_tower_nest.json"),
+        @("q115_11_netrunners_nest.scene", $patchedNetrSceneJson, $StageScenesDir, "q115_11_netrunners_nest.scene"),
+        @("q115_12b_tower_lobby.scene", $patchedLobbySceneJson, $StageScenesDir, "q115_12b_tower_lobby.scene"),
         @("q203_05_afterlife.scene", $patchedQ203SceneJson, $StageQ203SceneDir, "q203_05_afterlife.scene"),
         @("q203_afterlife", $patchedQ203AftJson, $StageQ203PhaseDir, "q203_afterlife.questphase"),
         @("q203_legend", $patchedQ203LegJson, $StageQ203Dir, "q203_legend.questphase"),
@@ -3660,6 +4519,7 @@ try {
     foreach ($dep in @(
         $Cp2077Depot, $Act1Depot, $FinalBoardsDepot,
         $AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot, $DeathDepot, $MikoshiSceneDepot,
+        $CyberspaceDepot, $SoloNestDepot, $NestSceneDepot, $NestSubDepot, $NetrunnersSceneDepot, $LobbySceneDepot,
         $Q203SceneDepot, $Q203AfterlifeDepot, $Q203LegendDepot,
         $Q204SceneDepot, $Q204DadSceneDepot, $Q204CorridorDepot, $Q204BusDepot, $Q204RebornDepot,
         $Q203SubDepot, $Q204SubDepot, $Q204DadSubDepot
@@ -3676,6 +4536,7 @@ try {
     foreach ($dep in @(
         $Cp2077Depot, $Act1Depot, $FinalBoardsDepot,
         $AfterlifeDepot, $HanakoDepot, $SmasherDepot, $MikoshiDepot, $DeathDepot, $MikoshiSceneDepot,
+        $CyberspaceDepot, $SoloNestDepot, $NestSceneDepot, $NestSubDepot, $NetrunnersSceneDepot, $LobbySceneDepot,
         $Q203SceneDepot, $Q203AfterlifeDepot, $Q203LegendDepot,
         $Q204SceneDepot, $Q204DadSceneDepot, $Q204CorridorDepot, $Q204BusDepot, $Q204RebornDepot,
         $Q203SubDepot, $Q204SubDepot, $Q204DadSubDepot
@@ -3996,6 +4857,12 @@ try {
             throw "Round-trip q115_solo_smasher True branch missing door action '$reqAction'."
         }
     }
+    # Assert Patch B fd==0 gates on alt_emitters & #q116_dvc_mikoshi_room_door
+    $smAltGateOk = @($rtSmEdges | Where-Object { $_.Src.NodeId -eq $smAltFdGateId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $smAltEmittersId }).Count -eq 1
+    $smDoorGateFalseOk = @($rtSmEdges | Where-Object { $_.Src.NodeId -eq $smDoorFdGateId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq [int]$jDoneNode.Data.id }).Count -eq 1
+    if (-not ($smAltGateOk -and $smDoorGateFalseOk)) {
+        throw "Round-trip q115_solo_smasher fd==0 gate check failed (altGate=$smAltGateOk, doorGateFalse=$smDoorGateFalseOk)."
+    }
 
     # Verify round-tripped q115_solo_the_mikoshi.questphase (parallel loading-guarded door open branch)
     $rtMikRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_solo_the_mikoshi.questphase.json") -Raw -Encoding UTF8
@@ -4028,8 +4895,23 @@ try {
         }
     }
     $rtMikFirstDoneObj = Get-NodeById $rtMikCtx $mikSetFirstDoneId
-    if ($null -eq $rtMikFirstDoneObj -or $rtMikFirstDoneObj.Data.type.Data.factName -ne "edgerunners_mikoshi_first_done" -or [int]$rtMikFirstDoneObj.Data.type.Data.value -ne 1) {
-        throw "Round-trip q115_solo_the_mikoshi Patch C2 SetFact(edgerunners_mikoshi_first_done=1) node [$mikSetFirstDoneId] mismatch."
+    if ($null -eq $rtMikFirstDoneObj -or $rtMikFirstDoneObj.Data.type.Data.factName -ne "edgerunners_first_escape_phase" -or [int]$rtMikFirstDoneObj.Data.type.Data.value -ne 1) {
+        throw "Round-trip q115_solo_the_mikoshi Patch C2 SetFact(edgerunners_first_escape_phase=1) node [$mikSetFirstDoneId] mismatch."
+    }
+    # Assert all 3 Patch C2 bypass gates ([0], [18], [20]) and Patch C door fd==0 gate hold
+    $mikGate20Obj = Get-NodeById $rtMikCtx $mikFirstGate20Id
+    $mikDoorGateObj = Get-NodeById $rtMikCtx $mikDoorFdGateId
+    if ($null -eq $mikGate20Obj -or $mikGate20Obj.Data.condition.Data.type.Data.factName -ne "edgerunners_mikoshi_first_done") {
+        throw "Round-trip q115_solo_the_mikoshi Patch C2 [20] bypass gate [$mikFirstGate20Id] missing."
+    }
+    if ($mikFirstGate18Id -ge 0) {
+        $mikGate18Obj = Get-NodeById $rtMikCtx $mikFirstGate18Id
+        if ($null -eq $mikGate18Obj -or $mikGate18Obj.Data.condition.Data.type.Data.factName -ne "edgerunners_mikoshi_first_done") {
+            throw "Round-trip q115_solo_the_mikoshi Patch C2 [18] bypass gate [$mikFirstGate18Id] missing."
+        }
+    }
+    if ($null -eq $mikDoorGateObj -or $mikDoorGateObj.Data.condition.Data.type.Data.factName -ne "edgerunners_mikoshi_first_done") {
+        throw "Round-trip q115_solo_the_mikoshi Patch C door fd==0 gate [$mikDoorFdGateId] missing."
     }
 
     $mikRepeatVis = New-Object 'System.Collections.Generic.HashSet[int]'
@@ -4646,6 +5528,9 @@ try {
                 }
             }
             if ($nt -eq "questJournalNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questJournalQuestEntry_NodeType") {
+                if ([int]$nObj.Data.type.Data.path.Data.fileEntryIndex -ne 3) {
+                    throw "Round-trip q204_reborn journal node [$cur] expected fileEntryIndex=3, got $($nObj.Data.type.Data.path.Data.fileEntryIndex)."
+                }
                 [void]$q204JournalClosed.Add([string]$nObj.Data.type.Data.path.Data.realPath)
             }
             if ($nt -eq "questFactsDBManagerNodeDefinition" -and $nObj.Data.type.Data.factName -eq "q204_done") { throw "Round-trip q204_reborn opt-out MUST NOT set q204_done." }
@@ -4693,18 +5578,131 @@ try {
         "quests/main_quest/epilogues/q204_reborn/01_apartment/ring_the_door",
         "quests/main_quest/epilogues/q204_reborn/02_dad/follow_steve",
         "quests/main_quest/epilogues/q204_reborn/02_dad/talk_to_steves_dad",
+        "quests/main_quest/epilogues/q204_reborn/04_columbarium/06a_use_ticket",
+        "quests/main_quest/epilogues/q204_reborn/04_columbarium/06c_sit_down",
         "quests/main_quest/epilogues/q204_reborn"
     )) {
         if (-not $q204JournalClosed.Contains($reqJournal)) {
             throw "Round-trip q204_reborn opt-out missing journal closure '$reqJournal'."
         }
     }
+    # Assert q204_reborn quest node is connected via Succeeded socket and is a strict dead-end (0 Out edges)
+    $q204SuccInOk = @($rtQ204RebEdges | Where-Object { $_.Dst.NodeId -eq $q204RebQuestSucceededId -and $_.Dst.SockName -eq "Succeeded" }).Count -eq 1
+    $q204SuccOutCount = @($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $q204RebQuestSucceededId }).Count
+    if (-not $q204SuccInOk -or $q204SuccOutCount -ne 0) {
+        throw "Round-trip q204_reborn Succeeded dead-end assertion failed (inSucceeded=$q204SuccInOk, outCount=$q204SuccOutCount)."
+    }
+    # Assert q203_afterlife & q203_legend journal nodes use fileEntryIndex=3 and q203_legend is a strict Succeeded dead-end
+    $q203SuccInOk = @($rtQ203LegEdges | Where-Object { $_.Dst.NodeId -eq $q203LegQuestSucceededId -and $_.Dst.SockName -eq "Succeeded" }).Count -eq 1
+    $q203SuccOutCount = @($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203LegQuestSucceededId }).Count
+    if (-not $q203SuccInOk -or $q203SuccOutCount -ne 0) {
+        throw "Round-trip q203_legend Succeeded dead-end assertion failed (inSucceeded=$q203SuccInOk, outCount=$q203SuccOutCount)."
+    }
+    foreach ($jNode in @($rtQ203AftObj.Data.RootChunk.graph.Data.nodes + $rtQ203LegObj.Data.RootChunk.graph.Data.nodes)) {
+        if ($jNode.Data.'$type' -eq "questJournalNodeDefinition" -and $jNode.Data.type.Data.'$type' -eq "questJournalQuestEntry_NodeType") {
+            $rp = [string]$jNode.Data.type.Data.path.Data.realPath
+            if ($rp -like "quests/main_quest/epilogues/q203_legend*" -and [int]$jNode.Data.type.Data.path.Data.fileEntryIndex -ne 3) {
+                throw "Round-trip q203 journal node '$rp' expected fileEntryIndex=3, got $($jNode.Data.type.Data.path.Data.fileEntryIndex)."
+            }
+        }
+    }
     if (-not ($q204SawTier1 -and $q204SawWalk -and $q204SawHud -and $q204SawPhone -and $q204SawCrowd -and $q204SawNullArea -and $q204SawTokens -and $q204SawColBounds -and $q204SawAptBounds -and $q204TimeSrcs.Contains("q204_reborn") -and $q204TimeSrcs.Contains("q204_05_bus_station") -and $q204RestrSrcs.Contains("q204_reborn") -and $q204RestrSrcs.Contains("q204_reborn_01") -and $q204RestrSrcs.Contains("q204_04_to_music_store") -and $q204RestrSrcs.Contains("q204_ending") -and $q204RestrSrcs.Contains("default"))) {
         throw "Round-trip q204_reborn opt-out missing restore steps (tier1=$q204SawTier1, walk=$q204SawWalk, hud=$q204SawHud, phone=$q204SawPhone, crowd=$q204SawCrowd, nullArea=$q204SawNullArea, tokens=$q204SawTokens, colBounds=$q204SawColBounds, aptBounds=$q204SawAptBounds, time=$($q204TimeSrcs -join ','), restr=$($q204RestrSrcs -join ','))."
     }
 
+    # Verify Patch H2/I2 clear cyberspace_active=0 + first_escape_phase=0 on entry
+    $q203ClearOk = (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq 11 -and $_.Dst.NodeId -eq $q203ClearCyberspaceId }).Count -eq 1) -and (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203ClearCyberspaceId -and $_.Dst.NodeId -eq $q203ClearEscapeId }).Count -eq 1)
+    $q204ClearOk = (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq 0 -and $_.Dst.NodeId -eq $q204ClearCyberspaceId }).Count -eq 1) -and (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $q204ClearCyberspaceId -and $_.Dst.NodeId -eq $q204ClearEscapeId }).Count -eq 1)
+    if (-not ($q203ClearOk -and $q204ClearOk)) {
+        throw "Round-trip Patch H2/I2 cyberspace/escape clear verification failed (q203=$q203ClearOk, q204=$q204ClearOk)."
+    }
+
+    # --- Verify round-tripped Patch K: q116_cyberspace.questphase ---
+    $rtQ116Raw = Get-Content -LiteralPath (Join-Path $rtSer "q116_cyberspace.questphase.json") -Raw -Encoding UTF8
+    $rtQ116Obj = $rtQ116Raw | ConvertFrom-Json
+    $rtQ116Ctx = Build-GraphContext $rtQ116Obj
+    $rtQ116Edges = Build-ResolvedEdgeList $rtQ116Obj
+    $q116In9Ok = (@($rtQ116Edges | Where-Object { $_.Src.NodeId -eq 9 -and $_.Dst.NodeId -eq $q116In9GateId }).Count -eq 1) -and (@($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $q116In9GateId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $q116SetCyberspaceActiveId }).Count -eq 1)
+    if (-not $q116In9Ok) { throw "Round-trip q116_cyberspace [9] gated cyberspace_active=1 failed." }
+
+    foreach ($bSpec in @(
+        @{ Name = "Q203"; Meta = $q116Q203Meta; VanillaXfer = 55; ExitNode = 2 },
+        @{ Name = "Q204"; Meta = $q116Q204Meta; VanillaXfer = 56; ExitNode = 3 }
+    )) {
+        $m = $bSpec.Meta
+        $falseDsts = @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $m.GateId -and $_.Src.SockName -eq "False" } | ForEach-Object { $_.Dst.NodeId } | Sort-Object)
+        if (($falseDsts -notcontains 42) -or ($falseDsts -notcontains $bSpec.VanillaXfer)) {
+            throw "Round-trip q116_cyberspace $($bSpec.Name) False branch missing vanilla [42] or [$($bSpec.VanillaXfer)]."
+        }
+        $vis = New-Object 'System.Collections.Generic.HashSet[int]'
+        $qq = New-Object System.Collections.Generic.Queue[int]
+        foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $m.GateId -and $_.Src.SockName -eq "True" })) {
+            if ($vis.Add($e.Dst.NodeId)) { $qq.Enqueue($e.Dst.NodeId) }
+        }
+        while ($qq.Count -gt 0) {
+            $cur = $qq.Dequeue()
+            foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $cur })) {
+                if ($vis.Add($e.Dst.NodeId)) { $qq.Enqueue($e.Dst.NodeId) }
+            }
+        }
+        foreach ($reqN in @($m.RestoreGearId, $m.SetPhase2Id, $m.Barrier1Id, $m.FadeInId, $m.CheckpointId, $m.Barrier2Id, $m.HandoffGearId, $bSpec.VanillaXfer, $bSpec.ExitNode)) {
+            if (-not $vis.Contains($reqN)) {
+                throw "Round-trip q116_cyberspace $($bSpec.Name) True branch BFS missing node [$reqN]."
+            }
+        }
+    }
+
+    # --- Verify round-tripped Patch L: q115_solo_nest, q115_12c (+ sub), q115_11, q115_12b ---
+    $rtSnObj = (Get-Content -LiteralPath (Join-Path $rtSer "q115_solo_nest.questphase.json") -Raw -Encoding UTF8) | ConvertFrom-Json
+    $rtSnEdges = Build-ResolvedEdgeList $rtSnObj
+    $sn124Ok = (@($rtSnEdges | Where-Object { $_.Src.NodeId -eq 37 -and $_.Dst.NodeId -eq $snGate124Id }).Count -eq 1) -and (@($rtSnEdges | Where-Object { $_.Src.NodeId -eq $snGate124Id -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq 124 }).Count -eq 1)
+    $sn125Ok = (@($rtSnEdges | Where-Object { $_.Src.NodeId -eq 2 -and $_.Dst.NodeId -eq $snGate125Id }).Count -eq 1) -and (@($rtSnEdges | Where-Object { $_.Src.NodeId -eq $snGate125Id -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq 125 }).Count -eq 1) -and (@($rtSnEdges | Where-Object { $_.Src.NodeId -eq $snGate125Id -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 112 }).Count -eq 1)
+    $sn31Ok = (@($rtSnEdges | Where-Object { $_.Src.NodeId -eq 30 -and $_.Dst.NodeId -eq $snGate31Id }).Count -eq 1) -and (@($rtSnEdges | Where-Object { $_.Src.NodeId -eq $snGate31Id -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq 31 }).Count -eq 1)
+    if (-not ($sn124Ok -and $sn125Ok -and $sn31Ok)) {
+        throw "Round-trip q115_solo_nest Patch L gate verification failed (124=$sn124Ok, 125=$sn125Ok, 31=$sn31Ok)."
+    }
+
+    $rt12cDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q115_12c_tower_nest.scene.json"), [System.Text.Encoding]::UTF8))
+    $rt12cCtx = Build-SceneDictContext $rt12cDoc
+    $rt12c149 = Get-SceneNodeById $rt12cCtx 149
+    if ($null -eq $rt12c149 -or @($rt12c149["Data"]["options"]).Count -ne 3) {
+        throw "Round-trip q115_12c_tower_nest [149] expected 3 mutually exclusive options."
+    }
+    $rt12c146r = Get-SceneNodeById $rt12cCtx $nest146rId
+    if ($null -eq $rt12c146r) { throw "Round-trip q115_12c_tower_nest missing cloned [146r] [$nest146rId]." }
+    foreach ($ev in $rt12c146r["Data"]["events"]) {
+        if ($ev["Data"]['$type'] -eq "scnDialogLineEvent" -and ([int]$ev["Data"]["screenplayLineId"]["id"] -in @(4097, 4353, 4609, 4865))) {
+            throw "Round-trip q115_12c_tower_nest [146r] still contains stripped Alt/Johnny dialog line!"
+        }
+    }
+    $rt12cJohnnySec = Get-SceneNodeById $rt12cCtx $nestJohnnySecId
+    if ($null -eq $rt12cJohnnySec -or [int]$rt12cJohnnySec["Data"]["sectionDuration"]["stu"] -ne 2500) {
+        throw "Round-trip q115_12c_tower_nest Johnny reaction section [$nestJohnnySecId] mismatch."
+    }
+    $rt12cSubRaw = [System.IO.File]::ReadAllText((Join-Path $rtSer "q115_12c_tower_nest.json.json"), [System.Text.Encoding]::UTF8)
+    if ($rt12cSubRaw -notmatch "Insert System Collapse daemon into mainframe" -or $rt12cSubRaw -notmatch "Looks like we have summoned Alt\.") {
+        throw "Round-trip q115_12c_tower_nest.json missing expected subtitle entries."
+    }
+
+    $rt11Doc = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q115_11_netrunners_nest.scene.json"), [System.Text.Encoding]::UTF8))
+    $rt11Ctx = Build-SceneDictContext $rt11Doc
+    $rt11Gate = Get-SceneNodeById $rt11Ctx $netrGateId
+    if ($null -eq $rt11Gate) { throw "Round-trip q115_11_netrunners_nest missing gate [$netrGateId]." }
+    $rt11TrueDsts = @($rt11Gate["Data"]["outputSockets"][0]["destinations"] | ForEach-Object { [int]$_["nodeId"]["id"] })
+    if (($rt11TrueDsts -notcontains 759) -or ($rt11TrueDsts -notcontains $netrDelayId)) {
+        throw "Round-trip q115_11_netrunners_nest True branch must target [759] and 1s delay [$netrDelayId]."
+    }
+
+    $rt12bDoc = $jss.DeserializeObject([System.IO.File]::ReadAllText((Join-Path $rtSer "q115_12b_tower_lobby.scene.json"), [System.Text.Encoding]::UTF8))
+    $rt12bCtx = Build-SceneDictContext $rt12bDoc
+    foreach ($k in $lobbyJohnnyGates.Keys) {
+        if ($null -eq (Get-SceneNodeById $rt12bCtx $lobbyJohnnyGates[$k])) {
+            throw "Round-trip q115_12b_tower_lobby missing Johnny VO gate for section [$k]."
+        }
+    }
+
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115 + q203/q204 epilogue opt-outs + subtitles)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, q115/q116 Mikoshi overhaul + q203/q204 epilogue opt-outs + subtitles)." -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue

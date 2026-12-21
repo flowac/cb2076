@@ -20,6 +20,22 @@ public class EdgerunnersRelicSeizureClearCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersWhiteFlashTickCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersFeedbackSystem>;
+
+  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersWhiteFlashTickCallback> {
+    let cb: ref<EdgerunnersWhiteFlashTickCallback> = new EdgerunnersWhiteFlashTickCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnMikoshiWhiteFlashTick();
+    }
+  }
+}
+
 public class EdgerunnersFaradayTraceTickCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersFeedbackSystem>;
 
@@ -176,6 +192,11 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_epilogueRestoreAttemptsLeft: Int32;
   private let m_epilogueRestorePolling: Bool;
   private let m_epilogueRestoreWasQ204: Bool;
+  private let m_whiteFlashHudRoot: wref<inkCompoundWidget>;
+  private let m_whiteFlashRect: ref<inkRectangle>;
+  private let m_whiteFlashDelayID: DelayID;
+  private let m_whiteFlashElapsed: Float;
+  private let m_whiteFlashFinalized: Bool;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersFeedbackSystem";
@@ -216,6 +237,11 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_epilogueRestoreAttemptsLeft = 0;
     this.m_epilogueRestorePolling = false;
     this.m_epilogueRestoreWasQ204 = false;
+    this.m_whiteFlashHudRoot = null;
+    this.m_whiteFlashRect = null;
+    this.m_whiteFlashDelayID = GetInvalidDelayID();
+    this.m_whiteFlashElapsed = 0.0;
+    this.m_whiteFlashFinalized = false;
 
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if IsDefined(ps) {
@@ -231,6 +257,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FaradayTraceLockActive()) == 1);
     this.CancelRelicClearTimer();
     this.CancelEpilogueRestoreTimers();
+    this.DestroyMikoshiWhiteFlashWidget();
     if ownsFaraday {
       this.ClearFaradayTraceEffects();
     } else {
@@ -251,7 +278,9 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.CancelRelicClearTimer();
     this.CancelEpilogueRestoreTimers();
     this.CancelFaradayTraceTimersAndFlags();
+    this.DestroyMikoshiWhiteFlashWidget();
     this.SanitizePlayerRestrictionsOnLoad();
+    this.RecoverPendingFirstSurfaceFlashIfNeeded();
   }
 
   public func OnPlayerPuppetAttached(playerPuppet: ref<GameObject>) -> Void {
@@ -259,12 +288,25 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.CancelFaradayUnlockPulseTimer();
     this.CancelFaradaySafetyWatchdogTimer();
     this.CancelEpilogueRestoreTimers();
+    this.DestroyMikoshiWhiteFlashWidget();
     this.m_faradaySuicideEndingPending = false;
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
     this.m_reaperDeathCreditsActive = false;
     this.SanitizePlayerRestrictionsOnLoad();
+    this.RecoverPendingFirstSurfaceFlashIfNeeded();
+  }
+
+  private func RecoverPendingFirstSurfaceFlashIfNeeded() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 5 {
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+      if IsDefined(encSys) {
+        encSys.FinalizeMikoshiFirstSurfaceFlash();
+      }
+    }
   }
 
   // Ensures V is never soft-locked with mod-owned movement/weapon/glitch/ForceKill restrictions across reloads,
@@ -288,9 +330,23 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     if IsDefined(qs) {
       let q203Out: Int32 = qs.GetFact(EdgerunnersFacts.Q203OptOut());
       let q204Out: Int32 = qs.GetFact(EdgerunnersFacts.Q204OptOut());
-      if (q203Out >= 1 || q204Out >= 1) && qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) == 0 {
-        this.StripEpilogueRestrictions();
-        this.StartEpilogueOptOutRestorePoll(q204Out >= 1);
+      if q203Out >= 1 {
+        this.CompleteEpilogueJournalQuest(gi, "quests/main_quest/epilogues/q203_legend", true, false);
+      }
+      if q204Out >= 1 {
+        this.CompleteEpilogueJournalQuest(gi, "quests/main_quest/epilogues/q204_reborn", true, false);
+      }
+      if q203Out >= 1 || q204Out >= 1 {
+        let player: ref<GameObject> = this.GetLocalPlayer();
+        let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+        if IsDefined(playerPuppet) && PlayerPuppet.GetSceneTier(playerPuppet) > 1 {
+          this.StripEpilogueRestrictions();
+          this.ForceSceneTier1FullGameplay(player);
+        }
+        if qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) == 0 {
+          this.StripEpilogueRestrictions();
+          this.StartEpilogueOptOutRestorePoll(q204Out >= 1);
+        }
       }
     }
   }
@@ -736,10 +792,13 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   }
 
   public const func IsReaperDeathCreditsActive() -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 1 {
+      return false;
+    }
     if this.m_reaperDeathCreditsActive {
       return true;
     }
-    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
     return IsDefined(qs)
       && qs.GetFact(EdgerunnersFacts.ReaperDeathCredits()) == 1
       && qs.GetFact(n"q115_done") == 0
@@ -1181,6 +1240,10 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   // ---------------------------------------------------------------------------
 
   public func StartEpilogueOptOutRestorePoll(isQ204: Bool) -> Void {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) >= 1 {
+      return;
+    }
     if this.m_epilogueRestorePolling {
       if isQ204 {
         this.m_epilogueRestoreWasQ204 = true;
@@ -1238,6 +1301,10 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_epilogueRestoreSettleDelayID = GetInvalidDelayID();
     this.StripEpilogueRestrictions();
     let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if IsDefined(player) {
+      this.ForceSceneTier1FullGameplay(player);
+    }
     let ts: ref<TimeSystem> = GameInstance.GetTimeSystem(gi);
     if IsDefined(ts) {
       ts.UnsetTimeDilation(n"radial");
@@ -1245,6 +1312,110 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       ts.UnsetTimeDilation(n"scene");
       ts.UnsetTimeDilation(n"dialog");
     }
+  }
+
+  private const func IsPlayerInMenuOrHubUI(gi: GameInstance) -> Bool {
+    let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(gi);
+    if !IsDefined(bbSys) {
+      return false;
+    }
+    let uiDef: ref<UI_SystemDef> = GetAllBlackboardDefs().UI_System;
+    let uiBB: ref<IBlackboard> = bbSys.Get(uiDef);
+    return IsDefined(uiBB) && uiBB.GetBool(uiDef.IsInMenu);
+  }
+
+  public func ForceSceneTier1FullGameplay(player: ref<GameObject>) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    if this.IsPlayerInMenuOrHubUI(gi) {
+      return;
+    }
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    if !IsDefined(playerPuppet) {
+      return;
+    }
+    let curTier: Int32 = PlayerPuppet.GetSceneTier(playerPuppet);
+    if curTier <= 1 {
+      return;
+    }
+    let tierData: ref<SceneTier1Data> = new SceneTier1Data();
+    tierData.emptyHands = false;
+    let tierEvt: ref<PSMPostponedParameterScriptable> = new PSMPostponedParameterScriptable();
+    tierEvt.id = n"SceneTier";
+    tierEvt.value = tierData;
+    tierEvt.aspect = gamestateMachineParameterAspect.Permanent;
+    player.QueueEvent(tierEvt);
+    FTLog(s"[Edgerunners2076:Feedback] ForceSceneTier1FullGameplay queued (prevSceneTier=\(curTier) -> Tier1_FullGameplay).");
+  }
+
+  private func UntrackIfEpilogueEntryTracked(jm: ref<JournalManager>, targetEntry: wref<JournalEntry>) -> Void {
+    if !IsDefined(jm) || !IsDefined(targetEntry) {
+      return;
+    }
+    if jm.IsEntryTracked(targetEntry) {
+      jm.UntrackEntry();
+      return;
+    }
+    let targetHash: Int32 = jm.GetEntryHash(targetEntry);
+    if targetHash == 0 {
+      return;
+    }
+    let cur: wref<JournalEntry> = jm.GetTrackedEntry();
+    let hops: Int32 = 0;
+    while IsDefined(cur) && hops < 6 {
+      if jm.GetEntryHash(cur) == targetHash {
+        jm.UntrackEntry();
+        return;
+      }
+      cur = jm.GetParentEntry(cur);
+      hops += 1;
+    }
+  }
+
+  private func DeactivateEpilogueJournalDescendants(jm: ref<JournalManager>, parent: wref<JournalEntry>, depth: Int32) -> Void {
+    if !IsDefined(jm) || !IsDefined(parent) || depth > 4 {
+      return;
+    }
+    let filter: JournalRequestStateFilter;
+    filter.active = true;
+    let children: array<wref<JournalEntry>>;
+    jm.GetChildren(parent, filter, children);
+    let i: Int32 = 0;
+    while i < ArraySize(children) {
+      let child: wref<JournalEntry> = children[i];
+      if IsDefined(child) {
+        this.DeactivateEpilogueJournalDescendants(jm, child, depth + 1);
+        this.UntrackIfEpilogueEntryTracked(jm, child);
+        let chHash: Int32 = jm.GetEntryHash(child);
+        if chHash != 0 {
+          jm.ChangeEntryStateByHash(Cast<Uint32>(chHash), gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+        }
+      }
+      i += 1;
+    }
+  }
+
+  public func CompleteEpilogueJournalQuest(gi: GameInstance, questPath: String, markSucceeded: Bool, notify: Bool) -> Void {
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    if !IsDefined(jm) {
+      return;
+    }
+    let qEntry: wref<JournalEntry> = jm.GetEntryByString(questPath, "gameJournalQuest");
+    if !IsDefined(qEntry) {
+      return;
+    }
+    let curState: gameJournalEntryState = jm.GetEntryState(qEntry);
+    if markSucceeded && Equals(curState, gameJournalEntryState.Succeeded) {
+      return;
+    }
+    if !markSucceeded && Equals(curState, gameJournalEntryState.Inactive) {
+      return;
+    }
+    this.UntrackIfEpilogueEntryTracked(jm, qEntry);
+    this.DeactivateEpilogueJournalDescendants(jm, qEntry, 0);
+    let targetState: gameJournalEntryState = markSucceeded ? gameJournalEntryState.Succeeded : gameJournalEntryState.Inactive;
+    let notifyOpt: JournalNotifyOption = notify ? JournalNotifyOption.Notify : JournalNotifyOption.DoNotNotify;
+    jm.ChangeEntryState(questPath, "gameJournalQuest", targetState, notifyOpt);
+    FTLog(s"[Edgerunners2076:Feedback] CompleteEpilogueJournalQuest: path=\(questPath) state=\(targetState) notify=\(notify).");
   }
 
   public func StripEpilogueRestrictions() -> Void {
@@ -1277,6 +1448,21 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     ses.RemoveStatusEffect(pid, t"GameplayRestriction.BlockDeviceInteractions");
     ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoPhotoMode");
     ses.RemoveStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessHeavy");
+    ses.RemoveStatusEffect(pid, t"BaseStatusEffect.NoCombatWithQuickhacks");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoCyberware");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoScanning");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoZooming");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoGrenadeOrGadget");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoQuickMelee");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.Tier2Locomotion");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.Tier2LocomotionSlow");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.Tier2LocomotionFast");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.VehicleSceneFpp");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.VehicleOnlyForward");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.VehicleSceneFppOnlyForward");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.BodyCarryingActionRestriction");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.FirearmsNoUnequipNoSwitch");
+    ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoWorldInteractions");
   }
 
   private const func GetMountedVehicle(player: ref<GameObject>) -> ref<VehicleObject> {
@@ -1315,8 +1501,16 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     if !IsDefined(player) {
       return;
     }
+    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) >= 1 {
+      return;
+    }
+    // Strictly one-shot: latch unconditionally so monitor ticks never re-fire ForceCloseHubMenuEvent or spam the banner.
+    if IsDefined(qs) {
+      qs.SetFact(EdgerunnersFacts.EpilogueFreeroamRestored(), 1);
+    }
 
     this.StripEpilogueRestrictions();
+    this.ForceSceneTier1FullGameplay(player);
 
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
     if IsDefined(encSys) {
@@ -1344,22 +1538,16 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       prevSys.QueueRequest(toggleReq);
     }
 
-    // Close any lingering epilogue journal quests so tracker returns to open world.
-    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
-    if IsDefined(jm) {
-      let q203Entry: wref<JournalEntry> = jm.GetEntryByString("quests/main_quest/epilogues/q203_legend", "gameJournalQuest");
-      if IsDefined(q203Entry) {
-        jm.ChangeEntryState("quests/main_quest/epilogues/q203_legend", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
-      }
-      let q204Entry: wref<JournalEntry> = jm.GetEntryByString("quests/main_quest/epilogues/q204_reborn", "gameJournalQuest");
-      if IsDefined(q204Entry) {
-        jm.ChangeEntryState("quests/main_quest/epilogues/q204_reborn", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
-      }
+    // Complete any lingering epilogue journal quests so tracker returns to open world.
+    let isQ204: Bool = this.m_epilogueRestoreWasQ204 || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.Q204OptOut()) >= 1);
+    if isQ204 {
+      this.CompleteEpilogueJournalQuest(gi, "quests/main_quest/epilogues/q204_reborn", true, true);
+    } else {
+      this.CompleteEpilogueJournalQuest(gi, "quests/main_quest/epilogues/q203_legend", true, true);
     }
 
     // q204 [189]/[191] Bus-Interior Safety: unmount and curb-snap ONLY when mounted in the non-player q204 bus coach
     // (never yank the player out of a summoned player vehicle, and never fire on foot at Steve's dad).
-    let isQ204: Bool = this.m_epilogueRestoreWasQ204 || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.Q204OptOut()) >= 1);
     let mountedVeh: ref<VehicleObject> = this.GetMountedVehicle(player);
     let wasMounted: Bool = IsDefined(mountedVeh);
     let vehRecId: String = wasMounted ? TDBID.ToStringDEBUG(mountedVeh.GetRecordID()) : "none";
@@ -1377,9 +1565,8 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       }
     }
 
-    if IsDefined(qs) {
-      qs.SetFact(EdgerunnersFacts.EpilogueFreeroamRestored(), 1);
-    }
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let sceneTier: Int32 = IsDefined(playerPuppet) ? PlayerPuppet.GetSceneTier(playerPuppet) : -1;
 
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
     if IsDefined(stateSys) {
@@ -1395,8 +1582,6 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       "NIGHT CITY FREE-ROAM RESTORED"
     );
     this.ShowWarningBanner(banner, 5.0, SimpleMessageType.Neutral, false);
-    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
-    let sceneTier: Int32 = IsDefined(playerPuppet) ? PlayerPuppet.GetSceneTier(playerPuppet) : -1;
     FTLog(s"[Edgerunners2076:Feedback] RestoreWorldAfterEndingOptOut completed (isQ204=\(isQ204), sceneTier=\(sceneTier), wasMounted=\(wasMounted), isQ204Bus=\(isQ204Bus), vehRecId=\(vehRecId)).");
   }
 
@@ -1408,6 +1593,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     }
 
     this.StripEpilogueRestrictions();
+    this.ForceSceneTier1FullGameplay(player);
 
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
     if IsDefined(encSys) {
@@ -1442,9 +1628,137 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       }
     }
 
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if IsDefined(stateSys) {
+      stateSys.SyncPostMikoshiJohnnySuppression();
+    }
+    let castSysJohnny: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if IsDefined(castSysJohnny) {
+      castSysJohnny.DespawnCastRole(EdgerunnersCastRole.Johnny);
+    }
+
     let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
     let sceneTier: Int32 = IsDefined(playerPuppet) ? PlayerPuppet.GetSceneTier(playerPuppet) : -1;
     FTLog(s"[Edgerunners2076:Feedback] RestoreWorldAfterReaperRaidExtract completed (sceneTier=\(sceneTier)).");
+  }
+
+  public func RegisterWhiteFlashHudRoot(root: wref<inkCompoundWidget>) -> Void {
+    if !IsDefined(root) {
+      return;
+    }
+    let top: wref<inkCompoundWidget> = root;
+    let hops: Int32 = 0;
+    while hops < 10 {
+      let parent: wref<inkCompoundWidget> = top.GetParentWidget() as inkCompoundWidget;
+      if !IsDefined(parent) {
+        break;
+      }
+      top = parent;
+      hops += 1;
+    }
+    this.m_whiteFlashHudRoot = top;
+  }
+
+  public func DestroyMikoshiWhiteFlashWidget() -> Void {
+    if this.m_whiteFlashDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_whiteFlashDelayID);
+      }
+      this.m_whiteFlashDelayID = GetInvalidDelayID();
+    }
+    if IsDefined(this.m_whiteFlashRect) {
+      let parent: wref<inkCompoundWidget> = this.m_whiteFlashRect.GetParentWidget() as inkCompoundWidget;
+      if IsDefined(parent) {
+        parent.RemoveChild(this.m_whiteFlashRect);
+      }
+      this.m_whiteFlashRect = null;
+    }
+    this.m_whiteFlashElapsed = 0.0;
+    this.m_whiteFlashFinalized = false;
+  }
+
+  public func StartMikoshiSurfaceWhiteFlash() -> Void {
+    this.DestroyMikoshiWhiteFlashWidget();
+
+    let gi: GameInstance = this.GetGameInstance();
+    let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+    if IsDefined(audioSys) {
+      audioSys.Play(n"ui_jingle_quest_success");
+    }
+
+    if IsDefined(this.m_whiteFlashHudRoot) {
+      let rect: ref<inkRectangle> = new inkRectangle();
+      rect.SetName(n"EdgerunnersMikoshiWhiteFlash");
+      rect.SetAnchor(inkEAnchor.Fill);
+      rect.SetSize(3840.0, 2160.0);
+      rect.SetInteractive(false);
+      let whiteColor: HDRColor;
+      whiteColor.Red = 1.0;
+      whiteColor.Green = 1.0;
+      whiteColor.Blue = 1.0;
+      whiteColor.Alpha = 1.0;
+      rect.SetTintColor(whiteColor);
+      rect.SetOpacity(0.0);
+      rect.SetVisible(true);
+      rect.Reparent(this.m_whiteFlashHudRoot);
+      this.m_whiteFlashRect = rect;
+    }
+
+    this.m_whiteFlashElapsed = 0.0;
+    this.m_whiteFlashFinalized = false;
+    this.ScheduleNextWhiteFlashTick();
+    FTLog("[Edgerunners2076:Feedback] StartMikoshiSurfaceWhiteFlash started.");
+  }
+
+  private func ScheduleNextWhiteFlashTick() -> Void {
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_whiteFlashDelayID = ds.DelayCallback(
+      EdgerunnersWhiteFlashTickCallback.Create(this),
+      0.03,
+      false
+    );
+  }
+
+  public func OnMikoshiWhiteFlashTick() -> Void {
+    this.m_whiteFlashDelayID = GetInvalidDelayID();
+    this.m_whiteFlashElapsed += 0.03;
+
+    let alpha: Float = 0.0;
+    if this.m_whiteFlashElapsed < 0.35 {
+      alpha = ClampF(this.m_whiteFlashElapsed / 0.35, 0.0, 1.0);
+    } else if this.m_whiteFlashElapsed < 1.25 {
+      alpha = 1.0;
+    } else if this.m_whiteFlashElapsed < 2.25 {
+      alpha = ClampF(1.0 - ((this.m_whiteFlashElapsed - 1.25) / 1.0), 0.0, 1.0);
+    } else {
+      if !this.m_whiteFlashFinalized {
+        this.m_whiteFlashFinalized = true;
+        let encSysEnd: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+        if IsDefined(encSysEnd) {
+          encSysEnd.FinalizeMikoshiFirstSurfaceFlash();
+        }
+      }
+      this.DestroyMikoshiWhiteFlashWidget();
+      return;
+    }
+
+    if IsDefined(this.m_whiteFlashRect) {
+      this.m_whiteFlashRect.SetOpacity(alpha);
+    }
+
+    if !this.m_whiteFlashFinalized && this.m_whiteFlashElapsed >= 0.40 {
+      this.m_whiteFlashFinalized = true;
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(encSys) {
+        encSys.FinalizeMikoshiFirstSurfaceFlash();
+      }
+    }
+
+    this.ScheduleNextWhiteFlashTick();
   }
 
   private func CancelEpilogueRestoreTimers() -> Void {
@@ -1741,6 +2055,16 @@ protected cb func OnCloseFinalBoardsRequest() -> Bool {
   return wrappedMethod();
 }
 
+@wrapMethod(HUDProgressBarController)
+protected cb func OnInitialize() -> Bool {
+  let res: Bool = wrappedMethod();
+  let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
+  if IsDefined(fb) {
+    fb.RegisterWhiteFlashHudRoot(this.GetRootCompoundWidget());
+  }
+  return res;
+}
+
 @wrapMethod(MenuScenario_FinalBoards)
 protected cb func OnBack() -> Bool {
   let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
@@ -1753,4 +2077,14 @@ protected cb func OnBack() -> Bool {
     return true;
   }
   return wrappedMethod();
+}
+
+@wrapMethod(HUDProgressBarController)
+protected cb func OnInitialize() -> Bool {
+  let res: Bool = wrappedMethod();
+  let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
+  if IsDefined(fb) {
+    fb.RegisterWhiteFlashHudRoot(this.GetRootCompoundWidget());
+  }
+  return res;
 }

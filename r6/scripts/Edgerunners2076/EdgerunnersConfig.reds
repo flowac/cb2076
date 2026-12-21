@@ -75,9 +75,9 @@ public abstract class EdgerunnersConfig {
     return 9;
   }
 
-  // Post-test wait duration (1 in-game day) and Panam-to-Kiwi real-time separation (10s).
-  public static func PostTestDelayDays() -> Int32 {
-    return 1;
+  // Post-test wait duration (3 in-game hours) and Panam-to-Kiwi real-time separation (10s).
+  public static func PostTestDelayHours() -> Int32 {
+    return 3;
   }
 
   public static func PostTestPanamToKiwiDelaySec() -> Float {
@@ -305,30 +305,30 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // --- Repeat Arasaka Data-Heist Raid Tuning & Verified Anchor Coordinates ---
+  // --- Fixed-Tier Repeat Arasaka Data-Heist Raid Tuning & Verified Anchor Coordinates ---
 
-  public static func MikoshiRaidTotalWaves(raidCount: Int32) -> Int32 {
-    return Clamp(1 + Max(0, raidCount), 1, 3);
+  public static func MikoshiRaidTotalWaves() -> Int32 {
+    return 3;
   }
 
-  public static func MikoshiRaidHpMultiplier(raidCount: Int32) -> Float {
-    return MinF(1.0 + 0.25 * Cast<Float>(Max(0, raidCount)), 4.0);
+  public static func MikoshiRaidHpMultiplier() -> Float {
+    return 1.5;
   }
 
-  public static func MikoshiRaidDamageMultiplier(raidCount: Int32) -> Float {
-    return MinF(1.0 + 0.15 * Cast<Float>(Max(0, raidCount)), 2.8);
+  public static func MikoshiRaidDamageMultiplier() -> Float {
+    return 1.35;
   }
 
-  public static func MikoshiRaidPayoutEddies(raidCount: Int32) -> Int32 {
-    return 25000 + Max(0, raidCount) * 10000;
+  public static func MikoshiRaidPayoutEddies() -> Int32 {
+    return 2077;
   }
 
-  public static func MikoshiRaidPayoutItemComponents(raidCount: Int32) -> Int32 {
-    return 10 + Max(0, raidCount) * 5;
+  public static func MikoshiRaidPayoutItemComponents() -> Int32 {
+    return 10;
   }
 
-  public static func MikoshiRaidPayoutQuickhackComponents(raidCount: Int32) -> Int32 {
-    return 5 + Max(0, raidCount) * 3;
+  public static func MikoshiRaidPayoutQuickhackComponents() -> Int32 {
+    return 5;
   }
 
   // Verified Mikoshi terminal / port anchor (interior_-21_2_-1_1, floor level Z=-26.65).
@@ -341,12 +341,32 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified Nest basement Service Elevator bank center (interior_-23_2_-1_1, 36m below Lobby).
+  // Verified base-level Nest Service Lift gate anchor (Z=-26.65, primary lift prompt & pin).
+  public static func MikoshiNestBaseLiftPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1432.00;
+    pos.Y = 146.18;
+    pos.Z = -26.65;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified Nest basement Service Elevator bank center (interior_-23_2_-1_1, bonus upper anchor at Z=-20.65).
   public static func MikoshiNestElevatorPosition() -> Vector4 {
     let pos: Vector4;
     pos.X = -1442.38;
     pos.Y = 184.55;
     pos.Z = -20.65;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  // Verified Arasaka Tower front-door escape world pin anchor (ground-floor Lobby exit).
+  public static func ArasakaFrontDoorPinPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1445.5;
+    pos.Y = 104.0;
+    pos.Z = 15.35;
     pos.W = 1.0;
     return pos;
   }

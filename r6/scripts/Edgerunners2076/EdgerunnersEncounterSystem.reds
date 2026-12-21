@@ -348,6 +348,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_mikoshiRaidNestWaveSpawned: Bool;
   private let m_mikoshiRaidLobbyWaveSpawned: Bool;
   private let m_mikoshiDoorReentryLocked: Bool;
+  private let m_firstEscapePhaseListenerID: Uint32;
+  private let m_firstEscapeSettleStartSimTime: Float;
+  private let m_firstEscapeNestWaveSpawned: Bool;
+  private let m_firstEscapeLobbyWaveSpawned: Bool;
+  private let m_mikoshiObjectiveMappinID: NewMappinID;
+  private let m_hasMikoshiObjectiveMappin: Bool;
+  private let m_mikoshiObjectiveMappinMode: Int32;
+  private let m_lastJohnnyQuestSweepSimTime: Float;
 
   // Infinite Reaper replay launch debounce (transient only).
   private let m_lastReaperLaunchSimTime: Float;
@@ -556,6 +564,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_mikoshiGuardsSpawnedThisVisit = false;
     this.m_mikoshiGuardsAggroed = false;
     this.m_mikoshiGuardCombatRefreshTicks = 0;
+    this.m_firstEscapePhaseListenerID = 0u;
+    this.m_firstEscapeSettleStartSimTime = -1.0;
+    this.m_firstEscapeNestWaveSpawned = false;
+    this.m_firstEscapeLobbyWaveSpawned = false;
+    this.m_hasMikoshiObjectiveMappin = false;
+    this.m_mikoshiObjectiveMappinMode = 0;
+    this.m_lastJohnnyQuestSweepSimTime = -999.0;
     this.m_lastReaperLaunchSimTime = -999.0;
     this.m_corpoPlazaUsesNinjas = false;
     ArrayClear(this.m_pendingCorpoNinjaRequests);
@@ -600,14 +615,30 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(ps) {
       this.m_playerAttachedCallbackID = ps.RegisterPlayerPuppetAttachedCallback(this, n"OnPlayerPuppetAttached");
     }
+    let qsAttach: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if IsDefined(qsAttach) {
+      this.m_firstEscapePhaseListenerID = qsAttach.RegisterListener(EdgerunnersFacts.FirstEscapePhase(), this, n"OnFirstEscapePhaseFactChanged");
+    }
+  }
+
+  public func OnFirstEscapePhaseFactChanged(val: Int32) -> Void {
+    if val >= 1 {
+      this.EnsureMonitorRunning();
+    }
   }
 
   public func OnDetach() -> Void {
     this.m_inVendorShop = false;
     this.m_hasLastVendorShopPos = false;
     this.m_lastVendorShopPos = Vector4(0.0, 0.0, 0.0, 1.0);
+    this.ClearMikoshiObjectivePin();
     this.StopMikoshiMusicIfPlaying(this.GetGameInstance());
     this.CleanupAllEncounters();
+    let qsDetach: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    if IsDefined(qsDetach) && this.m_firstEscapePhaseListenerID != 0u {
+      qsDetach.UnregisterListener(EdgerunnersFacts.FirstEscapePhase(), this.m_firstEscapePhaseListenerID);
+    }
+    this.m_firstEscapePhaseListenerID = 0u;
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if IsDefined(ps) && this.m_playerAttachedCallbackID != 0u {
       ps.UnregisterPlayerPuppetAttachedCallback(this.m_playerAttachedCallbackID);
@@ -620,6 +651,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearGasStationKiwiPrompt();
     this.ClearOzobHangoutPrompt();
     this.ClearScrollableDialogHub(0);
+    this.ClearMikoshiObjectivePin();
+    this.m_firstEscapeSettleStartSimTime = -1.0;
+    this.m_firstEscapeNestWaveSpawned = false;
+    this.m_firstEscapeLobbyWaveSpawned = false;
     this.CancelSpikedBdKnockout();
     this.CancelKiwiSosSmsTimer();
     this.CancelFaradaySmsTimers();
@@ -2288,10 +2323,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return 1.0;
     }
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) < 1 {
+    if !IsDefined(qs)
+      || qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) < 1
+      || qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 1 {
       return 1.0;
     }
-    return EdgerunnersConfig.MikoshiRaidDamageMultiplier(qs.GetFact(EdgerunnersFacts.MikoshiRaidCount()));
+    return EdgerunnersConfig.MikoshiRaidDamageMultiplier();
   }
 
   // Cross-pairs all live hostile enemies (waves + hostile Smasher) <-> alive friendly cast + V with
@@ -3092,8 +3129,21 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if this.m_mikoshiGuardsSpawnedThisVisit
       || ArraySize(this.m_pendingMikoshiGuardRequests) > 0
       || ArraySize(this.m_mikoshiGuards) > 0
-      || qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1 {
+      || qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1
+      || qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 1
+      || qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) >= 1 {
       keepRunning = true;
+    }
+
+    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1 {
+      let nowSweep: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+      if nowSweep - this.m_lastJohnnyQuestSweepSimTime >= 10.0 {
+        this.m_lastJohnnyQuestSweepSimTime = nowSweep;
+        let stateSysSweep: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+        if IsDefined(stateSysSweep) {
+          stateSysSweep.DisableUncompletedJohnnyQuests();
+        }
+      }
     }
 
     this.SyncHudTrackerIfChanged();
@@ -3121,7 +3171,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return false;
     }
-    if qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1 {
+    if qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1
+      || qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 1
+      || qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) >= 1 {
       return true;
     }
     return qs.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1
@@ -3176,15 +3228,18 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   private func TickMikoshiMusic(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
     let inMikoshi: Bool = false;
-    if IsDefined(player) && IsDefined(qs)
-      && qs.GetFact(n"q115_done") == 0
-      && qs.GetFact(n"q115_did_it_solo") == 0 {
-      let vPos: Vector4 = player.GetWorldPosition();
-      let raidPhase: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase());
-      if (this.IsPlayerInArasakaTowerNest(gi) && vPos.Z <= -15.0)
-        || (vPos.X >= -1324.0 && this.IsMikoshiObjectiveActive(gi))
-        || raidPhase == 4 {
-        inMikoshi = true;
+    if IsDefined(player) && IsDefined(qs) {
+      let firstEscPhase: Int32 = qs.GetFact(EdgerunnersFacts.FirstEscapePhase());
+      if firstEscPhase >= 1 {
+        inMikoshi = (firstEscPhase == 3 || firstEscPhase == 4);
+      } else if qs.GetFact(n"q115_done") == 0 && qs.GetFact(n"q115_did_it_solo") == 0 {
+        let vPos: Vector4 = player.GetWorldPosition();
+        let raidPhase: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase());
+        if (this.IsPlayerInArasakaTowerNest(gi) && vPos.Z <= -15.0)
+          || (vPos.X >= -1324.0 && this.IsMikoshiObjectiveActive(gi))
+          || raidPhase == 4 {
+          inMikoshi = true;
+        }
       }
     }
 
@@ -3270,6 +3325,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func TickMikoshiGuards(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
+    let firstEscPhase: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) : 0;
+    if firstEscPhase >= 2 && firstEscPhase <= 5 {
+      this.TickMikoshiFirstEscape(gi, qs, player, firstEscPhase);
+      return;
+    }
+    if firstEscPhase == 1 || firstEscPhase >= 6 {
+      this.ClearScrollableDialogHub(207604);
+      this.ClearScrollableDialogHub(207605);
+      this.ClearMikoshiObjectivePin();
+      return;
+    }
     if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1 {
       this.TickMikoshiRepeatRaid(gi, qs, player);
       return;
@@ -3377,12 +3443,223 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return alive;
   }
 
+  private func ClearMikoshiObjectivePin() -> Void {
+    if this.m_hasMikoshiObjectiveMappin {
+      let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+      if IsDefined(ms) {
+        ms.UnregisterMappin(this.m_mikoshiObjectiveMappinID);
+      }
+      this.m_hasMikoshiObjectiveMappin = false;
+      this.m_mikoshiObjectiveMappinMode = 0;
+    }
+  }
+
+  private func EnsureMikoshiObjectivePin(gi: GameInstance, mode: Int32) -> Void {
+    if this.m_hasMikoshiObjectiveMappin && this.m_mikoshiObjectiveMappinMode == mode {
+      return;
+    }
+    this.ClearMikoshiObjectivePin();
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+    if !IsDefined(ms) {
+      return;
+    }
+    let data: MappinData;
+    data.mappinType = t"Mappins.DefaultStaticMappin";
+    data.variant = gamedataMappinVariant.DefaultQuestVariant;
+    data.visibleThroughWalls = true;
+    let targetPos: Vector4;
+    if mode == 1 {
+      data.scriptData = EdgerunnersWorldPinData.Create("SERVICE LIFT — TO LOBBY", false, false, true);
+      targetPos = EdgerunnersConfig.MikoshiNestBaseLiftPosition();
+      targetPos.Z += 1.5;
+    } else {
+      data.scriptData = EdgerunnersWorldPinData.Create("ESCAPE ARASAKA TOWER", false, false, true);
+      targetPos = EdgerunnersConfig.ArasakaFrontDoorPinPosition();
+      targetPos.Z += 1.5;
+    }
+    this.m_mikoshiObjectiveMappinID = ms.RegisterMappin(data, targetPos);
+    this.m_hasMikoshiObjectiveMappin = true;
+    this.m_mikoshiObjectiveMappinMode = mode;
+  }
+
+  private func UpdateNestElevatorPromptAndPin(gi: GameInstance, vPos: Vector4) -> Void {
+    this.EnsureMikoshiObjectivePin(gi, 1);
+
+    let basePos: Vector4 = EdgerunnersConfig.MikoshiNestBaseLiftPosition();
+    let distBase: Float = Vector4.Distance2D(vPos, basePos);
+    let dzBase: Float = AbsF(vPos.Z - basePos.Z);
+    let inBase: Bool = distBase <= 4.5 && dzBase <= 3.5;
+    let outBase: Bool = distBase > 5.5 || dzBase > 4.5;
+
+    let upperPos: Vector4 = EdgerunnersConfig.MikoshiNestElevatorPosition();
+    let distUpper: Float = Vector4.Distance2D(vPos, upperPos);
+    let dzUpper: Float = AbsF(vPos.Z - upperPos.Z);
+    let inUpper: Bool = distUpper <= 4.5 && dzUpper <= 3.5;
+    let outUpper: Bool = distUpper > 5.5 || dzUpper > 4.5;
+
+    if inBase || inUpper {
+      this.ShowMikoshiElevatorPrompt();
+    } else if outBase && outUpper {
+      this.ClearScrollableDialogHub(207605);
+    }
+  }
+
+  private func TickMikoshiFirstEscape(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>, phase: Int32) -> Void {
+    if !IsDefined(player) || !IsDefined(qs) {
+      return;
+    }
+    let vPos: Vector4 = player.GetWorldPosition();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+
+    if phase == 2 {
+      this.ClearScrollableDialogHub(207604);
+      this.ClearScrollableDialogHub(207605);
+      let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+      if this.m_firstEscapeSettleStartSimTime < 0.0 {
+        this.m_firstEscapeSettleStartSimTime = now;
+      }
+      let termPos: Vector4 = EdgerunnersConfig.MikoshiTerminalPosition();
+      let sqs: ref<SpatialQueriesSystem> = GameInstance.GetSpatialQueriesSystem(gi);
+      let hitFloor: Bool = false;
+      let targetZ: Float = termPos.Z;
+      if IsDefined(sqs) {
+        let startPt: Vector4 = termPos;
+        startPt.Z += 2.0;
+        let endPt: Vector4 = termPos;
+        endPt.Z -= 4.0;
+        let hit: TraceResult;
+        if sqs.SyncRaycastByCollisionPreset(startPt, endPt, n"World Static", hit, false, false) {
+          hitFloor = true;
+          targetZ = hit.position.Z + 0.15;
+        }
+      }
+      if !hitFloor && (now - this.m_firstEscapeSettleStartSimTime) < 2.0 {
+        return;
+      }
+
+      // Strip lingering Cyberspace status effects before revealing Mikoshi chamber.
+      let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+      let pid: EntityID = player.GetEntityID();
+      if IsDefined(ses) {
+        ses.RemoveStatusEffect(pid, t"BaseStatusEffect.Cyberspace");
+        ses.RemoveStatusEffect(pid, t"BaseStatusEffect.CyberspacePresence");
+        ses.RemoveStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessHeavy");
+        ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoWeapons");
+        ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoCombat");
+        ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoMovement");
+      }
+
+      let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+      if IsDefined(tp) {
+        let destPos: Vector4 = termPos;
+        destPos.Z = targetZ;
+        let faceWest: Vector4 = Vector4(-1.0, 0.0, 0.0, 0.0);
+        let destRot: EulerAngles = Vector4.ToRotation(faceWest);
+        destRot.Pitch = 0.0;
+        destRot.Roll = 0.0;
+        tp.Teleport(player, destPos, destRot);
+      }
+
+      this.ForceOpenMikoshiReturnDoors(gi);
+      this.CleanupMikoshiGuardsEncounter();
+      this.m_firstEscapeNestWaveSpawned = true;
+      this.m_mikoshiGuardsAggroed = true;
+      this.m_mikoshiGuardCombatRefreshTicks = 0;
+      this.SpawnMikoshiNestCounterWave(gi, false);
+
+      let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+      if IsDefined(stateSys) {
+        stateSys.SyncPostMikoshiJohnnySuppression();
+      }
+
+      this.m_firstEscapeSettleStartSimTime = -1.0;
+      // Setting FirstEscapePhase = 3 unblocks Patch K Barrier #1 -> fade-in + checkpoint!
+      qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 3);
+      if IsDefined(fb) {
+        fb.ShowWarningBanner("ARASAKA TOWER LOCKDOWN — Fight back to the Service Lift!", 5.0, SimpleMessageType.Neutral, false);
+      }
+      FTLog(s"[Edgerunners2076] 1st-run Mikoshi fight-out Phase 2 -> 3 (hitFloor=\(hitFloor), z=\(targetZ)).");
+      return;
+    }
+
+    if phase == 3 {
+      this.ClearScrollableDialogHub(207604);
+      if !this.m_firstEscapeNestWaveSpawned {
+        this.ForceOpenMikoshiReturnDoors(gi);
+        this.m_firstEscapeNestWaveSpawned = true;
+        this.m_mikoshiGuardsAggroed = true;
+        this.m_mikoshiGuardCombatRefreshTicks = 0;
+        this.SpawnMikoshiNestCounterWave(gi, false);
+      }
+      this.TickMikoshiGuardAggro(gi, player, vPos);
+      this.UpdateNestElevatorPromptAndPin(gi, vPos);
+      return;
+    }
+
+    if phase == 4 {
+      this.ClearScrollableDialogHub(207604);
+      this.ClearScrollableDialogHub(207605);
+      this.EnsureMikoshiObjectivePin(gi, 2);
+      if !this.m_firstEscapeLobbyWaveSpawned {
+        this.m_firstEscapeLobbyWaveSpawned = true;
+        this.m_mikoshiGuardsAggroed = true;
+        this.m_mikoshiGuardCombatRefreshTicks = 0;
+        this.SpawnMikoshiLobbyAmbushWave(gi, false);
+      }
+      this.TickMikoshiGuardAggro(gi, player, vPos);
+
+      if EdgerunnersConfig.IsInsideArasakaFrontDoorExitZone(vPos) {
+        qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 5);
+        this.m_mikoshiDoorReentryLocked = true;
+        this.ClearMikoshiObjectivePin();
+        this.StopMikoshiMusicIfPlaying(gi);
+        if IsDefined(fb) {
+          fb.StartMikoshiSurfaceWhiteFlash();
+        } else {
+          this.FinalizeMikoshiFirstSurfaceFlash();
+        }
+        FTLog("[Edgerunners2076] 1st-run Mikoshi fight-out reached front doors -> Phase 5 (white flash started).");
+      }
+      return;
+    }
+
+    if phase == 5 {
+      this.ClearScrollableDialogHub(207604);
+      this.ClearScrollableDialogHub(207605);
+      this.ClearMikoshiObjectivePin();
+      return;
+    }
+  }
+
+  public func FinalizeMikoshiFirstSurfaceFlash() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) != 5 {
+      return;
+    }
+    this.ClearScrollableDialogHub(207604);
+    this.ClearScrollableDialogHub(207605);
+    this.ClearMikoshiObjectivePin();
+    this.CleanupMikoshiGuardsEncounter();
+    this.StopMikoshiMusicIfPlaying(gi);
+    this.m_firstEscapeNestWaveSpawned = false;
+    this.m_firstEscapeLobbyWaveSpawned = false;
+
+    // Ordering invariant: set FirstEscapePhase = 6 FIRST, MikoshiFirstDone = 1 SECOND, then sync Johnny suppression!
+    qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 6);
+    qs.SetFact(EdgerunnersFacts.MikoshiFirstDone(), 1);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if IsDefined(stateSys) {
+      stateSys.SyncPostMikoshiJohnnySuppression();
+    }
+    FTLog("[Edgerunners2076] FinalizeMikoshiFirstSurfaceFlash: phase=6 & MikoshiFirstDone=1 latched -> Patch K Barrier #2 unblocked.");
+  }
+
   private func TickMikoshiRepeatRaid(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
     if !IsDefined(player) || !IsDefined(qs) {
       return;
     }
     let raidPhase: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase());
-    let raidCount: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidCount());
     let inNest: Bool = this.IsPlayerInArasakaTowerNest(gi);
     let vPos: Vector4 = player.GetWorldPosition();
 
@@ -3398,6 +3675,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       } else {
         this.ClearScrollableDialogHub(207604);
         this.ClearScrollableDialogHub(207605);
+        this.ClearMikoshiObjectivePin();
         if this.m_mikoshiGuardsSpawnedThisVisit
           || ArraySize(this.m_pendingMikoshiGuardRequests) > 0
           || ArraySize(this.m_mikoshiGuards) > 0 {
@@ -3411,6 +3689,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if raidPhase >= 1 && raidPhase <= 3 && !inNest {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.ClearMikoshiObjectivePin();
       if this.m_mikoshiGuardsSpawnedThisVisit
         || ArraySize(this.m_pendingMikoshiGuardRequests) > 0
         || ArraySize(this.m_mikoshiGuards) > 0 {
@@ -3424,9 +3703,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if raidPhase == 1 {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
-      let totalWaves: Int32 = EdgerunnersConfig.MikoshiRaidTotalWaves(raidCount);
+      this.ClearMikoshiObjectivePin();
+
+      // Door lock state machine with soft-lock guard: lock Mikoshi door ONLY when V is west of the door (X <= -1322.12).
+      if vPos.X <= -1322.12 {
+        this.TryForceLockDoorByNodeRef(gi, "#q116_dvc_mikoshi_room_door");
+      }
+
+      let totalWaves: Int32 = EdgerunnersConfig.MikoshiRaidTotalWaves();
       if !this.m_mikoshiGuardsSpawnedThisVisit {
-        if this.SpawnMikoshiRepeatWave(gi, 1, raidCount) {
+        if this.SpawnMikoshiRepeatWave(gi, 1) {
           this.m_mikoshiGuardsSpawnedThisVisit = true;
           this.m_mikoshiRaidWaveIndex = 1;
           this.m_mikoshiGuardsAggroed = false;
@@ -3441,13 +3727,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
       if ArraySize(this.m_pendingMikoshiGuardRequests) == 0 && this.CountLivingMikoshiGuards() == 0 {
         if this.m_mikoshiRaidWaveIndex < totalWaves {
-          this.m_mikoshiRaidWaveIndex += 1;
+          let nextWave: Int32 = this.m_mikoshiRaidWaveIndex + 1;
           ArrayClear(this.m_mikoshiGuards);
           this.m_mikoshiGuardsAggroed = true;
           this.m_mikoshiGuardCombatRefreshTicks = 0;
-          this.SpawnMikoshiRepeatWave(gi, this.m_mikoshiRaidWaveIndex, raidCount);
-          if IsDefined(fb) {
-            fb.ShowWarningBanner(s"ARASAKA REINFORCEMENTS — Wave \(this.m_mikoshiRaidWaveIndex)/\(totalWaves)", 4.0, SimpleMessageType.Neutral, false);
+          if this.SpawnMikoshiRepeatWave(gi, nextWave) {
+            this.m_mikoshiRaidWaveIndex = nextWave;
+            if IsDefined(fb) {
+              fb.ShowWarningBanner(s"ARASAKA REINFORCEMENTS — Wave \(this.m_mikoshiRaidWaveIndex)/\(totalWaves)", 4.0, SimpleMessageType.Neutral, false);
+            }
           }
         } else {
           qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 2);
@@ -3455,7 +3743,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           if IsDefined(fb) {
             fb.ShowWarningBanner("SMASHER'S HALL CLEARED — Jack in to the Mikoshi Access Point", 5.0, SimpleMessageType.Neutral, false);
           }
-          FTLog(s"[Edgerunners2076] Repeat Raid Phase 1 complete (\(totalWaves) wave(s) cleared) -> Phase 2.");
+          FTLog(s"[Edgerunners2076] Repeat Raid Phase 1 complete (\(totalWaves) waves cleared) -> Phase 2.");
         }
       }
       return;
@@ -3463,6 +3751,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     if raidPhase == 2 {
       this.ClearScrollableDialogHub(207605);
+      this.ClearMikoshiObjectivePin();
       let termPos: Vector4 = EdgerunnersConfig.MikoshiTerminalPosition();
       let distTerm: Float = Vector4.Distance2D(vPos, termPos);
       if distTerm <= 4.5 {
@@ -3479,29 +3768,22 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_mikoshiRaidNestWaveSpawned = true;
         this.m_mikoshiGuardsAggroed = true;
         this.m_mikoshiGuardCombatRefreshTicks = 0;
-        this.SpawnMikoshiNestCounterWave(gi, raidCount);
+        this.SpawnMikoshiNestCounterWave(gi, true);
       }
       this.TickMikoshiGuardAggro(gi, player, vPos);
-
-      let elevPos: Vector4 = EdgerunnersConfig.MikoshiNestElevatorPosition();
-      let distElev: Float = Vector4.Distance2D(vPos, elevPos);
-      let dzElev: Float = AbsF(vPos.Z - elevPos.Z);
-      if distElev <= 4.5 && dzElev <= 3.5 {
-        this.ShowMikoshiElevatorPrompt();
-      } else if distElev > 5.5 || dzElev > 4.5 {
-        this.ClearScrollableDialogHub(207605);
-      }
+      this.UpdateNestElevatorPromptAndPin(gi, vPos);
       return;
     }
 
     if raidPhase == 4 {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.EnsureMikoshiObjectivePin(gi, 2);
       if !this.m_mikoshiRaidLobbyWaveSpawned {
         this.m_mikoshiRaidLobbyWaveSpawned = true;
         this.m_mikoshiGuardsAggroed = true;
         this.m_mikoshiGuardCombatRefreshTicks = 0;
-        this.SpawnMikoshiLobbyAmbushWave(gi, raidCount);
+        this.SpawnMikoshiLobbyAmbushWave(gi, true);
       }
       this.TickMikoshiGuardAggro(gi, player, vPos);
 
@@ -3548,7 +3830,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) != 2 {
       return;
     }
-    let raidCount: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidCount());
     qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 3);
     this.ForceOpenMikoshiReturnDoors(gi);
 
@@ -3556,13 +3837,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_mikoshiRaidNestWaveSpawned = true;
     this.m_mikoshiGuardsAggroed = true;
     this.m_mikoshiGuardCombatRefreshTicks = 0;
-    this.SpawnMikoshiNestCounterWave(gi, raidCount);
+    this.SpawnMikoshiNestCounterWave(gi, true);
+    this.EnsureMikoshiObjectivePin(gi, 1);
 
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if IsDefined(fb) {
-      fb.ShowWarningBanner("BLACK-OP DATA STOLEN — Fight back to the Service Elevator!", 5.0, SimpleMessageType.Neutral, false);
+      fb.ShowWarningBanner("BLACK-OP DATA STOLEN — Fight back to the Service Lift!", 5.0, SimpleMessageType.Neutral, false);
     }
-    FTLog(s"[Edgerunners2076] Mikoshi Access Point jack-in complete -> Phase 3 (Nest counter-assault spawned, raidCount=\(raidCount)).");
+    FTLog("[Edgerunners2076] Mikoshi Access Point jack-in complete -> Phase 3 (Nest counter-assault spawned).");
   }
 
   private func HandleMikoshiElevatorChoice(selIdx: Int32) -> Void {
@@ -3573,10 +3855,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let player: ref<GameObject> = this.GetLocalPlayer();
     this.ClearScrollableDialogHub(207605);
-    if !IsDefined(qs) || !IsDefined(player) || qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) != 3 {
+    if !IsDefined(qs) || !IsDefined(player) {
       return;
     }
-    let raidCount: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidCount());
+    let isFirstEscape: Bool = qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 3;
+    let isRepeatRaid: Bool = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) == 3;
+    if !isFirstEscape && !isRepeatRaid {
+      return;
+    }
     this.CleanupMikoshiGuardsEncounter();
 
     let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
@@ -3589,17 +3875,24 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       tp.Teleport(player, exitPos, exitRot);
     }
 
-    qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 4);
-    this.m_mikoshiRaidLobbyWaveSpawned = true;
+    this.EnsureMikoshiObjectivePin(gi, 2);
     this.m_mikoshiGuardsAggroed = true;
     this.m_mikoshiGuardCombatRefreshTicks = 0;
-    this.SpawnMikoshiLobbyAmbushWave(gi, raidCount);
+    if isFirstEscape {
+      qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 4);
+      this.m_firstEscapeLobbyWaveSpawned = true;
+      this.SpawnMikoshiLobbyAmbushWave(gi, false);
+    } else {
+      qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 4);
+      this.m_mikoshiRaidLobbyWaveSpawned = true;
+      this.SpawnMikoshiLobbyAmbushWave(gi, true);
+    }
 
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if IsDefined(fb) {
       fb.ShowWarningBanner("LOBBY AMBUSH — Break out through the Arasaka Tower front doors!", 5.0, SimpleMessageType.Neutral, false);
     }
-    FTLog(s"[Edgerunners2076] Nest Service Elevator -> Lobby exit teleported, Phase 4 Lobby ambush spawned (raidCount=\(raidCount)).");
+    FTLog(s"[Edgerunners2076] Nest Service Lift -> Lobby exit teleported, Phase 4 Lobby ambush spawned (isFirstEscape=\(isFirstEscape)).");
   }
 
   private func CompleteMikoshiRepeatRaidExtraction(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
@@ -3611,9 +3904,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_mikoshiDoorReentryLocked = true;
 
     let raidCount: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidCount());
-    let eddies: Int32 = EdgerunnersConfig.MikoshiRaidPayoutEddies(raidCount);
-    let itemComps: Int32 = EdgerunnersConfig.MikoshiRaidPayoutItemComponents(raidCount);
-    let qhComps: Int32 = EdgerunnersConfig.MikoshiRaidPayoutQuickhackComponents(raidCount);
+    let eddies: Int32 = EdgerunnersConfig.MikoshiRaidPayoutEddies();
+    let itemComps: Int32 = EdgerunnersConfig.MikoshiRaidPayoutItemComponents();
+    let qhComps: Int32 = EdgerunnersConfig.MikoshiRaidPayoutQuickhackComponents();
 
     let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
     if IsDefined(ts) {
@@ -3627,6 +3920,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     this.ClearScrollableDialogHub(207604);
     this.ClearScrollableDialogHub(207605);
+    this.ClearMikoshiObjectivePin();
     this.CleanupMikoshiGuardsEncounter();
     this.StopMikoshiMusicIfPlaying(gi);
 
@@ -3672,16 +3966,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return queued > 0;
   }
 
-  private func SpawnMikoshiRepeatWave(gi: GameInstance, waveIdx: Int32, raidCount: Int32) -> Bool {
+  private func SpawnMikoshiRepeatWave(gi: GameInstance, waveIdx: Int32) -> Bool {
     let records: array<TweakDBID>;
     let positions: array<Vector4>;
     let faceDir: Vector4 = Vector4(-1.0, 0.0, 0.0, 0.0);
 
     if waveIdx == 1 {
-      // Wave 1: Flanks #q116_dvc_mikoshi_room_door (-1322.12, 141.50, -26.65)
+      // Wave 1 (12 elites): Flanks #q116_dvc_mikoshi_room_door (-1322.12, 141.50, -26.65) + 4 east-hall coords
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
       ArrayPush(positions, Vector4(-1329.5, 146.0, -26.65, 1.0));
-      ArrayPush(records, raidCount >= 1 ? t"Character.Edgerunners2076_MikoshiHeavy_HMG" : t"Character.Edgerunners2076_MikoshiNinja_Katana");
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
       ArrayPush(positions, Vector4(-1332.5, 147.8, -26.65, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
       ArrayPush(positions, Vector4(-1335.5, 149.2, -26.65, 1.0));
@@ -3690,14 +3984,23 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
       ArrayPush(positions, Vector4(-1329.5, 137.0, -26.65, 1.0));
-      ArrayPush(records, raidCount >= 1 ? t"Character.Edgerunners2076_MikoshiHeavy_Terminator" : t"Character.Edgerunners2076_MikoshiNinja_Mantis");
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
       ArrayPush(positions, Vector4(-1332.5, 135.2, -26.65, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
       ArrayPush(positions, Vector4(-1335.5, 133.8, -26.65, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
       ArrayPush(positions, Vector4(-1327.5, 134.5, -26.65, 1.0));
+
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
+      ArrayPush(positions, Vector4(-1342.0, 151.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
+      ArrayPush(positions, Vector4(-1342.0, 132.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
+      ArrayPush(positions, Vector4(-1346.0, 146.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
+      ArrayPush(positions, Vector4(-1346.0, 137.0, -26.65, 1.0));
     } else if waveIdx == 2 {
-      // Wave 2: Smasher's Hall X[-1392..-1345] Y[128..164] Z=-26.65, pre-aggroed with Heavy & Mech
+      // Wave 2 (12 elites): Smasher's Hall mid/west flank with Heavy, Mech & Netrunners
       faceDir = Vector4(1.0, 0.0, 0.0, 0.0);
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
       ArrayPush(positions, Vector4(-1386.0, 154.0, -26.65, 1.0));
@@ -3713,8 +4016,19 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       ArrayPush(positions, Vector4(-1350.0, 152.0, -26.65, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
       ArrayPush(positions, Vector4(-1350.0, 136.0, -26.65, 1.0));
+
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
+      ArrayPush(positions, Vector4(-1380.0, 160.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
+      ArrayPush(positions, Vector4(-1380.0, 129.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
+      ArrayPush(positions, Vector4(-1368.0, 154.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
+      ArrayPush(positions, Vector4(-1368.0, 134.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
+      ArrayPush(positions, Vector4(-1355.0, 144.0, -26.65, 1.0));
     } else {
-      // Wave 3: Full Arasaka Heavy + Dual Minotaur Mech Drop across Smasher's Hall
+      // Wave 3 (12 elites): Full Arasaka Heavy + Dual Minotaur Mech Drop across Smasher's Hall
       faceDir = Vector4(1.0, 0.0, 0.0, 0.0);
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiMech_Minotaur");
       ArrayPush(positions, Vector4(-1388.0, 152.0, -26.65, 1.0));
@@ -3732,45 +4046,59 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       ArrayPush(positions, Vector4(-1348.0, 154.0, -26.65, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
       ArrayPush(positions, Vector4(-1348.0, 134.0, -26.65, 1.0));
+
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
+      ArrayPush(positions, Vector4(-1382.0, 143.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
+      ArrayPush(positions, Vector4(-1370.0, 152.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
+      ArrayPush(positions, Vector4(-1370.0, 136.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Ma");
+      ArrayPush(positions, Vector4(-1354.0, 144.0, -26.65, 1.0));
     }
 
     let ok: Bool = this.QueueMikoshiGuardSpawns(gi, records, positions, faceDir);
-    FTLog(s"[Edgerunners2076] SpawnMikoshiRepeatWave: wave=\(waveIdx), raidCount=\(raidCount), queued=\(ArraySize(records)), ok=\(ok).");
+    FTLog(s"[Edgerunners2076] SpawnMikoshiRepeatWave: wave=\(waveIdx), queued=\(ArraySize(records)), ok=\(ok).");
     return ok;
   }
 
-  private func SpawnMikoshiNestCounterWave(gi: GameInstance, raidCount: Int32) -> Bool {
+  private func SpawnMikoshiNestCounterWave(gi: GameInstance, isRepeat: Bool) -> Bool {
     let records: array<TweakDBID>;
     let positions: array<Vector4>;
     let faceEast: Vector4 = Vector4(1.0, 0.0, 0.0, 0.0);
 
-    // West-gate-to-elevator corridor: West gate (#q116_dvc_gate_netrunner_basement_03 at -1406.96, 145.11, -26.68) up to Nest elevator (-1442.38, 184.55, -20.65)
+    // 1st-run escape = 5 baseline units; Repeat raid = 8 plateau units (incl. 2 base-floor guards near base lift).
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
     ArrayPush(positions, Vector4(-1412.0, 147.0, -26.65, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
     ArrayPush(positions, Vector4(-1415.0, 143.0, -26.65, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Ma");
     ArrayPush(positions, Vector4(-1420.0, 150.0, -26.65, 1.0));
-    ArrayPush(records, raidCount >= 1 ? t"Character.Edgerunners2076_MikoshiHeavy_HMG" : t"Character.Edgerunners2076_MikoshiNinja_Katana");
+    ArrayPush(records, isRepeat ? t"Character.Edgerunners2076_MikoshiHeavy_HMG" : t"Character.Edgerunners2076_MikoshiNinja_Katana");
     ArrayPush(positions, Vector4(-1436.0, 178.0, -20.65, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
     ArrayPush(positions, Vector4(-1444.0, 179.0, -20.65, 1.0));
-    if raidCount >= 1 {
+    if isRepeat {
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
       ArrayPush(positions, Vector4(-1440.0, 174.0, -20.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
+      ArrayPush(positions, Vector4(-1424.0, 147.0, -26.65, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
+      ArrayPush(positions, Vector4(-1428.0, 144.0, -26.65, 1.0));
     }
 
     let ok: Bool = this.QueueMikoshiGuardSpawns(gi, records, positions, faceEast);
-    FTLog(s"[Edgerunners2076] SpawnMikoshiNestCounterWave: raidCount=\(raidCount), queued=\(ArraySize(records)), ok=\(ok).");
+    FTLog(s"[Edgerunners2076] SpawnMikoshiNestCounterWave: isRepeat=\(isRepeat), queued=\(ArraySize(records)), ok=\(ok).");
     return ok;
   }
 
-  private func SpawnMikoshiLobbyAmbushWave(gi: GameInstance, raidCount: Int32) -> Bool {
+  private func SpawnMikoshiLobbyAmbushWave(gi: GameInstance, isRepeat: Bool) -> Bool {
     let records: array<TweakDBID>;
     let positions: array<Vector4>;
     // Facing North (+Y) toward V exiting the Lobby elevator bank at (-1442.38, 180.50, 15.35)
     let faceNorth: Vector4 = Vector4(0.0, 1.0, 0.0, 0.0);
 
+    // 1st-run escape = 6 baseline units; Repeat raid = 9 plateau units.
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
     ArrayPush(positions, Vector4(-1449.0, 150.0, 15.35, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
@@ -3783,17 +4111,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     ArrayPush(positions, Vector4(-1448.0, 130.0, 15.35, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
     ArrayPush(positions, Vector4(-1439.0, 130.0, 15.35, 1.0));
-    if raidCount >= 1 {
+    if isRepeat {
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiMech_Minotaur");
       ArrayPush(positions, Vector4(-1443.5, 136.0, 15.35, 1.0));
-    }
-    if raidCount >= 2 {
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
       ArrayPush(positions, Vector4(-1443.5, 128.0, 15.35, 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
+      ArrayPush(positions, Vector4(-1443.5, 145.0, 15.35, 1.0));
     }
 
     let ok: Bool = this.QueueMikoshiGuardSpawns(gi, records, positions, faceNorth);
-    FTLog(s"[Edgerunners2076] SpawnMikoshiLobbyAmbushWave: raidCount=\(raidCount), queued=\(ArraySize(records)), ok=\(ok).");
+    FTLog(s"[Edgerunners2076] SpawnMikoshiLobbyAmbushWave: isRepeat=\(isRepeat), queued=\(ArraySize(records)), ok=\(ok).");
     return ok;
   }
 
@@ -3903,10 +4231,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         rec.puppet = npc;
         ArrayPush(this.m_mikoshiGuards, rec);
 
-        // Repeat-raid progressive HP scaling per edgerunners_mikoshi_raid_count
+        // Repeat-raid fixed-tier HP multiplier (applied ONLY on repeat raids, never 1st-run escape).
         let qsHp: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-        if IsDefined(qsHp) && qsHp.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1 {
-          let hpMult: Float = EdgerunnersConfig.MikoshiRaidHpMultiplier(qsHp.GetFact(EdgerunnersFacts.MikoshiRaidCount()));
+        if IsDefined(qsHp)
+          && qsHp.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1
+          && qsHp.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 0 {
+          let hpMult: Float = EdgerunnersConfig.MikoshiRaidHpMultiplier();
           if hpMult > 1.0 {
             let ss: ref<StatsSystem> = GameInstance.GetStatsSystem(gi);
             let statsID: StatsObjectID = Cast<StatsObjectID>(npc.GetEntityID());
@@ -4000,8 +4330,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return false;
     }
-    if qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 2 {
+    if qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 3
+      || qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 2 {
       return true;
+    }
+    if qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1
+      && qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) <= 1 {
+      return false;
     }
     return qs.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1
       && qs.GetFact(n"q116_smasher_defeated") == 1
@@ -4019,11 +4354,53 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   private func TryOpenMikoshiDoorsFallback(gi: GameInstance, player: ref<GameObject>) -> Void {
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 3 {
+    if IsDefined(qs)
+      && (qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 3
+        || qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 3) {
       this.ForceOpenMikoshiReturnDoors(gi);
       return;
     }
     this.TryForceOpenDoorByNodeRef(gi, "#q116_dvc_mikoshi_room_door");
+  }
+
+  private func TryForceLockDoorByNodeRef(gi: GameInstance, nodeRefStr: String) -> Void {
+    let emptyNames: array<CName>;
+    let entRef: EntityReference = CreateEntityReference(nodeRefStr, emptyNames);
+    let globalRef: GlobalNodeRef = ResolveNodeRef(entRef.reference, Cast<GlobalNodeRef>(GlobalNodeID.GetRoot()));
+    if !GlobalNodeRef.IsDefined(globalRef) {
+      return;
+    }
+    let door: ref<Door> = GameInstance.FindEntityByID(gi, Cast<EntityID>(globalRef)) as Door;
+    if !IsDefined(door) {
+      return;
+    }
+    let doorPS: ref<DoorControllerPS> = door.GetDevicePS();
+    if !IsDefined(doorPS) {
+      return;
+    }
+    if !doorPS.IsOpen() && doorPS.IsLocked() {
+      return;
+    }
+    let psSys: ref<GamePersistencySystem> = GameInstance.GetPersistencySystem(gi);
+    if !IsDefined(psSys) {
+      return;
+    }
+    let typeEvt: ref<SetDoorType> = new SetDoorType();
+    typeEvt.doorTypeSideOne = EDoorType.INTERACTIVE;
+    typeEvt.doorTypeSideTwo = EDoorType.INTERACTIVE;
+    door.QueueEvent(typeEvt);
+
+    let closeEvt: ref<QuestForceClose> = new QuestForceClose();
+    closeEvt.clearanceLevel = DefaultActionsParametersHolder.GetQuestClearance();
+    closeEvt.SetUp(doorPS);
+    closeEvt.SetProperties(1.0);
+    psSys.QueuePSDeviceEvent(closeEvt);
+
+    let lockEvt: ref<QuestForceLock> = new QuestForceLock();
+    lockEvt.clearanceLevel = DefaultActionsParametersHolder.GetQuestClearance();
+    lockEvt.SetUp(doorPS);
+    lockEvt.SetProperties();
+    psSys.QueuePSDeviceEvent(lockEvt);
   }
 
   private func TryForceOpenDoorByNodeRef(gi: GameInstance, nodeRefStr: String) -> Void {
@@ -4196,7 +4573,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return false;
     }
-    if qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1 {
+    if qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1
+      || qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 1
+      || qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) >= 1 {
       return false;
     }
     let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance()));
@@ -4254,22 +4633,33 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       || qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1
       || qs.GetFact(EdgerunnersFacts.MikoshiRaidCount()) >= 1;
     if isReplay {
-      // Reset per-run Reaper/epilogue facts while strictly PRESERVING SmasherDefeated, MikoshiFirstDone, and MikoshiRaidCount.
+      // Reset per-run Reaper facts while strictly PRESERVING SmasherDefeated, MikoshiFirstDone, MikoshiRaidCount, Q203OptOut, and Q204OptOut.
       qs.SetFact(n"q115_active", 0);
       qs.SetFact(n"q115_done", 0);
       qs.SetFact(n"q115_did_it_solo", 0);
       qs.SetFact(n"q116_smasher_defeated", 0);
       qs.SetFact(EdgerunnersFacts.ReaperDeathCredits(), 0);
-      qs.SetFact(EdgerunnersFacts.Q203OptOut(), 0);
-      qs.SetFact(EdgerunnersFacts.Q203LeftAfterlife(), 0);
-      qs.SetFact(EdgerunnersFacts.Q204OptOut(), 0);
-      qs.SetFact(EdgerunnersFacts.EpilogueFreeroamRestored(), 0);
+      if qs.GetFact(EdgerunnersFacts.Q203OptOut()) == 0 && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0 {
+        qs.SetFact(EdgerunnersFacts.Q203LeftAfterlife(), 0);
+        qs.SetFact(EdgerunnersFacts.EpilogueFreeroamRestored(), 0);
+      }
       qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 0);
       qs.SetFact(EdgerunnersFacts.ReaperRaidExtractDone(), 0);
+      qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
+      qs.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 0);
       this.CleanupMikoshiGuardsEncounter();
     } else {
       qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 0);
       qs.SetFact(EdgerunnersFacts.ReaperRaidExtractDone(), 0);
+      qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
+      qs.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 0);
+    }
+
+    if qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1 {
+      let stateSysReplay: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+      if IsDefined(stateSysReplay) {
+        stateSysReplay.SyncPostMikoshiJohnnySuppression();
+      }
     }
 
     if qs.GetFact(EdgerunnersFacts.NocturneDisabled()) == 1 && qs.GetFact(n"q115_active") == 1 {
@@ -5582,7 +5972,28 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           distName = d.GetDistrictRecord().EnumName();
         }
       }
-      out += s"[Player] pos=(\(vp.X), \(vp.Y), \(vp.Z)) district=\(distName) inAfterlife=\(this.IsPlayerInAfterlife())\n";
+      let playerPuppetDbg: ref<PlayerPuppet> = player as PlayerPuppet;
+      let dbgSceneTier: Int32 = IsDefined(playerPuppetDbg) ? PlayerPuppet.GetSceneTier(playerPuppetDbg) : -1;
+      let dbgQhBlocked: Bool = QuickhackModule.IsQuickhackBlockedByScene(player);
+      out += s"[Player] pos=(\(vp.X), \(vp.Y), \(vp.Z)) district=\(distName) inAfterlife=\(this.IsPlayerInAfterlife()) sceneTier=\(dbgSceneTier) qhBlockedByScene=\(dbgQhBlocked)\n";
+      let sesDbg: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+      if IsDefined(sesDbg) {
+        let appliedEffects: array<ref<StatusEffect>>;
+        sesDbg.GetAppliedEffects(player.GetEntityID(), appliedEffects);
+        let effStr: String = "";
+        let ei: Int32 = 0;
+        while ei < ArraySize(appliedEffects) {
+          let eff: ref<StatusEffect> = appliedEffects[ei];
+          if IsDefined(eff) && IsDefined(eff.GetRecord()) {
+            if NotEquals(effStr, "") {
+              effStr += ", ";
+            }
+            effStr += TDBID.ToStringDEBUG(eff.GetRecord().GetID());
+          }
+          ei += 1;
+        }
+        out += s"[PlayerStatusEffects] count=\(ArraySize(appliedEffects)) ids=[\(effStr)]\n";
+      }
     }
     if IsDefined(qs) {
       out += s"[Facts] act1=\(qs.GetFact(EdgerunnersFacts.Act1Path())) honeypot=\(qs.GetFact(EdgerunnersFacts.HoneypotExposed())) kiwiFail=\(qs.GetFact(EdgerunnersFacts.KiwiBreachFailed())) smasherAtt=\(qs.GetFact(EdgerunnersFacts.SmasherAttempted())) nocturneDis=\(qs.GetFact(EdgerunnersFacts.NocturneDisabled())) davidDead=\(qs.GetFact(EdgerunnersFacts.DavidDead())) rebeccaDead=\(qs.GetFact(EdgerunnersFacts.RebeccaDead())) lucyDead=\(qs.GetFact(EdgerunnersFacts.LucyDead())) csDone=\(qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone())) csSpawned=\(this.m_constructionSiteSpawned) crewEsc=\(this.m_crewEscalated) davHostile=\(this.m_davidHostile) lucHostile=\(this.m_lucyHostile)\n";
@@ -5994,10 +6405,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return "";
     }
+    let firstEscPhase: Int32 = qs.GetFact(EdgerunnersFacts.FirstEscapePhase());
+    if firstEscPhase == 3 || firstEscPhase == 4 {
+      return "Escape Arasaka Tower";
+    }
     let raidPhase: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase());
     if raidPhase >= 1 {
-      let raidTier: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidCount()) + 1;
-      return s"Arasaka Data-Heist Raid (Tier \(raidTier))";
+      return "Arasaka Data-Heist Raid";
     }
     if this.IsNativeJournalLoaded() && !this.m_corpoPlazaActive {
       return "";
@@ -6017,9 +6431,24 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return "";
     }
+    let firstEscPhase: Int32 = qs.GetFact(EdgerunnersFacts.FirstEscapePhase());
+    if firstEscPhase == 3 {
+      let remEsc3: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
+      if remEsc3 > 0 {
+        return s"Fight back to the Service Lift (\(remEsc3) left)";
+      }
+      return "Take the Service Lift to the Lobby";
+    }
+    if firstEscPhase == 4 {
+      let remEsc4: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
+      if remEsc4 > 0 {
+        return s"Clear Lobby ambush (\(remEsc4) left) & exit Arasaka Tower";
+      }
+      return "Exit through the Arasaka Tower front doors";
+    }
     let raidPhase: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase());
     if raidPhase == 1 {
-      let totalW: Int32 = EdgerunnersConfig.MikoshiRaidTotalWaves(qs.GetFact(EdgerunnersFacts.MikoshiRaidCount()));
+      let totalW: Int32 = EdgerunnersConfig.MikoshiRaidTotalWaves();
       let curW: Int32 = Max(1, this.m_mikoshiRaidWaveIndex);
       let remRaid1: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
       return s"Clear Smasher's Hall — Wave \(curW)/\(totalW) (\(remRaid1) left)";
@@ -6030,9 +6459,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if raidPhase == 3 {
       let remRaid3: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
       if remRaid3 > 0 {
-        return s"Fight back to the Service Elevator (\(remRaid3) left)";
+        return s"Fight back to the Service Lift (\(remRaid3) left)";
       }
-      return "Fight back to the Service Elevator";
+      return "Take the Service Lift to the Lobby";
     }
     if raidPhase == 4 {
       let remRaid4: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
@@ -6526,6 +6955,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_mikoshiGuardsSpawnedThisVisit = false;
     this.m_mikoshiGuardsAggroed = false;
     this.m_mikoshiGuardCombatRefreshTicks = 0;
+    this.m_firstEscapePhaseListenerID = 0u;
+    this.m_firstEscapeSettleStartSimTime = -1.0;
+    this.m_firstEscapeNestWaveSpawned = false;
+    this.m_firstEscapeLobbyWaveSpawned = false;
+    this.m_hasMikoshiObjectiveMappin = false;
+    this.m_mikoshiObjectiveMappinMode = 0;
+    this.m_lastJohnnyQuestSweepSimTime = -999.0;
     this.m_lastReaperLaunchSimTime = -999.0;
     this.m_corpoPlazaUsesNinjas = false;
     ArrayClear(this.m_pendingCorpoNinjaRequests);
@@ -12211,15 +12647,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
     let now: GameTime = ts.GetGameTime();
-    let targetDay: Int32 = GameTime.Days(now) + EdgerunnersConfig.PostTestDelayDays();
-    let targetSec: Int32 = GameTime.Hours(now) * 3600 + GameTime.Minutes(now) * 60 + GameTime.Seconds(now);
+    let totalSec: Int32 = GameTime.Hours(now) * 3600 + GameTime.Minutes(now) * 60 + GameTime.Seconds(now) + EdgerunnersConfig.PostTestDelayHours() * 3600;
+    let targetDay: Int32 = GameTime.Days(now) + (totalSec / 86400);
+    let targetSec: Int32 = totalSec % 86400;
     qs.SetFact(EdgerunnersFacts.PostTestWaitActive(), 1);
     qs.SetFact(EdgerunnersFacts.PostTestTargetDay(), targetDay);
     qs.SetFact(EdgerunnersFacts.PostTestTargetSec(), targetSec);
     qs.SetFact(EdgerunnersFacts.PostTestPanamSent(), 0);
     qs.SetFact(EdgerunnersFacts.PostTestKiwiApologySent(), 0);
     this.EnsureMonitorRunning();
-    FTLog(s"[Edgerunners2076] ArmPostTestOneDayDelay: armed 1-game-day timer until day=\(targetDay) sec=\(targetSec).");
+    FTLog(s"[Edgerunners2076] ArmPostTestOneDayDelay: armed 3-game-hour timer until day=\(targetDay) sec=\(targetSec).");
   }
 
   private func TickPostTestDelay(gi: GameInstance, qs: ref<QuestsSystem>, stateSys: ref<EdgerunnersStateSystem>) -> Bool {

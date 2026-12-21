@@ -1102,6 +1102,30 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
   }
 
+  public static func SweepTrackedJohnnyHolograms(gi: GameInstance) -> Void {
+    if !GameInstance.IsValid(gi) || !EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
+      return;
+    }
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    if !IsDefined(mortSys) {
+      return;
+    }
+    let i: Int32 = ArraySize(mortSys.m_suppressedJohnnyPuppets) - 1;
+    while i >= 0 {
+      let npc: ref<NPCPuppet> = mortSys.m_suppressedJohnnyPuppets[i];
+      if !IsDefined(npc) || !npc.IsAttached() {
+        ArrayErase(mortSys.m_suppressedJohnnyPuppets, i);
+        ArrayErase(mortSys.m_suppressedJohnnyIDs, i);
+      } else {
+        npc.ApplyEdgerunnersJohnnyHologramSuppression(true);
+      }
+      i -= 1;
+    }
+    if ArraySize(mortSys.m_suppressedJohnnyPuppets) > 0 && mortSys.m_johnnySuppressDelayID == GetInvalidDelayID() {
+      mortSys.ScheduleNextJohnnySuppressTick();
+    }
+  }
+
   public func TrackAndSuppressJohnnyHologram(npc: ref<NPCPuppet>) -> Void {
     if !IsDefined(npc) {
       return;
@@ -1729,6 +1753,9 @@ private func DisableEdgerunnersComponentByName(compName: CName) -> Void {
 @addMethod(NPCPuppet)
 public func ApplyEdgerunnersJohnnyHologramSuppression(forceAppearance: Bool) -> Void {
   let recID: TweakDBID = this.GetRecordID();
+  if this.IsPlayer() || recID == t"Character.johnny_replacer" {
+    return;
+  }
   if recID == t"Character.Silverhand" {
     if forceAppearance || NotEquals(this.GetCurrentAppearanceName(), n"silverhand_invisible") {
       this.PrefetchAppearanceChange(n"silverhand_invisible");
@@ -1824,6 +1851,12 @@ protected cb func OnGameAttached() -> Bool {
   EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
   EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(this);
   return result;
+}
+
+@addMethod(NPCPuppet)
+protected cb func OnAppearanceChangeFinishEvent(evt: ref<entAppearanceChangeFinishEvent>) -> Bool {
+  EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(this);
+  return true;
 }
 
 @wrapMethod(NPCPuppet)

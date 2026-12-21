@@ -206,11 +206,13 @@ public final class EdgerunnersFacts {
   public static func CrewArrivedMotel() -> CName { return n"edgerunners_crew_arrived_motel"; }
   public static func GetawaySuvDestroyed() -> CName { return n"edgerunners_getaway_suv_destroyed"; }
 
-  // --- Repeat Arasaka Data-Heist Raid & Clean Self-Extraction ---
+  // --- Repeat Arasaka Data-Heist Raid, 1st-Run Fight-Out & Clean Self-Extraction ---
   public static func MikoshiFirstDone() -> CName { return n"edgerunners_mikoshi_first_done"; }
   public static func MikoshiRaidCount() -> CName { return n"edgerunners_mikoshi_raid_count"; }
   public static func MikoshiRaidPhase() -> CName { return n"edgerunners_mikoshi_raid_phase"; }
   public static func ReaperRaidExtractDone() -> CName { return n"edgerunners_reaper_raid_extract_done"; }
+  public static func Q116CyberspaceActive() -> CName { return n"edgerunners_q116_cyberspace_active"; }
+  public static func FirstEscapePhase() -> CName { return n"edgerunners_first_escape_phase"; }
 }
 
 // =============================================================================
@@ -426,6 +428,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.m_sessionInitialized = false;
 
     this.BackfillDavidStatusFacts();
+    this.SanitizeCyberspaceEscapeFacts();
     EdgerunnersStateSystem.SyncMikoshiFirstDoneBackfill(this.GetQuestsSystem());
     this.SyncPostMikoshiJohnnySuppression();
     this.SyncDeadRomanceStayDeadState();
@@ -453,8 +456,25 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     }
   }
 
+  public func SanitizeCyberspaceEscapeFacts() -> Void {
+    if this.GetFact(n"q203_active") == 1
+      || this.GetFact(n"q204_active") == 1
+      || this.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) == 1 {
+      if this.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) != 0 {
+        this.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 0);
+      }
+      if this.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 6 {
+        this.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
+      }
+    }
+  }
+
   public static func SyncMikoshiFirstDoneBackfill(qs: ref<QuestsSystem>) -> Void {
     if !IsDefined(qs) {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 1
+      || qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) >= 1 {
       return;
     }
     if qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0 {
@@ -506,7 +526,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
     // Backfill legacy saves before computing derived facts.
     this.BackfillDavidStatusFacts();
+    this.SanitizeCyberspaceEscapeFacts();
     EdgerunnersStateSystem.SyncMikoshiFirstDoneBackfill(this.GetQuestsSystem());
+    this.SyncPostMikoshiJohnnySuppression();
 
     // Recompute all derived q115 / credits / Embers trap facts from current state.
     this.SyncRooftopAndCreditsFacts();
@@ -811,24 +833,28 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return false;
     }
 
-    // Playable-Johnny & active-q204 guards (never suppress during playable Johnny or active q204).
-    if qs.GetFact(n"q204_active") == 1 && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0 {
+    // Active-q204 guard strictly scoped to genuinely active vanilla q204 (never during replays or 1st-run escape).
+    if qs.GetFact(n"q204_active") == 1
+      && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0
+      && qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) == 0
+      && qs.GetFact(n"q115_active") == 0
+      && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 0 {
       return false;
     }
-    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
-    if IsDefined(ps) {
-      let localPlayer: ref<PlayerPuppet> = ps.GetLocalPlayerMainGameObject() as PlayerPuppet;
-      if IsDefined(localPlayer) && localPlayer.GetRecordID() == t"Character.johnny_replacer" {
-        return false;
-      }
-    }
-    if qs.GetFact(n"isPlayerPossessedByJohnny") != 0 && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0 {
+
+    // Pre-Mikoshi Johnny possession guard strictly scoped (post-q204 opt-out playable johnny_replacer is protected at Layer 3).
+    if qs.GetFact(n"isPlayerPossessedByJohnny") != 0
+      && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0
+      && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 0
+      && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0 {
       return false;
     }
 
     return qs.GetFact(EdgerunnersFacts.Q203OptOut()) >= 1
       || qs.GetFact(EdgerunnersFacts.Q204OptOut()) >= 1
       || qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) >= 1
+      || qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1
+      || qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 2
       || qs.GetFact(n"q201_done") >= 1
       || qs.GetFact(n"q202_done") >= 1
       || qs.GetFact(n"q203_done") >= 1
@@ -836,8 +862,111 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public func SyncPostMikoshiJohnnySuppression() -> Void {
-    if EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(this.GetGameInstance()) {
+    let gi: GameInstance = this.GetGameInstance();
+    if EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
       this.SetFact(n"passenger_johnnyisaway", 1);
+      let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+      if IsDefined(castSys) {
+        castSys.DespawnCastRole(EdgerunnersCastRole.Johnny);
+      }
+      EdgerunnersMortalitySystem.SweepTrackedJohnnyHolograms(gi);
+    }
+    if this.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1 {
+      this.DisableUncompletedJohnnyQuests();
+    }
+  }
+
+  private const func IsTierAJohnnyQuestId(questId: String) -> Bool {
+    return Equals(questId, "sq031_smack_my_bitch_up")
+      || Equals(questId, "sq031_rogue")
+      || Equals(questId, "sq031_cinema")
+      || Equals(questId, "06_samurai_reunited")
+      || Equals(questId, "sq011_johnny")
+      || Equals(questId, "sq011_kerry")
+      || Equals(questId, "sq011_concert")
+      || Equals(questId, "sq032_tapeworm")
+      || Equals(questId, "11_johnny_business")
+      || Equals(questId, "mq023_bootleg")
+      || Equals(questId, "mq018_writer")
+      || Equals(questId, "mq019_paparazzi")
+      || Equals(questId, "mq017_streetkid")
+      || Equals(questId, "mq016_bartmoss")
+      || Equals(questId, "mq015_wizardbook")
+      || Equals(questId, "mq026_conspiracy")
+      || Equals(questId, "mq041_corpo")
+      || Equals(questId, "mq042_nomad")
+      || Equals(questId, "mq003_orbitals");
+  }
+
+  private const func IsTierAJohnnyQuestCompletedByFact(qs: ref<QuestsSystem>, questId: String) -> Bool {
+    if !IsDefined(qs) {
+      return false;
+    }
+    if Equals(questId, "sq031_smack_my_bitch_up") {
+      return qs.GetFact(n"sq031_cool_metal_fire_done") >= 1
+        || qs.GetFact(n"sq031_grayson_killed") >= 1
+        || qs.GetFact(n"sq031_done") >= 1;
+    }
+    if Equals(questId, "sq031_rogue") || Equals(questId, "sq031_cinema") {
+      return qs.GetFact(n"sq031_rogue_date_done") >= 1 || qs.GetFact(n"sq031_done") >= 1;
+    }
+    if Equals(questId, "06_samurai_reunited") {
+      return qs.GetFact(n"sq031_samurai_concert_done") >= 1
+        || (qs.GetFact(n"sq031_done") >= 1 && qs.GetFact(n"sq011_done") >= 1);
+    }
+    if Equals(questId, "sq011_johnny") || Equals(questId, "sq011_kerry") {
+      return qs.GetFact(n"sq031_kerry_reunion_done") >= 1 || qs.GetFact(n"sq011_done") >= 1;
+    }
+    if Equals(questId, "sq011_concert") {
+      return qs.GetFact(n"sq031_samurai_concert_done") >= 1 || qs.GetFact(n"sq011_done") >= 1;
+    }
+    if Equals(questId, "sq032_tapeworm") || Equals(questId, "11_johnny_business") {
+      return qs.GetFact(n"sq032_done") >= 1 || qs.GetFact(n"sq032_finale_done") >= 1;
+    }
+    if Equals(questId, "mq018_writer") {
+      return qs.GetFact(n"mq018_done") >= 1;
+    }
+    if Equals(questId, "mq026_conspiracy") {
+      return qs.GetFact(n"mq026_done") >= 1;
+    }
+    return false;
+  }
+
+  // Idempotent silent failure of uncompleted Tier-A Johnny quests post-Mikoshi (never fakes *_done facts; never called from QuestTrackerGameController).
+  public func DisableUncompletedJohnnyQuests() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = this.GetQuestsSystem();
+    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) < 1 {
+      return;
+    }
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    if !IsDefined(jm) {
+      return;
+    }
+
+    let ctx: JournalRequestContext;
+    ctx.stateFilter.active = true;
+    let entries: array<wref<JournalEntry>>;
+    jm.GetQuests(ctx, entries);
+
+    let i: Int32 = 0;
+    while i < ArraySize(entries) {
+      let q: wref<JournalEntry> = entries[i];
+      if IsDefined(q) {
+        let qid: String = q.GetId();
+        if this.IsTierAJohnnyQuestId(qid) {
+          let st: gameJournalEntryState = jm.GetEntryState(q);
+          if !Equals(st, gameJournalEntryState.Succeeded) && !this.IsTierAJohnnyQuestCompletedByFact(qs, qid) {
+            let qHash: Int32 = jm.GetEntryHash(q);
+            if qHash != 0 {
+              this.UntrackIfEntryOrAncestorTracked(jm, q);
+              this.DeactivateJournalDescendants(jm, q, 0, "");
+              jm.ChangeEntryStateByHash(Cast<Uint32>(qHash), gameJournalEntryState.Failed, JournalNotifyOption.DoNotNotify);
+            }
+          }
+        }
+      }
+      i += 1;
     }
   }
 
@@ -2628,6 +2757,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.MikoshiRaidCount(), 0);
     this.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 0);
     this.SetFact(EdgerunnersFacts.ReaperRaidExtractDone(), 0);
+    this.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 0);
+    this.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 
