@@ -59,7 +59,7 @@ Concise reference of verified Cyberpunk 2077 2.51 archive layouts, deconstructed
 ### 2.3 `q115` — Nocturne Suppression, Derived Flags & Ending Boards
 - **Nocturne Op55N1 Suppression**: `DisableNocturneOp55N1()` records the `q115` journal hash (`edgerunners_nocturne_hash`) and suppresses it cleanly across the Edgerunners chain; `RestoreNocturneOp55N1()` restores it on `Reset Story`.
 - **Derived `q115` / Credits Flags**: `SyncRooftopAndCreditsFacts()` writes zero-default `edgerunners_q115_*` and `edgerunners_credits_skip_*` facts from live mortality state. Writing `QuestsSystem` facts in REDscript alone cannot jump vanilla `q115` `.questphase` graph edges — full `q115` graph patching remains Phase-5 WolvenKit work.
-- **Active Ending-Board Path**: Faraday's blackmail SMS -> 3s netrunner trace -> vehicle unmount + guaranteed flatline -> `MenuScenario_FinalBoards` ending movie -> `MenuScenario_DeathMenu`.
+- **Active Ending-Board Path**: Faraday's blackmail SMS -> 3s netrunner trace -> vehicle unmount + alive-at-1%-HP burnout fade (`Invulnerable`, `block_death_menu = 1`, `0.60s` black overlay, `'dying'` FX, `st_blackscreen = "black"` VO mute) -> CR2W `MenuScenario_FinalBoards(forceOpenDuringFadeout = 1)` right-side 3-report local news playlist on `BUS_Music_FinalBoards` -> `MenuScenario_DeathMenu`.
 
 ### 2.4 `ma_wat_*` — Watson NCPD Scanner Hustles
 - **Verified Examples**: `ma_wat_kab_05`, `ma_wat_kab_06`, `ma_wat_lch_05`, `ma_wat_nid_09`.
@@ -140,14 +140,14 @@ npc.GetVisibleObjectComponent().Toggle(false);
 - Wrap `QuestTrackerObjectiveLogicController.SetData` + `UpdateEdgerunnersDavidBar` to inject an `inkVerticalPanel`/`inkHorizontalPanel` progress bar directly under a native `.journal` objective.
 - Hide `q115` visually inside tracker updates without calling `JournalManager` synchronously (avoids native mutex deadlock).
 
-### 3.7 Vehicle Unmount, Guaranteed Lethal Flatline & `MenuScenario_FinalBoards`
-- **Vehicle Unmount (`ForceUnmountPlayerFromVehicleIfMounted`)**: Check `VehicleComponent.IsMountedToVehicle` -> `ForceBrakesUntilStoppedOrFor(2.0)` -> `WorkspotGameSystem.UnmountFromVehicle` + `StopNpcInWorkspot` -> `IMountingFacility.Unmount` (`isInstant = true`) -> reset `PlayerStateMachine` blackboard (`Vehicle`, `MountedToVehicle*`) -> wait `0.15s` before flatlining.
-- **Guaranteed Lethal Flatline**:
-  1. Strip all `GodModeSystem` sources (`DisableOverride` / `ClearGodMode`), disable cheats via `DebugCheatsSystem.EnableCheat(..., God_Immortal / God_Invulnerable, false)`, and neutralize `IsInvulnerable` (`Multiplier 0.0`).
-  2. Set `ForcePreventResurrect = 1` and `block_death_menu = 0`.
-  3. Apply `BaseStatusEffect.BrainMeltQuestForceKill`, `GameplayRestriction.NoWeapons`, `GameplayRestriction.NoMovement`; zero Health via `RequestSettingStatPoolValueCustomLimit` / `MinValue` / `IgnoreChangeMode`; call `playerPuppet.GetPuppetPS().SetIsDead(true)` + `player.Kill(null, false, false)` + `0.25s` retry fallback.
-- **Ending Movie Flow**: Wrap `gameuiInGameMenuGameController.OnDeathScreenDelayEvent` -> queue `SpawnMenuInstanceDataEvent` -> `@addMethod(MenuScenario_Idle)` `SwitchToScenario(n"MenuScenario_FinalBoards", creditsData)` -> wrap `CreditsGameController.OnSetUserData` (`inkVideoRef.SetVideoPath` + `Play`) -> wrap `MenuScenario_FinalBoards.OnCloseFinalBoardsRequest`/`OnBack` -> `SwitchToScenario(n"MenuScenario_DeathMenu")`.
-- **Load/Exit Hygiene**: Call `ForceClosePhoneAndModalUI()` before teleports/cutscenes and `SanitizePlayerRestrictionsOnLoad()` to clear `NoWeapons`/`NoCombat`/`ForceCrouch`/`NoMovement`/`JohnnySicknessHeavy`.
+### 3.7 Vehicle Unmount, Alive-at-1%-HP Burnout & `MenuScenario_FinalBoards`
+- **Vehicle Unmount (`ForceUnmountPlayerFromVehicleIfMounted`)**: Check `VehicleComponent.IsMountedToVehicle` -> `ForceBrakesUntilStoppedOrFor(2.0)` -> `WorkspotGameSystem.UnmountFromVehicle` + `StopNpcInWorkspot` -> `IMountingFacility.Unmount` (`isInstant = true`) -> reset `PlayerStateMachine` blackboard (`Vehicle`, `MountedToVehicle*`) -> wait `0.15s` before burnout.
+- **Alive-at-1%-HP Burnout (Mirroring Vanilla `q115_death`)**:
+  1. Keep V alive so `QuestsSystem` continues ticking CR2W graphs: add `GodModeSystem.AddGodMode(pid, gameGodModeType.Invulnerable, n"EdgerunnersFaradayTrap")` and set `block_death_menu = 1`.
+  2. Drop Health visually to `1%` (`RequestSettingStatPoolValue(Health, 1.0)`), apply `NoWeapons`/`NoMovement`/`NoCombat`/`NoPhone`/`BlockFastTravelQuest`, start `'dying'` FX + `0.60s` fullscreen black HUD overlay, and mute world/scene VO via `AudioSystem.State("st_blackscreen", "black")`.
+  3. At `+2.0s` (with V alive), pulse CR2W `questSwitchToScenario_NodeType(MenuScenario_FinalBoards, forceOpenDuringFadeout = 1)` (`q115_00_hanako [40]` / `cyberpunk2077.questphase`).
+- **Credits Broadcast & Sync Flow**: In `CreditsGameController`, resolve `GameInstance` via `this.GetPlayerControlledObject().GetGame()` (never bare `GetGameInstance()`), play the right-side `1280x720` non-looping 3-report playlist (`tv_n54_news_05` -> `tv_wns_news_04` -> `tv_n54_news_07`) with `OnUpdate(timeDelta)` first-frame audio sync on immune `BUS_Music_FinalBoards (0x2B4B8920)`, advance via `inkWidgetRef.RegisterToCallback(n"OnVideoFinished")` + `OnUpdate` dual-guard, hide `m_binkVideo` after report #3, and exit via `MenuScenario_FinalBoards.OnCloseFinalBoardsRequest`/`OnBack`/`OnOpenPauseMenu` -> `MenuScenario_DeathMenu` (restoring `block_death_menu = 0` and `st_blackscreen = "none"`).
+- **Load/Exit Hygiene**: Call `ForceClosePhoneAndModalUI()` before teleports/cutscenes and `SanitizePlayerRestrictionsOnLoad()` to clear `NoWeapons`/`NoCombat`/`ForceCrouch`/`NoMovement`/`JohnnySicknessHeavy`/`EdgerunnersFaradayTrap`/`block_death_menu`/`st_blackscreen`.
 
 ### 3.8 Ground Raycast (`QueryFilter`), `GameTime` Cooldown & Apartment Hooks
 - **Verified `QueryFilter` Raycast Pattern** (`SyncRaycastByQueryFilter` with `staticOnly = false` + `World Static` `staticOnly = false` fallback — hits terrain meshes in Arroyo West that `World Static` `staticOnly = true` misses):
@@ -170,8 +170,9 @@ npc.GetVisibleObjectComponent().Toggle(false);
   let expSec: Int32 = GameTime.Hours(now) * 3600 + GameTime.Minutes(now) * 60 + GameTime.Seconds(now);
   // Compare (nowDay < expDay || (nowDay == expDay && nowSec < expSec)) to avoid Int32 overflow.
   ```
-- **Apartment Safe-Zone Bypass & Wanted-Wipe Suppression (`PlayerPuppet` + `PreventionSystem`)**:
-  - Wrap `PlayerPuppet.OnZoneFactChanged(val)`, `OnEnterSafeZone()`, and `OnStatusEffectApplied(evt)` to suppress `SafeZone` / `ForceEmptyHandsByZone` and remove `GameplayRestriction.NoCombat` & `NoWeapons`.
+- **Apartment & Vendor Safe-Zone Combat Unlock + Wanted-Wipe Suppression (`PlayerPuppet` + `EquipmentSystem` + `PreventionSystem`)**:
+  - Wrap `PlayerPuppet.OnZoneFactChanged(val)`, `OnEnterSafeZone()`, and `OnStatusEffectApplied(evt)` to suppress `SafeZone` / `ForceEmptyHandsByZone`.
+  - Unlock firearms & melee in apartments and vendor shops via `EquipmentSystemPlayerData.CheckWeaponAgainstGameplayRestrictions`, `WeaponReadyListenerTransition`, `DefaultTransition.IsInSafeSceneTier`, `Tier2Locomotion*` / `ForceSafeState = false`, and `SweepWeaponBlockingRestrictions` (stripping tags `NoCombat`/`NoWeapons`/`Fists`/`Melee`/`OneHandedFirearms`/`DriverCombat*` while excluding `Berserk`/`Braindance`/`CyberspacePresence`/`VehicleScene`).
   - Wrap `PreventionSystem` (`StartSecurityAreaResetRequest`, `OnSecurityAreaResetRequest`, `OnPreventionSecurityAreaRequest`, `OnPreventionForceDeescalateRequest`, `UpdatePreventionFreeAreas`, `OnTryResetPreventionFreeArea`, `execInstructionSafe`) to prevent apartment entry from wiping wanted stars, plus `OnCombatStartedRequest` & `ScriptedPuppet.IsPrevention()` for zero-star scripted MaxTac raids.
 - **Cross-Map Settle**: After `TeleportToBadlands` / `TeleportToCorpoPlaza`, poll via `EdgerunnersLaunchPollRequest` (`0.25s`, max `20` attempts) until `!castSys.IsGroundSnapActive()` and terrain raycasts hit + `2` settle ticks (`0.5s`).
 - **Badlands District Check**:
@@ -184,6 +185,14 @@ let district: wref<District_Record> = prevSys.GetCurrentDistrict().GetDistrictRe
 ### 3.9 Workspots & TweakXL Record Patterns
 - **Workspots**: Pack a `worldStreamingSector` + `worldStreamingBlock` with FNV1a-64 `globalNodeId` and `worldAISpotNode` (see `tools/build_journal_archive.ps1`); play via `GameInstance.GetWorkspotSystem(gi)`.
 - **TweakXL Record Patterns**: Consult `items_weapons_clothing.txt`, `abilities_and_archetypes.txt`, and `world_mappins_vehicles_stats.txt` for `$base` templates (`Items.QuestItem`, `Weapon.*`, `Character.*`), `entityName`/`appearanceName`/`iconPath`, `Ability.HasSandevistanTier1..3`, rigs (`woman_small.rig`), and `Mappins.*`/`Factions.*` IDs.
+
+### 3.10 Verified Patch 2.51 Gotchas
+1. **`GetGameInstance()` inside `inkMenuScenario` & `CreditsGameController`**: Bare `GetGameInstance()` returns invalid/null inside `MenuScenario_*` and `CreditsGameController`. Use `userData` markers or `this.GetPlayerControlledObject().GetGame()` instead.
+2. **`SceneTier` Wrapper for `PSMPostponedParameterScriptable(n"SceneTier")`**: Always wrap `SceneTier1Data` inside `SceneTier` (`tier.SetTierData(tierData)`) rather than passing raw `SceneTier1Data`.
+3. **CR2W Journal `fileEntryIndex` (`3` vs `2`)**: `q203`/`q204` journal nodes require `fileEntryIndex = 3` (whereas `q115` uses `2`).
+4. **Wwise `ST_Bink` Mute, `BUS_Music_FinalBoards (0x2B4B8920)` & `wwtools.dll`**: Playing any `.bk2` sets `ST_Bink = ST_Bink_Playing` (`-204 dB` mute on `SFX_SP` + `Ambiences_SP`), while `BUS_Music_FinalBoards (0x2B4B8920)` is completely immune to `ST_Bink`, `st_blackscreen`, `Dead_Yes`, `st_menu`, and `st_pause`. `tools\WolvenKit.Console\wwtools.dll` exports `get_wem_to_ogg_size` and `wem_to_ogg` (returns `1` on success, `0` on failure).
+5. **`PlayerPuppet.Kill` Blocks CR2W `questSwitchToScenario_NodeType`**: Keep the player alive at `1%` HP + `Invulnerable` + `block_death_menu = 1` (mirroring vanilla `q115_death`) before firing a CR2W scenario switch to `MenuScenario_FinalBoards`.
+6. **Safe-Zone Firearm Unlock (`EquipmentSystemPlayerData` + `WeaponReadyListenerTransition`)**: Wrapping `DefaultTransition` alone does not unlock firearms in safe zones; also wrap `EquipmentSystemPlayerData.CheckWeaponAgainstGameplayRestrictions` and `WeaponReadyListenerTransition`.
 
 ---
 

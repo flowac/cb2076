@@ -4557,7 +4557,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
     this.m_embersTrapTriggered = true;
-    FTLog("[Edgerunners2076] TriggerEmbersElevatorTrap: Arasaka security override engaged in Embers elevator.");
+    let elev: wref<GameObject>;
+    if LiftDevice.GetCurrentElevator(gi, elev) && IsDefined(elev) {
+      let stopEvt: ref<QuestStopElevator> = new QuestStopElevator();
+      stopEvt.SetProperties();
+      elev.QueueEvent(stopEvt);
+    }
+    FTLog("[Edgerunners2076] TriggerEmbersElevatorTrap: Arasaka security override engaged in Embers elevator (lift halted).");
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if IsDefined(fb) {
       fb.StartFaradayNetrunnerTraceSequence();
@@ -15657,7 +15663,6 @@ private func ActivateReply(target: ref<ListItemController>) -> Void {
 
 @wrapMethod(LiftDevice)
 protected cb func OnGoToFloor(evt: ref<GoToFloor>) -> Bool {
-  let res: Bool = wrappedMethod(evt);
   let gi: GameInstance = this.GetGame();
   let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
@@ -15669,9 +15674,10 @@ protected cb func OnGoToFloor(evt: ref<GoToFloor>) -> Bool {
     let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerControlledGameObject() : null;
     if IsDefined(player) && Vector4.Distance2D(player.GetWorldPosition(), EdgerunnersConfig.EmbersElevatorCenterPosition()) <= 3.0 {
       encSys.TriggerEmbersElevatorTrap();
+      return true;
     }
   }
-  return res;
+  return wrappedMethod(evt);
 }
 
 // =============================================================================

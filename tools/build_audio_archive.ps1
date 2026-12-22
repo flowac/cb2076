@@ -248,6 +248,7 @@ public sealed class BnkPatchResult
     public long SlotASoundOffset;
     public uint PatchedSlotAPlayTargetId;
     public uint PatchedSlotAStopTargetId;
+    public uint PatchedSlotAStopDelayMs;
     public uint PatchedSlotAPluginId;
     public uint PatchedSlotAMemSize;
     public uint PatchedSlotAOverrideBusId;
@@ -256,8 +257,9 @@ public sealed class BnkPatchResult
     public long SlotBStopActionOffset;
     public long SlotBSoundOffset;
     public uint PatchedSlotBPlayTargetId;
-    public byte PatchedSlotBStopScope;
     public uint PatchedSlotBStopTargetId;
+    public uint PatchedSlotBStopDelayMs;
+    public uint PatchedSlotBStopFadeMs;
     public uint PatchedSlotBPluginId;
     public uint PatchedSlotBMemSize;
     public uint PatchedSlotBOverrideBusId;
@@ -1090,21 +1092,21 @@ public static class Cb2076AudioBuilder
         const uint WnsVanillaAttenuationId = 0x2D6071C3u;
         const uint FinalBoardsBusId = 0x2B4B8920u; // BUS_Music_FinalBoards (immune to ST_Bink / Dead_Yes / Pause / st_blackscreen)
 
-        // Slot A: Report #1 n54_news_5 -> cp_bumpers_temp_sfx_music_start/_stop -> SND 84402432 -> media\1038719001.wem
-        const uint SlotAPlayActionId = 552414895u;
-        const uint SlotAStopActionId = 330743985u;
-        const uint SlotAVanillaTargetId = 681649408u;
-        const uint SlotATargetSoundId = 84402432u;
-        const uint SlotASourceId = 1038719001u;
-        const uint SlotAVanillaParentId = 723208066u;
+        // Non-boot Slot A: Report #1 n54_news_5 -> mus_e3_amb_music_play / mus_e3_amb_music_stop -> SND 585827486 -> media\376790360.wem
+        const uint SlotAPlayActionId = 220027588u;
+        const uint SlotAStopActionId = 581948779u;
+        const uint SlotAVanillaTargetId = 297819639u;
+        const uint SlotATargetSoundId = 585827486u;
+        const uint SlotASourceId = 376790360u;
+        const uint SlotAVanillaParentId = 627892037u;
 
-        // Slot B: Report #3 n54_news_7 -> cp_intro_temp_sfx_music_start/_stop -> SND 18853673 -> media\634636526.wem
-        const uint SlotBPlayActionId = 113384784u;
-        const uint SlotBStopActionId = 75353171u;
-        const uint SlotBVanillaTargetId = 723208066u;
-        const uint SlotBTargetSoundId = 18853673u;
-        const uint SlotBSourceId = 634636526u;
-        const uint SlotBVanillaParentId = 723208066u;
+        // Non-boot Slot B: Report #3 n54_news_7 -> mus_e3demo_end_short_01_START / mus_e3demo_end_short_02_STOP -> SND 893033778 -> media\859817699.wem
+        const uint SlotBPlayActionId = 917245688u;
+        const uint SlotBStopActionId = 126166600u;
+        const uint SlotBVanillaTargetId = 929851853u;
+        const uint SlotBTargetSoundId = 893033778u;
+        const uint SlotBSourceId = 859817699u;
+        const uint SlotBVanillaParentId = 495737815u;
 
         long playActionObjOff = -1;
         long stopActionObjOff = -1;
@@ -1306,11 +1308,11 @@ public static class Cb2076AudioBuilder
                             byte[] p = br.ReadBytes(payloadLen);
                             if (p.Length < 6)
                             {
-                                throw new InvalidDataException("Action 552414895 payload too short: " + p.Length);
+                                throw new InvalidDataException("Action 220027588 payload too short: " + p.Length);
                             }
                             if (p[0] != 0x03 || p[1] != 0x04 || BitConverter.ToUInt32(p, 2) != SlotAVanillaTargetId)
                             {
-                                throw new InvalidDataException("Action 552414895 vanilla assertion failed.");
+                                throw new InvalidDataException("Action 220027588 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 2;
                             bw.Write(SlotATargetSoundId);
@@ -1319,16 +1321,19 @@ public static class Cb2076AudioBuilder
                         {
                             slotAStopActionObjOff = objStart;
                             byte[] p = br.ReadBytes(payloadLen);
-                            if (p.Length < 6)
+                            if (p.Length < 13)
                             {
-                                throw new InvalidDataException("Action 330743985 payload too short: " + p.Length);
+                                throw new InvalidDataException("Action 581948779 payload too short: " + p.Length);
                             }
-                            if (p[0] != 0x03 || p[1] != 0x01 || BitConverter.ToUInt32(p, 2) != SlotAVanillaTargetId)
+                            if (p[0] != 0x03 || p[1] != 0x01 || BitConverter.ToUInt32(p, 2) != SlotAVanillaTargetId ||
+                                p[7] != 1 || p[8] != 0x39 || BitConverter.ToUInt32(p, 9) != 5000u)
                             {
-                                throw new InvalidDataException("Action 330743985 vanilla assertion failed.");
+                                throw new InvalidDataException("Action 581948779 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 2;
                             bw.Write(SlotATargetSoundId);
+                            fs.Position = payloadStart + 9;
+                            bw.Write(0u); // 0x39 InitialDelay = 0ms (executes immediately at T=0ms, zero delayed-stop race)
                         }
                         else if (objId == SlotATargetSoundId && objType == 2)
                         {
@@ -1336,13 +1341,13 @@ public static class Cb2076AudioBuilder
                             byte[] p = br.ReadBytes(payloadLen);
                             if (p.Length < 26)
                             {
-                                throw new InvalidDataException("Sound 84402432 payload too short: " + p.Length);
+                                throw new InvalidDataException("Sound 585827486 payload too short: " + p.Length);
                             }
                             if (BitConverter.ToUInt32(p, 0) != 0x00040001u || p[4] != 2 || BitConverter.ToUInt32(p, 5) != SlotASourceId ||
-                                BitConverter.ToUInt32(p, 9) != 5356u || p[13] != 0x00 || p[15] != 0 ||
+                                BitConverter.ToUInt32(p, 9) != 6246u || p[13] != 0x00 || p[15] != 0 ||
                                 BitConverter.ToUInt32(p, 18) != 0u || BitConverter.ToUInt32(p, 22) != SlotAVanillaParentId)
                             {
-                                throw new InvalidDataException("Sound 84402432 vanilla assertion failed.");
+                                throw new InvalidDataException("Sound 585827486 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 0;
                             bw.Write(0x00010001u);      // AkPCM
@@ -1358,11 +1363,11 @@ public static class Cb2076AudioBuilder
                             byte[] p = br.ReadBytes(payloadLen);
                             if (p.Length < 6)
                             {
-                                throw new InvalidDataException("Action 113384784 payload too short: " + p.Length);
+                                throw new InvalidDataException("Action 917245688 payload too short: " + p.Length);
                             }
                             if (p[0] != 0x03 || p[1] != 0x04 || BitConverter.ToUInt32(p, 2) != SlotBVanillaTargetId)
                             {
-                                throw new InvalidDataException("Action 113384784 vanilla assertion failed.");
+                                throw new InvalidDataException("Action 917245688 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 2;
                             bw.Write(SlotBTargetSoundId);
@@ -1371,18 +1376,21 @@ public static class Cb2076AudioBuilder
                         {
                             slotBStopActionObjOff = objStart;
                             byte[] p = br.ReadBytes(payloadLen);
-                            if (p.Length < 6)
+                            if (p.Length < 18)
                             {
-                                throw new InvalidDataException("Action 75353171 payload too short: " + p.Length);
+                                throw new InvalidDataException("Action 126166600 payload too short: " + p.Length);
                             }
-                            if (p[0] != 0x02 || p[1] != 0x01 || BitConverter.ToUInt32(p, 2) != SlotBVanillaTargetId)
+                            if (p[0] != 0x03 || p[1] != 0x01 || BitConverter.ToUInt32(p, 2) != SlotBVanillaTargetId ||
+                                p[7] != 2 || p[8] != 0x39 || p[9] != 0x3A ||
+                                BitConverter.ToUInt32(p, 10) != 4000u || BitConverter.ToUInt32(p, 14) != 4000u)
                             {
-                                throw new InvalidDataException("Action 75353171 vanilla assertion failed.");
+                                throw new InvalidDataException("Action 126166600 vanilla assertion failed.");
                             }
-                            fs.Position = payloadStart + 0;
-                            bw.Write((byte)0x03);       // GameObject scope matching other pairs
                             fs.Position = payloadStart + 2;
                             bw.Write(SlotBTargetSoundId);
+                            fs.Position = payloadStart + 10;
+                            bw.Write(0u);   // 0x39 InitialDelay = 0ms (executes immediately at T=0ms)
+                            bw.Write(100u); // 0x3A TransitionTime = 100ms clean fade-out
                         }
                         else if (objId == SlotBTargetSoundId && objType == 2)
                         {
@@ -1390,13 +1398,13 @@ public static class Cb2076AudioBuilder
                             byte[] p = br.ReadBytes(payloadLen);
                             if (p.Length < 26)
                             {
-                                throw new InvalidDataException("Sound 18853673 payload too short: " + p.Length);
+                                throw new InvalidDataException("Sound 893033778 payload too short: " + p.Length);
                             }
                             if (BitConverter.ToUInt32(p, 0) != 0x00040001u || p[4] != 2 || BitConverter.ToUInt32(p, 5) != SlotBSourceId ||
-                                BitConverter.ToUInt32(p, 9) != 6363u || p[13] != 0x00 || p[15] != 0 ||
+                                BitConverter.ToUInt32(p, 9) != 6380u || p[13] != 0x00 || p[15] != 0 ||
                                 BitConverter.ToUInt32(p, 18) != 0u || BitConverter.ToUInt32(p, 22) != SlotBVanillaParentId)
                             {
-                                throw new InvalidDataException("Sound 18853673 vanilla assertion failed.");
+                                throw new InvalidDataException("Sound 893033778 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 0;
                             bw.Write(0x00010001u);      // AkPCM
@@ -1486,6 +1494,8 @@ public static class Cb2076AudioBuilder
             result.PatchedSlotAPlayTargetId = br.ReadUInt32();
             fs.Position = slotAStopActionObjOff + 9 + 2;
             result.PatchedSlotAStopTargetId = br.ReadUInt32();
+            fs.Position = slotAStopActionObjOff + 9 + 9;
+            result.PatchedSlotAStopDelayMs = br.ReadUInt32();
             fs.Position = slotASoundObjOff + 9 + 0;
             result.PatchedSlotAPluginId = br.ReadUInt32();
             fs.Position = slotASoundObjOff + 9 + 9;
@@ -1496,10 +1506,11 @@ public static class Cb2076AudioBuilder
 
             fs.Position = slotBPlayActionObjOff + 9 + 2;
             result.PatchedSlotBPlayTargetId = br.ReadUInt32();
-            fs.Position = slotBStopActionObjOff + 9 + 0;
-            result.PatchedSlotBStopScope = br.ReadByte();
             fs.Position = slotBStopActionObjOff + 9 + 2;
             result.PatchedSlotBStopTargetId = br.ReadUInt32();
+            fs.Position = slotBStopActionObjOff + 9 + 10;
+            result.PatchedSlotBStopDelayMs = br.ReadUInt32();
+            result.PatchedSlotBStopFadeMs = br.ReadUInt32();
             fs.Position = slotBSoundObjOff + 9 + 0;
             result.PatchedSlotBPluginId = br.ReadUInt32();
             fs.Position = slotBSoundObjOff + 9 + 9;
@@ -1522,13 +1533,15 @@ public static class Cb2076AudioBuilder
                 result.PatchedWnsPos3D != 0x00 ||
                 result.PatchedSlotAPlayTargetId != SlotATargetSoundId ||
                 result.PatchedSlotAStopTargetId != SlotATargetSoundId ||
+                result.PatchedSlotAStopDelayMs != 0u ||
                 result.PatchedSlotAPluginId != 0x00010001u ||
                 result.PatchedSlotAMemSize != 38496u ||
                 result.PatchedSlotAOverrideBusId != FinalBoardsBusId ||
                 result.PatchedSlotADirectParentId != 0u ||
                 result.PatchedSlotBPlayTargetId != SlotBTargetSoundId ||
-                result.PatchedSlotBStopScope != 0x03 ||
                 result.PatchedSlotBStopTargetId != SlotBTargetSoundId ||
+                result.PatchedSlotBStopDelayMs != 0u ||
+                result.PatchedSlotBStopFadeMs != 100u ||
                 result.PatchedSlotBPluginId != 0x00010001u ||
                 result.PatchedSlotBMemSize != 38496u ||
                 result.PatchedSlotBOverrideBusId != FinalBoardsBusId ||
@@ -1599,10 +1612,10 @@ try {
         $wemRes.PreFullRmsDbfs, $wemRes.PostFullRmsDbfs, `
         $wemRes.PrePeakDbfs, $wemRes.PostPeakDbfs, $wemRes.AppliedMakeupDb)
 
-    # Step 3b/3c: Build all 3 exact-cue synced Night City news broadcasts on BUS_Music_FinalBoards:
-    #   Report #1: n54_news_5  -> media\1038719001.wem (Slot A: cp_bumpers_temp_sfx_music_start/_stop -> SND 84402432)
-    #   Report #2: wns_news_04 -> media\248854244.wem  (Slot W: q004_placeholder_ambient_on/_off -> SND 52671480)
-    #   Report #3: n54_news_7  -> media\634636526.wem  (Slot B: cp_intro_temp_sfx_music_start/_stop -> SND 18853673)
+    # Step 3b/3c: Build all 3 exact-cue synced Night City news broadcasts on BUS_Music_FinalBoards (zero boot/intro events!):
+    #   Report #1: n54_news_5  -> media\376790360.wem (Slot A: mus_e3_amb_music_play/_stop -> SND 585827486)
+    #   Report #2: wns_news_04 -> media\248854244.wem (Slot W: q004_placeholder_ambient_on/_off -> SND 52671480)
+    #   Report #3: n54_news_7  -> media\859817699.wem (Slot B: mus_e3demo_end_short_01_START/02_STOP -> SND 893033778)
     $LangEnVoiceArchive = Join-Path $ResolvedGameDir "archive\pc\content\lang_en_voice.archive"
     $WwtoolsDir = Join-Path $RepoRoot "tools\WolvenKit.Console"
     $WwtoolsDll = Join-Path $WwtoolsDir "wwtools.dll"
@@ -1680,13 +1693,13 @@ try {
     }
 
     Write-Host "[3b/5] Building 3 exact-cue synced Night City news broadcasts (n54_news_5, wns_news_04, n54_news_7)..."
-    # Report #1: n54_news_5 (pure Gillean Jordan VO, 100.600s) -> 1038719001.wem
+    # Report #1: n54_news_5 (pure Gillean Jordan VO, 100.600s) -> 376790360.wem
     $N54News5Ids = @(
         "1854000f1f68f000", "184fbb46e368e000", "184fbfe88368e000", "184fc0703168e000", "184fc07cf368e000",
         "184fc0b62d68e000", "184fc0dda168e000", "184fc1034368e000", "184fc1314a68e000", "184fc1617868e000"
     )
     [int[]]$N54News5Ms = @(750, 7343, 16169, 25077, 32450, 45893, 55573, 63986, 77742, 94805)
-    Build-NewsBroadcastWem -ReportName "n54_news_5" -VoPrefix "gillean_jordan_n54_news_5_f_" -HexIds $N54News5Ids -StartMs $N54News5Ms -BedWavPath "" -MinDurationSec 100.600 -OutWemFileName "1038719001.wem"
+    Build-NewsBroadcastWem -ReportName "n54_news_5" -VoPrefix "gillean_jordan_n54_news_5_f_" -HexIds $N54News5Ids -StartMs $N54News5Ms -BedWavPath "" -MinDurationSec 100.600 -OutWemFileName "376790360.wem"
 
     # Report #2: wns_news_04 (sfx_container_562.opuspak src=855786092 bed + 12 Arif Iqbal VO clips) -> 248854244.wem
     Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "sfx_container\.opusinfo$") | Out-Null
@@ -1711,17 +1724,17 @@ try {
     [int[]]$WnsNews04Ms = @(3037, 8119, 10845, 15429, 24369, 30998, 39685, 44456, 55343, 64542, 69576, 80631)
     Build-NewsBroadcastWem -ReportName "wns_news_04" -VoPrefix "towfiq_iqbal_wns_news_f_" -HexIds $WnsNews04Ids -StartMs $WnsNews04Ms -BedWavPath $Wns04BedWavPath -MinDurationSec 85.067 -OutWemFileName "248854244.wem"
 
-    # Report #3: n54_news_7 (pure Gillean Jordan VO, 89.067s) -> 634636526.wem
+    # Report #3: n54_news_7 (pure Gillean Jordan VO, 89.067s) -> 859817699.wem
     $N54News7Ids = @(
         "184fde30dc68e000", "184fe13f4668e000", "184fe158bb68e000", "184fe1752d68e000", "184fe19e1168e000",
         "184fe1d44c68e000", "184fe1f62668e000", "184fe216f768e000", "184fe2380968e000", "184fe2508468e000"
     )
     [int[]]$N54News7Ms = @(696, 6286, 13170, 27949, 36539, 49335, 61183, 68715, 75228, 83681)
-    Build-NewsBroadcastWem -ReportName "n54_news_7" -VoPrefix "gillean_jordan_n54_news_7_f_" -HexIds $N54News7Ids -StartMs $N54News7Ms -BedWavPath "" -MinDurationSec 89.067 -OutWemFileName "634636526.wem"
+    Build-NewsBroadcastWem -ReportName "n54_news_7" -VoPrefix "gillean_jordan_n54_news_7_f_" -HexIds $N54News7Ids -StartMs $N54News7Ms -BedWavPath "" -MinDurationSec 89.067 -OutWemFileName "859817699.wem"
 
-    # Step 4: Unbundle cp_music.bnk and patch Mikoshi + 3 BUS_Music_FinalBoards news slots in-place
+    # Step 4: Unbundle cp_music.bnk and patch Mikoshi + 3 non-boot BUS_Music_FinalBoards news slots in-place
     $BnkDepotRel = "base\sound\soundbanks\cp_music.bnk"
-    Write-Host "[4/5] Unbundling & patching '$BnkDepotRel' in-place (Mikoshi + 3 BUS_Music_FinalBoards news slots, zero byte-size shift)..."
+    Write-Host "[4/5] Unbundling & patching '$BnkDepotRel' in-place (Mikoshi + 3 non-boot BUS_Music_FinalBoards news slots, zero byte-size shift)..."
     Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "cp_music\.bnk$") | Out-Null
     $UnbBnkPath = Join-Path $UnbDir $BnkDepotRel
     if (-not (Test-Path -LiteralPath $UnbBnkPath -PathType Leaf)) {
@@ -1731,8 +1744,9 @@ try {
     Copy-Item -LiteralPath $UnbBnkPath -Destination $StagedBnkPath -Force
 
     $bnkRes = [Cb2076AudioBuilder]::PatchCpMusicBnk($StagedBnkPath)
-    Write-Host ("      cp_music.bnk={0} B (exact parity) | Mikoshi: Sound@0x{1:X}->94701693 | SlotA(n54_5): Sound@0x{2:X}->84402432 | SlotW(wns_04): Sound@0x{3:X}->52671480 | SlotB(n54_7): Sound@0x{4:X}->18853673" -f `
-        $bnkRes.FileSize, $bnkRes.SoundOffset, $bnkRes.SlotASoundOffset, $bnkRes.WnsSoundOffset, $bnkRes.SlotBSoundOffset)
+    Write-Host ("      cp_music.bnk={0} B (exact parity) | Mikoshi: Sound@0x{1:X}->94701693 | SlotA(n54_5): Sound@0x{2:X}->585827486 (delay={5}ms) | SlotW(wns_04): Sound@0x{3:X}->52671480 | SlotB(n54_7): Sound@0x{4:X}->893033778 (delay={6}ms, fade={7}ms)" -f `
+        $bnkRes.FileSize, $bnkRes.SoundOffset, $bnkRes.SlotASoundOffset, $bnkRes.WnsSoundOffset, $bnkRes.SlotBSoundOffset, `
+        $bnkRes.PatchedSlotAStopDelayMs, $bnkRes.PatchedSlotBStopDelayMs, $bnkRes.PatchedSlotBStopFadeMs)
 
     # Step 5: Pack into archive/pc/mod/Edgerunners2076_Audio.archive & verify via archiveinfo
     Write-Host "[5/5] Packing '$OutArchivePath' & verifying via WolvenKit.CLI archiveinfo..."
@@ -1748,9 +1762,9 @@ try {
     $archInfo = Invoke-Wkit -Arguments @("archiveinfo", $OutArchivePath, "-l")
     if ($archInfo -notmatch 'base\\sound\\soundbanks\\cp_music\.bnk' -or
         $archInfo -notmatch 'base\\sound\\soundbanks\\media\\445148059\.wem' -or
-        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\1038719001\.wem' -or
+        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\376790360\.wem' -or
         $archInfo -notmatch 'base\\sound\\soundbanks\\media\\248854244\.wem' -or
-        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\634636526\.wem') {
+        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\859817699\.wem') {
         throw "WolvenKit archiveinfo verification failed: missing expected paths in '$OutArchivePath':`n$archInfo"
     }
 
@@ -1758,7 +1772,7 @@ try {
     if ($archSize -le 0) {
         throw "Built archive is empty: '$OutArchivePath'."
     }
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, cp_music.bnk + 445148059.wem + 1038719001.wem + 248854244.wem + 634636526.wem)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, cp_music.bnk + 445148059.wem + 376790360.wem + 248854244.wem + 859817699.wem)." -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue

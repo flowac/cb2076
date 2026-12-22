@@ -22,6 +22,7 @@ A parallel-timeline quest, encounter, and world-reactivity mod for *Cyberpunk 20
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build_loc_archive.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build_journal_archive.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build_endgame_archive.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build_audio_archive.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck
 ```
 *(All REDscript sources must target REDscript 1.0.5 syntax — never use `new` on structs and always declare `public enum`.)*

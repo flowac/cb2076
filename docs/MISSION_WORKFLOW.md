@@ -25,7 +25,8 @@ Practical workflow for adding or modifying encounters, mappins, journal objectiv
 | `tools/build_loc_archive.ps1` | Builds `archive/pc/mod/Edgerunners2076_Loc.archive` from `onscreens.json`. |
 | `tools/build_journal_archive.ps1` | Validates `.journal.json`, emits Afterlife seat `worldStreamingSector`/`worldStreamingBlock`, packs `Edgerunners2076_Journal.archive`. |
 | `tools/build_cast_archive.ps1` | Unified 5-character outfit/rig/morph/texture builder producing `archive/pc/mod/Edgerunners2076.archive`. |
-| `tools/build_endgame_archive.ps1` | Patches vanilla `q115` `.questphase` graphs (Direct Reaper, Embers trap, Smasher skip) into `archive/pc/mod/Edgerunners2076_Endgame.archive`. |
+| `tools/build_endgame_archive.ps1` | Patches vanilla `cyberpunk2077`, `act_1`, `q115_*` (incl. `q115_12c/11/12b/12d`), `q116_cyberspace`, `q203_*`, `q204_*`, and `final_boards` CR2W graphs/scenes into `archive/pc/mod/Edgerunners2076_Endgame.archive`. |
+| `tools/build_audio_archive.ps1` | Builds `archive/pc/mod/Edgerunners2076_Audio.archive` (`cp_music.bnk` + Mikoshi `445148059.wem` + 3 synced news broadcasts `376790360`/`248854244`/`859817699.wem` on `BUS_Music_FinalBoards`). |
 | `tools/build_vanilla_index.ps1` | Portable local-only generator writing 6 vanilla 2.51 indexes to `tools/refs/vanilla_index/`. |
 | `tools/verify_phase1.ps1` | CI/verification gate checking REDscript, TweakXL, `.journal.json`, `.xl`, `.archive`, fact registry parity, and CET harness system names. |
 | `tools/cet_dev_harness/init.lua` | Cyber Engine Tweaks live-testing overlay, jump/trigger shortcuts, `DumpLive()`, and `Dump V Face`. |
@@ -42,7 +43,8 @@ Run from repository root in Windows PowerShell (`powershell -NoProfile -Executio
 | `.\tools\build_loc_archive.ps1` | After any edit to `source/archive/edgerunners2076/localization/en-us/onscreens.json`. |
 | `.\tools\build_journal_archive.ps1` | After any edit to `source/archive/edgerunners2076/journal/edgerunners2076.journal.json` or the Afterlife seat workspot. |
 | `.\tools\build_cast_archive.ps1` | After any custom cast appearance, mesh, rig, morph, or texture change. |
-| `.\tools\build_endgame_archive.ps1` | After any `q115` endgame `.questphase` patch change (`Edgerunners2076_Endgame.archive`). |
+| `.\tools\build_endgame_archive.ps1` | After any endgame/epilogue `.questphase` or `.scene` patch change (`Edgerunners2076_Endgame.archive`). |
+| `.\tools\build_audio_archive.ps1` | After any Mikoshi soundtrack, news VO cue mix, or `cp_music.bnk` patch change (`Edgerunners2076_Audio.archive`). |
 | `.\tools\verify_phase1.ps1` | **Always** before finishing any code, tweak, journal, loc, or CET harness change (must report `ALL PHASE 1 CHECKS PASSED.`). |
 | `.\tools\build_vanilla_index.ps1` | On-demand (or after a game patch) to refresh local `tools/refs/vanilla_index/` lookups. |
 
@@ -79,7 +81,7 @@ Run from repository root in Windows PowerShell (`powershell -NoProfile -Executio
 ### 3.3 SMS / Scrollable Conversation (`DialogChoiceHubs`)
 1. **SMS Messages**: Add `contacts` -> conversation -> message/choice nodes in `edgerunners2076.journal.json` (bare keys) + `onscreens.json`, then rebuild Journal & Loc archives; or call `ShowSmsNotification()` / `ShowCustomQuestPopup()` with `ResolveLocalizedOrFallback()`.
 2. **Scrollable In-World Conversation (`UIInteractions.DialogChoiceHubs`)**:
-   - Allocate a unique `ActiveChoiceHubID` (active IDs: `207601` Afterlife Kiwi, `207602` Gas Station Kiwi).
+   - Allocate a unique `ActiveChoiceHubID` (active IDs: `207601` Afterlife Kiwi, `207602` Gas Station Kiwi, `207604` Mikoshi Access Point, `207605` base-level Nest Service Lift at `(-1432.00, 146.18, -26.65)`).
    - Build `ListChoiceHubData` (`activityState = EVisualizerActivityState.Active`) -> `ListChoiceData` (`inputActionName = n"None"`).
    - **Critical Order**: Write `ActiveChoiceHubID` and `SelectedIndex` to `UIInteractions` **before** writing `DialogChoiceHubs`, and keep the `InteractionUIBase.OnDialogsData` + `dialogWidgetGameController` wraps so C++ `DialogVisualizerLogic` does not wipe injected hubs:
      ```swift
@@ -146,8 +148,8 @@ Reference: `tools/build_cast_archive.ps1` & `source/archive/edgerunners2076/CUST
 - Hide `q115` visually without calling `JournalManager` synchronously inside tracker hooks.
 
 ### 3.10 Vehicle Unmount & Ending Movie (`MenuScenario_FinalBoards`) Hooks
-- Before lethal flatline sequences (`EdgerunnersFeedbackSystem.reds`), call `ForceUnmountPlayerFromVehicleIfMounted()` (brake -> `WorkspotGameSystem.UnmountFromVehicle` + `StopNpcInWorkspot` -> `IMountingFacility.Unmount(isInstant=true)` -> reset `PlayerStateMachine` blackboard -> `0.15s` delay).
-- For custom ending movies, wrap `gameuiInGameMenuGameController.OnDeathScreenDelayEvent` -> `SpawnMenuInstanceDataEvent` -> `@addMethod(MenuScenario_Idle)` `SwitchToScenario(n"MenuScenario_FinalBoards", creditsData)` -> `CreditsGameController.OnSetUserData` (`inkVideoRef.SetVideoPath` + `Play`) -> `MenuScenario_FinalBoards.OnCloseFinalBoardsRequest`/`OnBack` -> `MenuScenario_DeathMenu`.
+- Before Embers burnout sequences (`EdgerunnersFeedbackSystem.reds`), call `ForceUnmountPlayerFromVehicleIfMounted()` (brake -> `WorkspotGameSystem.UnmountFromVehicle` + `StopNpcInWorkspot` -> `IMountingFacility.Unmount(isInstant=true)` -> reset `PlayerStateMachine` blackboard -> `0.15s` delay).
+- For auto-opening ending credits over a fadeout without Escape, mirror vanilla `q115_death`: keep V alive at `1%` HP + `GodMode(Invulnerable)` + `block_death_menu = 1` + `0.60s` black overlay + `'dying'` FX + `AudioSystem.State("st_blackscreen", "black")`, then trigger CR2W `questSwitchToScenario_NodeType(MenuScenario_FinalBoards, forceOpenDuringFadeout = 1)`. In `CreditsGameController`, resolve `GameInstance` via `this.GetPlayerControlledObject().GetGame()`, defer audio start to the exact first decoded video frame in `OnUpdate(timeDelta)`, advance the 3-report non-looping playlist via `inkWidgetRef.RegisterToCallback(n"OnVideoFinished")` + `OnUpdate` dual-guard, and exit via `MenuScenario_FinalBoards.OnCloseFinalBoardsRequest`/`OnBack`/`OnOpenPauseMenu` -> `MenuScenario_DeathMenu`.
 
 ---
 
@@ -164,3 +166,9 @@ Reference: `tools/build_cast_archive.ps1` & `source/archive/edgerunners2076/CUST
 - **Use `QueryFilter` (`Static`/`Terrain`/`PlayerBlocker`/`Collider`, `staticOnly = false`) + tight indoor raycasts + streaming settle polling**: Prefer `SyncRaycastByQueryFilter` (with `World Static` `staticOnly = false` fallback) over `World Static` `staticOnly = true` so Arroyo West terrain meshes hit on frame 1; use `+1.5m..-3.0m` (`ProbeIndoorGroundZ`) or `+2.0m..-3.0m` (`TeleportToIndoorSafe`) indoors, and poll terrain hits (`EdgerunnersLaunchPollRequest`) after cross-map teleports before spawning NPCs or starting clocks.
 - **Keep Dead Apartment Corpses & Use Split `GameTime` Cooldown Facts**: When cleaning up V's apartment MaxTac raids on exit/reset, only call `pss.RequestDespawn` on living, undefeated units (`!IsDead() && !IsDefeated`) so corpses remain in V's apartment. Store multi-day in-game cooldowns as split `(edgerunners_*_cd_set, _cd_day, _cd_sec)` `Int32` facts (`GameTime.Days` + `Hours*3600 + Minutes*60 + Seconds`) to avoid `Int32` overflow and `persistent let` fields.
 - **Guard pre-Afterlife `edgerunners_david_dead` fallout**: `IsConstructionSiteEligible()` stays active until all 3 (`David`, `Rebecca`, `Lucy`) die or Kiwi resolves; pre-Afterlife `OnDavidDied()` skips Faraday SMS when `HoneypotExposed == 0 && KiwiBreachFailed == 0`.
+- **Bare `GetGameInstance()` is invalid/null inside `inkMenuScenario` (`MenuScenario_*`) and `CreditsGameController`**: Never call bare `GetGameInstance()` in menu scenarios or `CreditsGameController`; pass `userData` markers or resolve `this.GetPlayerControlledObject().GetGame()` instead.
+- **`PSMPostponedParameterScriptable(n"SceneTier")` requires wrapper `SceneTier`**: Always wrap `SceneTier1Data` in `let tier: ref<SceneTier> = new SceneTier(); tier.SetTierData(tierData);` — passing raw `SceneTier1Data` silently fails to drop `SceneTier`.
+- **CR2W Journal `fileEntryIndex` (`3` vs `2`)**: `q203`/`q204` journal nodes require `fileEntryIndex = 3`, whereas `q115` uses `fileEntryIndex = 2`.
+- **Wwise `ST_Bink` Mute & `BUS_Music_FinalBoards` (`0x2B4B8920`) + `wwtools.dll`**: Playing any `.bk2` sets Wwise `ST_Bink = ST_Bink_Playing` (`-204 dB` mute on `SFX_SP` + `Ambiences_SP`), whereas `BUS_Music_FinalBoards (0x2B4B8920)` is completely immune to `ST_Bink`, `st_blackscreen`, `Dead_Yes`, `st_menu`, and `st_pause`. `tools\WolvenKit.Console\wwtools.dll` exports `get_wem_to_ogg_size` and `wem_to_ogg` (returns `1` on success, `0` on failure — use `get_wem_to_ogg_size` for exact byte length).
+- **`PlayerPuppet.Kill` blocks CR2W `questSwitchToScenario_NodeType`**: Actual player death prevents CR2W scenario-switch nodes from opening `MenuScenario_FinalBoards`; keep the player alive at `1%` HP + `Invulnerable` + `block_death_menu = 1` (mirroring vanilla `q115_death`) before pulsing the CR2W trigger.
+- **Safe-Zone Firearm Unlock requires `EquipmentSystemPlayerData` + `WeaponReadyListenerTransition`**: Wrapping `DefaultTransition` alone leaves firearms blocked in safe zones; also wrap `EquipmentSystemPlayerData.CheckWeaponAgainstGameplayRestrictions`, `WeaponReadyListenerTransition`, `DefaultTransition.IsInSafeSceneTier`, and `Tier2Locomotion*` / `ForceSafeState = false`.

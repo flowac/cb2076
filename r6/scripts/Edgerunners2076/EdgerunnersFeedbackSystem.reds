@@ -681,7 +681,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   public func SetFaradayWorldVoMuted(muted: Bool) -> Void {
     let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(this.GetGameInstance());
     if IsDefined(audioSys) {
-      audioSys.State("st_blackscreen", muted ? "black" : "none");
+      audioSys.Play(muted ? n"ST_Loading_Screen_On_Set_State" : n"ST_Loading_Screen_Off_Set_State");
     }
   }
 
@@ -2315,25 +2315,36 @@ private const func GetEdgerunnersNewsVideoPath(index: Int32) -> ResRef {
 @addMethod(CreditsGameController)
 private const func GetEdgerunnersNewsPlayEvent(index: Int32) -> CName {
   if index == 0 {
-    return n"cp_bumpers_temp_sfx_music_start";
+    return n"mus_e3_amb_music_play";
   }
   if index == 1 {
     return n"q004_placeholder_ambient_on";
   }
-  return n"cp_intro_temp_sfx_music_start";
+  return n"mus_e3demo_end_short_01_START";
+}
+
+@addMethod(CreditsGameController)
+private func StopOtherEdgerunnersNewsAudio(audioSys: ref<AudioSystem>, skipIndex: Int32) -> Void {
+  if !IsDefined(audioSys) {
+    return;
+  }
+  if skipIndex != 0 {
+    audioSys.Play(n"mus_e3_amb_music_stop");
+    audioSys.Stop(n"mus_e3_amb_music_play");
+  }
+  if skipIndex != 1 {
+    audioSys.Play(n"q004_placeholder_ambient_off");
+    audioSys.Stop(n"q004_placeholder_ambient_on");
+  }
+  if skipIndex != 2 {
+    audioSys.Play(n"mus_e3demo_end_short_02_STOP");
+    audioSys.Stop(n"mus_e3demo_end_short_01_START");
+  }
 }
 
 @addMethod(CreditsGameController)
 private func StopAllEdgerunnersNewsAudio(audioSys: ref<AudioSystem>) -> Void {
-  if !IsDefined(audioSys) {
-    return;
-  }
-  audioSys.Play(n"cp_bumpers_temp_sfx_music_stop");
-  audioSys.Stop(n"cp_bumpers_temp_sfx_music_start");
-  audioSys.Play(n"q004_placeholder_ambient_off");
-  audioSys.Stop(n"q004_placeholder_ambient_on");
-  audioSys.Play(n"cp_intro_temp_sfx_music_stop");
-  audioSys.Stop(n"cp_intro_temp_sfx_music_start");
+  this.StopOtherEdgerunnersNewsAudio(audioSys, -1);
 }
 
 @addMethod(CreditsGameController)
@@ -2341,7 +2352,11 @@ private func StartEdgerunnersNewsClip(index: Int32) -> Void {
   let player: ref<GameObject> = this.GetPlayerControlledObject();
   if IsDefined(player) {
     let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
-    this.StopAllEdgerunnersNewsAudio(audioSys);
+    if index < 0 || index >= 3 {
+      this.StopAllEdgerunnersNewsAudio(audioSys);
+    } else {
+      this.StopOtherEdgerunnersNewsAudio(audioSys, index);
+    }
   }
   if index < 0 || index >= 3 {
     this.m_edgerunnersNewsPlaylistDone = true;
@@ -2401,6 +2416,10 @@ private func ApplyFaradaySuicideVideoOverride() -> Void {
   if inkWidgetRef.IsValid(this.m_sceneTexture) {
     inkWidgetRef.SetVisible(this.m_sceneTexture, false);
   }
+  if inkWidgetRef.IsValid(this.m_backgroundVideo) {
+    inkVideoRef.Stop(this.m_backgroundVideo);
+    inkWidgetRef.SetVisible(this.m_backgroundVideo, false);
+  }
   if inkWidgetRef.IsValid(this.m_musicVideoEp1) {
     inkVideoRef.Stop(this.m_musicVideoEp1);
     inkWidgetRef.SetVisible(this.m_musicVideoEp1, false);
@@ -2418,12 +2437,21 @@ private func ApplyFaradaySuicideVideoOverride() -> Void {
   }
   let player: ref<GameObject> = this.GetPlayerControlledObject();
   if IsDefined(player) {
+    GameObjectEffectHelper.StopEffectEvent(player, n"dying");
+    GameObjectEffectHelper.StopEffectEvent(player, n"hacking_glitch_low");
+    GameObjectEffectHelper.StopEffectEvent(player, n"hacks_brain_bolt");
+    GameObjectEffectHelper.StopEffectEvent(player, n"hacks_brain_bolt_kill");
+    GameObjectEffectHelper.StopEffectEvent(player, n"hacking_interference_shot");
+    GameObject.StopSoundEvent(player, n"ui_focus_mode_scanning_qh");
+    GameObject.StopSoundEvent(player, n"quickhack_synapse_burnout");
+    GameObject.StopSoundEvent(player, n"ui_death_hacked");
     let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
     if IsDefined(audioSys) {
       audioSys.Play(n"global_death_exit");
       audioSys.Play(n"mus_finalcredits_STOP");
       audioSys.Stop(n"mus_finalboards_START");
       audioSys.Stop(n"mus_finalcredits");
+      audioSys.Play(n"ST_Loading_Screen_On_Set_State");
     }
   }
   if inkWidgetRef.IsValid(this.m_binkVideo) {
@@ -2503,9 +2531,10 @@ protected cb func OnUpdate(timeDelta: Float) -> Bool {
   if this.m_edgerunnersTvCreditsMode && !this.m_edgerunnersNewsPlaylistDone && inkWidgetRef.IsValid(this.m_binkVideo) {
     let isPlaying: Bool = inkVideoRef.IsPlayingVideo(this.m_binkVideo);
     let summary: VideoWidgetSummary = inkVideoRef.GetVideoWidgetSummary(this.m_binkVideo);
+    let summaryValid: Bool = summary.width > 0u && summary.width < 8192u && summary.height > 0u && summary.height < 8192u && summary.currentTimeMs < 600000u;
     if this.m_edgerunnersWnsAudioPending && !this.m_edgerunnersWnsAudioStarted {
       this.m_edgerunnersWnsWaitElapsed += timeDelta;
-      if (isPlaying && summary.width > 0u) || this.m_edgerunnersWnsWaitElapsed >= 1.0 {
+      if (isPlaying && summaryValid) || this.m_edgerunnersWnsWaitElapsed >= 1.0 {
         let player: ref<GameObject> = this.GetPlayerControlledObject();
         if IsDefined(player) {
           let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
@@ -2515,12 +2544,12 @@ protected cb func OnUpdate(timeDelta: Float) -> Bool {
         }
         this.m_edgerunnersWnsAudioStarted = true;
         this.m_edgerunnersWnsAudioPending = false;
-        this.m_edgerunnersWnsLastTimeMs = summary.currentTimeMs;
-        FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnUpdate: synced report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/3 audio start (size=\(summary.width)x\(summary.height), frame=\(summary.currentFrame), timeMs=\(summary.currentTimeMs), wait=\(this.m_edgerunnersWnsWaitElapsed)s).");
+        this.m_edgerunnersWnsLastTimeMs = summaryValid ? summary.currentTimeMs : 0u;
+        FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnUpdate: synced report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/3 audio start (valid=\(summaryValid), size=\(summary.width)x\(summary.height), frame=\(summary.currentFrame), timeMs=\(this.m_edgerunnersWnsLastTimeMs), wait=\(this.m_edgerunnersWnsWaitElapsed)s).");
       }
     } else if this.m_edgerunnersWnsAudioStarted {
       if isPlaying {
-        if summary.currentTimeMs > this.m_edgerunnersWnsLastTimeMs {
+        if summary.currentTimeMs < 600000u && summary.currentTimeMs > this.m_edgerunnersWnsLastTimeMs {
           this.m_edgerunnersWnsLastTimeMs = summary.currentTimeMs;
         }
       } else if this.m_edgerunnersWnsLastTimeMs > 500u {
@@ -2570,7 +2599,7 @@ protected cb func OnUninitialize() -> Bool {
         audioSys.Play(n"mus_finalcredits_STOP");
         audioSys.Stop(n"mus_finalboards_START");
         audioSys.Stop(n"mus_finalcredits");
-        audioSys.State("st_blackscreen", "none");
+        audioSys.Play(n"ST_Loading_Screen_Off_Set_State");
       }
     }
     let fb: ref<EdgerunnersFeedbackSystem> = this.GetEdgerunnersFeedbackSystem();
