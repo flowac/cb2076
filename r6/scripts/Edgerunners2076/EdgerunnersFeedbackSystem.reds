@@ -289,6 +289,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.CancelEpilogueRestoreTimers();
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
+    this.SetFaradayWorldVoMuted(false);
     if ownsFaraday {
       this.ClearFaradayTraceEffects();
     } else {
@@ -311,6 +312,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.CancelFaradayTraceTimersAndFlags();
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
+    this.SetFaradayWorldVoMuted(false);
     this.SanitizePlayerRestrictionsOnLoad();
     this.RecoverPendingFirstSurfaceFlashIfNeeded();
   }
@@ -357,6 +359,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       this.ClearRelicSeizureEffects();
     }
     if !this.m_faradayTraceActive && !this.m_faradayCreditsActive {
+      this.SetFaradayWorldVoMuted(false);
       if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FaradayTraceLockActive()) == 1 {
         this.ClearFaradayTraceEffects();
       } else {
@@ -675,6 +678,13 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     }
   }
 
+  public func SetFaradayWorldVoMuted(muted: Bool) -> Void {
+    let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(this.GetGameInstance());
+    if IsDefined(audioSys) {
+      audioSys.State("st_blackscreen", muted ? "black" : "none");
+    }
+  }
+
   private func ApplyBurnoutAndFlatlineNow(player: ref<GameObject>) -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let qsLock: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
@@ -701,6 +711,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     }
 
     GameObjectEffectHelper.StartEffectEvent(player, n"dying");
+    this.SetFaradayWorldVoMuted(true);
     this.StartFaradayBlackFadeOut();
 
     // Mirror vanilla q115_death: keep V alive at 1% HP + Invulnerable so QuestsSystem ticks
@@ -859,6 +870,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayCr2wTriggered = false;
     this.m_faradayPulsedImSorry = false;
     this.DestroyFaradayBlackFadeWidget();
+    this.SetFaradayWorldVoMuted(false);
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     if IsDefined(qs) {
@@ -912,6 +924,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayPulsedImSorry = false;
     this.m_reaperDeathCreditsActive = false;
     this.DestroyFaradayBlackFadeWidget();
+    this.SetFaradayWorldVoMuted(false);
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
     if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FaradayCreditsTrigger()) >= 1 {
       if wasPulsedImSorry {
@@ -2254,6 +2267,27 @@ private let m_edgerunnersTvCreditsMode: Bool;
 @addField(CreditsGameController)
 private let m_edgerunnersBroadcastMenuMode: Bool;
 
+@addField(CreditsGameController)
+private let m_edgerunnersNewsPlaylistIndex: Int32;
+
+@addField(CreditsGameController)
+private let m_edgerunnersNewsPlaylistDone: Bool;
+
+@addField(CreditsGameController)
+private let m_edgerunnersNewsCallbackRegistered: Bool;
+
+@addField(CreditsGameController)
+private let m_edgerunnersWnsAudioPending: Bool;
+
+@addField(CreditsGameController)
+private let m_edgerunnersWnsAudioStarted: Bool;
+
+@addField(CreditsGameController)
+private let m_edgerunnersWnsLastTimeMs: Uint32;
+
+@addField(CreditsGameController)
+private let m_edgerunnersWnsWaitElapsed: Float;
+
 @addMethod(CreditsGameController)
 private func GetEdgerunnersFeedbackSystem() -> ref<EdgerunnersFeedbackSystem> {
   let player: ref<GameObject> = this.GetPlayerControlledObject();
@@ -2261,6 +2295,103 @@ private func GetEdgerunnersFeedbackSystem() -> ref<EdgerunnersFeedbackSystem> {
     return null;
   }
   return EdgerunnersFeedbackSystem.GetInstance(player.GetGame());
+}
+
+@addMethod(CreditsGameController)
+private const func GetEdgerunnersNewsVideoPath(index: Int32) -> ResRef {
+  if index == 0 {
+    return r"base\\movies\\tv\\n54_news\\tv_n54_news_05.bk2";
+  }
+  if index == 1 {
+    return r"base\\movies\\tv\\wns_news\\tv_wns_news_04.bk2";
+  }
+  if index == 2 {
+    return r"base\\movies\\tv\\n54_news\\tv_n54_news_07.bk2";
+  }
+  let invalidPath: ResRef;
+  return invalidPath;
+}
+
+@addMethod(CreditsGameController)
+private const func GetEdgerunnersNewsPlayEvent(index: Int32) -> CName {
+  if index == 0 {
+    return n"cp_bumpers_temp_sfx_music_start";
+  }
+  if index == 1 {
+    return n"q004_placeholder_ambient_on";
+  }
+  return n"cp_intro_temp_sfx_music_start";
+}
+
+@addMethod(CreditsGameController)
+private func StopAllEdgerunnersNewsAudio(audioSys: ref<AudioSystem>) -> Void {
+  if !IsDefined(audioSys) {
+    return;
+  }
+  audioSys.Play(n"cp_bumpers_temp_sfx_music_stop");
+  audioSys.Stop(n"cp_bumpers_temp_sfx_music_start");
+  audioSys.Play(n"q004_placeholder_ambient_off");
+  audioSys.Stop(n"q004_placeholder_ambient_on");
+  audioSys.Play(n"cp_intro_temp_sfx_music_stop");
+  audioSys.Stop(n"cp_intro_temp_sfx_music_start");
+}
+
+@addMethod(CreditsGameController)
+private func StartEdgerunnersNewsClip(index: Int32) -> Void {
+  let player: ref<GameObject> = this.GetPlayerControlledObject();
+  if IsDefined(player) {
+    let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
+    this.StopAllEdgerunnersNewsAudio(audioSys);
+  }
+  if index < 0 || index >= 3 {
+    this.m_edgerunnersNewsPlaylistDone = true;
+    this.m_edgerunnersWnsAudioPending = false;
+    this.m_edgerunnersWnsAudioStarted = false;
+    this.m_edgerunnersWnsLastTimeMs = 0u;
+    this.m_edgerunnersWnsWaitElapsed = 0.0;
+    if inkWidgetRef.IsValid(this.m_binkVideo) {
+      let invalidEndPath: ResRef;
+      inkVideoRef.Stop(this.m_binkVideo);
+      inkVideoRef.SetVideoPath(this.m_binkVideo, invalidEndPath);
+      inkWidgetRef.SetVisible(this.m_binkVideo, false);
+    }
+    FTLog("[Edgerunners2076:Feedback] CreditsGameController: 3-report news playlist completed; hid m_binkVideo cleanly (no loop).");
+    return;
+  }
+
+  this.m_edgerunnersNewsPlaylistIndex = index;
+  this.m_edgerunnersNewsPlaylistDone = false;
+  this.m_edgerunnersWnsAudioPending = true;
+  this.m_edgerunnersWnsAudioStarted = false;
+  this.m_edgerunnersWnsLastTimeMs = 0u;
+  this.m_edgerunnersWnsWaitElapsed = 0.0;
+
+  if inkWidgetRef.IsValid(this.m_binkVideo) {
+    let invalidPath: ResRef;
+    inkVideoRef.Stop(this.m_binkVideo);
+    inkVideoRef.SetVideoPath(this.m_binkVideo, invalidPath);
+    inkVideoRef.SetVideoPath(this.m_binkVideo, this.GetEdgerunnersNewsVideoPath(index));
+    inkVideoRef.SetLoop(this.m_binkVideo, false);
+    inkWidgetRef.SetSize(this.m_binkVideo, 1280.0, 720.0);
+    inkWidgetRef.SetTranslation(this.m_binkVideo, 0.0, -340.0);
+    inkWidgetRef.SetVisible(this.m_binkVideo, true);
+    inkWidgetRef.SetOpacity(this.m_binkVideo, 1.0);
+    inkVideoRef.Play(this.m_binkVideo);
+    if index + 1 < 3 {
+      inkVideoRef.PreloadNextVideo(this.m_binkVideo, this.GetEdgerunnersNewsVideoPath(index + 1));
+    }
+    FTLog(s"[Edgerunners2076:Feedback] StartEdgerunnersNewsClip: started report #\(index + 1)/3 (non-looping, audio deferred to exact first decoded frame).");
+  }
+}
+
+@addMethod(CreditsGameController)
+protected cb func OnEdgerunnersNewsVideoFinished(target: wref<inkVideo>) -> Bool {
+  if !this.m_edgerunnersTvCreditsMode || this.m_edgerunnersNewsPlaylistDone || !this.m_edgerunnersWnsAudioStarted {
+    return false;
+  }
+  FTLog(s"[Edgerunners2076:Feedback] OnEdgerunnersNewsVideoFinished: report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/3 finished -> advancing.");
+  this.StartEdgerunnersNewsClip(this.m_edgerunnersNewsPlaylistIndex + 1);
+  return true;
 }
 
 @addMethod(CreditsGameController)
@@ -2285,32 +2416,23 @@ private func ApplyFaradaySuicideVideoOverride() -> Void {
     modeEvt.Init(inkMenuMode.PauseMenu, inkMenuState.Enabled);
     this.QueueBroadcastEvent(modeEvt);
   }
-  if inkWidgetRef.IsValid(this.m_binkVideo) {
-    let invalidPath: ResRef;
-    inkVideoRef.Stop(this.m_binkVideo);
-    inkVideoRef.SetVideoPath(this.m_binkVideo, invalidPath);
-    inkVideoRef.SetVideoPath(this.m_binkVideo, r"base\\movies\\tv\\wns_news\\tv_wns_news_01.bk2");
-    inkVideoRef.SetLoop(this.m_binkVideo, true);
-    inkWidgetRef.SetSize(this.m_binkVideo, 1280.0, 720.0);
-    inkWidgetRef.SetTranslation(this.m_binkVideo, 0.0, -340.0);
-    inkWidgetRef.SetVisible(this.m_binkVideo, true);
-    inkWidgetRef.SetOpacity(this.m_binkVideo, 1.0);
-    inkVideoRef.Play(this.m_binkVideo);
-    let player: ref<GameObject> = this.GetPlayerControlledObject();
-    if IsDefined(player) {
-      let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
-      if IsDefined(audioSys) {
-        audioSys.Play(n"global_death_exit");
-        audioSys.Play(n"mus_finalcredits_STOP");
-        audioSys.Stop(n"mus_finalboards_START");
-        audioSys.Stop(n"mus_finalcredits");
-        audioSys.Play(n"q004_placeholder_ambient_off");
-        audioSys.Play(n"q004_placeholder_ambient_on");
-      }
+  let player: ref<GameObject> = this.GetPlayerControlledObject();
+  if IsDefined(player) {
+    let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
+    if IsDefined(audioSys) {
+      audioSys.Play(n"global_death_exit");
+      audioSys.Play(n"mus_finalcredits_STOP");
+      audioSys.Stop(n"mus_finalboards_START");
+      audioSys.Stop(n"mus_finalcredits");
     }
-    let isPlaying: Bool = inkVideoRef.IsPlayingVideo(this.m_binkVideo);
-    let summary: VideoWidgetSummary = inkVideoRef.GetVideoWidgetSummary(this.m_binkVideo);
-    FTLog(s"[Edgerunners2076:Feedback] ApplyFaradaySuicideVideoOverride: m_binkVideo playing=\(isPlaying) size=\(summary.width)x\(summary.height) (2D BUS_Music_FinalBoards WNS broadcast: q004_placeholder_ambient_on).");
+  }
+  if inkWidgetRef.IsValid(this.m_binkVideo) {
+    if !this.m_edgerunnersNewsCallbackRegistered {
+      inkWidgetRef.RegisterToCallback(this.m_binkVideo, n"OnVideoFinished", this, n"OnEdgerunnersNewsVideoFinished");
+      this.m_edgerunnersNewsCallbackRegistered = true;
+    }
+    this.m_edgerunnersNewsPlaylistDone = false;
+    this.StartEdgerunnersNewsClip(0);
   } else {
     FTLog("[Edgerunners2076:Feedback] ApplyFaradaySuicideVideoOverride: m_binkVideo ref invalid.");
   }
@@ -2333,6 +2455,9 @@ protected cb func OnSetUserData(data: ref<IScriptable>) -> Bool {
     if inkWidgetRef.IsValid(this.m_sceneTexture) {
       inkWidgetRef.SetVisible(this.m_sceneTexture, false);
     }
+    if inkWidgetRef.IsValid(this.m_binkVideo) {
+      inkVideoRef.PreloadNextVideo(this.m_binkVideo, this.GetEdgerunnersNewsVideoPath(0));
+    }
     if isFaraday && IsDefined(fb) {
       fb.DestroyFaradayBlackFadeWidget();
       fb.MarkFaradayFinalBoardsEntered();
@@ -2350,7 +2475,7 @@ protected cb func OnSetUserData(data: ref<IScriptable>) -> Bool {
         uiSys.QueueEvent(markEvt);
       }
     }
-    FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnSetUserData: armed WNS TV credits mode (isFaraday=\(isFaraday), isReaper=\(isReaper); single-start deferred to PlayCredits).");
+    FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnSetUserData: armed 3-report news credits mode (isFaraday=\(isFaraday), isReaper=\(isReaper); single-start deferred to PlayCredits).");
   }
   return res;
 }
@@ -2360,7 +2485,7 @@ private func PlayCredits() -> Void {
   wrappedMethod();
   if this.m_edgerunnersTvCreditsMode {
     this.ApplyFaradaySuicideVideoOverride();
-    FTLog("[Edgerunners2076:Feedback] CreditsGameController.PlayCredits: started right-side 1280x720 WNS broadcast window.");
+    FTLog("[Edgerunners2076:Feedback] CreditsGameController.PlayCredits: started right-side 1280x720 3-report news playlist.");
   }
 }
 
@@ -2373,7 +2498,52 @@ private func PlayNextVideo() -> Void {
 }
 
 @wrapMethod(CreditsGameController)
+protected cb func OnUpdate(timeDelta: Float) -> Bool {
+  let res: Bool = wrappedMethod(timeDelta);
+  if this.m_edgerunnersTvCreditsMode && !this.m_edgerunnersNewsPlaylistDone && inkWidgetRef.IsValid(this.m_binkVideo) {
+    let isPlaying: Bool = inkVideoRef.IsPlayingVideo(this.m_binkVideo);
+    let summary: VideoWidgetSummary = inkVideoRef.GetVideoWidgetSummary(this.m_binkVideo);
+    if this.m_edgerunnersWnsAudioPending && !this.m_edgerunnersWnsAudioStarted {
+      this.m_edgerunnersWnsWaitElapsed += timeDelta;
+      if (isPlaying && summary.width > 0u) || this.m_edgerunnersWnsWaitElapsed >= 1.0 {
+        let player: ref<GameObject> = this.GetPlayerControlledObject();
+        if IsDefined(player) {
+          let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
+          if IsDefined(audioSys) {
+            audioSys.Play(this.GetEdgerunnersNewsPlayEvent(this.m_edgerunnersNewsPlaylistIndex));
+          }
+        }
+        this.m_edgerunnersWnsAudioStarted = true;
+        this.m_edgerunnersWnsAudioPending = false;
+        this.m_edgerunnersWnsLastTimeMs = summary.currentTimeMs;
+        FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnUpdate: synced report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/3 audio start (size=\(summary.width)x\(summary.height), frame=\(summary.currentFrame), timeMs=\(summary.currentTimeMs), wait=\(this.m_edgerunnersWnsWaitElapsed)s).");
+      }
+    } else if this.m_edgerunnersWnsAudioStarted {
+      if isPlaying {
+        if summary.currentTimeMs > this.m_edgerunnersWnsLastTimeMs {
+          this.m_edgerunnersWnsLastTimeMs = summary.currentTimeMs;
+        }
+      } else if this.m_edgerunnersWnsLastTimeMs > 500u {
+        FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnUpdate: dual-guard detected end of report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/3 (lastMs=\(this.m_edgerunnersWnsLastTimeMs)) -> advancing.");
+        this.StartEdgerunnersNewsClip(this.m_edgerunnersNewsPlaylistIndex + 1);
+      }
+    }
+  }
+  return res;
+}
+
+@wrapMethod(CreditsGameController)
 protected cb func OnUninitialize() -> Bool {
+  if this.m_edgerunnersNewsCallbackRegistered && inkWidgetRef.IsValid(this.m_binkVideo) {
+    inkWidgetRef.UnregisterFromCallback(this.m_binkVideo, n"OnVideoFinished", this, n"OnEdgerunnersNewsVideoFinished");
+  }
+  this.m_edgerunnersNewsCallbackRegistered = false;
+  this.m_edgerunnersNewsPlaylistIndex = 0;
+  this.m_edgerunnersNewsPlaylistDone = false;
+  this.m_edgerunnersWnsAudioPending = false;
+  this.m_edgerunnersWnsAudioStarted = false;
+  this.m_edgerunnersWnsLastTimeMs = 0u;
+  this.m_edgerunnersWnsWaitElapsed = 0.0;
   if this.m_edgerunnersBroadcastMenuMode {
     this.m_edgerunnersBroadcastMenuMode = false;
     let modeEvt: ref<inkMenuLayer_SetMenuModeEvent> = new inkMenuLayer_SetMenuModeEvent();
@@ -2396,15 +2566,16 @@ protected cb func OnUninitialize() -> Bool {
       }
       let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
       if IsDefined(audioSys) {
-        audioSys.Play(n"q004_placeholder_ambient_off");
-        audioSys.Stop(n"q004_placeholder_ambient_on");
+        this.StopAllEdgerunnersNewsAudio(audioSys);
         audioSys.Play(n"mus_finalcredits_STOP");
         audioSys.Stop(n"mus_finalboards_START");
         audioSys.Stop(n"mus_finalcredits");
+        audioSys.State("st_blackscreen", "none");
       }
     }
     let fb: ref<EdgerunnersFeedbackSystem> = this.GetEdgerunnersFeedbackSystem();
     if IsDefined(fb) {
+      fb.SetFaradayWorldVoMuted(false);
       fb.ClearFaradayCreditsState();
       fb.ClearReaperDeathCreditsState();
     }

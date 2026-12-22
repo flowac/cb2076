@@ -217,8 +217,8 @@ public sealed class VoMixResult
 {
     public int ClipCount;
     public double TotalVoSec;
-    public double UsedLeadSec;
-    public double UsedGapSec;
+    public int FirstStartMs;
+    public int LastEndMs;
     public double OutputDurationSec;
 }
 
@@ -243,6 +243,25 @@ public sealed class BnkPatchResult
     public uint PatchedWnsDirectParentId;
     public uint PatchedWnsAttenuationId;
     public byte PatchedWnsPos3D;
+    public long SlotAPlayActionOffset;
+    public long SlotAStopActionOffset;
+    public long SlotASoundOffset;
+    public uint PatchedSlotAPlayTargetId;
+    public uint PatchedSlotAStopTargetId;
+    public uint PatchedSlotAPluginId;
+    public uint PatchedSlotAMemSize;
+    public uint PatchedSlotAOverrideBusId;
+    public uint PatchedSlotADirectParentId;
+    public long SlotBPlayActionOffset;
+    public long SlotBStopActionOffset;
+    public long SlotBSoundOffset;
+    public uint PatchedSlotBPlayTargetId;
+    public byte PatchedSlotBStopScope;
+    public uint PatchedSlotBStopTargetId;
+    public uint PatchedSlotBPluginId;
+    public uint PatchedSlotBMemSize;
+    public uint PatchedSlotBOverrideBusId;
+    public uint PatchedSlotBDirectParentId;
 }
 
 public static class Cb2076AudioBuilder
@@ -385,77 +404,85 @@ public static class Cb2076AudioBuilder
         }
     }
 
-    public static VoMixResult MixVoiceoverOntoBedWav(string bedWavPath, string[] voWavPaths, string outWavPath, double introLeadSec, double gapSec, double bedDuckGain, double voGain)
+    public static VoMixResult MixVoiceoverOntoBedWav(string bedWavPath, double minTotalDurationSec, string[] voWavPaths, int[] voStartMs, string outWavPath, double bedDuckGain, double voGain)
     {
-        if (voWavPaths == null || voWavPaths.Length == 0)
+        if (voWavPaths == null || voWavPaths.Length == 0 || voStartMs == null || voWavPaths.Length != voStartMs.Length)
         {
-            throw new InvalidDataException("MixVoiceoverOntoBedWav requires at least 1 VO clip.");
+            throw new InvalidDataException("MixVoiceoverOntoBedWav requires non-empty matching voWavPaths and voStartMs arrays.");
         }
-        byte[] bedPcm = ReadWavPcmStereo48k(bedWavPath);
-        int bedFrames = bedPcm.Length / ExpectedBlockAlign;
+        bool hasBed = !string.IsNullOrEmpty(bedWavPath);
+        byte[] bedPcm = hasBed ? ReadWavPcmStereo48k(bedWavPath) : null;
+        int bedFrames = hasBed ? (bedPcm.Length / ExpectedBlockAlign) : (int)Math.Round(minTotalDurationSec * (double)ExpectedSampleRate);
+        int minFrames = (int)Math.Round(minTotalDurationSec * (double)ExpectedSampleRate);
+        if (bedFrames < minFrames)
+        {
+            bedFrames = minFrames;
+        }
 
         byte[][] voClips = new byte[voWavPaths.Length][];
         int[] voLens = new int[voWavPaths.Length];
+        int[] voStarts = new int[voWavPaths.Length];
         int totalVoFrames = 0;
+        int maxClipEndFrame = bedFrames;
         for (int c = 0; c < voWavPaths.Length; c++)
         {
+            if (voStartMs[c] < 0)
+            {
+                throw new InvalidDataException("Negative voStartMs at index " + c + ": " + voStartMs[c]);
+            }
             voClips[c] = ReadWavPcmStereo48k(voWavPaths[c]);
             voLens[c] = voClips[c].Length / ExpectedBlockAlign;
+            voStarts[c] = (int)Math.Round((double)voStartMs[c] * ((double)ExpectedSampleRate / 1000.0));
             totalVoFrames += voLens[c];
-        }
-
-        double usedLeadSec = introLeadSec;
-        double usedGapSec = gapSec;
-        int leadFrames = (int)Math.Round(usedLeadSec * ExpectedSampleRate);
-        int gapFrames = (int)Math.Round(usedGapSec * ExpectedSampleRate);
-        int neededFrames = leadFrames + totalVoFrames + (voClips.Length - 1) * gapFrames;
-        if (neededFrames > bedFrames && voClips.Length > 1)
-        {
-            int availGapTotal = bedFrames - leadFrames - totalVoFrames;
-            if (availGapTotal < (voClips.Length - 1) * (int)(0.05 * ExpectedSampleRate))
+            int endF = voStarts[c] + voLens[c];
+            if (endF > maxClipEndFrame)
             {
-                usedLeadSec = Math.Min(usedLeadSec, 0.25);
-                leadFrames = (int)Math.Round(usedLeadSec * ExpectedSampleRate);
-                availGapTotal = bedFrames - leadFrames - totalVoFrames;
+                maxClipEndFrame = endF;
             }
-            int shrunkGap = availGapTotal / (voClips.Length - 1);
-            int minGap = (int)Math.Round(0.05 * ExpectedSampleRate);
-            gapFrames = shrunkGap >= minGap ? shrunkGap : minGap;
-            usedGapSec = (double)gapFrames / (double)ExpectedSampleRate;
-            neededFrames = leadFrames + totalVoFrames + (voClips.Length - 1) * gapFrames;
         }
 
-        int outFrames = Math.Max(bedFrames, neededFrames);
+        int outFrames = Math.Max(bedFrames, maxClipEndFrame);
         double[] voL = new double[outFrames];
         double[] voR = new double[outFrames];
-        bool[] voActive = new bool[outFrames];
+        bool[] duckMask = new bool[outFrames];
 
-        int cursor = leadFrames;
+        int leadTrimMask = (int)Math.Round(0.250 * ExpectedSampleRate);  // 250ms inside ~305ms baked-in leading silence
+        int trailTrimMask = (int)Math.Round(0.350 * ExpectedSampleRate); // 350ms inside ~450ms baked-in trailing silence
+        int minSpeechForTrim = (int)Math.Round(0.600 * ExpectedSampleRate);
+
         for (int c = 0; c < voClips.Length; c++)
         {
             byte[] clip = voClips[c];
             int frames = voLens[c];
+            int startF = voStarts[c];
+            int endF = startF + frames;
             for (int i = 0; i < frames; i++)
             {
-                int dst = cursor + i;
+                int dst = startF + i;
                 int pos = i * ExpectedBlockAlign;
                 short sL = (short)(clip[pos] | (clip[pos + 1] << 8));
                 short sR = (short)(clip[pos + 2] | (clip[pos + 3] << 8));
-                voL[dst] = (double)sL / 32768.0;
-                voR[dst] = (double)sR / 32768.0;
-                voActive[dst] = true;
+                voL[dst] += (double)sL / 32768.0;
+                voR[dst] += (double)sR / 32768.0;
             }
-            cursor += frames + gapFrames;
+            int duckStart = frames >= minSpeechForTrim ? (startF + leadTrimMask) : startF;
+            int duckEnd = frames >= minSpeechForTrim ? (endF - trailTrimMask) : endF;
+            if (duckStart < 0) duckStart = 0;
+            if (duckEnd > outFrames) duckEnd = outFrames;
+            for (int d = duckStart; d < duckEnd; d++)
+            {
+                duckMask[d] = true;
+            }
         }
 
-        // Smooth 50ms ramp ducking envelope on the TV bed whenever VO is active
+        // Smooth 50ms ramp ducking envelope on the TV bed during active speech (keeps 0.00..3.43s intro jingle at full 1.0)
         int rampFrames = ExpectedSampleRate / 20; // 50 ms = 2400 frames
         double rampStep = (1.0 - bedDuckGain) / (double)rampFrames;
         double curBedGain = 1.0;
         byte[] outPcm = new byte[outFrames * ExpectedBlockAlign];
         for (int i = 0; i < outFrames; i++)
         {
-            double targetGain = voActive[i] ? bedDuckGain : 1.0;
+            double targetGain = duckMask[i] ? bedDuckGain : 1.0;
             if (curBedGain > targetGain)
             {
                 curBedGain = Math.Max(targetGain, curBedGain - rampStep);
@@ -467,7 +494,7 @@ public static class Cb2076AudioBuilder
 
             double bL = 0.0;
             double bR = 0.0;
-            if (i < bedFrames)
+            if (hasBed && i < (bedPcm.Length / ExpectedBlockAlign))
             {
                 int bPos = i * ExpectedBlockAlign;
                 short bsL = (short)(bedPcm[bPos] | (bedPcm[bPos + 1] << 8));
@@ -478,6 +505,10 @@ public static class Cb2076AudioBuilder
 
             double mixL = bL * curBedGain + voL[i] * voGain;
             double mixR = bR * curBedGain + voR[i] * voGain;
+            if (mixL > 1.0) mixL = 1.0;
+            if (mixL < -1.0) mixL = -1.0;
+            if (mixR > 1.0) mixR = 1.0;
+            if (mixR < -1.0) mixR = -1.0;
             int qL = (int)Math.Round(mixL * 32768.0);
             int qR = (int)Math.Round(mixR * 32768.0);
             if (qL > 32767) qL = 32767;
@@ -516,12 +547,14 @@ public static class Cb2076AudioBuilder
             bw.Write(outPcm);
         }
 
+        int lastIdx = voClips.Length - 1;
+        int lastEndMs = (int)Math.Round(((double)(voStarts[lastIdx] + voLens[lastIdx]) * 1000.0) / (double)ExpectedSampleRate);
         return new VoMixResult
         {
             ClipCount = voClips.Length,
             TotalVoSec = (double)totalVoFrames / (double)ExpectedSampleRate,
-            UsedLeadSec = usedLeadSec,
-            UsedGapSec = usedGapSec,
+            FirstStartMs = voStartMs[0],
+            LastEndMs = lastEndMs,
             OutputDurationSec = (double)outFrames / (double)ExpectedSampleRate
         };
     }
@@ -920,7 +953,7 @@ public static class Cb2076AudioBuilder
         }
     }
 
-    public static OpusExtractResult ExtractOpusFromOpusPak(string opusInfoPath, string opusPakPath, uint targetHash, string outOpusPath)
+    public static OpusExtractResult ExtractOpusFromOpusPak(string opusInfoPath, string opusPakPath, uint targetHash, ushort expectedPakIdx, string outOpusPath)
     {
         int foundIdx = -1;
         ushort pakIdx = 0;
@@ -982,11 +1015,11 @@ public static class Cb2076AudioBuilder
             dataSz = br.ReadUInt32();
         }
 
-        if (pakIdx != 559 || offset != 0u || riffSz != 96 || dataSz <= riffSz)
+        if (pakIdx != expectedPakIdx || offset != 0u || riffSz != 96 || dataSz <= riffSz)
         {
             throw new InvalidDataException(string.Format(
-                "Unexpected opusinfo entry for {0} at idx={1}: pak={2}, off={3}, riff={4}, data={5} (expected pak=559, off=0, riff=96).",
-                targetHash, foundIdx, pakIdx, offset, riffSz, dataSz));
+                "Unexpected opusinfo entry for {0} at idx={1}: pak={2}, off={3}, riff={4}, data={5} (expected pak={6}, off=0, riff=96).",
+                targetHash, foundIdx, pakIdx, offset, riffSz, dataSz, expectedPakIdx));
         }
 
         byte[] opusBytes;
@@ -996,7 +1029,7 @@ public static class Cb2076AudioBuilder
             long end = (long)offset + (long)dataSz;
             if (end > fs.Length)
             {
-                throw new InvalidDataException("sfx_container_559.opuspak too small (" + fs.Length + " < " + end + ").");
+                throw new InvalidDataException(opusPakPath + " too small (" + fs.Length + " < " + end + ").");
             }
             int opusLen = (int)(end - start);
             opusBytes = new byte[opusLen];
@@ -1004,7 +1037,7 @@ public static class Cb2076AudioBuilder
             int read = fs.Read(opusBytes, 0, opusLen);
             if (read != opusLen)
             {
-                throw new InvalidDataException("Short read from sfx_container_559.opuspak: " + read + " != " + opusLen);
+                throw new InvalidDataException("Short read from " + opusPakPath + ": " + read + " != " + opusLen);
             }
         }
 
@@ -1047,15 +1080,31 @@ public static class Cb2076AudioBuilder
         const uint TargetParentId = 8085187u;
         const uint MusicQuestBusId = 0x3F9551EDu; // FNV("music_quest")
 
-        const uint WnsPlayActionId = 689890646u;  // Play in q004_placeholder_ambient_on (Event 40231283)
-        const uint WnsStopActionId = 177071028u;  // Stop in q004_placeholder_ambient_off (Event 1096938695)
+        const uint WnsPlayActionId = 689890646u;  // Play in q004_placeholder_ambient_on (Report #2 wns_news_04)
+        const uint WnsStopActionId = 177071028u;  // Stop in q004_placeholder_ambient_off
         const uint WnsVanillaTargetId = 808351029u;
         const uint WnsTargetSoundId = 52671480u;  // Repurposed 2D AkPCM st=2 Sound -> 248854244.wem on BUS_Music_FinalBoards
         const uint WnsSourceId = 248854244u;
         const uint WnsVanillaOverrideBusId = 0x3CA844C8u;
         const uint WnsVanillaParentId = 696815865u;
         const uint WnsVanillaAttenuationId = 0x2D6071C3u;
-        const uint FinalBoardsBusId = 0x2B4B8920u; // BUS_Music_FinalBoards (immune to ST_Bink / Dead_Yes / Pause)
+        const uint FinalBoardsBusId = 0x2B4B8920u; // BUS_Music_FinalBoards (immune to ST_Bink / Dead_Yes / Pause / st_blackscreen)
+
+        // Slot A: Report #1 n54_news_5 -> cp_bumpers_temp_sfx_music_start/_stop -> SND 84402432 -> media\1038719001.wem
+        const uint SlotAPlayActionId = 552414895u;
+        const uint SlotAStopActionId = 330743985u;
+        const uint SlotAVanillaTargetId = 681649408u;
+        const uint SlotATargetSoundId = 84402432u;
+        const uint SlotASourceId = 1038719001u;
+        const uint SlotAVanillaParentId = 723208066u;
+
+        // Slot B: Report #3 n54_news_7 -> cp_intro_temp_sfx_music_start/_stop -> SND 18853673 -> media\634636526.wem
+        const uint SlotBPlayActionId = 113384784u;
+        const uint SlotBStopActionId = 75353171u;
+        const uint SlotBVanillaTargetId = 723208066u;
+        const uint SlotBTargetSoundId = 18853673u;
+        const uint SlotBSourceId = 634636526u;
+        const uint SlotBVanillaParentId = 723208066u;
 
         long playActionObjOff = -1;
         long stopActionObjOff = -1;
@@ -1063,6 +1112,12 @@ public static class Cb2076AudioBuilder
         long wnsPlayActionObjOff = -1;
         long wnsStopActionObjOff = -1;
         long wnsSoundObjOff = -1;
+        long slotAPlayActionObjOff = -1;
+        long slotAStopActionObjOff = -1;
+        long slotASoundObjOff = -1;
+        long slotBPlayActionObjOff = -1;
+        long slotBStopActionObjOff = -1;
+        long slotBSoundObjOff = -1;
 
         // Pass 1: Dynamically walk top-level chunks and HIRC entries, assert vanilla values, and patch in-place
         using (var fs = new FileStream(bnkPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -1245,6 +1300,112 @@ public static class Cb2076AudioBuilder
                             fs.Position = payloadStart + 40;
                             bw.Write((byte)0x00);       // e3DSpatializationMode = None (pure 2D)
                         }
+                        else if (objId == SlotAPlayActionId && objType == 3)
+                        {
+                            slotAPlayActionObjOff = objStart;
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length < 6)
+                            {
+                                throw new InvalidDataException("Action 552414895 payload too short: " + p.Length);
+                            }
+                            if (p[0] != 0x03 || p[1] != 0x04 || BitConverter.ToUInt32(p, 2) != SlotAVanillaTargetId)
+                            {
+                                throw new InvalidDataException("Action 552414895 vanilla assertion failed.");
+                            }
+                            fs.Position = payloadStart + 2;
+                            bw.Write(SlotATargetSoundId);
+                        }
+                        else if (objId == SlotAStopActionId && objType == 3)
+                        {
+                            slotAStopActionObjOff = objStart;
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length < 6)
+                            {
+                                throw new InvalidDataException("Action 330743985 payload too short: " + p.Length);
+                            }
+                            if (p[0] != 0x03 || p[1] != 0x01 || BitConverter.ToUInt32(p, 2) != SlotAVanillaTargetId)
+                            {
+                                throw new InvalidDataException("Action 330743985 vanilla assertion failed.");
+                            }
+                            fs.Position = payloadStart + 2;
+                            bw.Write(SlotATargetSoundId);
+                        }
+                        else if (objId == SlotATargetSoundId && objType == 2)
+                        {
+                            slotASoundObjOff = objStart;
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length < 26)
+                            {
+                                throw new InvalidDataException("Sound 84402432 payload too short: " + p.Length);
+                            }
+                            if (BitConverter.ToUInt32(p, 0) != 0x00040001u || p[4] != 2 || BitConverter.ToUInt32(p, 5) != SlotASourceId ||
+                                BitConverter.ToUInt32(p, 9) != 5356u || p[13] != 0x00 || p[15] != 0 ||
+                                BitConverter.ToUInt32(p, 18) != 0u || BitConverter.ToUInt32(p, 22) != SlotAVanillaParentId)
+                            {
+                                throw new InvalidDataException("Sound 84402432 vanilla assertion failed.");
+                            }
+                            fs.Position = payloadStart + 0;
+                            bw.Write(0x00010001u);      // AkPCM
+                            fs.Position = payloadStart + 9;
+                            bw.Write(38496u);           // frame-aligned inMemMediaSize
+                            fs.Position = payloadStart + 18;
+                            bw.Write(FinalBoardsBusId); // BUS_Music_FinalBoards
+                            bw.Write(0u);               // directParentId = 0
+                        }
+                        else if (objId == SlotBPlayActionId && objType == 3)
+                        {
+                            slotBPlayActionObjOff = objStart;
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length < 6)
+                            {
+                                throw new InvalidDataException("Action 113384784 payload too short: " + p.Length);
+                            }
+                            if (p[0] != 0x03 || p[1] != 0x04 || BitConverter.ToUInt32(p, 2) != SlotBVanillaTargetId)
+                            {
+                                throw new InvalidDataException("Action 113384784 vanilla assertion failed.");
+                            }
+                            fs.Position = payloadStart + 2;
+                            bw.Write(SlotBTargetSoundId);
+                        }
+                        else if (objId == SlotBStopActionId && objType == 3)
+                        {
+                            slotBStopActionObjOff = objStart;
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length < 6)
+                            {
+                                throw new InvalidDataException("Action 75353171 payload too short: " + p.Length);
+                            }
+                            if (p[0] != 0x02 || p[1] != 0x01 || BitConverter.ToUInt32(p, 2) != SlotBVanillaTargetId)
+                            {
+                                throw new InvalidDataException("Action 75353171 vanilla assertion failed.");
+                            }
+                            fs.Position = payloadStart + 0;
+                            bw.Write((byte)0x03);       // GameObject scope matching other pairs
+                            fs.Position = payloadStart + 2;
+                            bw.Write(SlotBTargetSoundId);
+                        }
+                        else if (objId == SlotBTargetSoundId && objType == 2)
+                        {
+                            slotBSoundObjOff = objStart;
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length < 26)
+                            {
+                                throw new InvalidDataException("Sound 18853673 payload too short: " + p.Length);
+                            }
+                            if (BitConverter.ToUInt32(p, 0) != 0x00040001u || p[4] != 2 || BitConverter.ToUInt32(p, 5) != SlotBSourceId ||
+                                BitConverter.ToUInt32(p, 9) != 6363u || p[13] != 0x00 || p[15] != 0 ||
+                                BitConverter.ToUInt32(p, 18) != 0u || BitConverter.ToUInt32(p, 22) != SlotBVanillaParentId)
+                            {
+                                throw new InvalidDataException("Sound 18853673 vanilla assertion failed.");
+                            }
+                            fs.Position = payloadStart + 0;
+                            bw.Write(0x00010001u);      // AkPCM
+                            fs.Position = payloadStart + 9;
+                            bw.Write(38496u);           // frame-aligned inMemMediaSize
+                            fs.Position = payloadStart + 18;
+                            bw.Write(FinalBoardsBusId); // BUS_Music_FinalBoards
+                            bw.Write(0u);               // directParentId = 0
+                        }
 
                         fs.Position = payloadStart + payloadLen;
                     }
@@ -1255,11 +1416,14 @@ public static class Cb2076AudioBuilder
             }
 
             if (!foundHirc || playActionObjOff < 0 || stopActionObjOff < 0 || soundObjOff < 0 ||
-                wnsPlayActionObjOff < 0 || wnsStopActionObjOff < 0 || wnsSoundObjOff < 0)
+                wnsPlayActionObjOff < 0 || wnsStopActionObjOff < 0 || wnsSoundObjOff < 0 ||
+                slotAPlayActionObjOff < 0 || slotAStopActionObjOff < 0 || slotASoundObjOff < 0 ||
+                slotBPlayActionObjOff < 0 || slotBStopActionObjOff < 0 || slotBSoundObjOff < 0)
             {
                 throw new InvalidDataException(string.Format(
-                    "Missing target HIRC objects in cp_music.bnk (HIRC={0}, playAct={1}, stopAct={2}, sound={3}, wnsPlayAct={4}, wnsStopAct={5}, wnsSound={6}).",
-                    foundHirc, playActionObjOff, stopActionObjOff, soundObjOff, wnsPlayActionObjOff, wnsStopActionObjOff, wnsSoundObjOff));
+                    "Missing target HIRC objects in cp_music.bnk (HIRC={0}, mik={1}/{2}/{3}, wns={4}/{5}/{6}, slotA={7}/{8}/{9}, slotB={10}/{11}/{12}).",
+                    foundHirc, playActionObjOff, stopActionObjOff, soundObjOff, wnsPlayActionObjOff, wnsStopActionObjOff, wnsSoundObjOff,
+                    slotAPlayActionObjOff, slotAStopActionObjOff, slotASoundObjOff, slotBPlayActionObjOff, slotBStopActionObjOff, slotBSoundObjOff));
             }
         }
 
@@ -1278,7 +1442,13 @@ public static class Cb2076AudioBuilder
             SoundOffset = soundObjOff,
             WnsPlayActionOffset = wnsPlayActionObjOff,
             WnsStopActionOffset = wnsStopActionObjOff,
-            WnsSoundOffset = wnsSoundObjOff
+            WnsSoundOffset = wnsSoundObjOff,
+            SlotAPlayActionOffset = slotAPlayActionObjOff,
+            SlotAStopActionOffset = slotAStopActionObjOff,
+            SlotASoundOffset = slotASoundObjOff,
+            SlotBPlayActionOffset = slotBPlayActionObjOff,
+            SlotBStopActionOffset = slotBStopActionObjOff,
+            SlotBSoundOffset = slotBSoundObjOff
         };
 
         using (var fs = File.OpenRead(bnkPath))
@@ -1312,6 +1482,32 @@ public static class Cb2076AudioBuilder
             fs.Position = wnsSoundObjOff + 9 + 40;
             result.PatchedWnsPos3D = br.ReadByte();
 
+            fs.Position = slotAPlayActionObjOff + 9 + 2;
+            result.PatchedSlotAPlayTargetId = br.ReadUInt32();
+            fs.Position = slotAStopActionObjOff + 9 + 2;
+            result.PatchedSlotAStopTargetId = br.ReadUInt32();
+            fs.Position = slotASoundObjOff + 9 + 0;
+            result.PatchedSlotAPluginId = br.ReadUInt32();
+            fs.Position = slotASoundObjOff + 9 + 9;
+            result.PatchedSlotAMemSize = br.ReadUInt32();
+            fs.Position = slotASoundObjOff + 9 + 18;
+            result.PatchedSlotAOverrideBusId = br.ReadUInt32();
+            result.PatchedSlotADirectParentId = br.ReadUInt32();
+
+            fs.Position = slotBPlayActionObjOff + 9 + 2;
+            result.PatchedSlotBPlayTargetId = br.ReadUInt32();
+            fs.Position = slotBStopActionObjOff + 9 + 0;
+            result.PatchedSlotBStopScope = br.ReadByte();
+            fs.Position = slotBStopActionObjOff + 9 + 2;
+            result.PatchedSlotBStopTargetId = br.ReadUInt32();
+            fs.Position = slotBSoundObjOff + 9 + 0;
+            result.PatchedSlotBPluginId = br.ReadUInt32();
+            fs.Position = slotBSoundObjOff + 9 + 9;
+            result.PatchedSlotBMemSize = br.ReadUInt32();
+            fs.Position = slotBSoundObjOff + 9 + 18;
+            result.PatchedSlotBOverrideBusId = br.ReadUInt32();
+            result.PatchedSlotBDirectParentId = br.ReadUInt32();
+
             if (result.PatchedPlayTargetId != TargetSoundId ||
                 result.PatchedStopTargetId != TargetSoundId ||
                 result.PatchedOverrideBusId != MusicQuestBusId ||
@@ -1323,13 +1519,22 @@ public static class Cb2076AudioBuilder
                 result.PatchedWnsOverrideBusId != FinalBoardsBusId ||
                 result.PatchedWnsDirectParentId != 0u ||
                 result.PatchedWnsAttenuationId != 0u ||
-                result.PatchedWnsPos3D != 0x00)
+                result.PatchedWnsPos3D != 0x00 ||
+                result.PatchedSlotAPlayTargetId != SlotATargetSoundId ||
+                result.PatchedSlotAStopTargetId != SlotATargetSoundId ||
+                result.PatchedSlotAPluginId != 0x00010001u ||
+                result.PatchedSlotAMemSize != 38496u ||
+                result.PatchedSlotAOverrideBusId != FinalBoardsBusId ||
+                result.PatchedSlotADirectParentId != 0u ||
+                result.PatchedSlotBPlayTargetId != SlotBTargetSoundId ||
+                result.PatchedSlotBStopScope != 0x03 ||
+                result.PatchedSlotBStopTargetId != SlotBTargetSoundId ||
+                result.PatchedSlotBPluginId != 0x00010001u ||
+                result.PatchedSlotBMemSize != 38496u ||
+                result.PatchedSlotBOverrideBusId != FinalBoardsBusId ||
+                result.PatchedSlotBDirectParentId != 0u)
             {
-                throw new InvalidDataException(string.Format(
-                    "Post-patch verification of cp_music.bnk failed (mikPlay={0}, mikStop={1}, mikBus=0x{2:X8}, mikParent={3}, wnsPlay={4}, wnsStop={5}, wnsPlug=0x{6:X8}, wnsMem={7}, wnsBus=0x{8:X8}, wnsParent={9}, wnsAtten=0x{10:X8}, wnsPos3D=0x{11:X2}).",
-                    result.PatchedPlayTargetId, result.PatchedStopTargetId, result.PatchedOverrideBusId, result.PatchedDirectParentId,
-                    result.PatchedWnsPlayTargetId, result.PatchedWnsStopTargetId, result.PatchedWnsPluginId, result.PatchedWnsMemSize,
-                    result.PatchedWnsOverrideBusId, result.PatchedWnsDirectParentId, result.PatchedWnsAttenuationId, result.PatchedWnsPos3D));
+                throw new InvalidDataException("Post-patch verification of cp_music.bnk failed across one or more slots.");
             }
         }
 
@@ -1394,42 +1599,10 @@ try {
         $wemRes.PreFullRmsDbfs, $wemRes.PostFullRmsDbfs, `
         $wemRes.PrePeakDbfs, $wemRes.PostPeakDbfs, $wemRes.AppliedMakeupDb)
 
-    # Step 3b: Extract vanilla WNS TV news broadcast (srcId=674179763) from sfx_container.opusinfo + sfx_container_559.opuspak -> 248854244.wem
-    Write-Host "[3b/5] Extracting WNS TV news audio (srcId=674179763) from sfx_container.opusinfo + sfx_container_559.opuspak -> 248854244.wem..."
-    Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "sfx_container\.opusinfo$") | Out-Null
-    Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "sfx_container_559\.opuspak$") | Out-Null
-    $UnbOpusInfo = Join-Path $UnbDir "base\sound\soundbanks\sfx_container.opusinfo"
-    $UnbOpusPak = Join-Path $UnbDir "base\sound\soundbanks\sfx_container_559.opuspak"
-    if (-not (Test-Path -LiteralPath $UnbOpusInfo -PathType Leaf) -or -not (Test-Path -LiteralPath $UnbOpusPak -PathType Leaf)) {
-        throw "Failed to extract sfx_container.opusinfo or sfx_container_559.opuspak from '$SoundbanksArchive'."
-    }
-    $WnsRawOpusPath = Join-Path $WorkDir "wns_raw.opus"
-    $wnsExtRes = [Cb2076AudioBuilder]::ExtractOpusFromOpusPak($UnbOpusInfo, $UnbOpusPak, [uint32]674179763, $WnsRawOpusPath)
-    Write-Host ("      opusinfo idx={0} pak={1} off={2} riff={3} data={4} -> wns_raw.opus ({5} B, OggS verified)" -f `
-        $wnsExtRes.EntryIndex, $wnsExtRes.PackIndex, $wnsExtRes.Offset, $wnsExtRes.RiffSize, $wnsExtRes.DataSize, $wnsExtRes.OpusBytes)
-
-    $WnsRawWavPath = Join-Path $WorkDir "wns_raw.wav"
-    $wnsSoutDst = if ($WnsRawWavPath -match '\s') { "`"$WnsRawWavPath`"" } else { $WnsRawWavPath }
-    $wnsVlcArgs = @(
-        "-I", "dummy",
-        "--no-video",
-        "--sout=#transcode{acodec=s16l,channels=2,samplerate=48000}:std{access=file,mux=wav,dst=$wnsSoutDst}",
-        $WnsRawOpusPath,
-        "vlc://quit"
-    )
-    $prevEap = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = "Continue"
-        $wnsVlcOut = & $VlcExe @wnsVlcArgs 2>&1 | Out-String
-        $wnsVlcCode = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $prevEap
-    }
-    if ($wnsVlcCode -ne 0 -or -not (Test-Path -LiteralPath $WnsRawWavPath -PathType Leaf)) {
-        throw "VLC decode of WNS Opus failed (exit=$wnsVlcCode):`n$wnsVlcOut"
-    }
-
-    $StagedWnsWemPath = Join-Path $StageMediaDir "248854244.wem"
+    # Step 3b/3c: Build all 3 exact-cue synced Night City news broadcasts on BUS_Music_FinalBoards:
+    #   Report #1: n54_news_5  -> media\1038719001.wem (Slot A: cp_bumpers_temp_sfx_music_start/_stop -> SND 84402432)
+    #   Report #2: wns_news_04 -> media\248854244.wem  (Slot W: q004_placeholder_ambient_on/_off -> SND 52671480)
+    #   Report #3: n54_news_7  -> media\634636526.wem  (Slot B: cp_intro_temp_sfx_music_start/_stop -> SND 18853673)
     $LangEnVoiceArchive = Join-Path $ResolvedGameDir "archive\pc\content\lang_en_voice.archive"
     $WwtoolsDir = Join-Path $RepoRoot "tools\WolvenKit.Console"
     $WwtoolsDll = Join-Path $WwtoolsDir "wwtools.dll"
@@ -1440,82 +1613,115 @@ try {
         throw "Missing wwtools.dll at '$WwtoolsDll'."
     }
 
-    $WnsVoOrder = @(
-        "18e3f927224ea000",
-        "18eebea7103bc000",
-        "18eebece083bc000",
-        "18eebf1e693bc000",
-        "18eebf5fc73bc000",
-        "18eebfad903bc000",
-        "18eec0023e3bc000",
-        "18eec068073bc000",
-        "18eec0a1ef3bc000",
-        "18eec0fcc83bc000",
-        "18eec1ca0d3bc000",
-        "18eec224063bc000",
-        "18eec26ac53bc000"
-    )
-    $WnsVoWemDir = Join-Path $WorkDir "wns_vo_wems"
-    $WnsVoOggDir = Join-Path $WorkDir "wns_vo_oggs"
-    $WnsVoWavDir = Join-Path $WorkDir "wns_vo_wavs"
-    New-Item -ItemType Directory -Path $WnsVoWemDir, $WnsVoOggDir, $WnsVoWavDir -Force | Out-Null
-
-    $voRegex = "towfiq_iqbal_wns_news_f_(" + ($WnsVoOrder -join "|") + ")\.wem$"
-    Write-Host "[3c/5] Unbundling 13 Arif Iqbal WNS News VO clips from lang_en_voice.archive & decoding via wwtools.dll + VLC..."
-    Invoke-Wkit -Arguments @("unbundle", $LangEnVoiceArchive, "-o", $WnsVoWemDir, "-r", $voRegex) | Out-Null
-
-    $WnsVoWavPaths = New-Object System.Collections.Generic.List[string]
-    for ($idx = 0; $idx -lt $WnsVoOrder.Count; $idx++) {
-        $hexId = $WnsVoOrder[$idx]
-        $wemRel = "base\localization\en-us\vo\towfiq_iqbal_wns_news_f_${hexId}.wem"
-        $wemPath = Join-Path $WnsVoWemDir $wemRel
-        if (-not (Test-Path -LiteralPath $wemPath -PathType Leaf)) {
-            throw "Missing extracted Arif Iqbal VO clip #$($idx + 1): '$wemPath'."
-        }
-        $tag = "{0:D2}" -f ($idx + 1)
-        $oggPath = Join-Path $WnsVoOggDir "vo_${tag}_${hexId}.ogg"
-        $wavPath = Join-Path $WnsVoWavDir "vo_${tag}_${hexId}.wav"
-        [void][Cb2076AudioBuilder]::ConvertWemToOgg($WwtoolsDir, $wemPath, $oggPath)
-
-        $voSoutDst = if ($wavPath -match '\s') { "`"$wavPath`"" } else { $wavPath }
-        $voVlcArgs = @(
+    function Decode-AudioViaVlc {
+        param([string]$InPath, [string]$OutWavPath, [string]$Label)
+        $soutDst = if ($OutWavPath -match '\s') { "`"$OutWavPath`"" } else { $OutWavPath }
+        $vArgs = @(
             "-I", "dummy",
             "--no-video",
-            "--sout=#transcode{acodec=s16l,channels=2,samplerate=48000}:std{access=file,mux=wav,dst=$voSoutDst}",
-            $oggPath,
+            "--sout=#transcode{acodec=s16l,channels=2,samplerate=48000}:std{access=file,mux=wav,dst=$soutDst}",
+            $InPath,
             "vlc://quit"
         )
         $prevEap = $ErrorActionPreference
         try {
             $ErrorActionPreference = "Continue"
-            $voVlcOut = & $VlcExe @voVlcArgs 2>&1 | Out-String
-            $voVlcCode = $LASTEXITCODE
+            $vOut = & $VlcExe @vArgs 2>&1 | Out-String
+            $vCode = $LASTEXITCODE
         } finally {
             $ErrorActionPreference = $prevEap
         }
-        if ($voVlcCode -ne 0 -or -not (Test-Path -LiteralPath $wavPath -PathType Leaf)) {
-            throw "VLC decode of Arif Iqbal VO #$($idx + 1) ($hexId) failed (exit=$voVlcCode):`n$voVlcOut"
+        if ($vCode -ne 0 -or -not (Test-Path -LiteralPath $OutWavPath -PathType Leaf)) {
+            throw "VLC decode failed for $Label (exit=$vCode):`n$vOut"
         }
-        $WnsVoWavPaths.Add($wavPath)
     }
 
-    $WnsMixedWavPath = Join-Path $WorkDir "wns_mixed.wav"
-    $mixRes = [Cb2076AudioBuilder]::MixVoiceoverOntoBedWav($WnsRawWavPath, $WnsVoWavPaths.ToArray(), $WnsMixedWavPath, 0.6, 0.12, 0.35, 1.0)
-    Write-Host ("      Mixed {0} Arif Iqbal VO clips ({1:F2}s VO, lead={2:F2}s, gap={3:F2}s, duck=0.35) -> wns_mixed.wav ({4:F2}s)" -f `
-        $mixRes.ClipCount, $mixRes.TotalVoSec, $mixRes.UsedLeadSec, $mixRes.UsedGapSec, $mixRes.OutputDurationSec)
+    function Build-NewsBroadcastWem {
+        param(
+            [string]$ReportName,
+            [string]$VoPrefix,
+            [string[]]$HexIds,
+            [int[]]$StartMs,
+            [string]$BedWavPath,
+            [double]$MinDurationSec,
+            [string]$OutWemFileName
+        )
+        $repWemDir = Join-Path $WorkDir "${ReportName}_vo_wems"
+        $repOggDir = Join-Path $WorkDir "${ReportName}_vo_oggs"
+        $repWavDir = Join-Path $WorkDir "${ReportName}_vo_wavs"
+        New-Item -ItemType Directory -Path $repWemDir, $repOggDir, $repWavDir -Force | Out-Null
 
-    $wnsWemRes = [Cb2076AudioBuilder]::BuildWemFromWav($WnsMixedWavPath, $StagedWnsWemPath, 0.0, 0.0)
-    Write-Host ("      WNS Raw={0:F3}s | Trim=[{1:F3}s .. {2:F3}s] | Final={3:F3}s ({4} frames) | WEM={5} B (data@0x60) | MD5={6}" -f `
-        $wnsWemRes.RawDurationSec, $wnsWemRes.TrimStartSec, $wnsWemRes.TrimEndSec, `
-        $wnsWemRes.TrimmedDurationSec, $wnsWemRes.TrimmedFrames, $wnsWemRes.WemBytes, $wnsWemRes.Md5Hex)
-    Write-Host ("      WNS DSP: Intro0-60s RMS {0:F2} -> {1:F2} dBFS | Full RMS {2:F2} -> {3:F2} dBFS | Peak {4:F2} -> {5:F2} dBFS (makeup={6:+0.00;-0.00} dB)" -f `
-        $wnsWemRes.PreIntro0To60RmsDbfs, $wnsWemRes.PostIntro0To60RmsDbfs, `
-        $wnsWemRes.PreFullRmsDbfs, $wnsWemRes.PostFullRmsDbfs, `
-        $wnsWemRes.PrePeakDbfs, $wnsWemRes.PostPeakDbfs, $wnsWemRes.AppliedMakeupDb)
+        $voRegex = "${VoPrefix}(" + ($HexIds -join "|") + ")\.wem$"
+        Write-Host "      [$ReportName] Unbundling $($HexIds.Count) VO clips & decoding via wwtools.dll + VLC..."
+        Invoke-Wkit -Arguments @("unbundle", $LangEnVoiceArchive, "-o", $repWemDir, "-r", $voRegex) | Out-Null
 
-    # Step 4: Unbundle cp_music.bnk and patch Mikoshi (912978375/848886798/94701693) + WNS TV (689890646/177071028/52671480) in-place
+        $voWavs = New-Object System.Collections.Generic.List[string]
+        for ($i = 0; $i -lt $HexIds.Count; $i++) {
+            $hx = $HexIds[$i]
+            $wemPath = Join-Path $repWemDir "base\localization\en-us\vo\${VoPrefix}${hx}.wem"
+            if (-not (Test-Path -LiteralPath $wemPath -PathType Leaf)) {
+                throw "Missing extracted $ReportName VO clip #$($i + 1): '$wemPath'."
+            }
+            $tag = "{0:D2}" -f ($i + 1)
+            $oggPath = Join-Path $repOggDir "vo_${tag}_${hx}.ogg"
+            $wavPath = Join-Path $repWavDir "vo_${tag}_${hx}.wav"
+            [void][Cb2076AudioBuilder]::ConvertWemToOgg($WwtoolsDir, $wemPath, $oggPath)
+            Decode-AudioViaVlc -InPath $oggPath -OutWavPath $wavPath -Label "$ReportName VO #$($i + 1) ($hx)"
+            $voWavs.Add($wavPath)
+        }
+
+        $mixedWav = Join-Path $WorkDir "${ReportName}_mixed.wav"
+        $mixRes = [Cb2076AudioBuilder]::MixVoiceoverOntoBedWav($BedWavPath, $MinDurationSec, $voWavs.ToArray(), $StartMs, $mixedWav, 0.35, 1.0)
+        $outWem = Join-Path $StageMediaDir $OutWemFileName
+        $wemR = [Cb2076AudioBuilder]::BuildWemFromWav($mixedWav, $outWem, 0.0, 0.0)
+        Write-Host ("      [$ReportName] Mixed {0} clips ({1:F2}s VO, first={2}ms, lastEnd={3}ms) -> {4} ({5:F3}s, {6} B, RMS {7:F2} dBFS, Peak {8:F2} dBFS, MD5={9})" -f `
+            $mixRes.ClipCount, $mixRes.TotalVoSec, $mixRes.FirstStartMs, $mixRes.LastEndMs, `
+            $OutWemFileName, $wemR.TrimmedDurationSec, $wemR.WemBytes, $wemR.PostFullRmsDbfs, $wemR.PostPeakDbfs, $wemR.Md5Hex)
+    }
+
+    Write-Host "[3b/5] Building 3 exact-cue synced Night City news broadcasts (n54_news_5, wns_news_04, n54_news_7)..."
+    # Report #1: n54_news_5 (pure Gillean Jordan VO, 100.600s) -> 1038719001.wem
+    $N54News5Ids = @(
+        "1854000f1f68f000", "184fbb46e368e000", "184fbfe88368e000", "184fc0703168e000", "184fc07cf368e000",
+        "184fc0b62d68e000", "184fc0dda168e000", "184fc1034368e000", "184fc1314a68e000", "184fc1617868e000"
+    )
+    [int[]]$N54News5Ms = @(750, 7343, 16169, 25077, 32450, 45893, 55573, 63986, 77742, 94805)
+    Build-NewsBroadcastWem -ReportName "n54_news_5" -VoPrefix "gillean_jordan_n54_news_5_f_" -HexIds $N54News5Ids -StartMs $N54News5Ms -BedWavPath "" -MinDurationSec 100.600 -OutWemFileName "1038719001.wem"
+
+    # Report #2: wns_news_04 (sfx_container_562.opuspak src=855786092 bed + 12 Arif Iqbal VO clips) -> 248854244.wem
+    Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "sfx_container\.opusinfo$") | Out-Null
+    Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "sfx_container_562\.opuspak$") | Out-Null
+    $UnbOpusInfo = Join-Path $UnbDir "base\sound\soundbanks\sfx_container.opusinfo"
+    $UnbOpusPak = Join-Path $UnbDir "base\sound\soundbanks\sfx_container_562.opuspak"
+    if (-not (Test-Path -LiteralPath $UnbOpusInfo -PathType Leaf) -or -not (Test-Path -LiteralPath $UnbOpusPak -PathType Leaf)) {
+        throw "Failed to extract sfx_container.opusinfo or sfx_container_562.opuspak from '$SoundbanksArchive'."
+    }
+    $Wns04BedOpusPath = Join-Path $WorkDir "wns04_bed.opus"
+    $wnsExtRes = [Cb2076AudioBuilder]::ExtractOpusFromOpusPak($UnbOpusInfo, $UnbOpusPak, [uint32]855786092, [uint16]562, $Wns04BedOpusPath)
+    Write-Host ("      [wns_news_04] opusinfo idx={0} pak={1} off={2} riff={3} data={4} -> wns04_bed.opus ({5} B, OggS verified)" -f `
+        $wnsExtRes.EntryIndex, $wnsExtRes.PackIndex, $wnsExtRes.Offset, $wnsExtRes.RiffSize, $wnsExtRes.DataSize, $wnsExtRes.OpusBytes)
+    $Wns04BedWavPath = Join-Path $WorkDir "wns04_bed.wav"
+    Decode-AudioViaVlc -InPath $Wns04BedOpusPath -OutWavPath $Wns04BedWavPath -Label "wns_news_04 bed"
+
+    $WnsNews04Ids = @(
+        "18e3ff7c714ea000", "18eed15e613bc000", "18eed1aa383bc000", "18eed1c54a3bc000",
+        "18eed1fee03bc000", "18eed228793bc000", "18eed27a023bc000", "18eed2a6ba3bc000",
+        "18eed2ef423bc000", "18eed319183bc000", "18eed343403bc000", "18eed375903bc000"
+    )
+    [int[]]$WnsNews04Ms = @(3037, 8119, 10845, 15429, 24369, 30998, 39685, 44456, 55343, 64542, 69576, 80631)
+    Build-NewsBroadcastWem -ReportName "wns_news_04" -VoPrefix "towfiq_iqbal_wns_news_f_" -HexIds $WnsNews04Ids -StartMs $WnsNews04Ms -BedWavPath $Wns04BedWavPath -MinDurationSec 85.067 -OutWemFileName "248854244.wem"
+
+    # Report #3: n54_news_7 (pure Gillean Jordan VO, 89.067s) -> 634636526.wem
+    $N54News7Ids = @(
+        "184fde30dc68e000", "184fe13f4668e000", "184fe158bb68e000", "184fe1752d68e000", "184fe19e1168e000",
+        "184fe1d44c68e000", "184fe1f62668e000", "184fe216f768e000", "184fe2380968e000", "184fe2508468e000"
+    )
+    [int[]]$N54News7Ms = @(696, 6286, 13170, 27949, 36539, 49335, 61183, 68715, 75228, 83681)
+    Build-NewsBroadcastWem -ReportName "n54_news_7" -VoPrefix "gillean_jordan_n54_news_7_f_" -HexIds $N54News7Ids -StartMs $N54News7Ms -BedWavPath "" -MinDurationSec 89.067 -OutWemFileName "634636526.wem"
+
+    # Step 4: Unbundle cp_music.bnk and patch Mikoshi + 3 BUS_Music_FinalBoards news slots in-place
     $BnkDepotRel = "base\sound\soundbanks\cp_music.bnk"
-    Write-Host "[4/5] Unbundling & patching '$BnkDepotRel' in-place (Mikoshi + WNS BUS_Music_FinalBoards, zero byte-size shift)..."
+    Write-Host "[4/5] Unbundling & patching '$BnkDepotRel' in-place (Mikoshi + 3 BUS_Music_FinalBoards news slots, zero byte-size shift)..."
     Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "cp_music\.bnk$") | Out-Null
     $UnbBnkPath = Join-Path $UnbDir $BnkDepotRel
     if (-not (Test-Path -LiteralPath $UnbBnkPath -PathType Leaf)) {
@@ -1525,15 +1731,8 @@ try {
     Copy-Item -LiteralPath $UnbBnkPath -Destination $StagedBnkPath -Force
 
     $bnkRes = [Cb2076AudioBuilder]::PatchCpMusicBnk($StagedBnkPath)
-    Write-Host ("      cp_music.bnk={0} B (exact parity) | Mikoshi: Play@0x{1:X}->{2} Stop@0x{3:X}->{4} Sound@0x{5:X} bus=0x{6:X8} parent={7}" -f `
-        $bnkRes.FileSize, $bnkRes.PlayActionOffset, $bnkRes.PatchedPlayTargetId, `
-        $bnkRes.StopActionOffset, $bnkRes.PatchedStopTargetId, `
-        $bnkRes.SoundOffset, $bnkRes.PatchedOverrideBusId, $bnkRes.PatchedDirectParentId)
-    Write-Host ("      WNS TV: Play@0x{0:X}->{1} Stop@0x{2:X}->{3} Sound@0x{4:X} plug=0x{5:X8} mem={6} bus=0x{7:X8} parent={8} atten=0x{9:X8} pos3D=0x{10:X2}" -f `
-        $bnkRes.WnsPlayActionOffset, $bnkRes.PatchedWnsPlayTargetId, `
-        $bnkRes.WnsStopActionOffset, $bnkRes.PatchedWnsStopTargetId, `
-        $bnkRes.WnsSoundOffset, $bnkRes.PatchedWnsPluginId, $bnkRes.PatchedWnsMemSize, `
-        $bnkRes.PatchedWnsOverrideBusId, $bnkRes.PatchedWnsDirectParentId, $bnkRes.PatchedWnsAttenuationId, $bnkRes.PatchedWnsPos3D)
+    Write-Host ("      cp_music.bnk={0} B (exact parity) | Mikoshi: Sound@0x{1:X}->94701693 | SlotA(n54_5): Sound@0x{2:X}->84402432 | SlotW(wns_04): Sound@0x{3:X}->52671480 | SlotB(n54_7): Sound@0x{4:X}->18853673" -f `
+        $bnkRes.FileSize, $bnkRes.SoundOffset, $bnkRes.SlotASoundOffset, $bnkRes.WnsSoundOffset, $bnkRes.SlotBSoundOffset)
 
     # Step 5: Pack into archive/pc/mod/Edgerunners2076_Audio.archive & verify via archiveinfo
     Write-Host "[5/5] Packing '$OutArchivePath' & verifying via WolvenKit.CLI archiveinfo..."
@@ -1549,7 +1748,9 @@ try {
     $archInfo = Invoke-Wkit -Arguments @("archiveinfo", $OutArchivePath, "-l")
     if ($archInfo -notmatch 'base\\sound\\soundbanks\\cp_music\.bnk' -or
         $archInfo -notmatch 'base\\sound\\soundbanks\\media\\445148059\.wem' -or
-        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\248854244\.wem') {
+        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\1038719001\.wem' -or
+        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\248854244\.wem' -or
+        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\634636526\.wem') {
         throw "WolvenKit archiveinfo verification failed: missing expected paths in '$OutArchivePath':`n$archInfo"
     }
 
@@ -1557,7 +1758,7 @@ try {
     if ($archSize -le 0) {
         throw "Built archive is empty: '$OutArchivePath'."
     }
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, cp_music.bnk + 445148059.wem + 248854244.wem)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, cp_music.bnk + 445148059.wem + 1038719001.wem + 248854244.wem + 634636526.wem)." -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
