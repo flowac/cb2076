@@ -213,6 +213,7 @@ public final class EdgerunnersFacts {
   public static func ReaperRaidExtractDone() -> CName { return n"edgerunners_reaper_raid_extract_done"; }
   public static func Q116CyberspaceActive() -> CName { return n"edgerunners_q116_cyberspace_active"; }
   public static func FirstEscapePhase() -> CName { return n"edgerunners_first_escape_phase"; }
+  public static func FaradayCreditsTrigger() -> CName { return n"edgerunners_faraday_credits_trigger"; }
 }
 
 // =============================================================================
@@ -2759,6 +2760,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.ReaperRaidExtractDone(), 0);
     this.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 0);
     this.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayCreditsTrigger(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 

@@ -1446,6 +1446,51 @@ function New-TransferItemsNode {
     return $node
 }
 
+function New-SwitchToScenarioNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [string]$StartScenarioName = "MenuScenario_FinalBoards",
+        [string]$EndScenarioName = "None",
+        [int]$ForceOpenDuringFadeout = 1,
+        [int]$IsFinalBoards = 0,
+        [int]$ShowRewardPrompt = 0
+    )
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $udhid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questUIManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questSwitchToScenario_NodeType"
+                    endScenarioName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $EndScenarioName }
+                    forceOpenDuringFadeout = $ForceOpenDuringFadeout
+                    startScenarioName = [PSCustomObject]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $StartScenarioName }
+                    userData = [PSCustomObject]@{
+                        HandleId = $udhid
+                        Data = [PSCustomObject]@{
+                            '$type' = "CreditsData"
+                            isFinalBoards = $IsFinalBoards
+                            showRewardPrompt = $ShowRewardPrompt
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
 function New-SetFadeInOutNode {
     param(
         [PSCustomObject]$Ctx,
@@ -2348,9 +2393,28 @@ try {
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpNewPauseNode "Out" "Output") (Get-NodeSocket $cpCtx $cpRearmWaitNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpRearmWaitNode "Out" "Output") (Get-NodeSocket $cpCtx $cpNewPauseNode "In" "Input")
 
-    # Existing-save hook: wrap live waiting pause [106] (fed by [108] XOR from [0].Out / [82] / [95]) in OR(q307_before_tomorrow, edgerunners_trigger_direct_reaper == 1)
+    # Reusable Faraday / Embers death-credits CR2W chain:
+    # Opens MenuScenario_FinalBoards with forceOpenDuringFadeout = 1 automatically over death fadeout (zero Escape press required).
+    $cpFaradayPauseNode = New-PauseFactNode $cpCtx "edgerunners_faraday_credits_trigger" "GreaterOrEqual" 1
+    $cpFaradayPauseId = [int]$cpFaradayPauseNode.Data.id
+    $cpFaradayResetFactNode = New-SetFactNode $cpCtx "edgerunners_faraday_credits_trigger" 0
+    $cpFaradayResetFactId = [int]$cpFaradayResetFactNode.Data.id
+    $cpFaradayFadeInNode = New-SetFadeInOutNode $cpCtx 1 0.3 0 0 0 255
+    $cpFaradayFadeInId = [int]$cpFaradayFadeInNode.Data.id
+    $cpFaradaySwitchScenarioNode = New-SwitchToScenarioNode $cpCtx "MenuScenario_FinalBoards" "None" 1 0 0
+    $cpFaradaySwitchScenarioId = [int]$cpFaradaySwitchScenarioNode.Data.id
+
+    Connect-Sockets $cpCtx $cp0Out (Get-NodeSocket $cpCtx $cpFaradayPauseNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpFaradayPauseNode "Out" "Output") (Get-NodeSocket $cpCtx $cpFaradayResetFactNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpFaradayResetFactNode "Out" "Output") (Get-NodeSocket $cpCtx $cpFaradayFadeInNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpFaradayFadeInNode "Out" "Output") (Get-NodeSocket $cpCtx $cpFaradaySwitchScenarioNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cpFaradaySwitchScenarioNode "Out" "Output") (Get-NodeSocket $cpCtx $cpFaradayPauseNode "In" "Input")
+
+    # Existing-save hook: wrap live waiting pause [106] (fed by [108] XOR from [0].Out / [82] / [95]) in
+    # OR(q307_before_tomorrow, edgerunners_trigger_direct_reaper == 1, edgerunners_faraday_credits_trigger >= 1)
     $cp106ReaperCond = New-FactsConditionObj $cpCtx "edgerunners_trigger_direct_reaper" "Equal" 1
-    $cpN106.Data.condition = New-LogicalConditionObj $cpCtx "OR" @($cp106OrigCond, $cp106ReaperCond)
+    $cp106FaradayCond = New-FactsConditionObj $cpCtx "edgerunners_faraday_credits_trigger" "GreaterOrEqual" 1
+    $cpN106.Data.condition = New-LogicalConditionObj $cpCtx "OR" @($cp106OrigCond, $cp106ReaperCond, $cp106FaradayCond)
 
     $orig106Dsts = Detach-SocketAll $cpCtx $cp106Out
     if ($orig106Dsts.Count -ne 1 -or [string]$orig106Dsts[0].HandleId -ne [string]$cp109In.HandleId) {
@@ -2358,15 +2422,22 @@ try {
     }
     $cp106CondNode = New-ConditionNode $cpCtx "edgerunners_trigger_direct_reaper" "Equal" 1
     $cp106CondId = [int]$cp106CondNode.Data.id
+    $cp106FaradayCondNode = New-ConditionNode $cpCtx "edgerunners_faraday_credits_trigger" "GreaterOrEqual" 1
+    $cp106FaradayCondId = [int]$cp106FaradayCondNode.Data.id
     # Re-arm clone of vanilla [106] so Phantom Liberty q307 Tower ending still fires [109] if played later
     $cp106RearmNode = New-PauseCustomConditionNode $cpCtx (New-JournalQuestConditionObj $cpCtx "ep1/quests/main_quest/q307_before_tomorrow" "Succeeded")
     $cp106RearmId = [int]$cp106RearmNode.Data.id
 
     Connect-Sockets $cpCtx $cp106Out (Get-NodeSocket $cpCtx $cp106CondNode "In" "Input")
-    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "False" "Output") $cp109In
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") $cp33InDirectSolo
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") (Get-NodeSocket $cpCtx $cpRearmWaitNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") (Get-NodeSocket $cpCtx $cp106RearmNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "True" "Output") (Get-NodeSocket $cpCtx $cpFaradayPauseNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106CondNode "False" "Output") (Get-NodeSocket $cpCtx $cp106FaradayCondNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "True" "Output") (Get-NodeSocket $cpCtx $cpFaradayResetFactNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "True" "Output") (Get-NodeSocket $cpCtx $cp106RearmNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "True" "Output") (Get-NodeSocket $cpCtx $cpNewPauseNode "In" "Input")
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "False" "Output") $cp109In
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106RearmNode "Out" "Output") $cp109In
 
     # -------------------------------------------------------------------------
@@ -2659,9 +2730,10 @@ try {
 
     $han3CutDest = Get-NodeSocket $hanCtx $hanN3 "CutDestination" "CutDestination"
     $han36In1 = Get-NodeSocket $hanCtx $hanN36 "In1" "Input"
+    $han40In = Get-NodeSocket $hanCtx $hanN40 "In" "Input"
     $han40Out = Get-NodeSocket $hanCtx $hanN40 "Out" "Output"
-    if ($null -eq $han3CutDest -or $null -eq $han36In1 -or $null -eq $han40Out) {
-        throw "q115_00_hanako.questphase missing expected sockets ([3].CutDestination, [36].In1, or [40].Out)."
+    if ($null -eq $han3CutDest -or $null -eq $han36In1 -or $null -eq $han40In -or $null -eq $han40Out) {
+        throw "q115_00_hanako.questphase missing expected sockets ([3].CutDestination, [36].In1, [40].In, or [40].Out)."
     }
 
     # Cleanly detach [40].Out -> [36].In1 from both sockets (keep [40]'s im_sorry_little_one > 0 condition untouched!)
@@ -2774,9 +2846,31 @@ try {
     }
     Add-GraphNode $hanCtx $hanOutSoloNode
 
-    # Wire [40].Out -> hanCond; False -> [36].In1; True -> markUsed -> cut([3]) -> soloCheck -> (setSolo) -> closeHanako -> OutSolo
+    # Faraday / Embers existing-save death-credits chain spliced onto hanCond.False:
+    # hanFaradayCond (edgerunners_faraday_credits_trigger >= 1):
+    #   False -> [36].In1 (exact vanilla Meet Hanako at Embers)
+    #   True  -> reset trigger=0 -> reset im_sorry_little_one=0 -> fadeIn(1, 0.3) -> MenuScenario_FinalBoards(forceOpenDuringFadeout=1) -> [40].In
+    $hanFaradayCondNode = New-ConditionNode $hanCtx "edgerunners_faraday_credits_trigger" "GreaterOrEqual" 1
+    $hanFaradayCondId = [int]$hanFaradayCondNode.Data.id
+    $hanFaradayResetTrigNode = New-SetFactNode $hanCtx "edgerunners_faraday_credits_trigger" 0
+    $hanFaradayResetTrigId = [int]$hanFaradayResetTrigNode.Data.id
+    $hanFaradayResetImSorryNode = New-SetFactNode $hanCtx "im_sorry_little_one" 0
+    $hanFaradayResetImSorryId = [int]$hanFaradayResetImSorryNode.Data.id
+    $hanFaradayFadeInNode = New-SetFadeInOutNode $hanCtx 1 0.3 0 0 0 255
+    $hanFaradayFadeInId = [int]$hanFaradayFadeInNode.Data.id
+    $hanFaradaySwitchNode = New-SwitchToScenarioNode $hanCtx "MenuScenario_FinalBoards" "None" 1 0 0
+    $hanFaradaySwitchId = [int]$hanFaradaySwitchNode.Data.id
+
+    # Wire [40].Out -> hanCond; False -> hanFaradayCond (False -> [36].In1, True -> Faraday CR2W credits -> [40].In);
+    # True -> markUsed -> cut([3]) -> soloCheck -> (setSolo) -> closeHanako -> OutSolo
     Connect-Sockets $hanCtx $han40Out $hanCondIn
-    Connect-Sockets $hanCtx $hanCondFalse $han36In1
+    Connect-Sockets $hanCtx $hanCondFalse (Get-NodeSocket $hanCtx $hanFaradayCondNode "In" "Input")
+    Connect-Sockets $hanCtx (Get-NodeSocket $hanCtx $hanFaradayCondNode "False" "Output") $han36In1
+    Connect-Sockets $hanCtx (Get-NodeSocket $hanCtx $hanFaradayCondNode "True" "Output") (Get-NodeSocket $hanCtx $hanFaradayResetTrigNode "In" "Input")
+    Connect-Sockets $hanCtx (Get-NodeSocket $hanCtx $hanFaradayResetTrigNode "Out" "Output") (Get-NodeSocket $hanCtx $hanFaradayResetImSorryNode "In" "Input")
+    Connect-Sockets $hanCtx (Get-NodeSocket $hanCtx $hanFaradayResetImSorryNode "Out" "Output") (Get-NodeSocket $hanCtx $hanFaradayFadeInNode "In" "Input")
+    Connect-Sockets $hanCtx (Get-NodeSocket $hanCtx $hanFaradayFadeInNode "Out" "Output") (Get-NodeSocket $hanCtx $hanFaradaySwitchNode "In" "Input")
+    Connect-Sockets $hanCtx (Get-NodeSocket $hanCtx $hanFaradaySwitchNode "Out" "Output") $han40In
     Connect-Sockets $hanCtx $hanCondTrue $hanMarkUsedIn
     Connect-Sockets $hanCtx $hanMarkUsedOut $hanCutIn
     Connect-Sockets $hanCtx $hanCutSrc $han3CutDest
@@ -4544,10 +4638,10 @@ try {
         Invoke-Wkit -Arguments @("convert", "serialize", (Join-Path $rtUnb $dep), "-o", $rtSer) | Out-Null
     }
 
-    # Verify round-tripped Patch A0: cyberpunk2077.questphase (New + Existing Save Any-Act Solo Entry)
+    # Verify round-tripped Patch A0: cyberpunk2077.questphase (New + Existing Save Any-Act Solo Entry + Faraday Death Credits)
     $rtCpRaw = Get-Content -LiteralPath (Join-Path $rtSer "cyberpunk2077.questphase.json") -Raw -Encoding UTF8
-    if ($rtCpRaw -notmatch '"edgerunners_trigger_direct_reaper"' -or $rtCpRaw -notmatch '"InDirectSolo"') {
-        throw "Round-trip cyberpunk2077.questphase missing injected fact or InDirectSolo socket."
+    if ($rtCpRaw -notmatch '"edgerunners_trigger_direct_reaper"' -or $rtCpRaw -notmatch '"edgerunners_faraday_credits_trigger"' -or $rtCpRaw -notmatch '"InDirectSolo"') {
+        throw "Round-trip cyberpunk2077.questphase missing injected facts or InDirectSolo socket."
     }
     $rtCpObj = $rtCpRaw | ConvertFrom-Json
     $rtCpCtx = Build-GraphContext $rtCpObj
@@ -4556,18 +4650,36 @@ try {
     $cpHasNewPauseTo33 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpNewPauseId -and $_.Dst.NodeId -eq 33 -and $_.Dst.SockName -eq "InDirectSolo" }).Count -eq 1
     $cpHasNewPauseToRearm = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpNewPauseId -and $_.Dst.NodeId -eq $cpRearmWaitId }).Count -eq 1
     $cpHasRearmToNewPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpRearmWaitId -and $_.Dst.NodeId -eq $cpNewPauseId }).Count -eq 1
+    $cpHas0ToFaradayPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 0 -and $_.Dst.NodeId -eq $cpFaradayPauseId }).Count -eq 1
+    $cpHasFaradayPauseToReset = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpFaradayPauseId -and $_.Dst.NodeId -eq $cpFaradayResetFactId }).Count -eq 1
+    $cpHasFaradayResetToFade = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpFaradayResetFactId -and $_.Dst.NodeId -eq $cpFaradayFadeInId }).Count -eq 1
+    $cpHasFaradayFadeToSwitch = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpFaradayFadeInId -and $_.Dst.NodeId -eq $cpFaradaySwitchScenarioId }).Count -eq 1
+    $cpHasFaradaySwitchToPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cpFaradaySwitchScenarioId -and $_.Dst.NodeId -eq $cpFaradayPauseId }).Count -eq 1
+    $rtCpFaradaySwitch = Get-NodeById $rtCpCtx $cpFaradaySwitchScenarioId
+    $cpFaradaySwitchOk = (
+        $null -ne $rtCpFaradaySwitch -and
+        $rtCpFaradaySwitch.Data.'$type' -eq "questUIManagerNodeDefinition" -and
+        $rtCpFaradaySwitch.Data.type.Data.'$type' -eq "questSwitchToScenario_NodeType" -and
+        $rtCpFaradaySwitch.Data.type.Data.startScenarioName.'$value' -eq "MenuScenario_FinalBoards" -and
+        [int]$rtCpFaradaySwitch.Data.type.Data.forceOpenDuringFadeout -eq 1
+    )
     $rtCpN106 = Get-NodeById $rtCpCtx 106
     $rtCp106Cond = Resolve-HandleObj $rtCpCtx $rtCpN106.Data.condition
-    $cp106IsOr = ($null -ne $rtCp106Cond -and $rtCp106Cond.Data.'$type' -eq "questLogicalCondition" -and $rtCp106Cond.Data.operation -eq "OR" -and @($rtCp106Cond.Data.conditions).Count -eq 2)
+    $cp106IsOr = ($null -ne $rtCp106Cond -and $rtCp106Cond.Data.'$type' -eq "questLogicalCondition" -and $rtCp106Cond.Data.operation -eq "OR" -and @($rtCp106Cond.Data.conditions).Count -eq 3)
     $cpHas106ToCond = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 106 -and $_.Dst.NodeId -eq $cp106CondId }).Count -eq 1
     $cpHas106CondTrueTo33 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq 33 -and $_.Dst.SockName -eq "InDirectSolo" }).Count -eq 1
     $cpHas106CondTrueToRearm = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cpRearmWaitId }).Count -eq 1
-    $cpHas106CondFalseTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 109 }).Count -eq 1
+    $cpHas106CondTrueToFaradayPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cpFaradayPauseId }).Count -eq 1
+    $cpHas106CondFalseToFaradayCond = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106CondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq $cp106FaradayCondId }).Count -eq 1
+    $cpHas106FaradayTrueToReset = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cpFaradayResetFactId }).Count -eq 1
+    $cpHas106FaradayTrueToRearm = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cp106RearmId }).Count -eq 1
+    $cpHas106FaradayTrueToNewPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cpNewPauseId }).Count -eq 1
+    $cpHas106FaradayFalseTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 109 }).Count -eq 1
     $cpHasRearmTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106RearmId -and $_.Dst.NodeId -eq 109 }).Count -eq 1
     $cpHas33To91 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 33 -and $_.Src.SockName -eq "Q115 Final Boards" -and $_.Dst.NodeId -eq 91 }).Count -eq 1
     $cpHas91To56 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 91 -and $_.Dst.NodeId -eq 56 -and $_.Dst.SockName -eq "Q115" }).Count -eq 1
-    if (-not ($cpHas0ToNewPause -and $cpHasNewPauseTo33 -and $cpHasNewPauseToRearm -and $cpHasRearmToNewPause -and $cp106IsOr -and $cpHas106ToCond -and $cpHas106CondTrueTo33 -and $cpHas106CondTrueToRearm -and $cpHas106CondFalseTo109 -and $cpHasRearmTo109 -and $cpHas33To91 -and $cpHas91To56)) {
-        throw "Round-trip cyberpunk2077.questphase verification failed (0->pause=$cpHas0ToNewPause, pause->33=$cpHasNewPauseTo33, pause->rearm=$cpHasNewPauseToRearm, rearm->pause=$cpHasRearmToNewPause, 106OR=$cp106IsOr, 106->cond=$cpHas106ToCond, condT->33=$cpHas106CondTrueTo33, condT->rearm=$cpHas106CondTrueToRearm, condF->109=$cpHas106CondFalseTo109, rearm->109=$cpHasRearmTo109, 33->91=$cpHas33To91, 91->56=$cpHas91To56)."
+    if (-not ($cpHas0ToNewPause -and $cpHasNewPauseTo33 -and $cpHasNewPauseToRearm -and $cpHasRearmToNewPause -and $cpHas0ToFaradayPause -and $cpHasFaradayPauseToReset -and $cpHasFaradayResetToFade -and $cpHasFaradayFadeToSwitch -and $cpHasFaradaySwitchToPause -and $cpFaradaySwitchOk -and $cp106IsOr -and $cpHas106ToCond -and $cpHas106CondTrueTo33 -and $cpHas106CondTrueToRearm -and $cpHas106CondTrueToFaradayPause -and $cpHas106CondFalseToFaradayCond -and $cpHas106FaradayTrueToReset -and $cpHas106FaradayTrueToRearm -and $cpHas106FaradayTrueToNewPause -and $cpHas106FaradayFalseTo109 -and $cpHasRearmTo109 -and $cpHas33To91 -and $cpHas91To56)) {
+        throw "Round-trip cyberpunk2077.questphase verification failed (0->pause=$cpHas0ToNewPause, pause->33=$cpHasNewPauseTo33, pause->rearm=$cpHasNewPauseToRearm, rearm->pause=$cpHasRearmToNewPause, 0->fPause=$cpHas0ToFaradayPause, fPause->fReset=$cpHasFaradayPauseToReset, fReset->fFade=$cpHasFaradayResetToFade, fFade->fSwitch=$cpHasFaradayFadeToSwitch, fSwitch->fPause=$cpHasFaradaySwitchToPause, fSwitchOk=$cpFaradaySwitchOk, 106OR3=$cp106IsOr, 106->cond=$cpHas106ToCond, condT->33=$cpHas106CondTrueTo33, condT->rearm=$cpHas106CondTrueToRearm, condT->fPause=$cpHas106CondTrueToFaradayPause, condF->fCond=$cpHas106CondFalseToFaradayCond, fCondT->fReset=$cpHas106FaradayTrueToReset, fCondT->rearm=$cpHas106FaradayTrueToRearm, fCondT->newPause=$cpHas106FaradayTrueToNewPause, fCondF->109=$cpHas106FaradayFalseTo109, rearm->109=$cpHasRearmTo109, 33->91=$cpHas33To91, 91->56=$cpHas91To56)."
     }
 
     # Verify round-tripped Patch A1: act_1.questphase + embedded [161]
@@ -4770,8 +4882,8 @@ try {
 
     # Verify round-tripped q115_00_hanako.questphase
     $rtHanRaw = Get-Content -LiteralPath (Join-Path $rtSer "q115_00_hanako.questphase.json") -Raw -Encoding UTF8
-    if ($rtHanRaw -notmatch '"im_sorry_little_one"' -or $rtHanRaw -notmatch '"edgerunners_trigger_direct_reaper"' -or $rtHanRaw -notmatch '"OutSolo"') {
-        throw "Round-trip q115_00_hanako.questphase missing expected fact or OutSolo strings."
+    if ($rtHanRaw -notmatch '"im_sorry_little_one"' -or $rtHanRaw -notmatch '"edgerunners_trigger_direct_reaper"' -or $rtHanRaw -notmatch '"edgerunners_faraday_credits_trigger"' -or $rtHanRaw -notmatch '"MenuScenario_FinalBoards"' -or $rtHanRaw -notmatch '"OutSolo"') {
+        throw "Round-trip q115_00_hanako.questphase missing expected fact, MenuScenario_FinalBoards, or OutSolo strings."
     }
     $rtHanObj = $rtHanRaw | ConvertFrom-Json
     $rtHanCtx = Build-GraphContext $rtHanObj
@@ -4788,12 +4900,22 @@ try {
     if ($han40Outs.Count -ne 1 -or $han40Outs[0].Dst.NodeId -ne $hanCondId) {
         throw "Round-trip q115_00_hanako [40].Out must connect solely to hanCond [$hanCondId] (found $($han40Outs.Count) edge(s))."
     }
-    $hanFalseTo36 = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 36 -and $_.Dst.SockName -eq "In1" }).Count -eq 1
+    $hanFalseToFaraday = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq $hanFaradayCondId }).Count -eq 1
+    $hanFaradayFalseTo36 = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanFaradayCondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 36 -and $_.Dst.SockName -eq "In1" }).Count -eq 1
+    $hanFaradayTrueToResetTrig = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanFaradayCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $hanFaradayResetTrigId }).Count -eq 1
+    $hanFaradayResetTrigToImSorry = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanFaradayResetTrigId -and $_.Dst.NodeId -eq $hanFaradayResetImSorryId }).Count -eq 1
+    $hanFaradayImSorryToFade = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanFaradayResetImSorryId -and $_.Dst.NodeId -eq $hanFaradayFadeInId }).Count -eq 1
+    $hanFaradayFadeToSwitch = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanFaradayFadeInId -and $_.Dst.NodeId -eq $hanFaradaySwitchId }).Count -eq 1
+    $hanFaradaySwitchTo40 = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanFaradaySwitchId -and $_.Dst.NodeId -eq 40 -and $_.Dst.SockName -eq "In" }).Count -eq 1
+    $rtHanFade = Get-NodeById $rtHanCtx $hanFaradayFadeInId
+    $hanFadeOk = ($null -ne $rtHanFade -and $rtHanFade.Data.type.Data.'$type' -eq "questSetFadeInOut_NodeType" -and [int]$rtHanFade.Data.type.Data.fadeIn -eq 1 -and [Math]::Abs([double]$rtHanFade.Data.type.Data.duration - 0.3) -lt 0.01)
+    $rtHanSwitch = Get-NodeById $rtHanCtx $hanFaradaySwitchId
+    $hanSwitchOk = ($null -ne $rtHanSwitch -and $rtHanSwitch.Data.type.Data.'$type' -eq "questSwitchToScenario_NodeType" -and $rtHanSwitch.Data.type.Data.startScenarioName.'$value' -eq "MenuScenario_FinalBoards" -and [int]$rtHanSwitch.Data.type.Data.forceOpenDuringFadeout -eq 1)
     $hanTrueToMark = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $hanMarkUsedNode.Data.id }).Count -eq 1
     $hanCutTo3 = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCutId -and $_.Dst.NodeId -eq 3 -and $_.Dst.SockName -eq "CutDestination" }).Count -eq 1
     $hanCloseToOutSolo = @($rtHanEdges | Where-Object { $_.Src.NodeId -eq $hanCloseNode.Data.id -and $_.Dst.NodeId -eq $hanOutSoloId }).Count -eq 1
-    if (-not ($hanFalseTo36 -and $hanTrueToMark -and $hanCutTo3 -and $hanCloseToOutSolo)) {
-        throw "Round-trip q115_00_hanako.questphase edge verification failed (false->36=$hanFalseTo36, true->mark=$hanTrueToMark, cut->3=$hanCutTo3, close->OutSolo=$hanCloseToOutSolo)."
+    if (-not ($hanFalseToFaraday -and $hanFaradayFalseTo36 -and $hanFaradayTrueToResetTrig -and $hanFaradayResetTrigToImSorry -and $hanFaradayImSorryToFade -and $hanFaradayFadeToSwitch -and $hanFaradaySwitchTo40 -and $hanFadeOk -and $hanSwitchOk -and $hanTrueToMark -and $hanCutTo3 -and $hanCloseToOutSolo)) {
+        throw "Round-trip q115_00_hanako.questphase edge verification failed (false->fCond=$hanFalseToFaraday, fCondF->36=$hanFaradayFalseTo36, fCondT->rTrig=$hanFaradayTrueToResetTrig, rTrig->rImSorry=$hanFaradayResetTrigToImSorry, rImSorry->fade=$hanFaradayImSorryToFade, fade->switch=$hanFaradayFadeToSwitch, switch->40=$hanFaradaySwitchTo40, fadeOk=$hanFadeOk, switchOk=$hanSwitchOk, true->mark=$hanTrueToMark, cut->3=$hanCutTo3, close->OutSolo=$hanCloseToOutSolo)."
     }
 
     # Verify round-tripped q115_solo_smasher.questphase + strict True-branch edge isolation
