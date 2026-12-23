@@ -1534,6 +1534,73 @@ function New-SetFadeInOutNode {
     return $node
 }
 
+function New-SetCyberspacePostFXNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [int]$Enabled = 0
+    )
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questRenderFxManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questSetCyberspacePostFX_NodeType"
+                    enabled = $Enabled
+                    fullScreen = 0
+                    initialDatamosh = 0
+                    initialTreshold = 0
+                    targetDatamosh = 0
+                    targetTreshold = 0
+                    timeBlend = 0
+                    vfx = 0
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
+function New-SetPossesionNode {
+    param(
+        [PSCustomObject]$Ctx,
+        [string]$PlayerPossesion = "Default"
+    )
+    $hid = Alloc-HandleId $Ctx
+    $nid = Alloc-NodeId $Ctx
+    $thid = Alloc-HandleId $Ctx
+    $sCut = New-SocketObj $Ctx "CutDestination" "CutDestination"
+    $sIn = New-SocketObj $Ctx "In" "Input"
+    $sOut = New-SocketObj $Ctx "Out" "Output"
+    $node = [PSCustomObject]@{
+        HandleId = $hid
+        Data = [PSCustomObject]@{
+            '$type' = "questSceneManagerNodeDefinition"
+            id = $nid
+            sockets = @($sCut, $sIn, $sOut)
+            type = [PSCustomObject]@{
+                HandleId = $thid
+                Data = [PSCustomObject]@{
+                    '$type' = "questSetPossesion_NodeType"
+                    playerPossesion = $PlayerPossesion
+                }
+            }
+        }
+    }
+    Add-GraphNode $Ctx $node
+    return $node
+}
+
 function New-CheckpointNode {
     param([PSCustomObject]$Ctx, [string]$DebugString)
     $hid = Alloc-HandleId $Ctx
@@ -2437,7 +2504,7 @@ try {
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "True" "Output") (Get-NodeSocket $cpCtx $cpFaradayResetFactNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "True" "Output") (Get-NodeSocket $cpCtx $cp106RearmNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "True" "Output") (Get-NodeSocket $cpCtx $cpNewPauseNode "In" "Input")
-    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "False" "Output") $cp109In
+    Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106FaradayCondNode "False" "Output") (Get-NodeSocket $cpCtx $cp106RearmNode "In" "Input")
     Connect-Sockets $cpCtx (Get-NodeSocket $cpCtx $cp106RearmNode "Out" "Output") $cp109In
 
     # -------------------------------------------------------------------------
@@ -3199,9 +3266,13 @@ try {
     }
     $mikSetFirstDoneNode = New-SetFactNode $mikCtx "edgerunners_first_escape_phase" 1
     $mikSetFirstDoneId = [int]$mikSetFirstDoneNode.Data.id
-    Connect-Sockets $mikCtx $mik27Out (Get-NodeSocket $mikCtx $mikSetFirstDoneNode "In" "Input")
+    $mikClearPossNode = New-SetPossesionNode $mikCtx "Default"
+    $mikClearPossId = [int]$mikClearPossNode.Data.id
+    $mikClearPossFactNode = New-SetFactNode $mikCtx "isPlayerPossessedByJohnny" 0
+    $mikClearPossFactId = [int]$mikClearPossFactNode.Data.id
+    $mik27Tail = Connect-LinearChain $mikCtx $mik27Out @($mikSetFirstDoneNode, $mikClearPossNode, $mikClearPossFactNode)
     foreach ($dstSock in $mik27OrigDsts) {
-        Connect-Sockets $mikCtx (Get-NodeSocket $mikCtx $mikSetFirstDoneNode "Out" "Output") $dstSock
+        Connect-Sockets $mikCtx $mik27Tail $dstSock
     }
 
     # 2) Gate vanilla [0].Out -> [1].Active & [13].q115_12d_to_mikoshi_in on edgerunners_mikoshi_first_done == 0
@@ -3515,6 +3586,64 @@ try {
     }
     $altNode170.Data.events = @($node170Kept)
 
+    # -------------------------------------------------------------------------
+    # Patch E2: q115_12d_mikoshi.scene (Remove Coughing / Swaying / Fall-on-Knees While Preserving [346] Timing)
+    # -------------------------------------------------------------------------
+    $e2Node150 = $null
+    $e2Node346 = $null
+    $e2Node458 = $null
+    foreach ($sn in $sceneGraph) {
+        $snid = [int]$sn.Data.nodeId.id
+        if ($snid -eq 150) { $e2Node150 = $sn }
+        elseif ($snid -eq 346) { $e2Node346 = $sn }
+        elseif ($snid -eq 458) { $e2Node458 = $sn }
+    }
+    if ($null -eq $e2Node150 -or $null -eq $e2Node346 -or $null -eq $e2Node458) {
+        throw "q115_12d_mikoshi.scene Patch E2 structural assertion failed: missing node 150, 346, or 458."
+    }
+
+    function Remove-SceneNodeDestinations {
+        param($SceneNode, [int[]]$DropIds)
+        $removed = New-Object System.Collections.Generic.List[int]
+        foreach ($sock in @($SceneNode.Data.outputSockets)) {
+            $keptDsts = New-Object System.Collections.ArrayList
+            foreach ($dst in @($sock.destinations)) {
+                $did = [int]$dst.nodeId.id
+                if ($did -in $DropIds) {
+                    $removed.Add($did) | Out-Null
+                    continue
+                }
+                [void]$keptDsts.Add($dst)
+            }
+            $sock.destinations = @($keptDsts)
+        }
+        return $removed
+    }
+
+    $e2Rm150 = Remove-SceneNodeDestinations $e2Node150 @(816, 426)
+    if (($e2Rm150 -notcontains 816) -or ($e2Rm150 -notcontains 426)) {
+        throw "q115_12d_mikoshi.scene Patch E2 failed to detach [150] -> [816]/[426] (removed=$($e2Rm150 -join ','))."
+    }
+    $e2Rm346 = Remove-SceneNodeDestinations $e2Node346 @(3761)
+    if ($e2Rm346 -notcontains 3761) {
+        throw "q115_12d_mikoshi.scene Patch E2 failed to detach [346] -> [3761] (removed=$($e2Rm346 -join ','))."
+    }
+    $e2Node346KeptEvents = New-Object System.Collections.ArrayList
+    $e2Node346RemovedEvents = 0
+    foreach ($ev in @($e2Node346.Data.events)) {
+        $evType = [string]$ev.Data.'$type'
+        if ($evType -eq "scnPlaySkAnimEvent" -or $evType -eq "scneventsCameraParamsEvent") {
+            $e2Node346RemovedEvents++
+            continue
+        }
+        [void]$e2Node346KeptEvents.Add($ev)
+    }
+    $e2Node346.Data.events = @($e2Node346KeptEvents)
+    $e2Rm458 = Remove-SceneNodeDestinations $e2Node458 @(411, 553)
+    if (($e2Rm458 -notcontains 411) -or ($e2Rm458 -notcontains 553)) {
+        throw "q115_12d_mikoshi.scene Patch E2 failed to detach [458] -> [411]/[553] (removed=$($e2Rm458 -join ','))."
+    }
+
     # Normalize HandleId/HandleRefId DFS document order (WolvenKit ReferenceResolver requires definitions before refs)
     $normCp = Normalize-HandleOrder $cpObj $cpCtx.Handles
     $normAct1 = Normalize-HandleOrder $a1Obj $a1Ctx.Handles
@@ -3648,13 +3777,25 @@ try {
     $q203LegCutCosmos = New-CutControlNode $q203LegCtx
     $q203LegCutCosmosId = [int]$q203LegCutCosmos.Data.id
 
-    # Clear 1st-run cyberspace/escape facts in parallel once q203_legend [11] actually starts
+    # Clear 1st-run cyberspace/escape/choice facts in parallel once q203_legend [11] actually starts
     $q203ClearCyberspace = New-SetFactNode $q203LegCtx "edgerunners_q116_cyberspace_active" 0
     $q203ClearCyberspaceId = [int]$q203ClearCyberspace.Data.id
     $q203ClearEscape = New-SetFactNode $q203LegCtx "edgerunners_first_escape_phase" 0
     $q203ClearEscapeId = [int]$q203ClearEscape.Data.id
+    $q203ClearChoicePending = New-SetFactNode $q203LegCtx "edgerunners_mikoshi_choice_pending" 0
+    $q203ClearChoicePendingId = [int]$q203ClearChoicePending.Data.id
+    $q203ClearChoice = New-SetFactNode $q203LegCtx "edgerunners_mikoshi_choice" 0
+    $q203ClearChoiceId = [int]$q203ClearChoice.Data.id
+    $q203SetFirstDone = New-SetFactNode $q203LegCtx "edgerunners_mikoshi_first_done" 1
+    $q203SetFirstDoneId = [int]$q203SetFirstDone.Data.id
+    $q203ClearPossFact = New-SetFactNode $q203LegCtx "isPlayerPossessedByJohnny" 0
+    $q203ClearPossFactId = [int]$q203ClearPossFact.Data.id
     Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203Leg11 "Out" "Output") (Get-NodeSocket $q203LegCtx $q203ClearCyberspace "In" "Input")
     Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203ClearCyberspace "Out" "Output") (Get-NodeSocket $q203LegCtx $q203ClearEscape "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203ClearEscape "Out" "Output") (Get-NodeSocket $q203LegCtx $q203ClearChoicePending "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203ClearChoicePending "Out" "Output") (Get-NodeSocket $q203LegCtx $q203ClearChoice "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203ClearChoice "Out" "Output") (Get-NodeSocket $q203LegCtx $q203SetFirstDone "In" "Input")
+    Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203SetFirstDone "Out" "Output") (Get-NodeSocket $q203LegCtx $q203ClearPossFact "In" "Input")
 
     Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203Leg11 "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegPause "In" "Input")
     Connect-Sockets $q203LegCtx (Get-NodeSocket $q203LegCtx $q203Leg16 "Out" "Output") (Get-NodeSocket $q203LegCtx $q203LegPause "In" "Input")
@@ -3808,8 +3949,8 @@ try {
     $q204TierQData = New-StrDict; $q204TierQData['$type'] = "questSceneManagerNodeDefinition"; $q204TierQData["type"] = $q204TierWrap
     $q204UndoTierId = Add-SceneQuestNode $q204SCtx $q204TierQData @((New-SceneInputSocketId $q204UndoWalkId 0 1))
 
-    # 2) Restore HUD TierVisibility (HUDPreset.T3) -> tier
-    $q204HudType = New-StrDict; $q204HudType['$type'] = "questSetHUDEntryForcedVisibility_NodeType"; $q204HudType["hudEntryName"] = @(); $q204HudType["hudVisibilityPreset"] = New-SceneTdbid "HUDPreset.T3"; $q204HudType["skipAnimation"] = 0; $q204HudType["usePreset"] = 1; $q204HudType["visibility"] = "TierVisibility"
+    # 2) Restore HUD TierVisibility (HUDPreset.T5) -> tier
+    $q204HudType = New-StrDict; $q204HudType['$type'] = "questSetHUDEntryForcedVisibility_NodeType"; $q204HudType["hudEntryName"] = @(); $q204HudType["hudVisibilityPreset"] = New-SceneTdbid "HUDPreset.T5"; $q204HudType["skipAnimation"] = 0; $q204HudType["usePreset"] = 1; $q204HudType["visibility"] = "TierVisibility"
     $q204HudWrap = New-StrDict; $q204HudWrap["HandleId"] = (Alloc-SceneHandleId $q204SCtx); $q204HudWrap["Data"] = $q204HudType
     $q204HudQData = New-StrDict; $q204HudQData['$type'] = "questUIManagerNodeDefinition"; $q204HudQData["type"] = $q204HudWrap
     $q204UndoHudId = Add-SceneQuestNode $q204SCtx $q204HudQData @((New-SceneInputSocketId $q204UndoTierId 0 1))
@@ -3887,8 +4028,8 @@ try {
     $dadPhoneQData = New-StrDict; $dadPhoneQData['$type'] = "questUIManagerNodeDefinition"; $dadPhoneQData["type"] = $dadPhoneWrap
     $q204DadUndoPhoneId = Add-SceneQuestNode $q204DadSCtx $dadPhoneQData @((New-SceneInputSocketId $q204DadUndoTierId 0 1))
 
-    # 2a) HUDPreset.T3 (TierVisibility, usePreset=1) -> new_phone
-    $dadHudType = New-StrDict; $dadHudType['$type'] = "questSetHUDEntryForcedVisibility_NodeType"; $dadHudType["hudEntryName"] = @(); $dadHudType["hudVisibilityPreset"] = New-SceneTdbid "HUDPreset.T3"; $dadHudType["skipAnimation"] = 0; $dadHudType["usePreset"] = 1; $dadHudType["visibility"] = "TierVisibility"
+    # 2a) HUDPreset.T5 (TierVisibility, usePreset=1) -> new_phone
+    $dadHudType = New-StrDict; $dadHudType['$type'] = "questSetHUDEntryForcedVisibility_NodeType"; $dadHudType["hudEntryName"] = @(); $dadHudType["hudVisibilityPreset"] = New-SceneTdbid "HUDPreset.T5"; $dadHudType["skipAnimation"] = 0; $dadHudType["usePreset"] = 1; $dadHudType["visibility"] = "TierVisibility"
     $dadHudWrap = New-StrDict; $dadHudWrap["HandleId"] = (Alloc-SceneHandleId $q204DadSCtx); $dadHudWrap["Data"] = $dadHudType
     $dadHudQData = New-StrDict; $dadHudQData['$type'] = "questUIManagerNodeDefinition"; $dadHudQData["type"] = $dadHudWrap
     $q204DadUndoHudId = Add-SceneQuestNode $q204DadSCtx $dadHudQData @((New-SceneInputSocketId $q204DadUndoPhoneId 0 1))
@@ -3991,13 +4132,22 @@ try {
     $q204RebCut = New-CutControlNode $q204RebCtx
     $q204RebCutId = [int]$q204RebCut.Data.id
 
-    # Clear 1st-run cyberspace/escape facts in parallel once q204_reborn [0] actually starts
+    # Clear 1st-run cyberspace/escape/choice facts in parallel once q204_reborn [0] actually starts
     $q204ClearCyberspace = New-SetFactNode $q204RebCtx "edgerunners_q116_cyberspace_active" 0
     $q204ClearCyberspaceId = [int]$q204ClearCyberspace.Data.id
     $q204ClearEscape = New-SetFactNode $q204RebCtx "edgerunners_first_escape_phase" 0
     $q204ClearEscapeId = [int]$q204ClearEscape.Data.id
+    $q204ClearChoicePending = New-SetFactNode $q204RebCtx "edgerunners_mikoshi_choice_pending" 0
+    $q204ClearChoicePendingId = [int]$q204ClearChoicePending.Data.id
+    $q204ClearChoice = New-SetFactNode $q204RebCtx "edgerunners_mikoshi_choice" 0
+    $q204ClearChoiceId = [int]$q204ClearChoice.Data.id
+    $q204SetFirstDone = New-SetFactNode $q204RebCtx "edgerunners_mikoshi_first_done" 1
+    $q204SetFirstDoneId = [int]$q204SetFirstDone.Data.id
     Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204Reb0 "Out" "Output") (Get-NodeSocket $q204RebCtx $q204ClearCyberspace "In" "Input")
     Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204ClearCyberspace "Out" "Output") (Get-NodeSocket $q204RebCtx $q204ClearEscape "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204ClearEscape "Out" "Output") (Get-NodeSocket $q204RebCtx $q204ClearChoicePending "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204ClearChoicePending "Out" "Output") (Get-NodeSocket $q204RebCtx $q204ClearChoice "In" "Input")
+    Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204ClearChoice "Out" "Output") (Get-NodeSocket $q204RebCtx $q204SetFirstDone "In" "Input")
 
     # Entry taps: [0] (In1), [13] (BusStationIn), AND [33] (DadIn)
     Connect-Sockets $q204RebCtx (Get-NodeSocket $q204RebCtx $q204Reb0 "Out" "Output") (Get-NodeSocket $q204RebCtx $q204RebPause "In" "Input")
@@ -4017,7 +4167,8 @@ try {
     $q204RebRestoreChain = @(
         (New-SetTierNode $q204RebCtx "Tier1_FullGameplay" 0),
         (New-SetTier2WalkTypeNode $q204RebCtx "Normal"),
-        (New-SetHudVisibilityNode $q204RebCtx "HUDPreset.T3" @() 1 "TierVisibility"),
+        (New-SetHudVisibilityNode $q204RebCtx "HUDPreset.T5" @() 1 "TierVisibility"),
+        (New-SetHudVisibilityNode $q204RebCtx "0" @("root_top_left") 0 "TierVisibility"),
         (New-SetHudVisibilityNode $q204RebCtx "0" @("new_phone") 0 "TierVisibility"),
         (New-TimePauseNode $q204RebCtx 0 "q204_reborn"),
         (New-TimePauseNode $q204RebCtx 0 "q204_05_bus_station"),
@@ -4121,105 +4272,127 @@ try {
     Add-SubtitleEntry $q204DadSubDoc $q204DadOpt160Ruid $optOutText
 
     # -------------------------------------------------------------------------
-    # Patch K: q116_cyberspace.questphase (1st-Run Reaper Fight-Out -> Barrier #1/#2 -> Vanilla [55]/[56] Handoff)
+    # Patch K: q116_cyberspace.questphase (Option 2 Direct Skip -> Well/Bridge Choice -> Escape -> Direct [2]/[3] Handoff)
     # -------------------------------------------------------------------------
     $q116Obj = Get-Content -LiteralPath $CyberspaceJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $q116Ctx = Build-GraphContext $q116Obj
 
     $q116N9 = Get-NodeById $q116Ctx 9
-    $q116N4 = Get-NodeById $q116Ctx 4
-    $q116N42 = Get-NodeById $q116Ctx 42
-    $q116N55 = Get-NodeById $q116Ctx 55
-    $q116N56 = Get-NodeById $q116Ctx 56
-    if ($null -eq $q116N9 -or $null -eq $q116N4 -or $null -eq $q116N42 -or $null -eq $q116N55 -or $null -eq $q116N56) {
-        throw "q116_cyberspace.questphase structural assertion failed: missing nodes [9], [4], [42], [55], or [56]."
+    $q116N30 = Get-NodeById $q116Ctx 30
+    $q116N2 = Get-NodeById $q116Ctx 2
+    $q116N3 = Get-NodeById $q116Ctx 3
+    if ($null -eq $q116N9 -or $null -eq $q116N30 -or $null -eq $q116N2 -or $null -eq $q116N3) {
+        throw "q116_cyberspace.questphase structural assertion failed: missing nodes [9], [30], [2], or [3]."
     }
 
-    # Tap [9].Out (In2) -> cond(edgerunners_first_escape_phase == 1) -> SetFact(edgerunners_q116_cyberspace_active = 1)
+    # Splice [9].Out (In2) -> cond(edgerunners_first_escape_phase == 1)
+    #   False -> vanilla [30].In1 (preserves non-mod paths 100%)
+    #   True  -> bypass [30]/[11]/[4]/[46] completely (no Cyberspace TP, no locker gear strip, no premature replacer)
+    $q116N9Out = Get-NodeSocket $q116Ctx $q116N9 "Out" "Output"
+    $q116N9OrigDsts = Detach-SocketAll $q116Ctx $q116N9Out
+    if ($q116N9OrigDsts.Count -lt 1) {
+        throw "q116_cyberspace [9].Out expected >= 1 vanilla destination, found 0."
+    }
+
     $q116In9Gate = New-ConditionNode $q116Ctx "edgerunners_first_escape_phase" "Equal" 1
     $q116In9GateId = [int]$q116In9Gate.Data.id
-    $q116SetCyberspaceActive = New-SetFactNode $q116Ctx "edgerunners_q116_cyberspace_active" 1
-    $q116SetCyberspaceActiveId = [int]$q116SetCyberspaceActive.Data.id
-    Connect-Sockets $q116Ctx (Get-NodeSocket $q116Ctx $q116N9 "Out" "Output") (Get-NodeSocket $q116Ctx $q116In9Gate "In" "Input")
-    Connect-Sockets $q116Ctx (Get-NodeSocket $q116Ctx $q116In9Gate "True" "Output") (Get-NodeSocket $q116Ctx $q116SetCyberspaceActive "In" "Input")
-
-    function Build-Q116EscapeBranch {
-        param([PSCustomObject]$Ctx, $SceneNode, [string]$OutSockName, $VanillaTransferNode, [string]$BranchTag)
-        $outSock = Get-NodeSocket $Ctx $SceneNode $OutSockName "Output"
-        if ($null -eq $outSock) { throw "q116_cyberspace [4] missing output socket '$OutSockName'." }
-        $origDsts = Detach-SocketAll $Ctx $outSock
-        if ($origDsts.Count -lt 2) { throw "q116_cyberspace [4].$OutSockName expected >= 2 vanilla destinations, found $($origDsts.Count)." }
-
-        $gate = New-ConditionNode $Ctx "edgerunners_first_escape_phase" "Equal" 1
-        Connect-Sockets $Ctx $outSock (Get-NodeSocket $Ctx $gate "In" "Input")
-        foreach ($d in $origDsts) {
-            Connect-Sockets $Ctx (Get-NodeSocket $Ctx $gate "False" "Output") $d
-        }
-
-        $restoreGear = New-TransferItemsNode $Ctx $false "#q116_dvc_inventory_locker" $true ""
-        $unloadCyber = New-TogglePrefabVariantsNode $Ctx "#loc_mikoshi_cyberspace_devices" @("q116_05_mikoshi") 0
-        $unloadAudio = New-TogglePrefabVariantsNode $Ctx "#loc_ma_wat_kab_02_audio" @("emitter") 0
-        $loadPort = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower" @("mikoshi_port_bottom") 1
-        $loadSoloElev = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower_devices_nest" @("q115_solo_elevator") 1
-        $clearBlocker = New-TogglePrefabVariantsNode $Ctx "#q116_pr_mikoshi_new" @("smasher_first_door_blocker") 0
-
-        $setPhase2 = New-SetFactNode $Ctx "edgerunners_first_escape_phase" 2
-        $barrier1 = New-PauseFactNode $Ctx "edgerunners_first_escape_phase" "GreaterOrEqual" 3
-        $fadeIn = New-SetFadeInOutNode $Ctx 1 1.0 0 0 0 255
-        $checkpoint = New-CheckpointNode $Ctx "edgerunners_first_escape_$BranchTag"
-        $barrier2 = New-PauseFactNode $Ctx "edgerunners_first_escape_phase" "GreaterOrEqual" 6
-
-        $unloadPort = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower" @("mikoshi_port_bottom") 0
-        $restoreNormElev = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower_devices_nest" @("q115_normal_elevator") 1
-        $hideSoloElev = New-TogglePrefabVariantsNode $Ctx "#loc_arasaka_tower_devices_nest" @("q115_solo_elevator") 0
-        $handoffGear = New-TransferItemsNode $Ctx $true "" $false "#q116_dvc_inventory_locker"
-
-        $chain = @(
-            $restoreGear,
-            $unloadCyber,
-            $unloadAudio,
-            $loadPort,
-            $loadSoloElev,
-            $clearBlocker,
-            (New-SetTierNode $Ctx "Tier1_FullGameplay" 0),
-            (New-SetTier2WalkTypeNode $Ctx "Normal"),
-            (New-SetHudVisibilityNode $Ctx "HUDPreset.T3" @() 1 "TierVisibility"),
-            (New-RemoveAllRestrictionsNode $Ctx "default"),
-            (New-RemoveAllRestrictionsNode $Ctx "q115_solo_tower_lobby"),
-            (New-RemoveAllRestrictionsNode $Ctx "q116_cyberspace"),
-            (New-RemoveAllRestrictionsNode $Ctx "q116_05_mikoshi"),
-            (New-TimePauseNode $Ctx 0 "q116_cyberspace"),
-            (New-ContentTokenUnblockNode $Ctx),
-            (New-SetFactNode $Ctx "block_death_menu" 0),
-            (New-SetFactNode $Ctx "q115_solo_health_tick_fx" 0),
-            (New-SetFactNode $Ctx "edgerunners_reaper_death_credits" 0),
-            $setPhase2,
-            $barrier1,
-            $fadeIn,
-            $checkpoint,
-            $barrier2,
-            $unloadPort,
-            $restoreNormElev,
-            $hideSoloElev,
-            $handoffGear
-        )
-        $tailOut = Connect-LinearChain $Ctx (Get-NodeSocket $Ctx $gate "True" "Output") $chain
-        Connect-Sockets $Ctx $tailOut (Get-NodeSocket $Ctx $VanillaTransferNode "In" "Input")
-
-        return [PSCustomObject]@{
-            GateId = [int]$gate.Data.id
-            RestoreGearId = [int]$restoreGear.Data.id
-            SetPhase2Id = [int]$setPhase2.Data.id
-            Barrier1Id = [int]$barrier1.Data.id
-            FadeInId = [int]$fadeIn.Data.id
-            CheckpointId = [int]$checkpoint.Data.id
-            Barrier2Id = [int]$barrier2.Data.id
-            HandoffGearId = [int]$handoffGear.Data.id
-        }
+    Connect-Sockets $q116Ctx $q116N9Out (Get-NodeSocket $q116Ctx $q116In9Gate "In" "Input")
+    foreach ($d in $q116N9OrigDsts) {
+        Connect-Sockets $q116Ctx (Get-NodeSocket $q116Ctx $q116In9Gate "False" "Output") $d
     }
 
-    $q116Q203Meta = Build-Q116EscapeBranch $q116Ctx $q116N4 "q116_05_q203_out" $q116N55 "q203"
-    $q116Q204Meta = Build-Q116EscapeBranch $q116Ctx $q116N4 "q116_05_q204_out" $q116N56 "q204"
+    $q116PostFxOff = New-SetCyberspacePostFXNode $q116Ctx 0
+    $q116PostFxOffId = [int]$q116PostFxOff.Data.id
+    $q116HudBriefHide = New-SetHudVisibilityNode $q116Ctx "0" @("briefing_sequence_player") 0 "ForceHide"
+    $q116HudT5 = New-SetHudVisibilityNode $q116Ctx "HUDPreset.T5" @() 1 "TierVisibility"
+    $q116HudT5Id = [int]$q116HudT5.Data.id
+    $q116HudTopLeft = New-SetHudVisibilityNode $q116Ctx "0" @("root_top_left") 0 "TierVisibility"
+    $q116HudTopLeftId = [int]$q116HudTopLeft.Data.id
+    $q116ClearCyberActive = New-SetFactNode $q116Ctx "edgerunners_q116_cyberspace_active" 0
+    $q116FadeIn = New-SetFadeInOutNode $q116Ctx 1 0.5 0 0 0 255
+    $q116FadeInId = [int]$q116FadeIn.Data.id
+    $q116SetChoicePending = New-SetFactNode $q116Ctx "edgerunners_mikoshi_choice_pending" 1
+    $q116SetChoicePendingId = [int]$q116SetChoicePending.Data.id
+    $q116WaitChoice = New-PauseFactNode $q116Ctx "edgerunners_mikoshi_choice" "GreaterOrEqual" 1
+    $q116WaitChoiceId = [int]$q116WaitChoice.Data.id
+    $q116JackInSplit = New-ConditionNode $q116Ctx "edgerunners_mikoshi_choice" "Equal" 3
+    $q116JackInSplitId = [int]$q116JackInSplit.Data.id
+    $q116ChoiceSplit = New-ConditionNode $q116Ctx "edgerunners_mikoshi_choice" "Equal" 1
+    $q116ChoiceSplitId = [int]$q116ChoiceSplit.Data.id
+
+    $q116SkipChain = @(
+        $q116PostFxOff,
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_mikoshi_cyberspace_devices" @("q116_05_mikoshi") 0),
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_arasaka_tower" @("mikoshi_port_bottom") 1),
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_arasaka_tower_devices_nest" @("q115_solo_elevator") 1),
+        (New-TogglePrefabVariantsNode $q116Ctx "#q116_pr_mikoshi_new" @("smasher_first_door_blocker") 0),
+        (New-SetTierNode $q116Ctx "Tier1_FullGameplay" 0),
+        (New-SetTier2WalkTypeNode $q116Ctx "Normal"),
+        $q116HudBriefHide,
+        $q116HudT5,
+        $q116HudTopLeft,
+        (New-RemoveAllRestrictionsNode $q116Ctx "default"),
+        (New-RemoveAllRestrictionsNode $q116Ctx "q115_12d_mikoshi"),
+        (New-RemoveAllRestrictionsNode $q116Ctx "q115_solo_tower_lobby"),
+        (New-RemoveAllRestrictionsNode $q116Ctx "q116_cyberspace"),
+        (New-RemoveAllRestrictionsNode $q116Ctx "q116_05_mikoshi"),
+        (New-TimePauseNode $q116Ctx 0 "q116_cyberspace"),
+        (New-ContentTokenUnblockNode $q116Ctx),
+        (New-SetFactNode $q116Ctx "block_death_menu" 0),
+        (New-SetFactNode $q116Ctx "q115_solo_health_tick_fx" 0),
+        (New-SetFactNode $q116Ctx "edgerunners_reaper_death_credits" 0),
+        $q116ClearCyberActive,
+        $q116FadeIn,
+        $q116SetChoicePending,
+        $q116WaitChoice,
+        $q116JackInSplit
+    )
+    [void](Connect-LinearChain $q116Ctx (Get-NodeSocket $q116Ctx $q116In9Gate "True" "Output") $q116SkipChain)
+
+    # Branch 0 (edgerunners_mikoshi_choice == 3 -> Jack In -> full vanilla Cyberspace [30] -> [11] -> [4] -> [55]/[56] -> [2]/[3])
+    $q116JackInClearPoss = New-SetFactNode $q116Ctx "isPlayerPossessedByJohnny" 0
+    $q116JackInClearPossId = [int]$q116JackInClearPoss.Data.id
+    $q116JackInTail = Connect-LinearChain $q116Ctx (Get-NodeSocket $q116Ctx $q116JackInSplit "True" "Output") @(
+        (New-SetFadeInOutNode $q116Ctx 0 0.25 0 0 0 255),
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_mikoshi_cyberspace_devices" @("q116_05_mikoshi") 1),
+        $q116JackInClearPoss,
+        (New-SetFactNode $q116Ctx "edgerunners_q116_cyberspace_active" 1)
+    )
+    foreach ($d in $q116N9OrigDsts) {
+        Connect-Sockets $q116Ctx $q116JackInTail $d
+    }
+
+    # False (!= 3 -> 1=Leave as V | 2=Leave as Johnny) -> existing skip-escape split
+    Connect-Sockets $q116Ctx (Get-NodeSocket $q116Ctx $q116JackInSplit "False" "Output") (Get-NodeSocket $q116Ctx $q116ChoiceSplit "In" "Input")
+
+    # Branch 1 (edgerunners_mikoshi_choice == 1 -> Enter the Well / V -> [2] q203_out)
+    $q116Q203Barrier = New-PauseFactNode $q116Ctx "edgerunners_first_escape_phase" "GreaterOrEqual" 6
+    $q116Q203BarrierId = [int]$q116Q203Barrier.Data.id
+    $q116Q203Poss = New-SetPossesionNode $q116Ctx "Default"
+    $q116Q203PossId = [int]$q116Q203Poss.Data.id
+    $q116Q203ClearPoss = New-SetFactNode $q116Ctx "isPlayerPossessedByJohnny" 0
+    $q116Q203ClearPossId = [int]$q116Q203ClearPoss.Data.id
+    $q116Q203Tail = Connect-LinearChain $q116Ctx (Get-NodeSocket $q116Ctx $q116ChoiceSplit "True" "Output") @(
+        $q116Q203Barrier,
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_arasaka_tower" @("mikoshi_port_bottom") 0),
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_arasaka_tower_devices_nest" @("q115_normal_elevator") 1),
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_arasaka_tower_devices_nest" @("q115_solo_elevator") 0),
+        $q116Q203Poss,
+        $q116Q203ClearPoss
+    )
+    Connect-Sockets $q116Ctx $q116Q203Tail (Get-NodeSocket $q116Ctx $q116N2 "In" "Input")
+
+    # Branch 2 (edgerunners_mikoshi_choice != 1 -> Cross the Bridge / Johnny -> [3] q204_out)
+    $q116Q204Barrier = New-PauseFactNode $q116Ctx "edgerunners_first_escape_phase" "GreaterOrEqual" 6
+    $q116Q204BarrierId = [int]$q116Q204Barrier.Data.id
+    $q116Q204Tail = Connect-LinearChain $q116Ctx (Get-NodeSocket $q116Ctx $q116ChoiceSplit "False" "Output") @(
+        $q116Q204Barrier,
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_arasaka_tower" @("mikoshi_port_bottom") 0),
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_arasaka_tower_devices_nest" @("q115_normal_elevator") 1),
+        (New-TogglePrefabVariantsNode $q116Ctx "#loc_arasaka_tower_devices_nest" @("q115_solo_elevator") 0)
+    )
+    Connect-Sockets $q116Ctx $q116Q204Tail (Get-NodeSocket $q116Ctx $q116N3 "In" "Input")
+
     $normQ116 = Normalize-HandleOrder $q116Obj $q116Ctx.Handles
 
     # -------------------------------------------------------------------------
@@ -4674,12 +4847,13 @@ try {
     $cpHas106FaradayTrueToReset = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cpFaradayResetFactId }).Count -eq 1
     $cpHas106FaradayTrueToRearm = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cp106RearmId }).Count -eq 1
     $cpHas106FaradayTrueToNewPause = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $cpNewPauseId }).Count -eq 1
-    $cpHas106FaradayFalseTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 109 }).Count -eq 1
+    $cpHas106FaradayFalseToRearm = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq $cp106RearmId }).Count -eq 1
+    $cpHas106FaradayFalseTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106FaradayCondId -and $_.Src.SockName -eq "False" -and $_.Dst.NodeId -eq 109 }).Count -eq 0
     $cpHasRearmTo109 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq $cp106RearmId -and $_.Dst.NodeId -eq 109 }).Count -eq 1
     $cpHas33To91 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 33 -and $_.Src.SockName -eq "Q115 Final Boards" -and $_.Dst.NodeId -eq 91 }).Count -eq 1
     $cpHas91To56 = @($rtCpEdges | Where-Object { $_.Src.NodeId -eq 91 -and $_.Dst.NodeId -eq 56 -and $_.Dst.SockName -eq "Q115" }).Count -eq 1
-    if (-not ($cpHas0ToNewPause -and $cpHasNewPauseTo33 -and $cpHasNewPauseToRearm -and $cpHasRearmToNewPause -and $cpHas0ToFaradayPause -and $cpHasFaradayPauseToReset -and $cpHasFaradayResetToFade -and $cpHasFaradayFadeToSwitch -and $cpHasFaradaySwitchToPause -and $cpFaradaySwitchOk -and $cp106IsOr -and $cpHas106ToCond -and $cpHas106CondTrueTo33 -and $cpHas106CondTrueToRearm -and $cpHas106CondTrueToFaradayPause -and $cpHas106CondFalseToFaradayCond -and $cpHas106FaradayTrueToReset -and $cpHas106FaradayTrueToRearm -and $cpHas106FaradayTrueToNewPause -and $cpHas106FaradayFalseTo109 -and $cpHasRearmTo109 -and $cpHas33To91 -and $cpHas91To56)) {
-        throw "Round-trip cyberpunk2077.questphase verification failed (0->pause=$cpHas0ToNewPause, pause->33=$cpHasNewPauseTo33, pause->rearm=$cpHasNewPauseToRearm, rearm->pause=$cpHasRearmToNewPause, 0->fPause=$cpHas0ToFaradayPause, fPause->fReset=$cpHasFaradayPauseToReset, fReset->fFade=$cpHasFaradayResetToFade, fFade->fSwitch=$cpHasFaradayFadeToSwitch, fSwitch->fPause=$cpHasFaradaySwitchToPause, fSwitchOk=$cpFaradaySwitchOk, 106OR3=$cp106IsOr, 106->cond=$cpHas106ToCond, condT->33=$cpHas106CondTrueTo33, condT->rearm=$cpHas106CondTrueToRearm, condT->fPause=$cpHas106CondTrueToFaradayPause, condF->fCond=$cpHas106CondFalseToFaradayCond, fCondT->fReset=$cpHas106FaradayTrueToReset, fCondT->rearm=$cpHas106FaradayTrueToRearm, fCondT->newPause=$cpHas106FaradayTrueToNewPause, fCondF->109=$cpHas106FaradayFalseTo109, rearm->109=$cpHasRearmTo109, 33->91=$cpHas33To91, 91->56=$cpHas91To56)."
+    if (-not ($cpHas0ToNewPause -and $cpHasNewPauseTo33 -and $cpHasNewPauseToRearm -and $cpHasRearmToNewPause -and $cpHas0ToFaradayPause -and $cpHasFaradayPauseToReset -and $cpHasFaradayResetToFade -and $cpHasFaradayFadeToSwitch -and $cpHasFaradaySwitchToPause -and $cpFaradaySwitchOk -and $cp106IsOr -and $cpHas106ToCond -and $cpHas106CondTrueTo33 -and $cpHas106CondTrueToRearm -and $cpHas106CondTrueToFaradayPause -and $cpHas106CondFalseToFaradayCond -and $cpHas106FaradayTrueToReset -and $cpHas106FaradayTrueToRearm -and $cpHas106FaradayTrueToNewPause -and $cpHas106FaradayFalseToRearm -and $cpHas106FaradayFalseTo109 -and $cpHasRearmTo109 -and $cpHas33To91 -and $cpHas91To56)) {
+        throw "Round-trip cyberpunk2077.questphase verification failed (0->pause=$cpHas0ToNewPause, pause->33=$cpHasNewPauseTo33, pause->rearm=$cpHasNewPauseToRearm, rearm->pause=$cpHasRearmToNewPause, 0->fPause=$cpHas0ToFaradayPause, fPause->fReset=$cpHasFaradayPauseToReset, fReset->fFade=$cpHasFaradayResetToFade, fFade->fSwitch=$cpHasFaradayFadeToSwitch, fSwitch->fPause=$cpHasFaradaySwitchToPause, fSwitchOk=$cpFaradaySwitchOk, 106OR3=$cp106IsOr, 106->cond=$cpHas106ToCond, condT->33=$cpHas106CondTrueTo33, condT->rearm=$cpHas106CondTrueToRearm, condT->fPause=$cpHas106CondTrueToFaradayPause, condF->fCond=$cpHas106CondFalseToFaradayCond, fCondT->fReset=$cpHas106FaradayTrueToReset, fCondT->rearm=$cpHas106FaradayTrueToRearm, fCondT->newPause=$cpHas106FaradayTrueToNewPause, fCondF->rearm=$cpHas106FaradayFalseToRearm, fCondFNot109=$cpHas106FaradayFalseTo109, rearm->109=$cpHasRearmTo109, 33->91=$cpHas33To91, 91->56=$cpHas91To56)."
     }
 
     # Verify round-tripped Patch A1: act_1.questphase + embedded [161]
@@ -5011,7 +5185,7 @@ try {
             if ($mikFirstVis.Add($e.Dst.NodeId)) { $qMikFirst.Enqueue($e.Dst.NodeId) }
         }
     }
-    foreach ($reqFirstNode in @(1, 13, 14, $mikSetFirstDoneId, 11)) {
+    foreach ($reqFirstNode in @(1, 13, 14, $mikSetFirstDoneId, $mikClearPossId, $mikClearPossFactId, 11)) {
         if (-not $mikFirstVis.Contains($reqFirstNode)) {
             throw "Round-trip q115_solo_the_mikoshi Patch C2 first-run (True) BFS missing required node [$reqFirstNode]."
         }
@@ -5170,7 +5344,7 @@ try {
             }
         }
     }
-    foreach ($reqSceneNode in @(157, 170, 207, 540, 505, 3803)) {
+    foreach ($reqSceneNode in @(150, 157, 160, 161, 170, 207, 346, 458, 540, 505, 3803)) {
         if (-not $rtSceneIds.Contains($reqSceneNode)) {
             throw "Round-trip q115_12d_mikoshi.scene missing required node [$reqSceneNode]."
         }
@@ -5180,6 +5354,34 @@ try {
     }
     if (-not $rtNode157HasV2305) {
         throw "Round-trip q115_12d_mikoshi.scene node 157 missing preserved V dialog line 2305."
+    }
+    # Verify Patch E2: [150] !-> 816/426; [346] zero skanim/camera events, -> 201/152/476, !-> 3761; [458] !-> 411/553
+    $rtSceneMap = @{}
+    foreach ($sn in $rtSceneNodes) { $rtSceneMap[[int]$sn.Data.nodeId.id] = $sn }
+    function Get-SceneNodeDstIds($snObj) {
+        $ids = New-Object System.Collections.Generic.List[int]
+        foreach ($sk in @($snObj.Data.outputSockets)) {
+            foreach ($d in @($sk.destinations)) { $ids.Add([int]$d.nodeId.id) | Out-Null }
+        }
+        return @($ids)
+    }
+    $rt150Dsts = Get-SceneNodeDstIds $rtSceneMap[150]
+    if (($rt150Dsts -contains 816) -or ($rt150Dsts -contains 426)) {
+        throw "Round-trip q115_12d_mikoshi.scene Patch E2 failed: [150] still targets 816 or 426."
+    }
+    $rt346Dsts = Get-SceneNodeDstIds $rtSceneMap[346]
+    if (($rt346Dsts -contains 3761) -or ($rt346Dsts -notcontains 201) -or ($rt346Dsts -notcontains 152) -or ($rt346Dsts -notcontains 476)) {
+        throw "Round-trip q115_12d_mikoshi.scene Patch E2 failed: [346] destinations invalid ($($rt346Dsts -join ','))."
+    }
+    foreach ($ev346 in @($rtSceneMap[346].Data.events)) {
+        $t346 = [string]$ev346.Data.'$type'
+        if ($t346 -eq "scnPlaySkAnimEvent" -or $t346 -eq "scneventsCameraParamsEvent") {
+            throw "Round-trip q115_12d_mikoshi.scene Patch E2 failed: [346] still has forbidden event '$t346'."
+        }
+    }
+    $rt458Dsts = Get-SceneNodeDstIds $rtSceneMap[458]
+    if (($rt458Dsts -contains 411) -or ($rt458Dsts -contains 553)) {
+        throw "Round-trip q115_12d_mikoshi.scene Patch E2 failed: [458] still targets 411 or 553."
     }
 
     # --- Verify round-tripped Patch F: q203_05_afterlife.scene & subtitle ---
@@ -5280,7 +5482,7 @@ try {
                 $qt = $qd['$type']
                 if ($qt -eq "questFactsDBManagerNodeDefinition" -and $qd["type"]["Data"]["factName"] -eq "edgerunners_q204_opt_out") { $sawFact = $true }
                 if ($qt -eq "questGameManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questGameplayRestrictions_NodeType" -and $qd["type"]["Data"]["action"] -eq "RemoveAllRestrictions" -and $qd["type"]["Data"]["source"]['$value'] -eq "q204_ending") { $sawRestr = $true }
-                if ($qt -eq "questUIManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetHUDEntryForcedVisibility_NodeType" -and $qd["type"]["Data"]["hudVisibilityPreset"]['$value'] -eq "HUDPreset.T3" -and $qd["type"]["Data"]["visibility"] -eq "TierVisibility") { $sawHud = $true }
+                if ($qt -eq "questUIManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetHUDEntryForcedVisibility_NodeType" -and $qd["type"]["Data"]["hudVisibilityPreset"]['$value'] -eq "HUDPreset.T5" -and $qd["type"]["Data"]["visibility"] -eq "TierVisibility") { $sawHud = $true }
                 if ($qt -eq "questSceneManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetTier_NodeType" -and $qd["type"]["Data"]["tier"] -eq "Tier1_FullGameplay" -and [int]$qd["type"]["Data"]["forceEmptyHands"] -eq 0) { $sawTier1 = $true }
                 if ($qt -eq "questSceneManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetTier2Params_NodeType" -and $qd["type"]["Data"]["playerWalkType"] -eq "Normal") { $sawWalk = $true }
                 if ($qt -eq "questEventManagerNodeDefinition" -and $qd["managerName"] -eq "WardrobeManager" -and $qd["event"]["Data"]['$type'] -eq "DisableVisualOverride" -and [int]$qd["event"]["Data"]["blockReequipping"] -eq 0) { $sawWard = $true }
@@ -5370,7 +5572,7 @@ try {
                 [void]$dadRestrs.Add([string]$qd["type"]["Data"]["source"]['$value'])
             }
             if ($qt -eq "questUIManagerNodeDefinition" -and $qd["type"]["Data"]['$type'] -eq "questSetHUDEntryForcedVisibility_NodeType" -and $qd["type"]["Data"]["visibility"] -eq "TierVisibility") {
-                if ([int]$qd["type"]["Data"]["usePreset"] -eq 1 -and $qd["type"]["Data"]["hudVisibilityPreset"]['$value'] -eq "HUDPreset.T3") { $dadSawHud = $true }
+                if ([int]$qd["type"]["Data"]["usePreset"] -eq 1 -and $qd["type"]["Data"]["hudVisibilityPreset"]['$value'] -eq "HUDPreset.T5") { $dadSawHud = $true }
                 if ([int]$qd["type"]["Data"]["usePreset"] -eq 0) {
                     foreach ($he in @($qd["type"]["Data"]["hudEntryName"])) {
                         if ($he['$value'] -eq "new_phone") { $dadSawPhone = $true }
@@ -5602,7 +5804,7 @@ try {
                 if ($st -eq "questSetTier2Params_NodeType" -and $nObj.Data.type.Data.playerWalkType -eq "Normal") { $q204SawWalk = $true }
             }
             if ($nt -eq "questUIManagerNodeDefinition" -and $nObj.Data.type.Data.'$type' -eq "questSetHUDEntryForcedVisibility_NodeType" -and $nObj.Data.type.Data.visibility -eq "TierVisibility") {
-                if ([int]$nObj.Data.type.Data.usePreset -eq 1 -and $nObj.Data.type.Data.hudVisibilityPreset.'$value' -eq "HUDPreset.T3") { $q204SawHud = $true }
+                if ([int]$nObj.Data.type.Data.usePreset -eq 1 -and $nObj.Data.type.Data.hudVisibilityPreset.'$value' -eq "HUDPreset.T5") { $q204SawHud = $true }
                 if ([int]$nObj.Data.type.Data.usePreset -eq 0) {
                     foreach ($he in @($nObj.Data.type.Data.hudEntryName)) {
                         if ($he.'$value' -eq "new_phone") { $q204SawPhone = $true }
@@ -5732,45 +5934,95 @@ try {
         throw "Round-trip q204_reborn opt-out missing restore steps (tier1=$q204SawTier1, walk=$q204SawWalk, hud=$q204SawHud, phone=$q204SawPhone, crowd=$q204SawCrowd, nullArea=$q204SawNullArea, tokens=$q204SawTokens, colBounds=$q204SawColBounds, aptBounds=$q204SawAptBounds, time=$($q204TimeSrcs -join ','), restr=$($q204RestrSrcs -join ','))."
     }
 
-    # Verify Patch H2/I2 clear cyberspace_active=0 + first_escape_phase=0 on entry
-    $q203ClearOk = (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq 11 -and $_.Dst.NodeId -eq $q203ClearCyberspaceId }).Count -eq 1) -and (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203ClearCyberspaceId -and $_.Dst.NodeId -eq $q203ClearEscapeId }).Count -eq 1)
-    $q204ClearOk = (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq 0 -and $_.Dst.NodeId -eq $q204ClearCyberspaceId }).Count -eq 1) -and (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $q204ClearCyberspaceId -and $_.Dst.NodeId -eq $q204ClearEscapeId }).Count -eq 1)
+    # Verify Patch H2/I2 clear cyberspace_active=0 + first_escape_phase=0 + choice_pending=0 + choice=0 -> first_done=1 on entry
+    $q203ClearOk = (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq 11 -and $_.Dst.NodeId -eq $q203ClearCyberspaceId }).Count -eq 1) `
+        -and (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203ClearCyberspaceId -and $_.Dst.NodeId -eq $q203ClearEscapeId }).Count -eq 1) `
+        -and (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203ClearEscapeId -and $_.Dst.NodeId -eq $q203ClearChoicePendingId }).Count -eq 1) `
+        -and (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203ClearChoicePendingId -and $_.Dst.NodeId -eq $q203ClearChoiceId }).Count -eq 1) `
+        -and (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203ClearChoiceId -and $_.Dst.NodeId -eq $q203SetFirstDoneId }).Count -eq 1) `
+        -and (@($rtQ203LegEdges | Where-Object { $_.Src.NodeId -eq $q203SetFirstDoneId -and $_.Dst.NodeId -eq $q203ClearPossFactId }).Count -eq 1)
+    $q204ClearOk = (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq 0 -and $_.Dst.NodeId -eq $q204ClearCyberspaceId }).Count -eq 1) `
+        -and (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $q204ClearCyberspaceId -and $_.Dst.NodeId -eq $q204ClearEscapeId }).Count -eq 1) `
+        -and (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $q204ClearEscapeId -and $_.Dst.NodeId -eq $q204ClearChoicePendingId }).Count -eq 1) `
+        -and (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $q204ClearChoicePendingId -and $_.Dst.NodeId -eq $q204ClearChoiceId }).Count -eq 1) `
+        -and (@($rtQ204RebEdges | Where-Object { $_.Src.NodeId -eq $q204ClearChoiceId -and $_.Dst.NodeId -eq $q204SetFirstDoneId }).Count -eq 1)
     if (-not ($q203ClearOk -and $q204ClearOk)) {
-        throw "Round-trip Patch H2/I2 cyberspace/escape clear verification failed (q203=$q203ClearOk, q204=$q204ClearOk)."
+        throw "Round-trip Patch H2/I2 cyberspace/escape/choice/first_done clear verification failed (q203=$q203ClearOk, q204=$q204ClearOk)."
     }
 
-    # --- Verify round-tripped Patch K: q116_cyberspace.questphase ---
+    # --- Verify round-tripped Patch K: q116_cyberspace.questphase (3-Option Prompt: Jack In / Leave as Johnny / Leave as V) ---
     $rtQ116Raw = Get-Content -LiteralPath (Join-Path $rtSer "q116_cyberspace.questphase.json") -Raw -Encoding UTF8
     $rtQ116Obj = $rtQ116Raw | ConvertFrom-Json
     $rtQ116Ctx = Build-GraphContext $rtQ116Obj
     $rtQ116Edges = Build-ResolvedEdgeList $rtQ116Obj
-    $q116In9Ok = (@($rtQ116Edges | Where-Object { $_.Src.NodeId -eq 9 -and $_.Dst.NodeId -eq $q116In9GateId }).Count -eq 1) -and (@($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $q116In9GateId -and $_.Src.SockName -eq "True" -and $_.Dst.NodeId -eq $q116SetCyberspaceActiveId }).Count -eq 1)
-    if (-not $q116In9Ok) { throw "Round-trip q116_cyberspace [9] gated cyberspace_active=1 failed." }
+    $q116In9Ok = (@($rtQ116Edges | Where-Object { $_.Src.NodeId -eq 9 -and $_.Dst.NodeId -eq $q116In9GateId }).Count -eq 1)
+    $q116FalseDsts = @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $q116In9GateId -and $_.Src.SockName -eq "False" } | ForEach-Object { $_.Dst.NodeId })
+    if (-not $q116In9Ok -or ($q116FalseDsts -notcontains 30)) {
+        throw "Round-trip q116_cyberspace [9].Out -> Gate -> False:[30] failed (in9=$q116In9Ok, falseDsts=$($q116FalseDsts -join ','))."
+    }
 
-    foreach ($bSpec in @(
-        @{ Name = "Q203"; Meta = $q116Q203Meta; VanillaXfer = 55; ExitNode = 2 },
-        @{ Name = "Q204"; Meta = $q116Q204Meta; VanillaXfer = 56; ExitNode = 3 }
-    )) {
-        $m = $bSpec.Meta
-        $falseDsts = @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $m.GateId -and $_.Src.SockName -eq "False" } | ForEach-Object { $_.Dst.NodeId } | Sort-Object)
-        if (($falseDsts -notcontains 42) -or ($falseDsts -notcontains $bSpec.VanillaXfer)) {
-            throw "Round-trip q116_cyberspace $($bSpec.Name) False branch missing vanilla [42] or [$($bSpec.VanillaXfer)]."
+    # 1) Shared prefix BFS from q116In9Gate.True stopping at q116JackInSplit
+    $visPrefix = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qqPrefix = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $q116In9GateId -and $_.Src.SockName -eq "True" })) {
+        if ($visPrefix.Add($e.Dst.NodeId)) { $qqPrefix.Enqueue($e.Dst.NodeId) }
+    }
+    while ($qqPrefix.Count -gt 0) {
+        $cur = $qqPrefix.Dequeue()
+        if ($cur -eq $q116JackInSplitId) { continue }
+        foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($visPrefix.Add($e.Dst.NodeId)) { $qqPrefix.Enqueue($e.Dst.NodeId) }
         }
-        $vis = New-Object 'System.Collections.Generic.HashSet[int]'
-        $qq = New-Object System.Collections.Generic.Queue[int]
-        foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $m.GateId -and $_.Src.SockName -eq "True" })) {
-            if ($vis.Add($e.Dst.NodeId)) { $qq.Enqueue($e.Dst.NodeId) }
+    }
+    foreach ($reqN in @($q116PostFxOffId, $q116HudT5Id, $q116HudTopLeftId, $q116FadeInId, $q116SetChoicePendingId, $q116WaitChoiceId, $q116JackInSplitId)) {
+        if (-not $visPrefix.Contains($reqN)) {
+            throw "Round-trip q116_cyberspace prefix BFS missing node [$reqN]."
         }
-        while ($qq.Count -gt 0) {
-            $cur = $qq.Dequeue()
-            foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $cur })) {
-                if ($vis.Add($e.Dst.NodeId)) { $qq.Enqueue($e.Dst.NodeId) }
-            }
+    }
+
+    # 2) Jack In branch BFS (q116JackInSplit.True -> vanilla [30], [55], [56], [2], [3], NOT Barrier #2)
+    $visJackIn = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qqJackIn = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $q116JackInSplitId -and $_.Src.SockName -eq "True" })) {
+        if ($visJackIn.Add($e.Dst.NodeId)) { $qqJackIn.Enqueue($e.Dst.NodeId) }
+    }
+    while ($qqJackIn.Count -gt 0) {
+        $cur = $qqJackIn.Dequeue()
+        foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($visJackIn.Add($e.Dst.NodeId)) { $qqJackIn.Enqueue($e.Dst.NodeId) }
         }
-        foreach ($reqN in @($m.RestoreGearId, $m.SetPhase2Id, $m.Barrier1Id, $m.FadeInId, $m.CheckpointId, $m.Barrier2Id, $m.HandoffGearId, $bSpec.VanillaXfer, $bSpec.ExitNode)) {
-            if (-not $vis.Contains($reqN)) {
-                throw "Round-trip q116_cyberspace $($bSpec.Name) True branch BFS missing node [$reqN]."
-            }
+    }
+    foreach ($reqN in @($q116JackInClearPossId, 30, 55, 56, 2, 3)) {
+        if (-not $visJackIn.Contains($reqN)) {
+            throw "Round-trip q116_cyberspace JackIn True branch BFS missing vanilla node [$reqN]."
+        }
+    }
+    foreach ($forbidN in @($q116Q203BarrierId, $q116Q204BarrierId)) {
+        if ($visJackIn.Contains($forbidN)) {
+            throw "Round-trip q116_cyberspace JackIn True branch must not hit skip Barrier [$forbidN]!"
+        }
+    }
+
+    # 3) Leave as V / Leave as Johnny branch BFS (q116JackInSplit.False -> ChoiceSplit -> Barrier #2 -> [2]/[3], NOT [30]/[55]/[56])
+    $visSkip = New-Object 'System.Collections.Generic.HashSet[int]'
+    $qqSkip = New-Object System.Collections.Generic.Queue[int]
+    foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $q116JackInSplitId -and $_.Src.SockName -eq "False" })) {
+        if ($visSkip.Add($e.Dst.NodeId)) { $qqSkip.Enqueue($e.Dst.NodeId) }
+    }
+    while ($qqSkip.Count -gt 0) {
+        $cur = $qqSkip.Dequeue()
+        foreach ($e in @($rtQ116Edges | Where-Object { $_.Src.NodeId -eq $cur })) {
+            if ($visSkip.Add($e.Dst.NodeId)) { $qqSkip.Enqueue($e.Dst.NodeId) }
+        }
+    }
+    foreach ($reqN in @($q116ChoiceSplitId, $q116Q203BarrierId, $q116Q203PossId, $q116Q203ClearPossId, 2, $q116Q204BarrierId, 3)) {
+        if (-not $visSkip.Contains($reqN)) {
+            throw "Round-trip q116_cyberspace Skip False branch BFS missing node [$reqN]."
+        }
+    }
+    foreach ($forbidN in @(30, 55, 56)) {
+        if ($visSkip.Contains($forbidN)) {
+            throw "Round-trip q116_cyberspace Skip False branch must bypass vanilla node [$forbidN]!"
         }
     }
 

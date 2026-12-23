@@ -355,6 +355,31 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_mikoshiObjectiveMappinID: NewMappinID;
   private let m_hasMikoshiObjectiveMappin: Bool;
   private let m_mikoshiObjectiveMappinMode: Int32;
+  private let m_mikoshiDoorPinID: NewMappinID;
+  private let m_hasMikoshiDoorPin: Bool;
+  private let m_mikoshiVanPinID: NewMappinID;
+  private let m_hasMikoshiVanPin: Bool;
+  private let m_mikoshiVanRequestID: Uint32;
+  private let m_mikoshiVan: wref<VehicleObject>;
+  private let m_mikoshiVanID: EntityID;
+  private let m_mikoshiVanEscapePending: Bool;
+  private let m_mikoshiVanIsFirstRun: Bool;
+  private let m_mikoshiVanMounted: Bool;
+  private let m_mikoshiVanWaitStartSimTime: Float;
+  private let m_mikoshiVanMountedStartSimTime: Float;
+  private let m_ozobAptRaidPromoted: Bool;
+  private let m_ozobAptRaidTriggeredThisVisit: Bool;
+  private let m_aptRaidIsOzobTriggered: Bool;
+  private let m_repeatRaidOp55n1SettlePending: Bool;
+  private let m_maineSkipDiagLogged: Bool;
+  private let m_h10BoxingBotRequestID: Uint32;
+  private let m_h10BoxingBot: wref<NPCPuppet>;
+  private let m_h10BoxingBotID: EntityID;
+  private let m_h10BoxingPadPos: Vector4;
+  private let m_h10BoxingPadYaw: Float;
+  private let m_h10BoxingSparActive: Bool;
+  private let m_h10BoxingMatchEndSimTime: Float;
+  private let m_h10DeskPillsLastUseSimTime: Float;
   private let m_lastJohnnyQuestSweepSimTime: Float;
   private let m_lastApartmentTier1PushSimTime: Float;
 
@@ -571,6 +596,26 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_firstEscapeLobbyWaveSpawned = false;
     this.m_hasMikoshiObjectiveMappin = false;
     this.m_mikoshiObjectiveMappinMode = 0;
+    this.m_hasMikoshiDoorPin = false;
+    this.m_hasMikoshiVanPin = false;
+    this.m_mikoshiVanRequestID = 0u;
+    this.m_mikoshiVan = null;
+    this.m_mikoshiVanEscapePending = false;
+    this.m_mikoshiVanIsFirstRun = false;
+    this.m_mikoshiVanMounted = false;
+    this.m_mikoshiVanWaitStartSimTime = 0.0;
+    this.m_mikoshiVanMountedStartSimTime = 0.0;
+    this.m_ozobAptRaidPromoted = false;
+    this.m_ozobAptRaidTriggeredThisVisit = false;
+    this.m_aptRaidIsOzobTriggered = false;
+    this.m_repeatRaidOp55n1SettlePending = false;
+    this.m_maineSkipDiagLogged = false;
+    this.m_h10BoxingBotRequestID = 0u;
+    this.m_h10BoxingBot = null;
+    this.m_h10BoxingPadYaw = 0.0;
+    this.m_h10BoxingSparActive = false;
+    this.m_h10BoxingMatchEndSimTime = -999.0;
+    this.m_h10DeskPillsLastUseSimTime = -999.0;
     this.m_lastJohnnyQuestSweepSimTime = -999.0;
     this.m_lastApartmentTier1PushSimTime = -999.0;
     this.m_lastReaperLaunchSimTime = -999.0;
@@ -634,6 +679,24 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_hasLastVendorShopPos = false;
     this.m_lastVendorShopPos = Vector4(0.0, 0.0, 0.0, 1.0);
     this.ClearMikoshiObjectivePin();
+    let emptyVanIDOnDetach: EntityID;
+    this.m_mikoshiVanRequestID = 0u;
+    this.m_mikoshiVan = null;
+    this.m_mikoshiVanID = emptyVanIDOnDetach;
+    this.m_mikoshiVanEscapePending = false;
+    this.m_mikoshiVanIsFirstRun = false;
+    this.m_mikoshiVanMounted = false;
+    this.m_mikoshiVanWaitStartSimTime = 0.0;
+    this.m_mikoshiVanMountedStartSimTime = 0.0;
+    this.m_ozobAptRaidPromoted = false;
+    this.m_ozobAptRaidTriggeredThisVisit = false;
+    this.m_aptRaidIsOzobTriggered = false;
+    this.m_repeatRaidOp55n1SettlePending = false;
+    this.DespawnH10BoxingBot();
+    this.ClearScrollableDialogHub(207607);
+    this.ClearScrollableDialogHub(207608);
+    this.ClearScrollableDialogHub(207609);
+    this.m_h10DeskPillsLastUseSimTime = -999.0;
     this.StopMikoshiMusicIfPlaying(this.GetGameInstance());
     this.CleanupAllEncounters();
     let qsDetach: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
@@ -654,6 +717,29 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearOzobHangoutPrompt();
     this.ClearScrollableDialogHub(0);
     this.ClearMikoshiObjectivePin();
+    let emptyVanIDOnRestore: EntityID;
+    this.m_mikoshiVanRequestID = 0u;
+    this.m_mikoshiVan = null;
+    this.m_mikoshiVanID = emptyVanIDOnRestore;
+    this.m_mikoshiVanEscapePending = false;
+    this.m_mikoshiVanIsFirstRun = false;
+    this.m_mikoshiVanMounted = false;
+    this.m_mikoshiVanWaitStartSimTime = 0.0;
+    this.m_mikoshiVanMountedStartSimTime = 0.0;
+    this.m_ozobAptRaidPromoted = false;
+    this.m_ozobAptRaidTriggeredThisVisit = false;
+    this.m_aptRaidIsOzobTriggered = false;
+    this.m_repeatRaidOp55n1SettlePending = false;
+    let emptyBoxIDOnRestore: EntityID;
+    this.m_h10BoxingBotRequestID = 0u;
+    this.m_h10BoxingBot = null;
+    this.m_h10BoxingBotID = emptyBoxIDOnRestore;
+    this.m_h10BoxingSparActive = false;
+    this.m_h10BoxingMatchEndSimTime = -999.0;
+    this.m_h10DeskPillsLastUseSimTime = -999.0;
+    this.ClearScrollableDialogHub(207607);
+    this.ClearScrollableDialogHub(207608);
+    this.ClearScrollableDialogHub(207609);
     this.m_firstEscapeSettleStartSimTime = -1.0;
     this.m_firstEscapeNestWaveSpawned = false;
     this.m_firstEscapeLobbyWaveSpawned = false;
@@ -740,11 +826,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let plazaComplete: Bool = plazaResolved == 1 || (smasherAttempted == 1 && smasherDefeated == 1);
     let kiwiApologySent: Int32 = qs.GetFact(EdgerunnersFacts.PostTestKiwiApologySent());
+    let scavTestDone: Int32 = qs.GetFact(EdgerunnersFacts.ScavTestDone());
 
     if plazaComplete || (davidDead == 1 && smasherAttempted == 0) || questFailed == 1 {
       desiredKind = 0;
     } else if kiwiUnlocked && honeypot == 0 && kiwiFailed == 0 && davidDead == 0 && smasherAttempted == 0 && !this.IsPlayerInAfterlife() {
       desiredKind = 4;
+    } else if honeypot == 1 && scavTestDone == 0 && kiwiFailed == 0 && gauntletCleared == 0 && kiwiApologySent == 0 && !plazaComplete && davidDead == 0 && smasherAttempted == 0 {
+      desiredKind = 5;
     } else if (gauntletCleared == 1 || extOutcome == 1 || extOutcome == 2 || kiwiApologySent == 1 || this.m_corpoPlazaNeedsRespawn)
       && davidDead == 0
       && (smasherAttempted == 0 || this.m_corpoPlazaNeedsRespawn)
@@ -801,12 +890,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       if this.m_lucyApartmentSpawned && qs.GetFact(EdgerunnersFacts.LucyPsychoFailed()) == 0 && qs.GetFact(EdgerunnersFacts.LucyDead()) == 0 {
         this.CleanupLucyApartmentEncounter();
-      } else if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0 || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0 {
-        this.CleanupLucyApartmentEncounter();
       }
     }
 
-    // Sync pre-Afterlife All Foods Rebecca Fake Cyberpsycho Sighting pin & cleanup on eligibility exit.
+    // Sync All Foods Rebecca Fake Cyberpsycho Sighting pin & cleanup on eligibility exit.
     let rebeccaEligible: Bool = this.IsRebeccaAllFoodsEligible();
     if rebeccaEligible {
       if qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 0 {
@@ -821,8 +908,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.UnregisterRebeccaAllFoodsMappin();
       }
       if this.m_rebeccaAllFoodsSpawned && qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 0 {
-        this.CleanupRebeccaAllFoodsEncounter();
-      } else if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0 || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0 {
         this.CleanupRebeccaAllFoodsEncounter();
       }
     }
@@ -897,6 +982,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.RegisterActWaypointMappin(2, "Corpo Plaza", EdgerunnersConfig.CorpoPlazaCenterPosition());
       } else if desiredKind == 4 {
         this.RegisterActWaypointMappin(4, "Afterlife", EdgerunnersConfig.AfterlifeFrontEntrancePosition());
+      } else if desiredKind == 5 {
+        this.RegisterActWaypointMappin(5, "Pickup some VR headsets", EdgerunnersConfig.WatsonScavAmbushAnchorPosition());
       }
     }
     this.EnsureMonitorRunning();
@@ -1012,9 +1099,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     stateSys.MarkDavidQuestStarted();
     this.CleanupConstructionSiteEncounter();
     this.CleanupRevengeAmbushEncounter();
-    this.CleanupMainePsychoEncounter();
-    this.CleanupLucyApartmentEncounter();
-    this.CleanupRebeccaAllFoodsEncounter();
     this.CleanupApartmentRaidEncounter();
     this.m_reginaOpeningSmsCooldownTicks = 0;
     this.ClearAfterlifeKiwiPrompt();
@@ -1023,9 +1107,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ActivateEdgerunnersJournalQuest();
     if passedInt {
       stateSys.RecordHoneypotExposed(true);
-      if IsDefined(fb) {
-        fb.ShowWarningBanner("9 INT BREACH — SCAV AMBUSH PINGED IN LITTLE CHINA", 5.5, SimpleMessageType.Neutral, true);
-      }
       this.EnsureMonitorRunning();
     } else {
       stateSys.RecordKiwiBreachFailed();
@@ -2152,6 +2233,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if this.TryHandleScavAmbushSpawnFinished(requestResult) {
         return true;
       }
+      if this.TryHandleH10BoxingBotSpawnFinished(requestResult) {
+        return true;
+      }
       return this.TryHandleAptRaidSpawnFinished(requestResult);
     }
     let pending: ref<EdgerunnersPendingWaveSpawn> = this.m_pendingWaveRequests[idx];
@@ -2456,6 +2540,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   public func TryHandleWaveDespawnCallback(entityID: EntityID) -> Bool {
+    if this.TryHandleH10BoxingBotDespawn(entityID) {
+      return true;
+    }
     let i: Int32 = 0;
     while i < ArraySize(this.m_waveEnemies) {
       if IsDefined(this.m_waveEnemies[i]) && Equals(this.m_waveEnemies[i].entityID, entityID) {
@@ -3127,12 +3214,33 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if this.m_mikoshiMusicPlaying {
       keepRunning = true;
     }
+    if IsDefined(qs) && IsDefined(player)
+      && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0
+      && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 0
+      && qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) == 0 {
+      let fbSnap: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+      if IsDefined(fbSnap) {
+        fbSnap.SnapshotPlayerWeaponLoadout(player);
+      }
+    }
+    this.TickMikoshiVanEscape(gi, qs, player);
+    if this.m_repeatRaidOp55n1SettlePending {
+      if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.ReaperRaidExtractDone()) >= 2 {
+        this.m_repeatRaidOp55n1SettlePending = false;
+        this.RespawnNocturneOp55N1AfterRepeatRaid(gi, qs, false);
+      } else {
+        keepRunning = true;
+      }
+    }
     this.TickMikoshiGuards(gi, qs, player);
     if this.m_mikoshiGuardsSpawnedThisVisit
       || ArraySize(this.m_pendingMikoshiGuardRequests) > 0
       || ArraySize(this.m_mikoshiGuards) > 0
+      || this.m_mikoshiVanEscapePending
+      || this.m_h10BoxingSparActive
       || qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1
       || qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 1
+      || qs.GetFact(EdgerunnersFacts.MikoshiChoicePending()) >= 1
       || qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) >= 1 {
       keepRunning = true;
     }
@@ -3327,6 +3435,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func TickMikoshiGuards(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
+    if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.MikoshiChoicePending()) == 1 && qs.GetFact(EdgerunnersFacts.MikoshiChoice()) == 0 {
+      this.ClearScrollableDialogHub(207604);
+      this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
+      this.ShowMikoshiChoicePrompt();
+      return;
+    }
+    this.ClearScrollableDialogHub(207608);
     let firstEscPhase: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) : 0;
     if firstEscPhase >= 2 && firstEscPhase <= 5 {
       this.TickMikoshiFirstEscape(gi, qs, player, firstEscPhase);
@@ -3335,6 +3451,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if firstEscPhase == 1 || firstEscPhase >= 6 {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
       this.ClearMikoshiObjectivePin();
       return;
     }
@@ -3446,18 +3563,33 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func ClearMikoshiObjectivePin() -> Void {
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
     if this.m_hasMikoshiObjectiveMappin {
-      let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
       if IsDefined(ms) {
         ms.UnregisterMappin(this.m_mikoshiObjectiveMappinID);
       }
       this.m_hasMikoshiObjectiveMappin = false;
-      this.m_mikoshiObjectiveMappinMode = 0;
     }
+    if this.m_hasMikoshiDoorPin {
+      if IsDefined(ms) {
+        ms.UnregisterMappin(this.m_mikoshiDoorPinID);
+      }
+      this.m_hasMikoshiDoorPin = false;
+    }
+    if this.m_hasMikoshiVanPin {
+      if IsDefined(ms) {
+        ms.UnregisterMappin(this.m_mikoshiVanPinID);
+      }
+      this.m_hasMikoshiVanPin = false;
+    }
+    this.m_mikoshiObjectiveMappinMode = 0;
   }
 
   private func EnsureMikoshiObjectivePin(gi: GameInstance, mode: Int32) -> Void {
-    if this.m_hasMikoshiObjectiveMappin && this.m_mikoshiObjectiveMappinMode == mode {
+    if mode == 1 && this.m_hasMikoshiDoorPin && this.m_hasMikoshiVanPin && this.m_mikoshiObjectiveMappinMode == 1 {
+      return;
+    }
+    if mode != 1 && this.m_hasMikoshiObjectiveMappin && this.m_mikoshiObjectiveMappinMode == mode {
       return;
     }
     this.ClearMikoshiObjectivePin();
@@ -3465,49 +3597,109 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(ms) {
       return;
     }
+    if mode == 1 {
+      let doorData: MappinData;
+      doorData.mappinType = t"Mappins.DefaultStaticMappin";
+      doorData.variant = gamedataMappinVariant.DefaultQuestVariant;
+      doorData.visibleThroughWalls = true;
+      doorData.scriptData = EdgerunnersWorldPinData.Create("SERVICE EXIT — OUTSIDE", false, false, true);
+      let doorPos: Vector4 = EdgerunnersConfig.MikoshiEscapeDoorPosition();
+      doorPos.Z += 1.5;
+      this.m_mikoshiDoorPinID = ms.RegisterMappin(doorData, doorPos);
+      this.m_hasMikoshiDoorPin = true;
+
+      let vanData: MappinData;
+      vanData.mappinType = t"Mappins.DefaultStaticMappin";
+      vanData.variant = gamedataMappinVariant.DefaultQuestVariant;
+      vanData.visibleThroughWalls = true;
+      vanData.scriptData = EdgerunnersWorldPinData.Create("ARASAKA VAN — ESCAPE", false, false, true);
+      let vanPos: Vector4 = EdgerunnersConfig.MikoshiEscapeVanPosition();
+      vanPos.Z += 1.5;
+      this.m_mikoshiVanPinID = ms.RegisterMappin(vanData, vanPos);
+      this.m_hasMikoshiVanPin = true;
+      this.m_mikoshiObjectiveMappinMode = 1;
+      return;
+    }
     let data: MappinData;
     data.mappinType = t"Mappins.DefaultStaticMappin";
     data.variant = gamedataMappinVariant.DefaultQuestVariant;
     data.visibleThroughWalls = true;
-    let targetPos: Vector4;
-    if mode == 1 {
-      data.scriptData = EdgerunnersWorldPinData.Create("SERVICE LIFT — TO LOBBY", false, false, true);
-      targetPos = EdgerunnersConfig.MikoshiNestBaseLiftPosition();
-      targetPos.Z += 1.5;
-    } else {
-      data.scriptData = EdgerunnersWorldPinData.Create("ESCAPE ARASAKA TOWER", false, false, true);
-      targetPos = EdgerunnersConfig.ArasakaFrontDoorPinPosition();
-      targetPos.Z += 1.5;
-    }
+    data.scriptData = EdgerunnersWorldPinData.Create("ESCAPE ARASAKA TOWER", false, false, true);
+    let targetPos: Vector4 = EdgerunnersConfig.ArasakaFrontDoorPinPosition();
+    targetPos.Z += 1.5;
     this.m_mikoshiObjectiveMappinID = ms.RegisterMappin(data, targetPos);
     this.m_hasMikoshiObjectiveMappin = true;
     this.m_mikoshiObjectiveMappinMode = mode;
   }
 
-  private func UpdateNestElevatorPromptAndPin(gi: GameInstance, vPos: Vector4) -> Void {
+  private func EnsureMikoshiCombatUnlocked(gi: GameInstance, player: ref<GameObject>, force: Bool) -> Void {
+    if !GameInstance.IsValid(gi) || !IsDefined(player) {
+      return;
+    }
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    if !IsDefined(playerPuppet) {
+      return;
+    }
+    if !force {
+      if VehicleComponent.IsMountedToVehicle(gi, player) {
+        return;
+      }
+      if PlayerPuppet.GetSceneTier(playerPuppet) != 2 {
+        return;
+      }
+    }
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) {
+      fb.StripEpilogueRestrictions();
+      fb.ForceSceneTier1FullGameplay(player);
+      fb.RestoreFullHudVisibility(gi, true);
+    }
+    EdgerunnersMortalitySystem.SweepWeaponBlockingRestrictions(gi, player, "MikoshiEscape");
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.Tier2Locomotion", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.Tier2LocomotionSlow", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.Tier2LocomotionFast", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"GameplayRestriction.DriverCombatFirearms", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"BaseStatusEffect.JohnnySicknessLow", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"BaseStatusEffect.JohnnySicknessMedium", 999u);
+    StatusEffectHelper.RemoveStatusEffect(player, t"BaseStatusEffect.BreathingSick", 999u);
+  }
+
+  private func UpdateMikoshiEscapePromptsAndPins(gi: GameInstance, vPos: Vector4) -> Void {
     this.EnsureMikoshiObjectivePin(gi, 1);
 
-    let basePos: Vector4 = EdgerunnersConfig.MikoshiNestBaseLiftPosition();
-    let distBase: Float = Vector4.Distance2D(vPos, basePos);
-    let dzBase: Float = AbsF(vPos.Z - basePos.Z);
-    let inBase: Bool = distBase <= 4.5 && dzBase <= 3.5;
-    let outBase: Bool = distBase > 5.5 || dzBase > 4.5;
+    let doorPos: Vector4 = EdgerunnersConfig.MikoshiEscapeDoorPosition();
+    let distDoor: Float = Vector4.Distance2D(vPos, doorPos);
+    let dzDoor: Float = AbsF(vPos.Z - doorPos.Z);
+    let inDoor: Bool = distDoor <= 4.5 && dzDoor <= 3.5;
+    let outDoor: Bool = distDoor > 5.5 || dzDoor > 4.5;
 
-    let upperPos: Vector4 = EdgerunnersConfig.MikoshiNestElevatorPosition();
-    let distUpper: Float = Vector4.Distance2D(vPos, upperPos);
-    let dzUpper: Float = AbsF(vPos.Z - upperPos.Z);
-    let inUpper: Bool = distUpper <= 4.5 && dzUpper <= 3.5;
-    let outUpper: Bool = distUpper > 5.5 || dzUpper > 4.5;
+    let vanPos: Vector4 = EdgerunnersConfig.MikoshiEscapeVanPosition();
+    let distVan: Float = Vector4.Distance2D(vPos, vanPos);
+    let dzVan: Float = AbsF(vPos.Z - vanPos.Z);
+    let inVan: Bool = distVan <= 4.5 && dzVan <= 3.5;
+    let outVan: Bool = distVan > 5.5 || dzVan > 4.5;
 
-    if inBase || inUpper {
-      this.ShowMikoshiElevatorPrompt();
-    } else if outBase && outUpper {
+    if inDoor {
+      this.ClearScrollableDialogHub(207606);
+      this.ShowMikoshiDoorEscapePrompt();
+    } else if inVan {
       this.ClearScrollableDialogHub(207605);
+      this.ShowMikoshiVanEscapePrompt();
+    } else {
+      if outDoor {
+        this.ClearScrollableDialogHub(207605);
+      }
+      if outVan {
+        this.ClearScrollableDialogHub(207606);
+      }
     }
   }
 
   private func TickMikoshiFirstEscape(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>, phase: Int32) -> Void {
     if !IsDefined(player) || !IsDefined(qs) {
+      return;
+    }
+    if this.m_mikoshiVanEscapePending {
       return;
     }
     let vPos: Vector4 = player.GetWorldPosition();
@@ -3516,6 +3708,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if phase == 2 {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
       let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
       if this.m_firstEscapeSettleStartSimTime < 0.0 {
         this.m_firstEscapeSettleStartSimTime = now;
@@ -3539,7 +3732,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         return;
       }
 
-      // Strip lingering Cyberspace status effects before revealing Mikoshi chamber.
+      // Strip lingering Cyberspace status effects and restore full Tier 1 combat before revealing Mikoshi chamber.
       let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
       let pid: EntityID = player.GetEntityID();
       if IsDefined(ses) {
@@ -3549,6 +3742,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoWeapons");
         ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoCombat");
         ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoMovement");
+      }
+      this.EnsureMikoshiCombatUnlocked(gi, player, true);
+      if IsDefined(fb) {
+        fb.RestorePlayerWeaponLoadout(player);
+        fb.RefillPlayerAmmoTo9999(player);
       }
 
       let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
@@ -3578,7 +3776,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       // Setting FirstEscapePhase = 3 unblocks Patch K Barrier #1 -> fade-in + checkpoint!
       qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 3);
       if IsDefined(fb) {
-        fb.ShowWarningBanner("ARASAKA TOWER LOCKDOWN — Fight back to the Service Lift!", 5.0, SimpleMessageType.Neutral, false);
+        fb.ShowWarningBanner("ARASAKA TOWER LOCKDOWN — Fight to the Service Exit or Arasaka Van!", 5.0, SimpleMessageType.Neutral, false);
       }
       FTLog(s"[Edgerunners2076] 1st-run Mikoshi fight-out Phase 2 -> 3 (hitFloor=\(hitFloor), z=\(targetZ)).");
       return;
@@ -3586,6 +3784,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     if phase == 3 {
       this.ClearScrollableDialogHub(207604);
+      this.EnsureMikoshiCombatUnlocked(gi, player, false);
       if !this.m_firstEscapeNestWaveSpawned {
         this.ForceOpenMikoshiReturnDoors(gi);
         this.m_firstEscapeNestWaveSpawned = true;
@@ -3594,13 +3793,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.SpawnMikoshiNestCounterWave(gi, false);
       }
       this.TickMikoshiGuardAggro(gi, player, vPos);
-      this.UpdateNestElevatorPromptAndPin(gi, vPos);
+      this.UpdateMikoshiEscapePromptsAndPins(gi, vPos);
       return;
     }
 
     if phase == 4 {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
+      this.EnsureMikoshiCombatUnlocked(gi, player, false);
       this.EnsureMikoshiObjectivePin(gi, 2);
       if !this.m_firstEscapeLobbyWaveSpawned {
         this.m_firstEscapeLobbyWaveSpawned = true;
@@ -3628,6 +3829,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if phase == 5 {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
       this.ClearMikoshiObjectivePin();
       return;
     }
@@ -3641,11 +3843,27 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.ClearScrollableDialogHub(207604);
     this.ClearScrollableDialogHub(207605);
+    this.ClearScrollableDialogHub(207606);
     this.ClearMikoshiObjectivePin();
     this.CleanupMikoshiGuardsEncounter();
     this.StopMikoshiMusicIfPlaying(gi);
     this.m_firstEscapeNestWaveSpawned = false;
     this.m_firstEscapeLobbyWaveSpawned = false;
+    this.m_mikoshiVanEscapePending = false;
+    this.m_mikoshiVanMounted = false;
+
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(player) {
+      if IsDefined(fb) {
+        fb.ForceUnmountPlayerFromVehicleIfMounted(player);
+      }
+      this.EnsureMikoshiCombatUnlocked(gi, player, true);
+      if IsDefined(fb) {
+        fb.RestorePlayerWeaponLoadout(player);
+        fb.RefillPlayerAmmoTo9999(player);
+      }
+    }
 
     // Ordering invariant: set FirstEscapePhase = 6 FIRST, MikoshiFirstDone = 1 SECOND, then sync Johnny suppression!
     qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 6);
@@ -3659,6 +3877,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   private func TickMikoshiRepeatRaid(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
     if !IsDefined(player) || !IsDefined(qs) {
+      return;
+    }
+    if this.m_mikoshiVanEscapePending {
       return;
     }
     let raidPhase: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase());
@@ -3677,6 +3898,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       } else {
         this.ClearScrollableDialogHub(207604);
         this.ClearScrollableDialogHub(207605);
+        this.ClearScrollableDialogHub(207606);
         this.ClearMikoshiObjectivePin();
         if this.m_mikoshiGuardsSpawnedThisVisit
           || ArraySize(this.m_pendingMikoshiGuardRequests) > 0
@@ -3691,6 +3913,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if raidPhase >= 1 && raidPhase <= 3 && !inNest {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
       this.ClearMikoshiObjectivePin();
       if this.m_mikoshiGuardsSpawnedThisVisit
         || ArraySize(this.m_pendingMikoshiGuardRequests) > 0
@@ -3701,10 +3924,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    this.EnsureMikoshiCombatUnlocked(gi, player, false);
 
     if raidPhase == 1 {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
       this.ClearMikoshiObjectivePin();
 
       // Door lock state machine with soft-lock guard: lock Mikoshi door ONLY when V is west of the door (X <= -1322.12).
@@ -3753,6 +3978,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     if raidPhase == 2 {
       this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
       this.ClearMikoshiObjectivePin();
       let termPos: Vector4 = EdgerunnersConfig.MikoshiTerminalPosition();
       let distTerm: Float = Vector4.Distance2D(vPos, termPos);
@@ -3773,13 +3999,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.SpawnMikoshiNestCounterWave(gi, true);
       }
       this.TickMikoshiGuardAggro(gi, player, vPos);
-      this.UpdateNestElevatorPromptAndPin(gi, vPos);
+      this.UpdateMikoshiEscapePromptsAndPins(gi, vPos);
       return;
     }
 
     if raidPhase == 4 {
       this.ClearScrollableDialogHub(207604);
       this.ClearScrollableDialogHub(207605);
+      this.ClearScrollableDialogHub(207606);
       this.EnsureMikoshiObjectivePin(gi, 2);
       if !this.m_mikoshiRaidLobbyWaveSpawned {
         this.m_mikoshiRaidLobbyWaveSpawned = true;
@@ -3809,17 +4036,141 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ShowScrollableDialogHub(207604, "Mikoshi Access Point", choices, 0);
   }
 
-  private func ShowMikoshiElevatorPrompt() -> Void {
+  private func ShowMikoshiDoorEscapePrompt() -> Void {
     if this.IsCustomDialogLiveOnBlackboard(207605) {
       return;
     }
     let c0: ListChoiceData;
     c0.inputActionName = n"None";
-    c0.localizedName = "Take Elevator to Lobby";
+    c0.localizedName = "Take Service Exit Outside";
     ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
     let choices: array<ListChoiceData>;
     ArrayPush(choices, c0);
-    this.ShowScrollableDialogHub(207605, "Service Elevator", choices, 0);
+    this.ShowScrollableDialogHub(207605, "Service Exit", choices, 0);
+  }
+
+  private func ShowMikoshiVanEscapePrompt() -> Void {
+    if this.IsCustomDialogLiveOnBlackboard(207606) {
+      return;
+    }
+    let c0: ListChoiceData;
+    c0.inputActionName = n"None";
+    c0.localizedName = "Escape via Arasaka Van";
+    ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
+    let choices: array<ListChoiceData>;
+    ArrayPush(choices, c0);
+    this.ShowScrollableDialogHub(207606, "Arasaka Van", choices, 0);
+  }
+
+  private func ShowMikoshiChoicePrompt() -> Void {
+    if this.IsCustomDialogLiveOnBlackboard(207608) {
+      return;
+    }
+    let c0: ListChoiceData;
+    c0.inputActionName = n"None";
+    c0.localizedName = "Jack In";
+    ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
+
+    let c1: ListChoiceData;
+    c1.inputActionName = n"None";
+    c1.localizedName = "Leave as Johnny";
+    ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
+
+    let c2: ListChoiceData;
+    c2.inputActionName = n"None";
+    c2.localizedName = "Leave as V";
+    ChoiceTypeWrapper.SetType(c2.type, gameinteractionsChoiceType.QuestImportant);
+
+    let choices: array<ListChoiceData>;
+    ArrayPush(choices, c0);
+    ArrayPush(choices, c1);
+    ArrayPush(choices, c2);
+    this.ShowScrollableDialogHub(207608, "Mikoshi", choices, 0);
+  }
+
+  private func HandleMikoshiChoiceSelection(selIdx: Int32) -> Void {
+    if selIdx < 0 || selIdx > 2 {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    this.ClearScrollableDialogHub(207608);
+    if !IsDefined(qs) || !IsDefined(player) {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.MikoshiChoicePending()) != 1 || qs.GetFact(EdgerunnersFacts.MikoshiChoice()) != 0 {
+      return;
+    }
+
+    if selIdx == 0 {
+      // Option 0: Jack In -> full vanilla Mikoshi Cyberspace sequence ([30] -> [11] -> [4] -> [55]/[56] -> [2]/[3]).
+      qs.SetFact(n"isPlayerPossessedByJohnny", 0);
+      let uiJackIn: ref<UISystem> = GameInstance.GetUISystem(gi);
+      if IsDefined(uiJackIn) {
+        uiJackIn.ClearGlobalThemeOverride();
+      }
+      qs.SetFact(EdgerunnersFacts.MikoshiChoice(), 3);
+      qs.SetFact(EdgerunnersFacts.MikoshiChoicePending(), 0);
+      qs.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 1);
+      FTLog("[Edgerunners2076] HandleMikoshiChoiceSelection: choice=3 (Jack In) -> routing to full vanilla Mikoshi Cyberspace.");
+      return;
+    }
+
+    // Option 1: Leave as Johnny (choiceVal=2 -> q204); Option 2: Leave as V (choiceVal=1 -> q203).
+    let choiceVal: Int32 = selIdx == 1 ? 2 : 1;
+    if choiceVal == 1 {
+      qs.SetFact(n"isPlayerPossessedByJohnny", 0);
+      let uiLeaveV: ref<UISystem> = GameInstance.GetUISystem(gi);
+      if IsDefined(uiLeaveV) {
+        uiLeaveV.ClearGlobalThemeOverride();
+      }
+    }
+    qs.SetFact(EdgerunnersFacts.MikoshiChoice(), choiceVal);
+    qs.SetFact(EdgerunnersFacts.MikoshiChoicePending(), 0);
+
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) {
+      fb.StartMikoshiChoiceBlackTransition(1.0);
+    }
+
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    let pid: EntityID = player.GetEntityID();
+    if IsDefined(ses) {
+      ses.RemoveStatusEffect(pid, t"BaseStatusEffect.Cyberspace");
+      ses.RemoveStatusEffect(pid, t"BaseStatusEffect.CyberspacePresence");
+      ses.RemoveStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessHeavy");
+      ses.RemoveStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessLow");
+      ses.RemoveStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessMedium");
+      ses.RemoveStatusEffect(pid, t"BaseStatusEffect.BreathingSick");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoWeapons");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoCombat");
+      ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoMovement");
+    }
+    this.EnsureMikoshiCombatUnlocked(gi, player, true);
+    if IsDefined(fb) {
+      fb.RestoreFullHudVisibility(gi, true);
+      fb.RefillPlayerAmmoTo9999(player);
+    }
+
+    this.ForceOpenMikoshiReturnDoors(gi);
+    this.CleanupMikoshiGuardsEncounter();
+    this.m_firstEscapeNestWaveSpawned = true;
+    this.m_mikoshiGuardsAggroed = true;
+    this.m_mikoshiGuardCombatRefreshTicks = 0;
+    this.SpawnMikoshiNestCounterWave(gi, false);
+    this.EnsureMikoshiObjectivePin(gi, 1);
+
+    // M3 ordering invariant: set FirstEscapePhase = 3 BEFORE SyncPostMikoshiJohnnySuppression so suppression fires immediately.
+    qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 3);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if IsDefined(stateSys) {
+      stateSys.SyncPostMikoshiJohnnySuppression();
+    }
+    if IsDefined(fb) {
+      fb.ShowWarningBanner("ARASAKA TOWER LOCKDOWN — Fight to the Service Exit or Arasaka Van!", 5.0, SimpleMessageType.Neutral, false);
+    }
+    FTLog(s"[Edgerunners2076] HandleMikoshiChoiceSelection: choice=\(choiceVal) (1=Well/V, 2=Bridge/Johnny) -> 1.0s black fade & FirstEscapePhase=3.");
   }
 
   private func HandleMikoshiTerminalChoice(selIdx: Int32) -> Void {
@@ -3844,57 +4195,309 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if IsDefined(fb) {
-      fb.ShowWarningBanner("BLACK-OP DATA STOLEN — Fight back to the Service Lift!", 5.0, SimpleMessageType.Neutral, false);
+      fb.ShowWarningBanner("BLACK-OP DATA STOLEN — Fight to the Service Exit or Arasaka Van!", 5.0, SimpleMessageType.Neutral, false);
     }
     FTLog("[Edgerunners2076] Mikoshi Access Point jack-in complete -> Phase 3 (Nest counter-assault spawned).");
   }
 
-  private func HandleMikoshiElevatorChoice(selIdx: Int32) -> Void {
+  private func TriggerMikoshiFirstPlaythroughEnding(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
+    this.ClearScrollableDialogHub(207604);
+    this.ClearScrollableDialogHub(207605);
+    this.ClearScrollableDialogHub(207606);
+    this.ClearMikoshiObjectivePin();
+    this.CleanupMikoshiGuardsEncounter();
+    this.EnsureMikoshiCombatUnlocked(gi, player, true);
+    this.StopMikoshiMusicIfPlaying(gi);
+    qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 5);
+    this.m_mikoshiDoorReentryLocked = true;
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) {
+      fb.StartMikoshiSurfaceWhiteFlash();
+    } else {
+      this.FinalizeMikoshiFirstSurfaceFlash();
+    }
+    FTLog("[Edgerunners2076] TriggerMikoshiFirstPlaythroughEnding: 1st-run exit chosen -> Phase 5 white flash straight to ending sequence.");
+  }
+
+  private func HandleMikoshiDoorEscapeChoice(selIdx: Int32) -> Void {
     if selIdx != 0 {
       return;
     }
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let player: ref<GameObject> = this.GetLocalPlayer();
+    this.ClearScrollableDialogHub(207604);
     this.ClearScrollableDialogHub(207605);
+    this.ClearScrollableDialogHub(207606);
     if !IsDefined(qs) || !IsDefined(player) {
       return;
     }
-    let isFirstEscape: Bool = qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 3;
+    let isFirstEscape: Bool = qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 3 && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0;
     let isRepeatRaid: Bool = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) == 3;
     if !isFirstEscape && !isRepeatRaid {
       return;
     }
-    this.CleanupMikoshiGuardsEncounter();
-
-    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
-    if IsDefined(tp) {
-      let exitPos: Vector4 = EdgerunnersConfig.MikoshiLobbyElevatorExitPosition();
-      let exitRot: EulerAngles;
-      exitRot.Pitch = 0.0;
-      exitRot.Roll = 0.0;
-      exitRot.Yaw = EdgerunnersConfig.MikoshiLobbyElevatorExitYaw();
-      tp.Teleport(player, exitPos, exitRot);
-    }
-
-    this.EnsureMikoshiObjectivePin(gi, 2);
-    this.m_mikoshiGuardsAggroed = true;
-    this.m_mikoshiGuardCombatRefreshTicks = 0;
     if isFirstEscape {
-      qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 4);
-      this.m_firstEscapeLobbyWaveSpawned = true;
-      this.SpawnMikoshiLobbyAmbushWave(gi, false);
-    } else {
-      qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 4);
-      this.m_mikoshiRaidLobbyWaveSpawned = true;
-      this.SpawnMikoshiLobbyAmbushWave(gi, true);
+      this.TriggerMikoshiFirstPlaythroughEnding(gi, qs, player);
+      return;
     }
 
-    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
-    if IsDefined(fb) {
-      fb.ShowWarningBanner("LOBBY AMBUSH — Break out through the Arasaka Tower front doors!", 5.0, SimpleMessageType.Neutral, false);
+    this.ClearMikoshiObjectivePin();
+    this.CleanupMikoshiGuardsEncounter();
+    this.EnsureMikoshiCombatUnlocked(gi, player, true);
+
+    let alleyPos: Vector4 = EdgerunnersConfig.ArasakaTowerSideAlleyExitPosition();
+    let alleyYaw: Float = EdgerunnersConfig.ArasakaTowerSideAlleyExitYaw();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if IsDefined(castSys) {
+      castSys.TeleportToGroundSafe(alleyPos.X, alleyPos.Y, alleyPos.Z, alleyYaw);
     }
-    FTLog(s"[Edgerunners2076] Nest Service Lift -> Lobby exit teleported, Phase 4 Lobby ambush spawned (isFirstEscape=\(isFirstEscape)).");
+
+    qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 4);
+    this.CompleteMikoshiRepeatRaidExtraction(gi, qs, player);
+    FTLog(s"[Edgerunners2076] Service Exit -> outdoor east side-alley TeleportToGroundSafe(\(alleyPos.X), \(alleyPos.Y), \(alleyPos.Z)); repeat raid completed & op55n1 respawned.");
+  }
+
+  private func HandleMikoshiVanEscapeChoice(selIdx: Int32) -> Void {
+    if selIdx != 0 {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    this.ClearScrollableDialogHub(207604);
+    this.ClearScrollableDialogHub(207605);
+    this.ClearScrollableDialogHub(207606);
+    if !IsDefined(qs) || !IsDefined(player) {
+      return;
+    }
+    let isFirstEscape: Bool = qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 3 && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0;
+    let isRepeatRaid: Bool = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) == 3;
+    if !isFirstEscape && !isRepeatRaid {
+      return;
+    }
+    if isFirstEscape {
+      this.TriggerMikoshiFirstPlaythroughEnding(gi, qs, player);
+      return;
+    }
+
+    this.ClearMikoshiObjectivePin();
+    this.CleanupMikoshiGuardsEncounter();
+    this.EnsureMikoshiCombatUnlocked(gi, player, true);
+
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    this.m_mikoshiVanEscapePending = true;
+    this.m_mikoshiVanIsFirstRun = false;
+    this.m_mikoshiVanMounted = false;
+    this.m_mikoshiVanWaitStartSimTime = now;
+    this.m_mikoshiVanMountedStartSimTime = 0.0;
+
+    let vanPos: Vector4 = EdgerunnersConfig.ArasakaTowerFrontVanPosition();
+    let vanYaw: Float = EdgerunnersConfig.ArasakaTowerFrontVanYaw();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if IsDefined(castSys) {
+      castSys.TeleportToGroundSafe(vanPos.X, vanPos.Y, vanPos.Z, vanYaw);
+    }
+
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if IsDefined(pss) {
+      this.ArmRevengePreventionSpawnIfNeeded(pss, now);
+      let vehRec: TweakDBID = EdgerunnersConfig.MikoshiEscapeVanVehicleRecord();
+      if !IsDefined(TweakDBInterface.GetVehicleRecord(vehRec)) {
+        vehRec = t"Vehicle.v_standard25_villefort_columbus";
+      }
+      let throwawayRec: TweakDBID = t"Character.ncpd_police_pistol_ma";
+      if !IsDefined(TweakDBInterface.GetCharacterRecord(throwawayRec)) && IsDefined(castSys) {
+        throwawayRec = castSys.ResolveSpawnRecordID(EdgerunnersCastRole.Falco);
+      }
+      let passengers: array<TweakDBID>;
+      ArrayPush(passengers, throwawayRec);
+      let distRange: Vector2;
+      distRange.X = 25.0;
+      distRange.Y = 75.0;
+      let strategy: ref<BaseStrategyRequest> = GetToPlayerFromAnywhereStrategyRequest.Create(distRange, 25.0);
+      let reqID: Uint32 = pss.RequestChaseVehicle(vehRec, passengers, strategy);
+      if reqID != 0u {
+        this.m_mikoshiVanRequestID = reqID;
+        FTLog(s"[Edgerunners2076] HandleMikoshiVanEscapeChoice: RequestChaseVehicle issued (reqID=\(reqID)).");
+      }
+    }
+
+    this.EnsureMonitorRunning();
+  }
+
+  private func TickMikoshiVanEscape(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
+    if !this.m_mikoshiVanEscapePending || !IsDefined(qs) || !IsDefined(player) {
+      return;
+    }
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    if !this.m_mikoshiVanMounted && (now - this.m_mikoshiVanWaitStartSimTime) >= 5.0 {
+      FTLog("[Edgerunners2076] TickMikoshiVanEscape: 5.0s fail-safe timeout reached -> finalizing repeat raid extraction cleanly.");
+      this.m_mikoshiVanEscapePending = false;
+      this.m_mikoshiVanRequestID = 0u;
+      qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 4);
+      this.CompleteMikoshiRepeatRaidExtraction(gi, qs, player);
+    }
+  }
+
+  public func TryHandleMikoshiVanSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
+    if this.m_mikoshiVanRequestID == 0u || requestResult.requestID != this.m_mikoshiVanRequestID {
+      return false;
+    }
+    this.m_mikoshiVanRequestID = 0u;
+    if !requestResult.success || ArraySize(requestResult.spawnedObjects) == 0 {
+      return true;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+
+    let spawnedVeh: ref<VehicleObject> = null;
+    let i: Int32 = 0;
+    while i < ArraySize(requestResult.spawnedObjects) {
+      let obj: ref<GameObject> = requestResult.spawnedObjects[i];
+      if IsDefined(obj) {
+        let veh: ref<VehicleObject> = obj as VehicleObject;
+        if IsDefined(veh) && !IsDefined(spawnedVeh) {
+          spawnedVeh = veh;
+        } else {
+          let npc: ref<NPCPuppet> = obj as NPCPuppet;
+          if IsDefined(npc) && IsDefined(pss) {
+            pss.RequestDespawn(npc.GetEntityID());
+          }
+        }
+      }
+      i += 1;
+    }
+    if !IsDefined(spawnedVeh) {
+      return true;
+    }
+    if !this.m_mikoshiVanEscapePending {
+      if IsDefined(pss) {
+        pss.RequestDespawnVehicleAndPassengers(spawnedVeh);
+      }
+      return true;
+    }
+
+    this.m_mikoshiVan = spawnedVeh;
+    this.m_mikoshiVanID = spawnedVeh.GetEntityID();
+    if IsDefined(pss) {
+      pss.InterruptAllActionAndCommands(spawnedVeh);
+    }
+
+    let vanPos: Vector4 = EdgerunnersConfig.ArasakaTowerFrontVanPosition();
+    vanPos.Z = this.ProbeGroundZ(vanPos.X, vanPos.Y, vanPos.Z);
+    let vanRot: EulerAngles;
+    vanRot.Pitch = 0.0;
+    vanRot.Roll = 0.0;
+    vanRot.Yaw = EdgerunnersConfig.ArasakaTowerFrontVanYaw();
+    if IsDefined(tp) {
+      tp.Teleport(spawnedVeh, vanPos, vanRot);
+    }
+
+    let vps: ref<VehicleComponentPS> = spawnedVeh.GetVehiclePS();
+    if IsDefined(vps) {
+      vps.SetDoorInteractionState(EVehicleDoor.seat_front_left, VehicleDoorInteractionState.Available, "EdgerunnersMikoshiVan");
+      vps.SetDoorInteractionState(EVehicleDoor.seat_front_right, VehicleDoorInteractionState.Available, "EdgerunnersMikoshiVan");
+    }
+    spawnedVeh.ForceBrakesUntilStoppedOrFor(0.0);
+    spawnedVeh.TurnEngineOn(true);
+
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let mf: ref<IMountingFacility> = GameInstance.GetMountingFacility(gi);
+    if IsDefined(player) && IsDefined(mf) && !VehicleComponent.IsMountedToVehicle(gi, player) {
+      let driverSlot: MountingSlotId = VehicleComponent.GetDriverSlotID();
+      let req: ref<MountingRequest> = new MountingRequest();
+      let lowInfo: MountingInfo;
+      lowInfo.childId = player.GetEntityID();
+      lowInfo.parentId = this.m_mikoshiVanID;
+      lowInfo.slotId.id = driverSlot.id;
+      req.lowLevelMountingInfo = lowInfo;
+      let md: ref<MountEventData> = new MountEventData();
+      md.slotName = driverSlot.id;
+      md.mountParentEntityId = this.m_mikoshiVanID;
+      md.isInstant = true;
+      md.ignoreHLS = true;
+      req.mountData = md;
+      mf.Mount(req);
+    }
+
+    this.m_mikoshiVanMounted = true;
+    this.m_mikoshiVanMountedStartSimTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    FTLog(s"[Edgerunners2076] TryHandleMikoshiVanSpawnFinished: mounted V into Arasaka van driver seat at (\(vanPos.X), \(vanPos.Y), \(vanPos.Z)), isFirstRun=\(this.m_mikoshiVanIsFirstRun).");
+
+    if !this.m_mikoshiVanIsFirstRun {
+      let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+      this.m_mikoshiVanEscapePending = false;
+      if IsDefined(qs) && IsDefined(player) {
+        qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 4);
+        this.CompleteMikoshiRepeatRaidExtraction(gi, qs, player);
+      }
+    }
+    return true;
+  }
+
+  public func TryHandleMikoshiVanDespawn(entityID: EntityID) -> Bool {
+    if EntityID.IsDefined(this.m_mikoshiVanID) && Equals(entityID, this.m_mikoshiVanID) {
+      let emptyID: EntityID;
+      this.m_mikoshiVan = null;
+      this.m_mikoshiVanID = emptyID;
+      return true;
+    }
+    return false;
+  }
+
+  public const func ShouldSuppressMikoshiVanEarlyInit(vehicleObject: ref<WheeledObject>) -> Bool {
+    if !IsDefined(vehicleObject) {
+      return false;
+    }
+    if EntityID.IsDefined(this.m_mikoshiVanID) && Equals(vehicleObject.GetEntityID(), this.m_mikoshiVanID) {
+      return true;
+    }
+    return this.m_mikoshiVanRequestID != 0u
+      && vehicleObject.GetRecordID() == EdgerunnersConfig.MikoshiEscapeVanVehicleRecord();
+  }
+
+  private func RespawnNocturneOp55N1AfterRepeatRaid(gi: GameInstance, qs: ref<QuestsSystem>, notify: Bool) -> Void {
+    if !GameInstance.IsValid(gi) || !IsDefined(qs) {
+      return;
+    }
+    qs.SetFact(EdgerunnersFacts.NocturneDisabled(), 0);
+    qs.SetFact(EdgerunnersFacts.NocturneQuestHash(), 0);
+    qs.SetFact(n"q115_done", 0);
+
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    if !IsDefined(jm) {
+      return;
+    }
+    let notifyOpt: JournalNotifyOption = notify ? JournalNotifyOption.Notify : JournalNotifyOption.DoNotNotify;
+
+    let soloEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/09_solo", "gameJournalQuest");
+    if IsDefined(soloEntry) {
+      jm.ChangeEntryState("quests/meta/09_solo", "gameJournalQuest", gameJournalEntryState.Succeeded, notifyOpt);
+    }
+
+    let op55n1Quest: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness", "gameJournalQuest");
+    if IsDefined(op55n1Quest) {
+      jm.ChangeEntryState("quests/meta/02_sickness", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    }
+    let op55n1Phase: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115", "gameJournalQuestPhase");
+    if IsDefined(op55n1Phase) {
+      jm.ChangeEntryState("quests/meta/02_sickness/q115", "gameJournalQuestPhase", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    }
+    let hanakoObj: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115/02_meet_hanako", "gameJournalQuestObjective");
+    if IsDefined(hanakoObj) {
+      jm.ChangeEntryState("quests/meta/02_sickness/q115/02_meet_hanako", "gameJournalQuestObjective", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+    }
+    let stormObj: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115/02b_storm_arasaka_tower", "gameJournalQuestObjective");
+    if IsDefined(stormObj) {
+      jm.ChangeEntryState("quests/meta/02_sickness/q115/02b_storm_arasaka_tower", "gameJournalQuestObjective", gameJournalEntryState.Active, notifyOpt);
+    }
+    let stormPin: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMapPin");
+    if IsDefined(stormPin) {
+      jm.ChangeEntryState("quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    }
+    FTLog(s"[Edgerunners2076] RespawnNocturneOp55N1AfterRepeatRaid: 09_solo=Succeeded, Nocturne Op55N1 (02_sickness + 02b_storm_arasaka_tower) respawned (notify=\(notify)).");
   }
 
   private func CompleteMikoshiRepeatRaidExtraction(gi: GameInstance, qs: ref<QuestsSystem>, player: ref<GameObject>) -> Void {
@@ -3922,6 +4525,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     this.ClearScrollableDialogHub(207604);
     this.ClearScrollableDialogHub(207605);
+    this.ClearScrollableDialogHub(207606);
     this.ClearMikoshiObjectivePin();
     this.CleanupMikoshiGuardsEncounter();
     this.StopMikoshiMusicIfPlaying(gi);
@@ -3933,7 +4537,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       fb.RestoreWorldAfterReaperRaidExtract();
       fb.ShowWarningBanner(s"ARASAKA DATA-HEIST COMPLETE (Raid #\(nextCount)) — +\(eddies) E$, +\(itemComps) Tier-5 Item & +\(qhComps) Tier-5 QH Components", 7.0, SimpleMessageType.Neutral, false);
     }
-    FTLog(s"[Edgerunners2076] CompleteMikoshiRepeatRaidExtraction: raid #\(nextCount) paid eddies=\(eddies), itemComps=\(itemComps), qhComps=\(qhComps). Door re-entry latched.");
+    this.RespawnNocturneOp55N1AfterRepeatRaid(gi, qs, true);
+    this.m_repeatRaidOp55n1SettlePending = true;
+    this.EnsureMonitorRunning();
+    FTLog(s"[Edgerunners2076] CompleteMikoshiRepeatRaidExtraction: raid #\(nextCount) paid eddies=\(eddies), itemComps=\(itemComps), qhComps=\(qhComps). Door re-entry latched; op55n1 respawn queued.");
   }
 
   private func QueueMikoshiGuardSpawns(gi: GameInstance, records: array<TweakDBID>, positions: array<Vector4>, faceDir: Vector4) -> Bool {
@@ -4069,24 +4676,49 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let positions: array<Vector4>;
     let faceEast: Vector4 = Vector4(1.0, 0.0, 0.0, 0.0);
 
-    // 1st-run escape = 5 baseline units; Repeat raid = 8 plateau units (incl. 2 base-floor guards near base lift).
+    // 1st-run escape = 12 main-floor units; Repeat raid = 16 main-floor units (Z=-26.65, ProbeIndoorGroundZ settled)
+    // covering the initial Nest chokepoint, shared west corridor, Van branch, and Door branch.
+    // 1) Initial Nest chokepoint (X = -1412..-1428)
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
-    ArrayPush(positions, Vector4(-1412.0, 147.0, -26.65, 1.0));
+    ArrayPush(positions, Vector4(-1412.0, 147.0, this.ProbeIndoorGroundZ(-1412.0, 147.0, -26.65), 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
-    ArrayPush(positions, Vector4(-1415.0, 143.0, -26.65, 1.0));
+    ArrayPush(positions, Vector4(-1415.0, 143.0, this.ProbeIndoorGroundZ(-1415.0, 143.0, -26.65), 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Ma");
-    ArrayPush(positions, Vector4(-1420.0, 150.0, -26.65, 1.0));
-    ArrayPush(records, isRepeat ? t"Character.Edgerunners2076_MikoshiHeavy_HMG" : t"Character.Edgerunners2076_MikoshiNinja_Katana");
-    ArrayPush(positions, Vector4(-1436.0, 178.0, -20.65, 1.0));
+    ArrayPush(positions, Vector4(-1420.0, 150.0, this.ProbeIndoorGroundZ(-1420.0, 150.0, -26.65), 1.0));
+
+    // 2) Shared west corridor (X = -1436..-1452)
+    ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
+    ArrayPush(positions, Vector4(-1438.0, 146.0, this.ProbeIndoorGroundZ(-1438.0, 146.0, -26.65), 1.0));
+    ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
+    ArrayPush(positions, Vector4(-1446.0, 150.0, this.ProbeIndoorGroundZ(-1446.0, 150.0, -26.65), 1.0));
+    ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Ma");
+    ArrayPush(positions, Vector4(-1452.0, 142.0, this.ProbeIndoorGroundZ(-1452.0, 142.0, -26.65), 1.0));
+
+    // 3) Van branch (X = -1462..-1480, Y = 150..158)
+    ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
+    ArrayPush(positions, Vector4(-1464.0, 152.0, this.ProbeIndoorGroundZ(-1464.0, 152.0, -26.65), 1.0));
+    ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
+    ArrayPush(positions, Vector4(-1472.0, 155.0, this.ProbeIndoorGroundZ(-1472.0, 155.0, -26.65), 1.0));
+    ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
+    ArrayPush(positions, Vector4(-1478.0, 157.0, this.ProbeIndoorGroundZ(-1478.0, 157.0, -26.65), 1.0));
+
+    // 4) Door branch (X = -1454..-1470, Y = 104..132)
+    ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
+    ArrayPush(positions, Vector4(-1456.0, 128.0, this.ProbeIndoorGroundZ(-1456.0, 128.0, -26.65), 1.0));
+    ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
+    ArrayPush(positions, Vector4(-1463.0, 116.0, this.ProbeIndoorGroundZ(-1463.0, 116.0, -26.65), 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
-    ArrayPush(positions, Vector4(-1444.0, 179.0, -20.65, 1.0));
+    ArrayPush(positions, Vector4(-1469.0, 106.0, this.ProbeIndoorGroundZ(-1469.0, 106.0, -26.65), 1.0));
+
     if isRepeat {
-      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
-      ArrayPush(positions, Vector4(-1440.0, 174.0, -20.65, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
-      ArrayPush(positions, Vector4(-1424.0, 147.0, -26.65, 1.0));
+      ArrayPush(positions, Vector4(-1424.0, 147.0, this.ProbeIndoorGroundZ(-1424.0, 147.0, -26.65), 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
-      ArrayPush(positions, Vector4(-1428.0, 144.0, -26.65, 1.0));
+      ArrayPush(positions, Vector4(-1428.0, 144.0, this.ProbeIndoorGroundZ(-1428.0, 144.0, -26.65), 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
+      ArrayPush(positions, Vector4(-1475.0, 154.0, this.ProbeIndoorGroundZ(-1475.0, 154.0, -26.65), 1.0));
+      ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
+      ArrayPush(positions, Vector4(-1466.0, 110.0, this.ProbeIndoorGroundZ(-1466.0, 110.0, -26.65), 1.0));
     }
 
     let ok: Bool = this.QueueMikoshiGuardSpawns(gi, records, positions, faceEast);
@@ -4097,7 +4729,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private func SpawnMikoshiLobbyAmbushWave(gi: GameInstance, isRepeat: Bool) -> Bool {
     let records: array<TweakDBID>;
     let positions: array<Vector4>;
-    // Facing North (+Y) toward V exiting the Lobby elevator bank at (-1442.38, 180.50, 15.35)
+    // Facing North (+Y) toward V arriving in the Lobby near the elevators at (-1443.5, 148.0, 15.35)
     let faceNorth: Vector4 = Vector4(0.0, 1.0, 0.0, 0.0);
 
     // 1st-run escape = 6 baseline units; Repeat raid = 9 plateau units.
@@ -4546,6 +5178,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   public const func IsEmbersTrapActive(qs: ref<QuestsSystem>) -> Bool {
     return IsDefined(qs)
+      && qs.GetFact(EdgerunnersFacts.CfgEmbersTrapOff()) == 0
       && qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) == 0
       && qs.GetFact(n"q115_done") == 0;
   }
@@ -4632,6 +5265,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     // Backfill MikoshiFirstDone BEFORE resetting per-run facts on replay.
     EdgerunnersStateSystem.SyncMikoshiFirstDoneBackfill(qs);
     this.m_lastReaperLaunchSimTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    let fbReaperSnap: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let playerReaperSnap: ref<GameObject> = this.GetLocalPlayer();
+    if IsDefined(fbReaperSnap) && IsDefined(playerReaperSnap) {
+      fbReaperSnap.SnapshotPlayerWeaponLoadout(playerReaperSnap);
+    }
 
     let isReplay: Bool = qs.GetFact(EdgerunnersFacts.TriggerDirectReaper()) != 0
       || qs.GetFact(n"q115_done") >= 1
@@ -4655,11 +5293,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       qs.SetFact(EdgerunnersFacts.ReaperRaidExtractDone(), 0);
       qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
       qs.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 0);
+      qs.SetFact(EdgerunnersFacts.MikoshiChoicePending(), 0);
+      qs.SetFact(EdgerunnersFacts.MikoshiChoice(), 0);
       this.CleanupMikoshiGuardsEncounter();
     } else {
       qs.SetFact(EdgerunnersFacts.MikoshiRaidPhase(), 0);
       qs.SetFact(EdgerunnersFacts.ReaperRaidExtractDone(), 0);
       qs.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
+      qs.SetFact(EdgerunnersFacts.MikoshiChoicePending(), 0);
+      qs.SetFact(EdgerunnersFacts.MikoshiChoice(), 0);
       qs.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 0);
     }
 
@@ -6021,6 +6663,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       out += s"  edgerunners_2076=\(qState)\n";
       let objIds: array<String>;
       ArrayPush(objIds, "01_talk_kiwi");
+      ArrayPush(objIds, "01b_scav_test");
       ArrayPush(objIds, "02_badlands_honeypot");
       ArrayPush(objIds, "03_badlands_extract");
       ArrayPush(objIds, "03b_save_kiwi");
@@ -6389,7 +7032,23 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         return true;
       }
       if hubId == 207605 {
-        this.HandleMikoshiElevatorChoice(selIdx);
+        this.HandleMikoshiDoorEscapeChoice(selIdx);
+        return true;
+      }
+      if hubId == 207606 {
+        this.HandleMikoshiVanEscapeChoice(selIdx);
+        return true;
+      }
+      if hubId == 207607 {
+        this.HandleH10BoxingBotChoice(selIdx);
+        return true;
+      }
+      if hubId == 207608 {
+        this.HandleMikoshiChoiceSelection(selIdx);
+        return true;
+      }
+      if hubId == 207609 {
+        this.HandleH10DeskPillsChoice(selIdx);
         return true;
       }
     }
@@ -6443,9 +7102,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if firstEscPhase == 3 {
       let remEsc3: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
       if remEsc3 > 0 {
-        return s"Fight back to the Service Lift (\(remEsc3) left)";
+        return s"Fight to the Service Exit or Arasaka Van (\(remEsc3) left)";
       }
-      return "Take the Service Lift to the Lobby";
+      return "Escape via the Service Exit or Arasaka Van";
     }
     if firstEscPhase == 4 {
       let remEsc4: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
@@ -6467,9 +7126,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if raidPhase == 3 {
       let remRaid3: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
       if remRaid3 > 0 {
-        return s"Fight back to the Service Lift (\(remRaid3) left)";
+        return s"Fight to the Service Exit or Arasaka Van (\(remRaid3) left)";
       }
-      return "Take the Service Lift to the Lobby";
+      return "Escape via the Service Exit or Arasaka Van";
     }
     if raidPhase == 4 {
       let remRaid4: Int32 = this.CountLivingMikoshiGuards() + ArraySize(this.m_pendingMikoshiGuardRequests);
@@ -6516,6 +7175,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if this.m_actWaypointKind == 1 { return "Go to Sunset Motel in the Badlands"; }
       if this.m_actWaypointKind == 2 { return "Go to Corpo Plaza to intercept Adam Smasher"; }
       if this.m_actWaypointKind == 4 { return "Talk to Kiwi at the Afterlife"; }
+      if this.m_actWaypointKind == 5 { return "Pickup some VR headsets"; }
     }
     if this.m_hasAfterlifeKiwiMappin {
       return "Talk to Kiwi at the Afterlife";
@@ -6969,6 +7629,26 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_firstEscapeLobbyWaveSpawned = false;
     this.m_hasMikoshiObjectiveMappin = false;
     this.m_mikoshiObjectiveMappinMode = 0;
+    this.m_hasMikoshiDoorPin = false;
+    this.m_hasMikoshiVanPin = false;
+    this.m_mikoshiVanRequestID = 0u;
+    this.m_mikoshiVan = null;
+    this.m_mikoshiVanEscapePending = false;
+    this.m_mikoshiVanIsFirstRun = false;
+    this.m_mikoshiVanMounted = false;
+    this.m_mikoshiVanWaitStartSimTime = 0.0;
+    this.m_mikoshiVanMountedStartSimTime = 0.0;
+    this.m_ozobAptRaidPromoted = false;
+    this.m_ozobAptRaidTriggeredThisVisit = false;
+    this.m_aptRaidIsOzobTriggered = false;
+    this.m_repeatRaidOp55n1SettlePending = false;
+    this.m_maineSkipDiagLogged = false;
+    this.m_h10BoxingBotRequestID = 0u;
+    this.m_h10BoxingBot = null;
+    this.m_h10BoxingPadYaw = 0.0;
+    this.m_h10BoxingSparActive = false;
+    this.m_h10BoxingMatchEndSimTime = -999.0;
+    this.m_h10DeskPillsLastUseSimTime = -999.0;
     this.m_lastJohnnyQuestSweepSimTime = -999.0;
     this.m_lastApartmentTier1PushSimTime = -999.0;
     this.m_lastReaperLaunchSimTime = -999.0;
@@ -7743,9 +8423,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return false;
     }
-    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0
-      || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0
-      || qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
+    if qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
       || qs.GetFact(EdgerunnersFacts.QuestFailed()) != 0
       || qs.GetFact(EdgerunnersFacts.MainePsychoDone()) != 0
       || qs.GetFact(EdgerunnersFacts.MaineDead()) != 0 {
@@ -7952,6 +8630,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       pending.targetRot = dirRot;
       pending.hasTargetTransform = true;
       ArrayPush(this.m_pendingMaineMaxTacRequests, pending);
+    } else {
+      FTLog(s"[Edgerunners2076] SpawnMainePsychoMaxTacAt: RequestUnitSpawn returned 0u at (\(spawnPos.X), \(spawnPos.Y), \(spawnPos.Z)).");
     }
   }
 
@@ -8319,9 +8999,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if qs.GetFact(EdgerunnersFacts.MainePsychoDone()) != 0 {
       return;
     }
-    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0 || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0 {
-      return;
-    }
 
     stateSys.RecordMainePsychoCompleted(peaceful);
     this.UnregisterMainePsychoMappin();
@@ -8401,6 +9078,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !eligible {
       this.m_maineStreamSettleTicks = 0;
       this.m_maineSettleStallTicks = 0;
+      if dist2D <= EdgerunnersConfig.MainePsychoSpawnRadius() && !this.m_maineSkipDiagLogged {
+        this.m_maineSkipDiagLogged = true;
+        FTLog(s"[Edgerunners2076] TickMainePsychoEncounter: near anchor (dist2D=\(dist2D)m) but ineligible (honeypot=\(qs.GetFact(EdgerunnersFacts.HoneypotExposed())), kiwiFail=\(qs.GetFact(EdgerunnersFacts.KiwiBreachFailed())), done=\(qs.GetFact(EdgerunnersFacts.MainePsychoDone())), dead=\(qs.GetFact(EdgerunnersFacts.MaineDead()))).");
+      }
       if this.m_hasMainePsychoMappin {
         this.UnregisterMainePsychoMappin();
       }
@@ -8509,9 +9190,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return false;
     }
-    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0
-      || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0
-      || qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
+    if qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
       || qs.GetFact(EdgerunnersFacts.QuestFailed()) != 0
       || qs.GetFact(EdgerunnersFacts.LucyPsychoDone()) != 0
       || qs.GetFact(EdgerunnersFacts.LucyDead()) != 0 {
@@ -9112,15 +9791,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_lucySettleStallTicks = 0;
       if dist2D <= EdgerunnersConfig.LucyApartmentSpawnRadius() && !this.m_lucySkipDiagLogged {
         this.m_lucySkipDiagLogged = true;
-        FTLog(s"[Edgerunners2076] TickLucyApartmentEncounter: near anchor (dist2D=\(dist2D)m) but ineligible (done=\(qs.GetFact(EdgerunnersFacts.LucyPsychoDone())), failed=\(qs.GetFact(EdgerunnersFacts.LucyPsychoFailed())), lucyDead=\(qs.GetFact(EdgerunnersFacts.LucyDead()))).");
+        FTLog(s"[Edgerunners2076] TickLucyApartmentEncounter: near anchor (dist2D=\(dist2D)m) but ineligible (honeypot=\(qs.GetFact(EdgerunnersFacts.HoneypotExposed())), kiwiFail=\(qs.GetFact(EdgerunnersFacts.KiwiBreachFailed())), done=\(qs.GetFact(EdgerunnersFacts.LucyPsychoDone())), failed=\(qs.GetFact(EdgerunnersFacts.LucyPsychoFailed())), lucyDead=\(qs.GetFact(EdgerunnersFacts.LucyDead()))).");
       }
       if this.m_hasLucyApartmentMappin {
         this.UnregisterLucyApartmentMappin();
       }
       if this.m_lucyApartmentSpawned {
-        if (qs.GetFact(EdgerunnersFacts.LucyPsychoFailed()) == 1 || qs.GetFact(EdgerunnersFacts.LucyDead()) == 1)
-          && qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0
-          && qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 0 {
+        if qs.GetFact(EdgerunnersFacts.LucyPsychoFailed()) == 1 || qs.GetFact(EdgerunnersFacts.LucyDead()) == 1 {
           if dist2D > EdgerunnersConfig.LucyApartmentDespawnRadius() {
             this.DespawnLucyApartmentActors();
             return false;
@@ -9288,9 +9965,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) {
       return false;
     }
-    if qs.GetFact(EdgerunnersFacts.HoneypotExposed()) != 0
-      || qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) != 0
-      || qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
+    if qs.GetFact(EdgerunnersFacts.SmasherAttempted()) != 0
       || qs.GetFact(EdgerunnersFacts.QuestFailed()) != 0
       || qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) != 0
       || qs.GetFact(EdgerunnersFacts.RebeccaDead()) != 0 {
@@ -9919,9 +10594,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.UnregisterRebeccaAllFoodsMappin();
       }
       if this.m_rebeccaAllFoodsSpawned {
-        if (qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 1 || qs.GetFact(EdgerunnersFacts.RebeccaDead()) == 1)
-          && qs.GetFact(EdgerunnersFacts.HoneypotExposed()) == 0
-          && qs.GetFact(EdgerunnersFacts.KiwiBreachFailed()) == 0 {
+        if qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 1 || qs.GetFact(EdgerunnersFacts.RebeccaDead()) == 1 {
           if dist2D > EdgerunnersConfig.AllFoodsDespawnRadius() {
             this.DespawnRebeccaAllFoodsActors();
             return false;
@@ -11487,6 +12160,79 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return false;
   }
 
+  public static func IsPlayerInMikoshiEscapeCombat(gi: GameInstance) -> Bool {
+    if !GameInstance.IsValid(gi) {
+      return false;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) != 0 {
+      return false;
+    }
+    let firstEscPhase: Int32 = qs.GetFact(EdgerunnersFacts.FirstEscapePhase());
+    if firstEscPhase == 3 || firstEscPhase == 4 {
+      return true;
+    }
+    let raidPhase: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase());
+    return raidPhase >= 1 && raidPhase <= 4;
+  }
+
+  public static func IsApartmentCombatOrSparActive(gi: GameInstance) -> Bool {
+    if !GameInstance.IsValid(gi) {
+      return false;
+    }
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    return IsDefined(encSys) && (encSys.m_aptRaidActive || encSys.m_h10BoxingSparActive);
+  }
+
+  public static func IsTrackedH10BoxingBotEntity(gi: GameInstance, entID: EntityID) -> Bool {
+    if !GameInstance.IsValid(gi) || !EntityID.IsDefined(entID) {
+      return false;
+    }
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    return IsDefined(encSys) && EntityID.IsDefined(encSys.m_h10BoxingBotID) && Equals(encSys.m_h10BoxingBotID, entID);
+  }
+
+  public static func IsJohnnyOwnedDialogHub(hub: ListChoiceHubData) -> Bool {
+    if hub.id >= 207601 && hub.id <= 207699 {
+      return false;
+    }
+    if Equals(hub.title, "") {
+      return false;
+    }
+    // C3 main-quest softlock guard: never strip a hub containing a mandatory QuestImportant choice.
+    let c: Int32 = 0;
+    while c < ArraySize(hub.choices) {
+      if ChoiceTypeWrapper.IsType(hub.choices[c].type, gameinteractionsChoiceType.QuestImportant) {
+        return false;
+      }
+      c += 1;
+    }
+    let titleLower: String = StrLower(hub.title);
+    if Equals(titleLower, "johnny")
+      || Equals(titleLower, "johnny silverhand")
+      || Equals(titleLower, "lockey#34414")
+      || Equals(titleLower, "lockey#34415")
+      || Equals(titleLower, "lockey#37907") {
+      return true;
+    }
+    let loc1: String = StrLower(GetLocalizedText("LocKey#34414"));
+    if NotEquals(loc1, "") && Equals(titleLower, loc1) {
+      return true;
+    }
+    let loc2: String = StrLower(GetLocalizedText("LocKey#34415"));
+    if NotEquals(loc2, "") && Equals(titleLower, loc2) {
+      return true;
+    }
+    let loc3: String = StrLower(GetLocalizedText("LocKey#37907"));
+    if NotEquals(loc3, "") && Equals(titleLower, loc3) {
+      return true;
+    }
+    return false;
+  }
+
   public static func IsPlayerInSafeZoneBypassArea(gi: GameInstance, player: ref<GameObject>) -> Bool {
     if !GameInstance.IsValid(gi) || !IsDefined(player) {
       return false;
@@ -11497,6 +12243,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
     if !IsDefined(playerPuppet) || PlayerPuppet.GetSceneTier(playerPuppet) > EnumInt(GameplayTier.Tier2_StagedGameplay) {
       return false;
+    }
+    if EdgerunnersEncounterSystem.IsPlayerInMikoshiEscapeCombat(gi) {
+      return true;
     }
     return EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, player)
       || EdgerunnersEncounterSystem.IsPlayerInVendorShop(gi, player);
@@ -11513,6 +12262,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
     if !IsDefined(playerPuppet) || PlayerPuppet.GetSceneTier(playerPuppet) > EnumInt(GameplayTier.Tier2_StagedGameplay) {
       return false;
+    }
+    if EdgerunnersEncounterSystem.IsPlayerInMikoshiEscapeCombat(gi) {
+      return true;
     }
     if EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, player)
       || EdgerunnersEncounterSystem.IsPlayerInStaticShopAnchor(player) {
@@ -11587,6 +12339,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let psmBB: ref<IBlackboard> = GameInstance.GetBlackboardSystem(gi).GetLocalInstanced(player.GetEntityID(), GetAllBlackboardDefs().PlayerStateMachine);
     if IsDefined(psmBB) && psmBB.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Zones) == EnumInt(gamePSMZones.Safe) {
       psmBB.SetInt(GetAllBlackboardDefs().PlayerStateMachine.Zones, EnumInt(gamePSMZones.Public), true);
+    }
+
+    let uiSafe: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if IsDefined(uiSafe) && Equals(uiSafe.GetHudEntryForcedVisibility(n"player_health_bar"), worlduiEntryVisibility.ForceHide) {
+      let fbHud: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+      if IsDefined(fbHud) {
+        fbHud.RestoreFullHudVisibility(gi, false);
+      }
     }
   }
 
@@ -11771,6 +12531,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func TickApartmentSystem(gi: GameInstance, player: ref<GameObject>, vPos: Vector4, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
+    let qsApt: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let ozobStage: Int32 = IsDefined(qsApt) ? qsApt.GetFact(EdgerunnersFacts.OzobHangoutStage()) : 0;
+    if ozobStage < 2 {
+      this.m_ozobAptRaidTriggeredThisVisit = false;
+    }
     let aptIdx: Int32 = EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player);
     if aptIdx >= 0 {
       EdgerunnersEncounterSystem.ClearApartmentSafeZoneRestrictions(gi, player);
@@ -11780,19 +12545,31 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let psychoCount: Int32 = EdgerunnersEncounterSystem.CountVanillaReginaCyberpsychos(gi);
         let onCooldown: Bool = this.IsApartmentRaidOnCooldown(gi);
         let cdRemHrs: Float = onCooldown ? this.GetApartmentRaidCooldownRemainingHours(gi) : 0.0;
-        let qsApt: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-        let ozobVisitActive: Bool = IsDefined(qsApt)
-          && (qsApt.GetFact(EdgerunnersFacts.OzobHangoutStage()) == 2 || qsApt.GetFact(EdgerunnersFacts.OzobHangoutStage()) == 3);
-        FTLog(s"[Edgerunners2076] Entered V's apartment (\(EdgerunnersConfig.PlayerApartmentName(aptIdx))): vanillaCyberpsychos=\(psychoCount), raidPending=\(this.m_aptRaidPending), raidActive=\(this.m_aptRaidActive), onCooldown=\(onCooldown) (remH=\(cdRemHrs)), ozobVisit=\(ozobVisitActive).");
-        if !this.m_aptRaidPending && !this.m_aptRaidActive && !onCooldown && !ozobVisitActive
-          && psychoCount > EdgerunnersConfig.ApartmentRaidMinVanillaCyberpsychos() {
-          let roll: Int32 = RandRange(0, 100);
-          if roll < EdgerunnersConfig.ApartmentRaidChancePercent() {
-            let simTime: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
-            this.m_aptRaidPending = true;
-            this.m_aptRaidApartmentIdx = aptIdx;
-            this.m_aptRaidTriggerTime = simTime + EdgerunnersConfig.ApartmentRaidDelaySec();
-            FTLog(s"[Edgerunners2076] Apartment MaxTac raid ARMED (apt=\(EdgerunnersConfig.PlayerApartmentName(aptIdx)), roll=\(roll) < 30, cyberpsychos=\(psychoCount) > 10, delay=30s).");
+        let ozobVisitActive: Bool = ozobStage == 2 || ozobStage == 3;
+        let aptMaxTacDisabled: Bool = IsDefined(qsApt) && qsApt.GetFact(EdgerunnersFacts.CfgAptMaxTacOff()) != 0;
+        FTLog(s"[Edgerunners2076] Entered V's apartment (\(EdgerunnersConfig.PlayerApartmentName(aptIdx))): vanillaCyberpsychos=\(psychoCount), raidPending=\(this.m_aptRaidPending), raidActive=\(this.m_aptRaidActive), onCooldown=\(onCooldown) (remH=\(cdRemHrs)), ozobVisit=\(ozobVisitActive), ozobRaidDone=\(this.m_ozobAptRaidTriggeredThisVisit), raidCfgOff=\(aptMaxTacDisabled).");
+        if !aptMaxTacDisabled {
+          if ozobVisitActive && !this.m_aptRaidPending && !this.m_aptRaidActive && !this.m_ozobAptRaidTriggeredThisVisit {
+            let ozobRoll: Int32 = RandRange(0, 100);
+            if ozobRoll < EdgerunnersConfig.OzobApartmentRaidChancePercent() {
+              let simTimeOzob: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+              this.m_aptRaidPending = true;
+              this.m_aptRaidIsOzobTriggered = true;
+              this.m_aptRaidApartmentIdx = aptIdx;
+              this.m_aptRaidTriggerTime = simTimeOzob + EdgerunnersConfig.OzobApartmentRaidDelaySeconds();
+              FTLog(s"[Edgerunners2076] Apartment MaxTac raid ARMED (Ozob visit: 100%, delay=10s, apt=\(EdgerunnersConfig.PlayerApartmentName(aptIdx))).");
+            }
+          } else if !this.m_aptRaidPending && !this.m_aptRaidActive && !onCooldown
+            && psychoCount > EdgerunnersConfig.ApartmentRaidMinVanillaCyberpsychos() {
+            let roll: Int32 = RandRange(0, 100);
+            if roll < EdgerunnersConfig.ApartmentRaidChancePercent() {
+              let simTime: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+              this.m_aptRaidPending = true;
+              this.m_aptRaidIsOzobTriggered = false;
+              this.m_aptRaidApartmentIdx = aptIdx;
+              this.m_aptRaidTriggerTime = simTime + EdgerunnersConfig.ApartmentRaidDelaySec();
+              FTLog(s"[Edgerunners2076] Apartment MaxTac raid ARMED (apt=\(EdgerunnersConfig.PlayerApartmentName(aptIdx)), roll=\(roll) < 30, cyberpsychos=\(psychoCount) > 10, delay=30s).");
+            }
           }
         }
       } else {
@@ -11803,24 +12580,34 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_currentApartmentIdx = -1;
       if this.m_aptRaidPending {
         this.m_aptRaidPending = false;
+        this.m_aptRaidIsOzobTriggered = false;
         this.m_aptRaidApartmentIdx = -1;
         this.m_aptRaidTriggerTime = 0.0;
-        FTLog("[Edgerunners2076] Apartment MaxTac raid timer cancelled (V left apartment before 30s).");
+        FTLog("[Edgerunners2076] Apartment MaxTac raid timer cancelled (V left apartment before breach).");
       }
     }
 
     if this.m_aptRaidPending {
-      if aptIdx < 0 || aptIdx != this.m_aptRaidApartmentIdx {
+      let raidCfgDisabledNow: Bool = IsDefined(qsApt) && qsApt.GetFact(EdgerunnersFacts.CfgAptMaxTacOff()) != 0;
+      if raidCfgDisabledNow || aptIdx < 0 || aptIdx != this.m_aptRaidApartmentIdx {
         this.m_aptRaidPending = false;
+        this.m_aptRaidIsOzobTriggered = false;
         this.m_aptRaidApartmentIdx = -1;
         this.m_aptRaidTriggerTime = 0.0;
       } else if EngineTime.ToFloat(GameInstance.GetSimTime(gi)) >= this.m_aptRaidTriggerTime {
         let targetApt: Int32 = this.m_aptRaidApartmentIdx;
         this.m_aptRaidPending = false;
         this.m_aptRaidTriggerTime = 0.0;
+        if this.m_aptRaidIsOzobTriggered {
+          this.m_ozobAptRaidTriggeredThisVisit = true;
+          this.m_aptRaidIsOzobTriggered = false;
+        }
         this.SpawnApartmentMaxTacRaid(gi, player, targetApt, fb);
       }
     }
+
+    this.TickH10BoxingBot(gi, player, vPos, aptIdx, fb);
+    this.TickH10DeskPills(gi, player, vPos, aptIdx, qsApt, fb);
 
     if this.m_aptRaidActive {
       let raidAnchor: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(this.m_aptRaidApartmentIdx >= 0 ? this.m_aptRaidApartmentIdx : 0);
@@ -11834,6 +12621,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_aptRaidActive = false;
         this.m_aptRaidApartmentIdx = -1;
         this.m_aptRaidCombatRefreshTicks = 0;
+        this.m_ozobAptRaidPromoted = false;
         ArrayClear(this.m_aptRaidMaxTac);
         FTLog("[Edgerunners2076] Apartment MaxTac raid neutralized.");
         return;
@@ -11843,6 +12631,505 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_aptRaidCombatRefreshTicks = 0;
         this.RefreshApartmentRaidCombat(player);
       }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Infinitely Replayable Copy of Coach Fred's Boxing Bot in V's H10 Apartment
+  // ---------------------------------------------------------------------------
+
+  private func DespawnH10BoxingBot() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if IsDefined(pss) {
+      if this.m_h10BoxingBotRequestID != 0u {
+        pss.CancelSpawnRequest(this.m_h10BoxingBotRequestID);
+      }
+      if EntityID.IsDefined(this.m_h10BoxingBotID) {
+        pss.RequestDespawn(this.m_h10BoxingBotID);
+      }
+    }
+    let emptyID: EntityID;
+    this.m_h10BoxingBotRequestID = 0u;
+    this.m_h10BoxingBot = null;
+    this.m_h10BoxingBotID = emptyID;
+    this.m_h10BoxingSparActive = false;
+    this.ClearScrollableDialogHub(207607);
+  }
+
+  public func TryHandleH10BoxingBotDespawn(entityID: EntityID) -> Bool {
+    if EntityID.IsDefined(this.m_h10BoxingBotID) && Equals(this.m_h10BoxingBotID, entityID) {
+      let emptyID: EntityID;
+      this.m_h10BoxingBot = null;
+      this.m_h10BoxingBotID = emptyID;
+      this.m_h10BoxingSparActive = false;
+      this.ClearScrollableDialogHub(207607);
+      return true;
+    }
+    return false;
+  }
+
+  private func PickH10BoxingBotPad(gi: GameInstance, vPos: Vector4, out padPos: Vector4, out padYaw: Float) -> Bool {
+    let anchor: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(0);
+    let sqs: ref<SpatialQueriesSystem> = GameInstance.GetSpatialQueriesSystem(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ozob: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob) : null;
+    let hasOzob: Bool = IsDefined(ozob) && !ozob.IsDead() && !ScriptedPuppet.IsDefeated(ozob);
+    let ozobPos: Vector4 = hasOzob ? ozob.GetWorldPosition() : Vector4(0.0, 0.0, 0.0, 1.0);
+
+    // Candidate radial offsets inside H10 living room around anchor (-1382.20, 1270.59, 123.06).
+    let offsets: array<Vector4>;
+    ArrayPush(offsets, Vector4(2.6, 1.6, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(-2.6, 1.6, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(2.2, -2.0, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(-2.2, -2.0, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(3.4, 0.2, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(-3.4, 0.2, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(0.0, 2.8, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(0.0, -2.8, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(1.8, 0.8, 0.0, 0.0));
+    ArrayPush(offsets, Vector4(-1.8, 0.8, 0.0, 0.0));
+
+    let i: Int32 = 0;
+    while i < ArraySize(offsets) {
+      let cx: Float = anchor.X + offsets[i].X;
+      let cy: Float = anchor.Y + offsets[i].Y;
+      let hitZ: Float = anchor.Z;
+      if this.ProbeIndoorGroundZHit(cx, cy, anchor.Z, hitZ) && AbsF(hitZ - anchor.Z) <= 1.8 {
+        let cand: Vector4;
+        cand.X = cx; cand.Y = cy; cand.Z = hitZ; cand.W = 1.0;
+        let okClear: Bool = this.HasIndoorHorizontalClearance(sqs, anchor, cand);
+        let okOzob: Bool = !hasOzob || Vector4.Distance2D(cand, ozobPos) >= 2.0;
+        let okPlayer: Bool = Vector4.Distance2D(cand, vPos) >= 2.5;
+        if okClear && okOzob && okPlayer {
+          padPos = cand;
+          let faceRot: EulerAngles = this.ComputeFaceEulerAngles(cand, anchor);
+          padYaw = faceRot.Yaw;
+          return true;
+        }
+      }
+      i += 1;
+    }
+
+    let fallbackZ: Float = this.ProbeIndoorGroundZ(anchor.X + 2.0, anchor.Y + 1.0, anchor.Z);
+    padPos.X = anchor.X + 2.0;
+    padPos.Y = anchor.Y + 1.0;
+    padPos.Z = fallbackZ;
+    padPos.W = 1.0;
+    let fallbackAng: EulerAngles = this.ComputeFaceEulerAngles(padPos, anchor);
+    padYaw = fallbackAng.Yaw;
+    return true;
+  }
+
+  private func SpawnH10BoxingBot(gi: GameInstance, vPos: Vector4) -> Void {
+    if this.m_h10BoxingBotRequestID != 0u || IsDefined(this.m_h10BoxingBot) {
+      return;
+    }
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if !IsDefined(pss) {
+      return;
+    }
+    let rec: TweakDBID = t"Character.Edgerunners2076_H10BoxingBot";
+    if !IsDefined(TweakDBInterface.GetCharacterRecord(rec)) {
+      rec = t"Character.q001_training_robot";
+    }
+    let padPos: Vector4;
+    let padYaw: Float = 0.0;
+    this.PickH10BoxingBotPad(gi, vPos, padPos, padYaw);
+    this.m_h10BoxingPadPos = padPos;
+    this.m_h10BoxingPadYaw = padYaw;
+
+    let faceDir: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(0) - padPos;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+    if Vector4.LengthSquared(faceDir) < 0.001 {
+      faceDir = Vector4(0.0, 1.0, 0.0, 0.0);
+    } else {
+      faceDir = Vector4.Normalize2D(faceDir);
+    }
+    let xform: WorldTransform;
+    WorldTransform.SetPosition(xform, padPos);
+    WorldTransform.SetOrientationFromDir(xform, faceDir);
+
+    let reqID: Uint32 = pss.RequestUnitSpawn(rec, xform);
+    if reqID != 0u {
+      this.m_h10BoxingBotRequestID = reqID;
+      FTLog(s"[Edgerunners2076] SpawnH10BoxingBot: queued Coach Fred boxing bot at (\(padPos.X), \(padPos.Y), \(padPos.Z)), reqID=\(reqID).");
+    }
+  }
+
+  public func TryHandleH10BoxingBotSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
+    if this.m_h10BoxingBotRequestID == 0u || requestResult.requestID != this.m_h10BoxingBotRequestID {
+      return false;
+    }
+    this.m_h10BoxingBotRequestID = 0u;
+    if !requestResult.success || ArraySize(requestResult.spawnedObjects) == 0 {
+      return true;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let bot: ref<NPCPuppet> = requestResult.spawnedObjects[0] as NPCPuppet;
+    if !IsDefined(bot) {
+      return true;
+    }
+    if !this.m_inApartment || this.m_currentApartmentIdx != 0 {
+      let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+      if IsDefined(pss) {
+        pss.RequestDespawn(bot.GetEntityID());
+      }
+      return true;
+    }
+
+    this.m_h10BoxingBot = bot;
+    this.m_h10BoxingBotID = bot.GetEntityID();
+    this.m_h10BoxingSparActive = false;
+
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+    if IsDefined(tp) {
+      let padRot: EulerAngles;
+      padRot.Pitch = 0.0;
+      padRot.Roll = 0.0;
+      padRot.Yaw = this.m_h10BoxingPadYaw;
+      tp.Teleport(bot, this.m_h10BoxingPadPos, padRot);
+    }
+    AISquadHelper.LeaveAllSquads(bot);
+    bot.SetIsDefeatMechanicActive(false);
+
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(gms) {
+      gms.AddGodMode(this.m_h10BoxingBotID, gameGodModeType.Invulnerable, n"Edgerunners2076_BoxingStandby");
+    }
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let botAgent: ref<AttitudeAgent> = bot.GetAttitudeAgent();
+    if IsDefined(botAgent) {
+      botAgent.SetAttitudeGroup(n"neutral");
+      if IsDefined(player) && IsDefined(player.GetAttitudeAgent()) {
+        botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+      }
+    }
+    NPCPuppet.ChangeHighLevelState(bot, gamedataNPCHighLevelState.Relaxed);
+    FTLog(s"[Edgerunners2076] TryHandleH10BoxingBotSpawnFinished: H10 Coach Fred boxing bot ready in standby at (\(this.m_h10BoxingPadPos.X), \(this.m_h10BoxingPadPos.Y), \(this.m_h10BoxingPadPos.Z)).");
+    return true;
+  }
+
+  private func ShowH10BoxingBotPrompt() -> Void {
+    if this.IsCustomDialogLiveOnBlackboard(207607) {
+      return;
+    }
+    let c0: ListChoiceData;
+    c0.inputActionName = n"None";
+    c0.localizedName = "Start Sparring Match";
+    ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
+    let choices: array<ListChoiceData>;
+    ArrayPush(choices, c0);
+    this.ShowScrollableDialogHub(207607, "Boxing Bot", choices, 0);
+  }
+
+  private func HandleH10BoxingBotChoice(selIdx: Int32) -> Void {
+    if selIdx != 0 {
+      return;
+    }
+    this.ClearScrollableDialogHub(207607);
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if !IsDefined(player) || !IsDefined(this.m_h10BoxingBot) || this.m_aptRaidPending || this.m_aptRaidActive {
+      return;
+    }
+    this.StartH10BoxingSpar(gi, player, fb);
+  }
+
+  private func StartH10BoxingSpar(gi: GameInstance, player: ref<GameObject>, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
+    let bot: ref<NPCPuppet> = this.m_h10BoxingBot;
+    if !IsDefined(bot) || !IsDefined(player) {
+      return;
+    }
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+    if IsDefined(sps) {
+      sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(this.m_h10BoxingBotID), gamedataStatPoolType.Health, 100.0, null, true, true);
+    }
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(gms) {
+      gms.RemoveGodMode(this.m_h10BoxingBotID, gameGodModeType.Invulnerable, n"Edgerunners2076_BoxingStandby");
+      gms.AddGodMode(this.m_h10BoxingBotID, gameGodModeType.Immortal, n"Edgerunners2076_BoxingSparring");
+    }
+    bot.SetIsDefeatMechanicActive(false);
+
+    let botAgent: ref<AttitudeAgent> = bot.GetAttitudeAgent();
+    if IsDefined(botAgent) && IsDefined(player.GetAttitudeAgent()) {
+      botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Hostile);
+    }
+    TargetTrackingExtension.InjectThreat(bot, player, 1.0);
+    TargetTrackingExtension.SetThreatPersistence(bot, player, true, 1u);
+    NPCStatesComponent.AlertPuppet(bot);
+    NPCPuppet.ChangeHighLevelState(bot, gamedataNPCHighLevelState.Combat);
+
+    this.m_h10BoxingSparActive = true;
+    this.EnsureMonitorRunning();
+    if IsDefined(fb) {
+      fb.ShowWarningBanner("SPARRING MATCH STARTED - KNOCK THE BOT DOWN TO 5%!", 3.5, SimpleMessageType.Neutral, false);
+    }
+    FTLog("[Edgerunners2076] StartH10BoxingSpar: sparring match started with H10 Coach Fred boxing bot.");
+  }
+
+  private func EndH10BoxingSpar(gi: GameInstance, player: ref<GameObject>, fb: ref<EdgerunnersFeedbackSystem>, bannerMsg: String, restoreVHp: Bool) -> Void {
+    this.m_h10BoxingSparActive = false;
+    this.m_h10BoxingMatchEndSimTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    this.ClearScrollableDialogHub(207607);
+
+    let bot: ref<NPCPuppet> = this.m_h10BoxingBot;
+    if IsDefined(bot) {
+      if IsDefined(player) {
+        TargetTrackingExtension.SetThreatPersistence(bot, player, false, 1u);
+        let ttc: ref<TargetTrackerComponent> = bot.GetTargetTrackerComponent();
+        if IsDefined(ttc) {
+          ttc.RemoveThreat(ttc.MapThreat(player));
+        }
+        let botAgent: ref<AttitudeAgent> = bot.GetAttitudeAgent();
+        if IsDefined(botAgent) && IsDefined(player.GetAttitudeAgent()) {
+          botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+        }
+      }
+      let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+      if IsDefined(gms) {
+        gms.RemoveGodMode(this.m_h10BoxingBotID, gameGodModeType.Immortal, n"Edgerunners2076_BoxingSparring");
+        gms.AddGodMode(this.m_h10BoxingBotID, gameGodModeType.Invulnerable, n"Edgerunners2076_BoxingStandby");
+      }
+      NPCPuppet.ChangeHighLevelState(bot, gamedataNPCHighLevelState.Relaxed);
+
+      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+      if IsDefined(sps) {
+        sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(this.m_h10BoxingBotID), gamedataStatPoolType.Health, 100.0, null, true, true);
+      }
+
+      let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+      if IsDefined(tp) {
+        let padRot: EulerAngles;
+        padRot.Pitch = 0.0;
+        padRot.Roll = 0.0;
+        padRot.Yaw = this.m_h10BoxingPadYaw;
+        tp.Teleport(bot, this.m_h10BoxingPadPos, padRot);
+      }
+    }
+
+    if restoreVHp && IsDefined(player) {
+      let spsV: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+      if IsDefined(spsV) {
+        let vStatsID: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
+        let vHpPct: Float = spsV.GetStatPoolValue(vStatsID, gamedataStatPoolType.Health, true);
+        if vHpPct < 50.0 {
+          spsV.RequestSettingStatPoolValue(vStatsID, gamedataStatPoolType.Health, 50.0, null, true, true);
+        }
+      }
+    }
+
+    if IsDefined(fb) && NotEquals(bannerMsg, "") {
+      fb.ShowWarningBanner(bannerMsg, 4.0, SimpleMessageType.Neutral, false);
+    }
+    FTLog(s"[Edgerunners2076] EndH10BoxingSpar: \(bannerMsg).");
+  }
+
+  private func TickH10BoxingBot(gi: GameInstance, player: ref<GameObject>, vPos: Vector4, aptIdx: Int32, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
+    if aptIdx != 0 {
+      if IsDefined(this.m_h10BoxingBot) || this.m_h10BoxingBotRequestID != 0u || this.m_h10BoxingSparActive {
+        this.DespawnH10BoxingBot();
+      }
+      return;
+    }
+
+    if !IsDefined(this.m_h10BoxingBot) {
+      if this.m_h10BoxingBotRequestID == 0u && !this.m_aptRaidPending && !this.m_aptRaidActive {
+        this.SpawnH10BoxingBot(gi, vPos);
+      }
+      return;
+    }
+
+    let bot: ref<NPCPuppet> = this.m_h10BoxingBot;
+    let botAgent: ref<AttitudeAgent> = bot.GetAttitudeAgent();
+
+    // Keep mutual AIA_Neutral with live Ozob hangout puppet.
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ozob: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob) : null;
+    if IsDefined(ozob) && !ozob.IsDead() && !ScriptedPuppet.IsDefeated(ozob) && IsDefined(botAgent) && IsDefined(ozob.GetAttitudeAgent()) {
+      botAgent.SetAttitudeTowards(ozob.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+      ozob.GetAttitudeAgent().SetAttitudeTowards(botAgent, EAIAttitude.AIA_Neutral);
+    }
+
+    // Abort spar immediately if an apartment MaxTac raid arms or activates.
+    if this.m_aptRaidPending || this.m_aptRaidActive {
+      if this.m_h10BoxingSparActive {
+        this.EndH10BoxingSpar(gi, player, fb, "SPARRING ABORTED - MAXTAC BREACH!", false);
+      }
+      this.ClearScrollableDialogHub(207607);
+      let mIdx: Int32 = 0;
+      while mIdx < ArraySize(this.m_aptRaidMaxTac) {
+        let e: ref<EdgerunnersWaveEnemy> = this.m_aptRaidMaxTac[mIdx];
+        if IsDefined(e) && IsDefined(e.puppet) && IsDefined(botAgent) && IsDefined(e.puppet.GetAttitudeAgent()) {
+          botAgent.SetAttitudeTowards(e.puppet.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+          e.puppet.GetAttitudeAgent().SetAttitudeTowards(botAgent, EAIAttitude.AIA_Neutral);
+        }
+        mIdx += 1;
+      }
+      return;
+    }
+
+    if this.m_h10BoxingSparActive {
+      this.ClearScrollableDialogHub(207607);
+      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+      if IsDefined(sps) {
+        let botHpPct: Float = sps.GetStatPoolValue(Cast<StatsObjectID>(this.m_h10BoxingBotID), gamedataStatPoolType.Health, true);
+        let playerHpPct: Float = sps.GetStatPoolValue(Cast<StatsObjectID>(player.GetEntityID()), gamedataStatPoolType.Health, true);
+        if botHpPct <= 6.0 {
+          this.EndH10BoxingSpar(gi, player, fb, "SPARRING MATCH WON! - REMATCH READY", true);
+          return;
+        }
+        if playerHpPct <= 16.0 {
+          this.EndH10BoxingSpar(gi, player, fb, "BOXING BOT WINS - REMATCH READY!", true);
+          return;
+        }
+      }
+      if IsDefined(botAgent) && IsDefined(player.GetAttitudeAgent()) {
+        botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Hostile);
+      }
+      TargetTrackingExtension.InjectThreat(bot, player, 1.0);
+      return;
+    }
+
+    // Standby prompt (hub 207607): suppress if Ozob hangout prompt (207603) is live or closer.
+    let distBot: Float = Vector4.Distance2D(vPos, bot.GetWorldPosition());
+    let ozobCloser: Bool = IsDefined(ozob) && !ozob.IsDead() && Vector4.Distance2D(vPos, ozob.GetWorldPosition()) < distBot;
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    if distBot <= 3.0 && !this.IsCustomDialogLiveOnBlackboard(207603) && !ozobCloser && (now - this.m_h10BoxingMatchEndSimTime) >= 1.5 {
+      this.ShowH10BoxingBotPrompt();
+    } else if distBot > 3.8 || this.IsCustomDialogLiveOnBlackboard(207603) || ozobCloser {
+      this.ClearScrollableDialogHub(207607);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // V's H10 Desk Misty's Pills (Pure REDscript Johnny Lite Swap, Hub 207609)
+  // ---------------------------------------------------------------------------
+
+  private func ToggleH10DeskBottleEntityVisible(gi: GameInstance, nodeRefStr: String, visible: Bool) -> Void {
+    let emptyNames: array<CName>;
+    let entRef: EntityReference = CreateEntityReference(nodeRefStr, emptyNames);
+    let gnr: GlobalNodeRef = ResolveNodeRef(entRef.reference, Cast<GlobalNodeRef>(GlobalNodeID.GetRoot()));
+    let entID: EntityID = Cast<EntityID>(gnr);
+    if !EntityID.IsDefined(entID) {
+      return;
+    }
+    let ent: ref<Entity> = GameInstance.FindEntityByID(gi, entID);
+    if !IsDefined(ent) {
+      return;
+    }
+    let compNames: array<CName>;
+    ArrayPush(compNames, n"Mesh8120");
+    ArrayPush(compNames, n"HitPhysicalQueryMesh");
+    ArrayPush(compNames, n"vision");
+    ArrayPush(compNames, n"scanning");
+    let i: Int32 = 0;
+    while i < ArraySize(compNames) {
+      let comp: ref<IComponent> = ent.FindComponentByName(compNames[i]);
+      if IsDefined(comp) {
+        comp.Toggle(visible);
+      }
+      i += 1;
+    }
+  }
+
+  private func SetH10DeskBottlesVisible(visible: Bool) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    this.ToggleH10DeskBottleEntityVisible(gi, EdgerunnersConfig.H10DeskOmegaBottleNodeRef(), visible);
+    this.ToggleH10DeskBottleEntityVisible(gi, EdgerunnersConfig.H10DeskPseudoBottleNodeRef(), visible);
+  }
+
+  private func ShowH10DeskPillsPrompt() -> Void {
+    if this.IsCustomDialogLiveOnBlackboard(207609) {
+      return;
+    }
+    let c0: ListChoiceData;
+    c0.inputActionName = n"None";
+    c0.localizedName = "Take Omega Blocker (V in control)";
+    ChoiceTypeWrapper.SetType(c0.type, gameinteractionsChoiceType.QuestImportant);
+
+    let c1: ListChoiceData;
+    c1.inputActionName = n"None";
+    c1.localizedName = "Take Pseudoendotrizine (Johnny in control)";
+    ChoiceTypeWrapper.SetType(c1.type, gameinteractionsChoiceType.QuestImportant);
+
+    let choices: array<ListChoiceData>;
+    ArrayPush(choices, c0);
+    ArrayPush(choices, c1);
+    this.ShowScrollableDialogHub(207609, "Misty's Pills", choices, 0);
+  }
+
+  private func HandleH10DeskPillsChoice(selIdx: Int32) -> Void {
+    if selIdx != 0 && selIdx != 1 {
+      return;
+    }
+    this.ClearScrollableDialogHub(207609);
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    this.m_h10DeskPillsLastUseSimTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    if !IsDefined(qs) {
+      return;
+    }
+    if selIdx == 0 {
+      if IsDefined(uiSys) {
+        uiSys.ClearGlobalThemeOverride();
+      }
+      qs.SetFact(n"isPlayerPossessedByJohnny", 0);
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("Omega Blocker taken - V is in control.", 3.0);
+      }
+      FTLog("[Edgerunners2076] HandleH10DeskPillsChoice: Omega Blocker -> ClearGlobalThemeOverride + isPlayerPossessedByJohnny=0.");
+    } else {
+      if IsDefined(uiSys) {
+        uiSys.SetGlobalThemeOverride(n"Possessed");
+      }
+      qs.SetFact(n"isPlayerPossessedByJohnny", 1);
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("Pseudoendotrizine taken - Johnny is in control.", 3.0);
+      }
+      FTLog("[Edgerunners2076] HandleH10DeskPillsChoice: Pseudoendotrizine -> SetGlobalThemeOverride(Possessed) + isPlayerPossessedByJohnny=1.");
+    }
+  }
+
+  private func TickH10DeskPills(gi: GameInstance, player: ref<GameObject>, vPos: Vector4, aptIdx: Int32, qs: ref<QuestsSystem>, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
+    if aptIdx != 0 {
+      this.ClearScrollableDialogHub(207609);
+      return;
+    }
+    let eligible: Bool = IsDefined(qs)
+      && qs.GetFact(n"q101_done") >= 1
+      && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0
+      && !EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi);
+    if !eligible {
+      this.SetH10DeskBottlesVisible(false);
+      this.ClearScrollableDialogHub(207609);
+      return;
+    }
+
+    this.SetH10DeskBottlesVisible(true);
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    let busy: Bool = this.m_aptRaidActive
+      || this.m_h10BoxingSparActive
+      || this.IsCustomDialogLiveOnBlackboard(207603)
+      || this.IsCustomDialogLiveOnBlackboard(207607)
+      || (now - this.m_h10DeskPillsLastUseSimTime) < 1.5;
+    if busy {
+      this.ClearScrollableDialogHub(207609);
+      return;
+    }
+
+    let deskPos: Vector4 = EdgerunnersConfig.H10DeskPillsAnchorPosition();
+    let distDesk: Float = Vector4.Distance2D(vPos, deskPos);
+    let dzDesk: Float = AbsF(vPos.Z - 123.07);
+    if distDesk <= 2.2 && dzDesk <= 2.5 {
+      this.ShowH10DeskPillsPrompt();
+    } else if distDesk > 2.8 || dzDesk > 2.5 {
+      this.ClearScrollableDialogHub(207609);
     }
   }
 
@@ -12237,7 +13524,54 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       i += 1;
     }
+    this.EngageOzobInApartmentRaid(gi, player);
     return true;
+  }
+
+  private func EngageOzobInApartmentRaid(gi: GameInstance, player: ref<GameObject>) -> Void {
+    if !GameInstance.IsValid(gi) || !IsDefined(player) || ArraySize(this.m_aptRaidMaxTac) == 0 {
+      return;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    if !IsDefined(castSys) {
+      return;
+    }
+    let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+    if !IsDefined(ozob) || ozob.IsDead() || ScriptedPuppet.IsDefeated(ozob) {
+      return;
+    }
+    if Vector4.Distance(ozob.GetWorldPosition(), player.GetWorldPosition()) > 35.0 {
+      return;
+    }
+    if !this.m_ozobAptRaidPromoted {
+      this.m_ozobAptRaidPromoted = true;
+      let rmc: ref<ReactionManagerComponent> = ozob.GetStimReactionComponent();
+      if IsDefined(rmc) {
+        rmc.EdgerunnersForceAggressivePreset();
+      }
+      SenseComponent.RequestMainPresetChange(ozob, "FollowerCombat");
+      FTLog("[Edgerunners2076] EngageOzobInApartmentRaid: promoted live Ozob hangout puppet to FollowerCombat against apartment MaxTac.");
+    }
+    let ozobAgent: ref<AttitudeAgent> = ozob.GetAttitudeAgent();
+    if IsDefined(ozobAgent) && IsDefined(player.GetAttitudeAgent()) {
+      ozobAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Friendly);
+    }
+    NPCStatesComponent.AlertPuppet(ozob);
+
+    let j: Int32 = 0;
+    while j < ArraySize(this.m_aptRaidMaxTac) {
+      let e: ref<EdgerunnersWaveEnemy> = this.m_aptRaidMaxTac[j];
+      if IsDefined(e) && IsDefined(e.puppet) && !e.puppet.IsDead() && !ScriptedPuppet.IsDefeated(e.puppet) {
+        let mtAgent: ref<AttitudeAgent> = e.puppet.GetAttitudeAgent();
+        if IsDefined(ozobAgent) && IsDefined(mtAgent) {
+          ozobAgent.SetAttitudeTowards(mtAgent, EAIAttitude.AIA_Hostile);
+          mtAgent.SetAttitudeTowards(ozobAgent, EAIAttitude.AIA_Hostile);
+        }
+        TargetTrackingExtension.InjectThreat(ozob, e.puppet, 1.0);
+        TargetTrackingExtension.InjectThreat(e.puppet, ozob, 1.0);
+      }
+      j += 1;
+    }
   }
 
   private func RefreshApartmentRaidCombat(player: ref<GameObject>) -> Void {
@@ -12257,6 +13591,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       i += 1;
     }
+    this.EngageOzobInApartmentRaid(this.GetGameInstance(), player);
   }
 
   private const func CountAliveAptRaidMaxTac() -> Int32 {
@@ -12295,10 +13630,28 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     ArrayClear(this.m_aptRaidMaxTac);
 
     this.m_aptRaidPending = false;
+    this.m_aptRaidIsOzobTriggered = false;
     this.m_aptRaidApartmentIdx = -1;
     this.m_aptRaidTriggerTime = 0.0;
     this.m_aptRaidActive = false;
     this.m_aptRaidCombatRefreshTicks = 0;
+    this.m_ozobAptRaidPromoted = false;
+  }
+
+  public func ApplyAptMaxTacToggle(gi: GameInstance, disabled: Bool) -> Void {
+    if !disabled {
+      return;
+    }
+    let wasActive: Bool = this.m_aptRaidActive;
+    this.CleanupApartmentRaidEncounter();
+    if wasActive && GameInstance.IsValid(gi) {
+      let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+      if IsDefined(prevSys) {
+        let req: ref<PreventionForceDeescalateRequest> = new PreventionForceDeescalateRequest();
+        req.telemetryInfo = "EdgerunnersCfgRaidCancel";
+        prevSys.QueueRequest(req);
+      }
+    }
   }
 
   // ===========================================================================
@@ -12464,6 +13817,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       || qs.GetFact(EdgerunnersFacts.ScavTestDone()) == 1
       || qs.GetFact(EdgerunnersFacts.PostTestKiwiApologySent()) == 1
       || qs.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) == 1 {
+      if this.m_actWaypointKind == 5 {
+        this.UnregisterActWaypointMappin();
+      }
       if this.m_scavAmbushSpawned || this.m_scavAmbushActive {
         this.CleanupWatsonScavAmbush();
       }
@@ -12480,9 +13836,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     if !this.m_scavAmbushSpawned && dist <= EdgerunnersConfig.WatsonScavAmbushSpawnRadius() {
       this.SpawnWatsonScavAmbush(anchor, vPos);
-      if IsDefined(fb) {
-        fb.ShowWarningBanner("SCAVENGER AMBUSH — CLEAR ALL 6 SCAVS", 5.0, SimpleMessageType.Boss, true);
-      }
       return true;
     }
 
@@ -12499,12 +13852,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_scavAmbushSpawned = false;
         qs.SetFact(EdgerunnersFacts.ScavTestDone(), 1);
         this.ArmPostTestOneDayDelay();
-        if IsDefined(fb) {
-          fb.ShowWarningBanner("SCAV AMBUSH CLEARED — EXPECT WORD IN 24 HOURS", 5.5, SimpleMessageType.Neutral, true);
+        if this.m_actWaypointKind == 5 {
+          this.UnregisterActWaypointMappin();
         }
+        this.RefreshWorldProgressionWatches();
         this.SyncEdgerunnersJournalStage();
         this.SyncHudTrackerIfChanged();
-        FTLog("[Edgerunners2076] Watson 6-Scav ambush cleared -> edgerunners_scav_test_done=1, armed 1-game-day wait.");
+        FTLog("[Edgerunners2076] Watson 6-Scav VR headset pickup cleared -> edgerunners_scav_test_done=1, armed 3-hour delay.");
       }
     }
     return true;
@@ -14663,6 +16017,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
     if Equals(replyId, "reply_ozob_come_over") {
+      this.m_ozobAptRaidTriggeredThisVisit = false;
       qs.SetFact(EdgerunnersFacts.OzobRomanceActive(), 1);
       qs.SetFact(EdgerunnersFacts.OzobHangoutStage(), 2);
       qs.SetFact(EdgerunnersFacts.OzobAptIdx(), -1);
@@ -15580,9 +16935,29 @@ protected cb func OnTrackedEntryChanges(hash: Uint32, className: CName, notifyOp
 protected cb func OnDialogsData(value: Variant) -> Bool {
   let playerObj: ref<GameObject> = this.GetPlayerControlledObject();
   if IsDefined(playerObj) {
-    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(playerObj.GetGame());
+    let gi: GameInstance = playerObj.GetGame();
+    let incoming: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(value);
+    let playerPuppet: ref<PlayerPuppet> = playerObj as PlayerPuppet;
+    let inHighSceneTier: Bool = IsDefined(playerPuppet) && PlayerPuppet.GetSceneTier(playerPuppet) >= 3;
+    if !inHighSceneTier && EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) && ArraySize(incoming.choiceHubs) > 0 {
+      let filtered: array<ListChoiceHubData>;
+      let strippedAny: Bool = false;
+      let i: Int32 = 0;
+      while i < ArraySize(incoming.choiceHubs) {
+        if EdgerunnersEncounterSystem.IsJohnnyOwnedDialogHub(incoming.choiceHubs[i]) {
+          strippedAny = true;
+        } else {
+          ArrayPush(filtered, incoming.choiceHubs[i]);
+        }
+        i += 1;
+      }
+      if strippedAny {
+        incoming.choiceHubs = filtered;
+        value = ToVariant(incoming);
+      }
+    }
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
     if IsDefined(encSys) && encSys.HasActiveCustomDialogHub() {
-      let incoming: DialogChoiceHubs = FromVariant<DialogChoiceHubs>(value);
       if ArraySize(incoming.choiceHubs) == 0 {
         let customHubs: DialogChoiceHubs = encSys.GetActiveCustomDialogHubs();
         value = ToVariant(customHubs);

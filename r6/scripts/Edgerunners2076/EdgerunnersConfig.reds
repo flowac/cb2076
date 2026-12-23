@@ -136,12 +136,12 @@ public abstract class EdgerunnersConfig {
     return 28.0;
   }
 
-  // Watson / Little China 6-Scav ambush anchor (~172m WSW of Afterlife front entrance).
+  // Watson / Little China "Pickup some VR headsets" (6-Scav ambush) anchor.
   public static func WatsonScavAmbushAnchorPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1642.0;
-    pos.Y = 1008.0;
-    pos.Z = 28.90;
+    pos.X = -1542.1;
+    pos.Y = 993.0;
+    pos.Z = 23.8;
     pos.W = 1.0;
     return pos;
   }
@@ -341,22 +341,22 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified base-level Nest Service Lift gate anchor (Z=-26.65, primary lift prompt & pin).
-  public static func MikoshiNestBaseLiftPosition() -> Vector4 {
+  // Verified Mikoshi basement Service Door escape anchor (Z=-26.6, teleports to Lobby near elevators).
+  public static func MikoshiEscapeDoorPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1432.00;
-    pos.Y = 146.18;
-    pos.Z = -26.65;
+    pos.X = -1472.2;
+    pos.Y = 100.4;
+    pos.Z = -26.6;
     pos.W = 1.0;
     return pos;
   }
 
-  // Verified Nest basement Service Elevator bank center (interior_-23_2_-1_1, bonus upper anchor at Z=-20.65).
-  public static func MikoshiNestElevatorPosition() -> Vector4 {
+  // Verified Mikoshi basement Arasaka Van escape anchor (Z=-26.7, teleports into Arasaka van outside Tower).
+  public static func MikoshiEscapeVanPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1442.38;
-    pos.Y = 184.55;
-    pos.Z = -20.65;
+    pos.X = -1483.9;
+    pos.Y = 156.2;
+    pos.Z = -26.7;
     pos.W = 1.0;
     return pos;
   }
@@ -371,11 +371,11 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified ground-floor Lobby elevator exit facing South toward the front doors (Yaw 180).
+  // Verified solid ground-floor Lobby hall near elevators facing South toward the front doors (Yaw 180).
   public static func MikoshiLobbyElevatorExitPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1442.38;
-    pos.Y = 180.50;
+    pos.X = -1443.5;
+    pos.Y = 148.0;
     pos.Z = 15.35;
     pos.W = 1.0;
     return pos;
@@ -383,6 +383,39 @@ public abstract class EdgerunnersConfig {
 
   public static func MikoshiLobbyElevatorExitYaw() -> Float {
     return 180.0;
+  }
+
+  // Verified outdoor east side-street / alleyway exit next to Arasaka Tower (52m+ clear of front-door Reaper trigger).
+  public static func ArasakaTowerSideAlleyExitPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1420.0;
+    pos.Y = 180.0;
+    pos.Z = 11.0;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func ArasakaTowerSideAlleyExitYaw() -> Float {
+    return 180.0;
+  }
+
+  // Verified outdoor front-of-Arasaka-Tower street/plaza anchor for the Arasaka Van escape.
+  public static func ArasakaTowerFrontVanPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1445.65;
+    pos.Y = 84.00;
+    pos.Z = 15.35;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func ArasakaTowerFrontVanYaw() -> Float {
+    return 180.0;
+  }
+
+  // Verified 2.51 Arasaka Villefort Columbus van TweakDBID.
+  public static func MikoshiEscapeVanVehicleRecord() -> TweakDBID {
+    return t"Vehicle.v_standard25_villefort_columbus_arasaka";
   }
 
   public static func IsInsideArasakaFrontDoorExitZone(pos: Vector4) -> Bool {
@@ -746,27 +779,26 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Verified open street-level POI wbr_jpn_food_01 (~91.6m SW of ma_wbr_jpn_16, clear of walls/triggers)
-  // oriented toward ma_wbr_jpn_16 for a clean walk-in trigger.
+  // Verified open-street Japantown dataterm sidewalk (~117m SW of ma_wbr_jpn_16, clear open sky).
   public static func LucyApartmentSafeApproachPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -651.53;
-    pos.Y = 926.33;
-    pos.Z = 9.40;
+    pos.X = -642.24;
+    pos.Y = 887.50;
+    pos.Z = 19.91;
     pos.W = 1.0;
     return pos;
   }
 
   public static func LucyApartmentSafeApproachYaw() -> Float {
-    return -49.0;
+    return -31.29;
   }
 
   public static func LucyApartmentSpawnRadius() -> Float {
-    return 105.0;
+    return 130.0;
   }
 
   public static func LucyApartmentDespawnRadius() -> Float {
-    return 155.0;
+    return 180.0;
   }
 
   public static func LucyApartmentSightingEndRadius() -> Float {
@@ -881,6 +913,31 @@ public abstract class EdgerunnersConfig {
 
   public static func ApartmentRaidCooldownDays() -> Int32 {
     return 2;
+  }
+
+  public static func OzobApartmentRaidDelaySeconds() -> Float {
+    return 10.0;
+  }
+
+  public static func OzobApartmentRaidChancePercent() -> Int32 {
+    return 100;
+  }
+
+  public static func H10DeskOmegaBottleNodeRef() -> String {
+    return "$/03_night_city/c_watson/little_china/#edgerunners_h10_omega_bottle";
+  }
+
+  public static func H10DeskPseudoBottleNodeRef() -> String {
+    return "$/03_night_city/c_watson/little_china/#edgerunners_h10_pseudo_bottle";
+  }
+
+  public static func H10DeskPillsAnchorPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1386.85;
+    pos.Y = 1273.82;
+    pos.Z = 123.865;
+    pos.W = 1.0;
+    return pos;
   }
 
   public static func OzobRomanceCooldownDays() -> Int32 {

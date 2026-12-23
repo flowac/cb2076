@@ -691,7 +691,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "Clear the Scav ambush in Little China",
+            "femaleVariant": "Pickup some VR headsets",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_Obj_ScavTest"

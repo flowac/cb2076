@@ -123,6 +123,22 @@ public final class EdgerunnersFacts {
   public static func CfgFriendlyFire() -> CName { return n"edgerunners_cfg_friendly_fire"; }
   public static func CfgFriendlyFireInit() -> CName { return n"edgerunners_cfg_friendly_fire_init"; }
 
+  // --- Apartment Terminal Config Toggles (0 = default ON, 1 = disabled/BYPASSED; preserved across story reset) ---
+  public static func CfgEmbersTrapOff() -> CName { return n"edgerunners_cfg_embers_trap_off"; }
+  public static func CfgMortalRomancesOff() -> CName { return n"edgerunners_cfg_mortal_romances_off"; }
+  public static func CfgAptMaxTacOff() -> CName { return n"edgerunners_cfg_apt_maxtac_off"; }
+  public static func CfgMortalVendorsOff() -> CName { return n"edgerunners_cfg_mortal_vendors_off"; }
+
+  // --- Pre-Death Romance & Ozob Snapshot Facts (stored as origValue + 1; 0 = no snapshot) ---
+  public static func SnapPanamLover() -> CName { return n"edgerunners_snap_panam_lover"; }
+  public static func SnapJudyLover() -> CName { return n"edgerunners_snap_judy_lover"; }
+  public static func SnapRiverLover() -> CName { return n"edgerunners_snap_river_lover"; }
+  public static func SnapKerryRel() -> CName { return n"edgerunners_snap_kerry_rel"; }
+  public static func SnapOzobMq035Done() -> CName { return n"edgerunners_snap_ozob_mq035_done"; }
+  public static func SnapOzobMq025Exploded() -> CName { return n"edgerunners_snap_ozob_mq025_exploded"; }
+  public static func SnapOzobRomanceActive() -> CName { return n"edgerunners_snap_ozob_romance_active"; }
+  public static func SnapOzobHangoutStage() -> CName { return n"edgerunners_snap_ozob_hangout_stage"; }
+
   // --- Corpo Plaza Triage & Cascade (Triggers: written by WolvenKit / CET) ---
   public static func TriggerStartTriage() -> CName { return n"edgerunners_trigger_start_triage"; }
   public static func TriggerTriageSaveDavid() -> CName { return n"edgerunners_trigger_triage_save_david"; }
@@ -214,6 +230,8 @@ public final class EdgerunnersFacts {
   public static func Q116CyberspaceActive() -> CName { return n"edgerunners_q116_cyberspace_active"; }
   public static func FirstEscapePhase() -> CName { return n"edgerunners_first_escape_phase"; }
   public static func FaradayCreditsTrigger() -> CName { return n"edgerunners_faraday_credits_trigger"; }
+  public static func MikoshiChoicePending() -> CName { return n"edgerunners_mikoshi_choice_pending"; }
+  public static func MikoshiChoice() -> CName { return n"edgerunners_mikoshi_choice"; }
 }
 
 // =============================================================================
@@ -466,6 +484,12 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       }
       if this.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 6 {
         this.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
+      }
+      if this.GetFact(EdgerunnersFacts.MikoshiChoicePending()) != 0 {
+        this.SetFact(EdgerunnersFacts.MikoshiChoicePending(), 0);
+      }
+      if this.GetFact(EdgerunnersFacts.MikoshiChoice()) != 0 {
+        this.SetFact(EdgerunnersFacts.MikoshiChoice(), 0);
       }
     }
   }
@@ -847,7 +871,10 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     if qs.GetFact(n"isPlayerPossessedByJohnny") != 0
       && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0
       && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 0
-      && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0 {
+      && qs.GetFact(EdgerunnersFacts.Q203OptOut()) == 0
+      && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0
+      && qs.GetFact(n"q203_done") == 0
+      && qs.GetFact(n"q204_done") == 0 {
       return false;
     }
 
@@ -866,13 +893,12 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     let gi: GameInstance = this.GetGameInstance();
     if EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
       this.SetFact(n"passenger_johnnyisaway", 1);
+      this.SetFact(n"q101_johnny_tour_cancelled", 1);
       let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
       if IsDefined(castSys) {
         castSys.DespawnCastRole(EdgerunnersCastRole.Johnny);
       }
       EdgerunnersMortalitySystem.SweepTrackedJohnnyHolograms(gi);
-    }
-    if this.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1 {
       this.DisableUncompletedJohnnyQuests();
     }
   }
@@ -937,7 +963,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   public func DisableUncompletedJohnnyQuests() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = this.GetQuestsSystem();
-    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) < 1 {
+    if !IsDefined(qs) || !EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
       return;
     }
     let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
@@ -1351,6 +1377,10 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public func RecordAllyDeath(ally: EdgerunnersAllyId) -> Void {
+    if (Equals(ally, EdgerunnersAllyId.Panam) || Equals(ally, EdgerunnersAllyId.Mitch))
+      && this.GetFact(EdgerunnersFacts.CfgMortalRomancesOff()) != 0 {
+      return;
+    }
     let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
     if Equals(ally, EdgerunnersAllyId.Panam) {
       if IsDefined(castSys) { castSys.KillCastRole(EdgerunnersCastRole.Panam); }
@@ -1470,9 +1500,22 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public func RecordRomanceDeath(romance: EdgerunnersRomanceId) -> Void {
+    if this.GetFact(EdgerunnersFacts.CfgMortalRomancesOff()) != 0 {
+      return;
+    }
     let fact: CName = EdgerunnersStateSystem.GetRomanceDeathFact(romance);
     if this.GetFact(fact) == 1 {
       return;
+    }
+    // Pre-death snapshot (origValue + 1, so 0 = no snapshot) before SyncDeadRomanceStayDeadState zeroes lover facts.
+    if Equals(romance, EdgerunnersRomanceId.Panam) && this.GetFact(EdgerunnersFacts.SnapPanamLover()) == 0 {
+      this.SetFact(EdgerunnersFacts.SnapPanamLover(), this.GetFact(n"sq027_panam_lover") + 1);
+    } else if Equals(romance, EdgerunnersRomanceId.Judy) && this.GetFact(EdgerunnersFacts.SnapJudyLover()) == 0 {
+      this.SetFact(EdgerunnersFacts.SnapJudyLover(), this.GetFact(n"sq030_judy_lover") + 1);
+    } else if Equals(romance, EdgerunnersRomanceId.River) && this.GetFact(EdgerunnersFacts.SnapRiverLover()) == 0 {
+      this.SetFact(EdgerunnersFacts.SnapRiverLover(), this.GetFact(n"sq029_river_lover") + 1);
+    } else if Equals(romance, EdgerunnersRomanceId.Kerry) && this.GetFact(EdgerunnersFacts.SnapKerryRel()) == 0 {
+      this.SetFact(EdgerunnersFacts.SnapKerryRel(), this.GetFact(n"sq028_kerry_relationship") + 1);
     }
     this.SetFact(fact, 1);
 
@@ -1730,9 +1773,25 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public func RecordOzobDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.CfgMortalRomancesOff()) != 0 {
+      return;
+    }
     if this.GetFact(EdgerunnersFacts.OzobDead()) == 1 {
       this.SyncOzobStayDeadState();
       return;
+    }
+    // Pre-death snapshot (origValue + 1, so 0 = no snapshot) before Ozob stay-dead wipes vanilla/romance facts.
+    if this.GetFact(EdgerunnersFacts.SnapOzobMq035Done()) == 0 {
+      this.SetFact(EdgerunnersFacts.SnapOzobMq035Done(), this.GetFact(n"mq035_done") + 1);
+    }
+    if this.GetFact(EdgerunnersFacts.SnapOzobMq025Exploded()) == 0 {
+      this.SetFact(EdgerunnersFacts.SnapOzobMq025Exploded(), this.GetFact(n"mq025_ozob_exploded") + 1);
+    }
+    if this.GetFact(EdgerunnersFacts.SnapOzobRomanceActive()) == 0 {
+      this.SetFact(EdgerunnersFacts.SnapOzobRomanceActive(), this.GetFact(EdgerunnersFacts.OzobRomanceActive()) + 1);
+    }
+    if this.GetFact(EdgerunnersFacts.SnapOzobHangoutStage()) == 0 {
+      this.SetFact(EdgerunnersFacts.SnapOzobHangoutStage(), this.GetFact(EdgerunnersFacts.OzobHangoutStage()) + 1);
     }
     this.SetFact(EdgerunnersFacts.OzobDead(), 1);
     this.SetFact(n"mq025_ozob_exploded", 1);
@@ -1835,6 +1894,87 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance/msg_ozob_followup", "gameJournalPhoneMessage", false);
     this.ForceFailOrHideJournalEntry(jm, "contacts/ozob/edgerunners_ozob_romance", "gameJournalPhoneConversation", false);
     this.ForceFailOrHideJournalEntry(jm, "contacts/ozob", "gameJournalContact", false);
+  }
+
+  private func ReactivateJournalEntryIfInactive(jm: ref<JournalManager>, path: String, className: String) -> Void {
+    if !IsDefined(jm) {
+      return;
+    }
+    let entry: wref<JournalEntry> = jm.GetEntryByString(path, className);
+    if !IsDefined(entry) {
+      return;
+    }
+    if Equals(jm.GetEntryState(entry), gameJournalEntryState.Inactive) {
+      jm.ChangeEntryState(path, className, gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    }
+  }
+
+  // Called when the player disables Mortal Romances & Key NPCs in the apartment config terminal.
+  // Restores pre-death romance/Ozob snapshots (when available), clears death flags, and re-syncs
+  // rooftop/credits facts so romances & Mitch can respawn via vanilla/mod spawners.
+  public func ResurrectDeadRomancesAndKeyNpcs() -> Void {
+    let snapPanam: Int32 = this.GetFact(EdgerunnersFacts.SnapPanamLover());
+    if snapPanam > 0 {
+      this.SetFact(n"sq027_panam_lover", snapPanam - 1);
+      this.SetFact(EdgerunnersFacts.SnapPanamLover(), 0);
+    }
+    let snapJudy: Int32 = this.GetFact(EdgerunnersFacts.SnapJudyLover());
+    if snapJudy > 0 {
+      this.SetFact(n"sq030_judy_lover", snapJudy - 1);
+      this.SetFact(EdgerunnersFacts.SnapJudyLover(), 0);
+    }
+    let snapRiver: Int32 = this.GetFact(EdgerunnersFacts.SnapRiverLover());
+    if snapRiver > 0 {
+      this.SetFact(n"sq029_river_lover", snapRiver - 1);
+      this.SetFact(EdgerunnersFacts.SnapRiverLover(), 0);
+    }
+    let snapKerry: Int32 = this.GetFact(EdgerunnersFacts.SnapKerryRel());
+    if snapKerry > 0 {
+      this.SetFact(n"sq028_kerry_relationship", snapKerry - 1);
+      this.SetFact(EdgerunnersFacts.SnapKerryRel(), 0);
+    }
+
+    if this.GetFact(EdgerunnersFacts.OzobDead()) == 1 {
+      let snapMq035: Int32 = this.GetFact(EdgerunnersFacts.SnapOzobMq035Done());
+      if snapMq035 > 0 {
+        this.SetFact(n"mq035_done", snapMq035 - 1);
+        this.SetFact(EdgerunnersFacts.SnapOzobMq035Done(), 0);
+      }
+      let snapExpl: Int32 = this.GetFact(EdgerunnersFacts.SnapOzobMq025Exploded());
+      if snapExpl > 0 {
+        this.SetFact(n"mq025_ozob_exploded", snapExpl - 1);
+        this.SetFact(EdgerunnersFacts.SnapOzobMq025Exploded(), 0);
+      } else {
+        this.SetFact(n"mq025_ozob_exploded", 0);
+      }
+      let snapRom: Int32 = this.GetFact(EdgerunnersFacts.SnapOzobRomanceActive());
+      if snapRom > 0 {
+        this.SetFact(EdgerunnersFacts.OzobRomanceActive(), snapRom - 1);
+        this.SetFact(EdgerunnersFacts.SnapOzobRomanceActive(), 0);
+      }
+      let snapStage: Int32 = this.GetFact(EdgerunnersFacts.SnapOzobHangoutStage());
+      if snapStage > 0 {
+        this.SetFact(EdgerunnersFacts.OzobHangoutStage(), snapStage - 1);
+        this.SetFact(EdgerunnersFacts.SnapOzobHangoutStage(), 0);
+      }
+      this.SetFact(n"mq035_ow_despawn", 0);
+      let jm: ref<JournalManager> = GameInstance.GetJournalManager(this.GetGameInstance());
+      if IsDefined(jm) {
+        this.ReactivateJournalEntryIfInactive(jm, "contacts/ozob", "gameJournalContact");
+        this.ReactivateJournalEntryIfInactive(jm, "contacts/ozob/edgerunners_ozob_romance", "gameJournalPhoneConversation");
+      }
+    }
+
+    this.SetFact(EdgerunnersFacts.PanamDead(), 0);
+    this.SetFact(EdgerunnersFacts.JudyDead(), 0);
+    this.SetFact(EdgerunnersFacts.RiverDead(), 0);
+    this.SetFact(EdgerunnersFacts.KerryDead(), 0);
+    this.SetFact(EdgerunnersFacts.MitchDead(), 0);
+    this.SetFact(EdgerunnersFacts.MitchDowned(), 0);
+    this.SetFact(EdgerunnersFacts.MitchBleedoutSec(), 0);
+    this.SetFact(EdgerunnersFacts.OzobDead(), 0);
+    this.SyncRooftopAndCreditsFacts();
+    this.DebugLog("ResurrectDeadRomancesAndKeyNpcs: cleared dead flags and restored pre-death snapshots.");
   }
 
   public func RecordWeylandCrashDeath() -> Void {
@@ -2761,6 +2901,18 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.Q116CyberspaceActive(), 0);
     this.SetFact(EdgerunnersFacts.FirstEscapePhase(), 0);
     this.SetFact(EdgerunnersFacts.FaradayCreditsTrigger(), 0);
+    this.SetFact(EdgerunnersFacts.MikoshiChoicePending(), 0);
+    this.SetFact(EdgerunnersFacts.MikoshiChoice(), 0);
+    // Reset pre-death snapshot facts (preserve user Cfg*Off preferences across story resets).
+    this.SetFact(EdgerunnersFacts.SnapPanamLover(), 0);
+    this.SetFact(EdgerunnersFacts.SnapJudyLover(), 0);
+    this.SetFact(EdgerunnersFacts.SnapRiverLover(), 0);
+    this.SetFact(EdgerunnersFacts.SnapKerryRel(), 0);
+    this.SetFact(EdgerunnersFacts.SnapOzobMq035Done(), 0);
+    this.SetFact(EdgerunnersFacts.SnapOzobMq025Exploded(), 0);
+    this.SetFact(EdgerunnersFacts.SnapOzobRomanceActive(), 0);
+    this.SetFact(EdgerunnersFacts.SnapOzobHangoutStage(), 0);
+    this.SetFact(n"q101_johnny_tour_cancelled", 0);
     this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
 

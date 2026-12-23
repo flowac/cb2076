@@ -679,6 +679,16 @@ Vehicle.Edgerunners2076_GetawaySUV:
   $base: Vehicle.v_standard3_chevalier_emperor
   appearanceName: chevalier_emperor__basic_suburban_1_3
 
+Character.Edgerunners2076_H10BoxingBot:
+  $base: Character.q001_training_robot
+  baseAttitudeGroup: neutral
+  reactionPreset: ReactionPresets.Ganger_Aggressive
+  dropsWeaponOnDeath: false
+  tags:
+    - !remove Immortal
+    - !remove Invulnerable
+    - !append-once DoNotTriggerPrevention
+
 # =============================================================================
 # 5. Ally Bleed-Out Rescue Status Effect (6-8s Window Managed by REDscript)
 # =============================================================================

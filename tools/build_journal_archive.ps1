@@ -501,7 +501,186 @@ public static class EdgerunnersFnv1a64 {
     [System.IO.File]::WriteAllText($inMotelSectorJson, ($motelSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($inMotelBlockJson, ($motelBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
 
-    Write-Host "[2/4] Cooking CR2W journal + Afterlife & Sunset Motel streamingsector/streamingblock via WolvenKit CLI..."
+    # 2C. Emit third ArchiveXL Interior streamingsector + streamingblock for V's H10 desk Misty's Pills bottles
+    $h10DeskSectorDepot = "edgerunners2076\world\edgerunners2076_h10_desk.streamingsector"
+    $h10DeskBlockDepot = "edgerunners2076\world\edgerunners2076_h10_desk.streamingblock"
+    $omegaEntPath = "base\quest\main_quests\part1\q115\entities\q115_ripperdoc_blocker_bottle.ent"
+    $pseudoEntPath = "base\quest\main_quests\part1\q115\entities\q115_ripperdoc_booster_bottle.ent"
+    $omegaNodeRef = '$/03_night_city/c_watson/little_china/#edgerunners_h10_omega_bottle'
+    $pseudoNodeRef = '$/03_night_city/c_watson/little_china/#edgerunners_h10_pseudo_bottle'
+    $omegaGlobalHash = [EdgerunnersFnv1a64]::Compute($omegaNodeRef)
+    $pseudoGlobalHash = [EdgerunnersFnv1a64]::Compute($pseudoNodeRef)
+
+    $omegaNodeDataEntry = [ordered]@{
+        '$type' = "worldCompiledNodeInstanceSetupInfo"
+        dataGroup = "Base"
+        externalInplaceResourceHash = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+            Flags = "Default"
+        }
+        globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $omegaGlobalHash }
+        instanceIndex = 4294967295
+        nodeFlags = "FLAG_AllowForceStreamIn"
+        nodeIdx = "0"
+        patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.76; Z = 123.865 }
+        proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+        scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+        secondaryRefPointDistance = 0.0
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.76; Z = 123.865 }
+        streamingDistance = 80.0
+        streamingPriority = "1"
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.76; Z = 123.865 }
+        todvisMask = "0"
+        transform = [ordered]@{
+            '$type' = "Transform"
+            orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1386.85; Y = 1273.76; Z = 123.865 }
+        }
+    }
+
+    $pseudoNodeDataEntry = [ordered]@{
+        '$type' = "worldCompiledNodeInstanceSetupInfo"
+        dataGroup = "Base"
+        externalInplaceResourceHash = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+            Flags = "Default"
+        }
+        globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $pseudoGlobalHash }
+        instanceIndex = 4294967295
+        nodeFlags = "FLAG_AllowForceStreamIn"
+        nodeIdx = "1"
+        patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.88; Z = 123.865 }
+        proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+        scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+        secondaryRefPointDistance = 0.0
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.88; Z = 123.865 }
+        streamingDistance = 80.0
+        streamingPriority = "1"
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.88; Z = 123.865 }
+        todvisMask = "0"
+        transform = [ordered]@{
+            '$type' = "Transform"
+            orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1386.85; Y = 1273.88; Z = 123.865 }
+        }
+    }
+
+    $h10DeskSectorJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingSector"
+                category = "Interior"
+                cookingPlatform = "PLATFORM_PC"
+                externInplaceResource = [ordered]@{
+                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+                    Flags = "Default"
+                }
+                level = 0
+                localInplaceResource = @()
+                nodeData = [ordered]@{
+                    BufferId = "0"
+                    Flags = 7471104
+                    Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
+                    Data = @($omegaNodeDataEntry, $pseudoNodeDataEntry)
+                }
+                nodeRefs = @(
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $omegaNodeRef },
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $pseudoNodeRef }
+                )
+                nodes = @(
+                    [ordered]@{
+                        HandleId = "0"
+                        Data = [ordered]@{
+                            '$type' = "worldEntityNode"
+                            appearanceName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "default" }
+                            debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_h10_omega_bottle" }
+                            entityTemplate = [ordered]@{
+                                DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $omegaEntPath }
+                                Flags = "Soft"
+                            }
+                            instanceData = $null
+                            isVisibleInGame = 1
+                            sourcePrefabHash = "0"
+                        }
+                    },
+                    [ordered]@{
+                        HandleId = "1"
+                        Data = [ordered]@{
+                            '$type' = "worldEntityNode"
+                            appearanceName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "default" }
+                            debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_h10_pseudo_bottle" }
+                            entityTemplate = [ordered]@{
+                                DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $pseudoEntPath }
+                                Flags = "Soft"
+                            }
+                            instanceData = $null
+                            isVisibleInGame = 1
+                            sourcePrefabHash = "0"
+                        }
+                    }
+                )
+                persistentNodeIndex = 0
+                persistentNodes = @($omegaNodeDataEntry, $pseudoNodeDataEntry)
+                variantIndices = @(0, 0)
+                variantNodes = @()
+                version = 68
+            }
+            EmbeddedFiles = @()
+        }
+    }
+
+    $h10DeskBlockJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingBlock"
+                cookingPlatform = "PLATFORM_PC"
+                descriptors = @(
+                    [ordered]@{
+                        '$type' = "worldStreamingSectorDescriptor"
+                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 68046548 }
+                        category = "Interior"
+                        data = [ordered]@{
+                            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $h10DeskSectorDepot }
+                            Flags = "Soft"
+                        }
+                        level = 0
+                        numNodeRanges = 1
+                        questPrefabNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                        streamingBox = [ordered]@{
+                            '$type' = "Box"
+                            Max = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -1350.0; Y = 1310.0; Z = 150.0 }
+                            Min = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -1420.0; Y = 1240.0; Z = 100.0 }
+                        }
+                        variants = @()
+                    }
+                )
+            }
+            EmbeddedFiles = @()
+        }
+    }
+
+    $inH10DeskSectorJson = Join-Path $InDir "edgerunners2076_h10_desk.streamingsector.json"
+    $inH10DeskBlockJson = Join-Path $InDir "edgerunners2076_h10_desk.streamingblock.json"
+    [System.IO.File]::WriteAllText($inH10DeskSectorJson, ($h10DeskSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($inH10DeskBlockJson, ($h10DeskBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+
+    Write-Host "[2/4] Cooking CR2W journal + Afterlife, Sunset Motel & H10 Desk streamingsector/streamingblock via WolvenKit CLI..."
     $deserOut1 = Invoke-Wkit -Arguments @("convert", "deserialize", $inJournalJson, "-o", $StageJournalDir)
     if ($deserOut1 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI journal deserialize error:`n$deserOut1" }
 
@@ -517,15 +696,23 @@ public static class EdgerunnersFnv1a64 {
     $deserOut5 = Invoke-Wkit -Arguments @("convert", "deserialize", $inMotelBlockJson, "-o", $StageWorldDir)
     if ($deserOut5 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Sunset Motel streamingblock deserialize error:`n$deserOut5" }
 
+    $deserOut6 = Invoke-Wkit -Arguments @("convert", "deserialize", $inH10DeskSectorJson, "-o", $StageWorldDir)
+    if ($deserOut6 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI H10 Desk streamingsector deserialize error:`n$deserOut6" }
+
+    $deserOut7 = Invoke-Wkit -Arguments @("convert", "deserialize", $inH10DeskBlockJson, "-o", $StageWorldDir)
+    if ($deserOut7 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI H10 Desk streamingblock deserialize error:`n$deserOut7" }
+
     $cookedJournal = Join-Path $StageJournalDir "edgerunners2076.journal"
     $cookedSector = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingsector"
     $cookedBlock = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingblock"
     $cookedMotelSector = Join-Path $StageWorldDir "edgerunners2076_sunset_motel.streamingsector"
     $cookedMotelBlock = Join-Path $StageWorldDir "edgerunners2076_sunset_motel.streamingblock"
-    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock)) {
+    $cookedH10DeskSector = Join-Path $StageWorldDir "edgerunners2076_h10_desk.streamingsector"
+    $cookedH10DeskBlock = Join-Path $StageWorldDir "edgerunners2076_h10_desk.streamingblock"
+    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock, $cookedH10DeskSector, $cookedH10DeskBlock)) {
         if (-not (Test-Path -LiteralPath $p)) { throw "Cooked CR2W file missing at '$p'." }
     }
-    Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), afterlife sector/block, sunset_motel sector ($((Get-Item -LiteralPath $cookedMotelSector).Length)B), block ($((Get-Item -LiteralPath $cookedMotelBlock).Length)B)."
+    Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), afterlife, sunset_motel, and h10_desk sector ($((Get-Item -LiteralPath $cookedH10DeskSector).Length)B) / block ($((Get-Item -LiteralPath $cookedH10DeskBlock).Length)B)."
 
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
         New-Item -ItemType Directory -Path $OutArchiveDir -Force | Out-Null
@@ -548,7 +735,7 @@ public static class EdgerunnersFnv1a64 {
     Write-Host "[4/4] Running archiveinfo + extract & CR2W round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
     $expectedJournalDepot = "edgerunners2076\journal\edgerunners2076.journal"
-    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot)) {
+    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot, $h10DeskSectorDepot, $h10DeskBlockDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
@@ -564,6 +751,9 @@ public static class EdgerunnersFnv1a64 {
     if ($xlRaw -notmatch [regex]::Escape($motelBlockDepot)) {
         throw "edgerunners2076.xl does not reference '$motelBlockDepot'."
     }
+    if ($xlRaw -notmatch [regex]::Escape($h10DeskBlockDepot)) {
+        throw "edgerunners2076.xl does not reference '$h10DeskBlockDepot'."
+    }
 
     $unbundleDir = Join-Path $VerifyDir "unbundled"
     $rtDir = Join-Path $VerifyDir "roundtrip"
@@ -575,11 +765,15 @@ public static class EdgerunnersFnv1a64 {
     $extractedBlock = Join-Path $unbundleDir $blockDepot
     $extractedMotelSector = Join-Path $unbundleDir $motelSectorDepot
     $extractedMotelBlock = Join-Path $unbundleDir $motelBlockDepot
+    $extractedH10DeskSector = Join-Path $unbundleDir $h10DeskSectorDepot
+    $extractedH10DeskBlock = Join-Path $unbundleDir $h10DeskBlockDepot
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedJournal, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedBlock, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedMotelSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedMotelBlock, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedH10DeskSector, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedH10DeskBlock, "-o", $rtDir) | Out-Null
 
     $rtJournalRaw = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076.journal.json") -Raw -Encoding UTF8
     if ($rtJournalRaw -match 'LocKey#') {
@@ -750,8 +944,24 @@ public static class EdgerunnersFnv1a64 {
         throw "Round-trip Sunset Motel streamingblock descriptor mismatch (depot='$($rtMotelDesc.data.DepotPath.'$value')', oup='$($rtMotelDesc.blockIndex.oup)', cell='$($rtMotelDesc.blockIndex.rldGridCell)')."
     }
 
+    $rtH10DeskSectorObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_h10_desk.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtH10Nodes = @($rtH10DeskSectorObj.Data.RootChunk.nodes)
+    $rtH10Refs = @($rtH10DeskSectorObj.Data.RootChunk.nodeRefs)
+    if ($rtH10DeskSectorObj.Data.RootChunk.category -ne "Interior" -or $rtH10Nodes.Count -ne 2 -or $rtH10Refs.Count -ne 2) {
+        throw "Round-trip H10 Desk streamingsector structure mismatch (category='$($rtH10DeskSectorObj.Data.RootChunk.category)', nodes=$($rtH10Nodes.Count), refs=$($rtH10Refs.Count))."
+    }
+    if ($rtH10Refs[0].'$value' -ne $omegaNodeRef -or $rtH10Nodes[0].Data.entityTemplate.DepotPath.'$value' -ne $omegaEntPath -or
+        $rtH10Refs[1].'$value' -ne $pseudoNodeRef -or $rtH10Nodes[1].Data.entityTemplate.DepotPath.'$value' -ne $pseudoEntPath) {
+        throw "Round-trip H10 Desk streamingsector NodeRef/entityTemplate mismatch."
+    }
+    $rtH10DeskBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_h10_desk.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtH10Desc = $rtH10DeskBlockObj.Data.RootChunk.descriptors[0]
+    if ($rtH10Desc.data.DepotPath.'$value' -ne $h10DeskSectorDepot -or $rtH10Desc.category -ne "Interior" -or $rtH10Desc.blockIndex.oup -ne "Base" -or $rtH10Desc.blockIndex.rldGridCell -ne 68046548) {
+        throw "Round-trip H10 Desk streamingblock descriptor mismatch (depot='$($rtH10Desc.data.DepotPath.'$value')', category='$($rtH10Desc.category)', oup='$($rtH10Desc.blockIndex.oup)', cell='$($rtH10Desc.blockIndex.rldGridCell)')."
+    }
+
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat '#edgerunners_kiwi_booth_ws', Sunset Motel sandwich '#edgerunners_ozob_sandwich')." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat, Sunset Motel sandwich, H10 Desk pills)." -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue

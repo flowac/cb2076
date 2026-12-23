@@ -187,6 +187,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   private let m_deferredDeadRomancePuppets: array<wref<NPCPuppet>>;
   private let m_deferredDeadRomanceIDs: array<EntityID>;
   private let m_romanceSuppressDelayID: DelayID;
+  private let m_trackedRomancePuppets: array<wref<NPCPuppet>>;
+  private let m_trackedVendorPuppets: array<wref<NPCPuppet>>;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersMortalitySystem";
@@ -213,6 +215,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     ArrayClear(this.m_scaledRomanceEntities);
     ArrayClear(this.m_deferredDeadRomancePuppets);
     ArrayClear(this.m_deferredDeadRomanceIDs);
+    ArrayClear(this.m_trackedRomancePuppets);
+    ArrayClear(this.m_trackedVendorPuppets);
   }
 
   public func OnDetach() -> Void {
@@ -224,6 +228,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     ArrayClear(this.m_scaledRomanceEntities);
     ArrayClear(this.m_deferredDeadRomancePuppets);
     ArrayClear(this.m_deferredDeadRomanceIDs);
+    ArrayClear(this.m_trackedRomancePuppets);
+    ArrayClear(this.m_trackedVendorPuppets);
     this.m_panamPuppet = null;
     this.m_mitchPuppet = null;
     this.m_lastPlayerHitSmasherTime = -999.0;
@@ -242,6 +248,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     ArrayClear(this.m_scaledRomanceEntities);
     ArrayClear(this.m_deferredDeadRomancePuppets);
     ArrayClear(this.m_deferredDeadRomanceIDs);
+    ArrayClear(this.m_trackedRomancePuppets);
+    ArrayClear(this.m_trackedVendorPuppets);
     this.m_panamPuppet = null;
     this.m_mitchPuppet = null;
     this.m_lastPlayerHitSmasherTime = -999.0;
@@ -542,6 +550,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     else if Equals(role, EdgerunnersCastRole.Kiwi) { targetHP = EdgerunnersConfig.KiwiMaxHealth(); }
     else if Equals(role, EdgerunnersCastRole.Rebecca) { targetHP = EdgerunnersConfig.RebeccaMaxHealth(); }
     else if Equals(role, EdgerunnersCastRole.Falco) { targetHP = EdgerunnersConfig.FalcoMaxHealth(); }
+    else if Equals(role, EdgerunnersCastRole.Ozob) { targetHP = EdgerunnersConfig.OzobMaxHealth(); }
 
     let targetArmor: Float = EdgerunnersConfig.MortalCastArmor();
     if Equals(role, EdgerunnersCastRole.David) {
@@ -837,7 +846,27 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
   }
 
-  public static func IsMortalVendorNpc(npc: ref<NPCPuppet>) -> Bool {
+  public static func IsMortalRomancesDisabledStatic(gi: GameInstance) -> Bool {
+    if !GameInstance.IsValid(gi) {
+      return false;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    return IsDefined(qs) && qs.GetFact(EdgerunnersFacts.CfgMortalRomancesOff()) != 0;
+  }
+
+  public static func IsMortalVendorsDisabledStatic(gi: GameInstance) -> Bool {
+    if !GameInstance.IsValid(gi) {
+      return false;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    return IsDefined(qs) && qs.GetFact(EdgerunnersFacts.CfgMortalVendorsOff()) != 0;
+  }
+
+  public static func IsNonFistFightOzobRecord(recID: TweakDBID) -> Bool {
+    return EdgerunnersRecords.IsAnyOzobRecord(recID) && recID != t"Character.mq025_ozob_fist_fight";
+  }
+
+  public static func IsVendorRecord(npc: ref<NPCPuppet>) -> Bool {
     if !IsDefined(npc) {
       return false;
     }
@@ -848,6 +877,16 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     return recID == t"Character.Victor_Vector"
       || recID == t"Character.Misty"
       || recID == t"Character.q307_misty";
+  }
+
+  public static func IsMortalVendorNpc(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    if EdgerunnersMortalitySystem.IsMortalVendorsDisabledStatic(npc.GetGame()) {
+      return false;
+    }
+    return EdgerunnersMortalitySystem.IsVendorRecord(npc);
   }
 
   public static func IsShopSafeZoneVendorNpc(npc: ref<NPCPuppet>) -> Bool {
@@ -875,6 +914,9 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return true;
     }
     let gi: GameInstance = npc.GetGame();
+    if EdgerunnersMortalitySystem.IsMortalRomancesDisabledStatic(gi) {
+      return true;
+    }
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
     let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerMainGameObject() : null;
     let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
@@ -1013,6 +1055,172 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
   }
 
+  private func TrackRomancePuppet(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let entID: EntityID = npc.GetEntityID();
+    let i: Int32 = ArraySize(this.m_trackedRomancePuppets) - 1;
+    let found: Bool = false;
+    while i >= 0 {
+      let existing: ref<NPCPuppet> = this.m_trackedRomancePuppets[i];
+      if !IsDefined(existing) || !existing.IsAttached() {
+        ArrayErase(this.m_trackedRomancePuppets, i);
+      } else if Equals(existing.GetEntityID(), entID) {
+        found = true;
+      }
+      i -= 1;
+    }
+    if !found {
+      ArrayPush(this.m_trackedRomancePuppets, npc);
+    }
+  }
+
+  private func TrackVendorPuppet(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let entID: EntityID = npc.GetEntityID();
+    let i: Int32 = ArraySize(this.m_trackedVendorPuppets) - 1;
+    let found: Bool = false;
+    while i >= 0 {
+      let existing: ref<NPCPuppet> = this.m_trackedVendorPuppets[i];
+      if !IsDefined(existing) || !existing.IsAttached() {
+        ArrayErase(this.m_trackedVendorPuppets, i);
+      } else if Equals(existing.GetEntityID(), entID) {
+        found = true;
+      }
+      i -= 1;
+    }
+    if !found {
+      ArrayPush(this.m_trackedVendorPuppets, npc);
+    }
+  }
+
+  // Recursion-free, fist-fight-safe vanilla-style protection (Immortal + defeat mechanic).
+  // Never touches dead corpses or Character.mq025_ozob_fist_fight.
+  public func EnsureProtectedPuppet(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) || !npc.IsAttached() || npc.IsDead() || ScriptedPuppet.IsDefeated(npc) {
+      return;
+    }
+    if npc.GetRecordID() == t"Character.mq025_ozob_fist_fight" {
+      return;
+    }
+    if this.m_isStrippingGodMode {
+      return;
+    }
+    this.m_isStrippingGodMode = true;
+    let gi: GameInstance = this.GetGameInstance();
+    let entID: EntityID = npc.GetEntityID();
+    let statsID: StatsObjectID = Cast<StatsObjectID>(entID);
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(gms) && !gms.HasGodMode(entID, gameGodModeType.Immortal) {
+      gms.AddGodMode(entID, gameGodModeType.Immortal, n"Edgerunners2076_CfgProtect");
+    }
+    let ss: ref<StatsSystem> = GameInstance.GetStatsSystem(gi);
+    if IsDefined(ss) {
+      ss.RemoveAllModifiers(statsID, gamedataStatType.IsInvulnerable, true);
+    }
+    npc.SetIsDefeatMechanicActive(true);
+    this.m_isStrippingGodMode = false;
+  }
+
+  private func RemoveCfgProtectionAndStrip(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) || !npc.IsAttached() || npc.IsDead() || ScriptedPuppet.IsDefeated(npc) {
+      return;
+    }
+    if this.m_isStrippingGodMode {
+      return;
+    }
+    this.m_isStrippingGodMode = true;
+    let gi: GameInstance = this.GetGameInstance();
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(gms) {
+      gms.RemoveGodMode(npc.GetEntityID(), gameGodModeType.Immortal, n"Edgerunners2076_CfgProtect");
+    }
+    this.m_isStrippingGodMode = false;
+    EdgerunnersMortalitySystem.TryStripGodModeForPuppet(npc);
+  }
+
+  // Called in NPCPuppet.OnGameAttached BEFORE wrappedMethod() so vanilla OnGameAttached runs full
+  // AI/loadout/vendor setup when a killed Ozob or named/shop vendor streams back in with mortality OFF.
+  public static func TryPreAttachReviveIfMortalityDisabled(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let ps: ref<ScriptedPuppetPS> = npc.GetPuppetPS();
+    if !IsDefined(ps) || (!ps.GetIsDead() && !ps.GetWasIncapacitated() && !ps.GetIsIncapacitated()) {
+      return;
+    }
+    let gi: GameInstance = npc.GetGame();
+    let recID: TweakDBID = npc.GetRecordID();
+    let reviveOzob: Bool = EdgerunnersMortalitySystem.IsNonFistFightOzobRecord(recID)
+      && EdgerunnersMortalitySystem.IsMortalRomancesDisabledStatic(gi);
+    let reviveVendor: Bool = EdgerunnersMortalitySystem.IsShopSafeZoneVendorNpc(npc)
+      && EdgerunnersMortalitySystem.IsMortalVendorsDisabledStatic(gi);
+    if !reviveOzob && !reviveVendor {
+      return;
+    }
+    ps.SetIsDead(false);
+    ps.SetWasIncapacitated(false);
+    ps.SetIsIncapacitated(false);
+    let entID: EntityID = npc.GetEntityID();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) {
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Dead");
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Defeated");
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Unconscious");
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.DefeatedWithRecover");
+    }
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+    if IsDefined(sps) {
+      sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(entID), gamedataStatPoolType.Health, 100.0, null, true);
+    }
+  }
+
+  public func ApplyMortalRomancesToggle(gi: GameInstance, disabled: Bool) -> Void {
+    if disabled {
+      this.CancelRomanceSuppressTimer();
+      ArrayClear(this.m_deferredDeadRomancePuppets);
+      ArrayClear(this.m_deferredDeadRomanceIDs);
+      let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+      if IsDefined(stateSys) {
+        stateSys.ResurrectDeadRomancesAndKeyNpcs();
+      }
+    }
+    let i: Int32 = ArraySize(this.m_trackedRomancePuppets) - 1;
+    while i >= 0 {
+      let npc: ref<NPCPuppet> = this.m_trackedRomancePuppets[i];
+      if !IsDefined(npc) || !npc.IsAttached() {
+        ArrayErase(this.m_trackedRomancePuppets, i);
+      } else if !npc.IsDead() && !ScriptedPuppet.IsDefeated(npc) {
+        if disabled {
+          this.EnsureProtectedPuppet(npc);
+        } else {
+          this.RemoveCfgProtectionAndStrip(npc);
+        }
+      }
+      i -= 1;
+    }
+  }
+
+  public func ApplyMortalVendorsToggle(gi: GameInstance, disabled: Bool) -> Void {
+    let i: Int32 = ArraySize(this.m_trackedVendorPuppets) - 1;
+    while i >= 0 {
+      let npc: ref<NPCPuppet> = this.m_trackedVendorPuppets[i];
+      if !IsDefined(npc) || !npc.IsAttached() {
+        ArrayErase(this.m_trackedVendorPuppets, i);
+      } else if !npc.IsDead() && !ScriptedPuppet.IsDefeated(npc) {
+        if disabled {
+          this.EnsureProtectedPuppet(npc);
+        } else {
+          this.RemoveCfgProtectionAndStrip(npc);
+        }
+      }
+      i -= 1;
+    }
+  }
+
   public static func TryStripGodModeForPuppet(npc: ref<NPCPuppet>) -> Void {
     if !IsDefined(npc) {
       return;
@@ -1022,8 +1230,15 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if !IsDefined(mortSys) {
       return;
     }
+    let recID: TweakDBID = npc.GetRecordID();
+    let romancesOff: Bool = EdgerunnersMortalitySystem.IsMortalRomancesDisabledStatic(gi);
     let romance: EdgerunnersRomanceId;
-    if EdgerunnersRecords.ResolveMortalRomanceId(npc.GetRecordID(), romance) {
+    if EdgerunnersRecords.ResolveMortalRomanceId(recID, romance) {
+      mortSys.TrackRomancePuppet(npc);
+      if romancesOff {
+        mortSys.EnsureProtectedPuppet(npc);
+        return;
+      }
       if EdgerunnersStateSystem.IsRomanceDeadStatic(gi, romance) {
         if !EdgerunnersMortalitySystem.IsRomanceNpcProtected(npc) {
           let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
@@ -1049,7 +1264,17 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       }
       return;
     }
-    if EdgerunnersRecords.IsAnyOzobRecord(npc.GetRecordID()) {
+    if EdgerunnersRecords.IsAnyOzobRecord(recID) {
+      let isFistFightOzob: Bool = recID == t"Character.mq025_ozob_fist_fight";
+      if !isFistFightOzob {
+        mortSys.TrackRomancePuppet(npc);
+      }
+      if romancesOff {
+        if !isFistFightOzob {
+          mortSys.EnsureProtectedPuppet(npc);
+        }
+        return;
+      }
       if EdgerunnersStateSystem.IsOzobDeadStatic(gi) {
         let stateSysOz: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
         if IsDefined(stateSysOz) {
@@ -1069,7 +1294,12 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       mortSys.m_isStrippingGodMode = false;
       return;
     }
-    if EdgerunnersMortalitySystem.IsMortalVendorNpc(npc) {
+    if EdgerunnersMortalitySystem.IsVendorRecord(npc) {
+      mortSys.TrackVendorPuppet(npc);
+      if EdgerunnersMortalitySystem.IsMortalVendorsDisabledStatic(gi) {
+        mortSys.EnsureProtectedPuppet(npc);
+        return;
+      }
       if mortSys.m_isStrippingGodMode {
         return;
       }
@@ -1078,6 +1308,14 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       npc.SetIsDefeatMechanicActive(false);
       mortSys.m_isStrippingGodMode = false;
       return;
+    }
+    let allyIdx: Int32 = mortSys.GetMortalAllyIndexForPuppet(npc);
+    if allyIdx == EnumInt(EdgerunnersAllyId.Panam) || allyIdx == EnumInt(EdgerunnersAllyId.Mitch) {
+      mortSys.TrackRomancePuppet(npc);
+      if romancesOff {
+        mortSys.EnsureProtectedPuppet(npc);
+        return;
+      }
     }
     if mortSys.IsFriendlyFireTargetPuppet(npc) {
       mortSys.StripGodMode(npc);
@@ -1325,7 +1563,13 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if !IsDefined(npc) {
       return false;
     }
-    if EdgerunnersRecords.IsAnyOzobRecord(npc.GetRecordID()) {
+    let gi: GameInstance = npc.GetGame();
+    let recID: TweakDBID = npc.GetRecordID();
+    if EdgerunnersRecords.IsAnyOzobRecord(recID) {
+      if EdgerunnersMortalitySystem.IsNonFistFightOzobRecord(recID)
+        && EdgerunnersMortalitySystem.IsMortalRomancesDisabledStatic(gi) {
+        return false;
+      }
       return true;
     }
     if EdgerunnersMortalitySystem.IsMortalVendorNpc(npc) {
@@ -1334,7 +1578,6 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if EdgerunnersMortalitySystem.IsMortalRomanceNpc(npc) && !EdgerunnersMortalitySystem.IsRomanceNpcProtected(npc) {
       return true;
     }
-    let gi: GameInstance = npc.GetGame();
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
     if !IsDefined(stateSys) {
       return false;
@@ -1346,6 +1589,12 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if !IsDefined(mortSys) {
       return false;
     }
+    if EdgerunnersMortalitySystem.IsMortalRomancesDisabledStatic(gi) {
+      let allyIdx: Int32 = mortSys.GetMortalAllyIndexForPuppet(npc);
+      if allyIdx == EnumInt(EdgerunnersAllyId.Panam) || allyIdx == EnumInt(EdgerunnersAllyId.Mitch) {
+        return false;
+      }
+    }
     return mortSys.IsFriendlyFireTargetPuppet(npc);
   }
 
@@ -1353,14 +1602,19 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if !IsDefined(npc) {
       return false;
     }
-    if EdgerunnersMortalitySystem.IsMortalRomanceNpc(npc) && EdgerunnersMortalitySystem.IsRomanceNpcProtected(npc) {
-      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(npc.GetGame());
+    let gi: GameInstance = npc.GetGame();
+    let recID: TweakDBID = npc.GetRecordID();
+    let shouldGuardHp1: Bool = (EdgerunnersMortalitySystem.IsMortalRomanceNpc(npc) && EdgerunnersMortalitySystem.IsRomanceNpcProtected(npc))
+      || (EdgerunnersMortalitySystem.IsNonFistFightOzobRecord(recID) && EdgerunnersMortalitySystem.IsMortalRomancesDisabledStatic(gi))
+      || (EdgerunnersMortalitySystem.IsVendorRecord(npc) && EdgerunnersMortalitySystem.IsMortalVendorsDisabledStatic(gi));
+    if shouldGuardHp1 {
+      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
       if IsDefined(sps) {
         sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, 1.0, null, true);
       }
       return true;
     }
-    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(npc.GetGame());
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
     if !IsDefined(mortSys) {
       return false;
     }
@@ -1404,8 +1658,15 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return false;
     }
 
-    // Mitch keeps the downed bleed-out rescue window before permanent death.
+    // Mitch keeps the downed bleed-out rescue window before permanent death (unless Mortal Romances/Key NPCs is OFF).
     if Equals(ally, EdgerunnersAllyId.Mitch) {
+      if qs.GetFact(EdgerunnersFacts.CfgMortalRomancesOff()) != 0 {
+        let spsM: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+        if IsDefined(spsM) {
+          spsM.RequestSettingStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, 100.0, null, true);
+        }
+        return true;
+      }
       if !this.IsAllyDead(qs, ally) && !this.IsAllyDowned(qs, ally) {
         return this.BeginAllyBleedout(ally, npc);
       }
@@ -1416,8 +1677,15 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return false;
     }
 
-    // Panam (romance interest) dies immediately without a bleed-out window (matching Rogue/Weyland).
+    // Panam (romance interest) dies immediately without a bleed-out window (unless Mortal Romances/Key NPCs is OFF).
     if Equals(ally, EdgerunnersAllyId.Panam) {
+      if qs.GetFact(EdgerunnersFacts.CfgMortalRomancesOff()) != 0 {
+        let spsP: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+        if IsDefined(spsP) {
+          spsP.RequestSettingStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, 100.0, null, true);
+        }
+        return true;
+      }
       if qs.GetFact(EdgerunnersFacts.PanamDead()) == 0 {
         stateSys.RecordAllyDeath(EdgerunnersAllyId.Panam);
       } else {
@@ -1833,9 +2101,40 @@ private func DisableEdgerunnersComponentByName(compName: CName) -> Void {
 }
 
 @addMethod(NPCPuppet)
+private func StripEdgerunnersSlotItem(ts: ref<TransactionSystem>, slotID: TweakDBID) -> Void {
+  if !IsDefined(ts) {
+    return;
+  }
+  let itemObj: ref<ItemObject> = ts.GetItemInSlot(this, slotID);
+  if IsDefined(itemObj) {
+    let compNames: array<CName>;
+    ArrayPush(compNames, n"mesh");
+    ArrayPush(compNames, n"Mesh");
+    ArrayPush(compNames, n"ItemMesh");
+    ArrayPush(compNames, n"fx");
+    ArrayPush(compNames, n"effects");
+    ArrayPush(compNames, n"EffectSpawner");
+    ArrayPush(compNames, n"cigarette");
+    ArrayPush(compNames, n"smoke");
+    let i: Int32 = 0;
+    while i < ArraySize(compNames) {
+      let comp: ref<IComponent> = itemObj.FindComponentByName(compNames[i]);
+      if IsDefined(comp) {
+        comp.Toggle(false);
+      }
+      i += 1;
+    }
+    ts.RemoveItemFromSlot(this, slotID, true, false, true);
+  }
+}
+
+@addMethod(NPCPuppet)
 public func ApplyEdgerunnersJohnnyHologramSuppression(forceAppearance: Bool) -> Void {
   let recID: TweakDBID = this.GetRecordID();
   if this.IsPlayer() || recID == t"Character.johnny_replacer" {
+    return;
+  }
+  if recID != t"Character.Silverhand" && recID != t"Character.johnny_mirror" && recID != t"Character.q115_suicide_johnny" {
     return;
   }
   if recID == t"Character.Silverhand" {
@@ -1845,7 +2144,26 @@ public func ApplyEdgerunnersJohnnyHologramSuppression(forceAppearance: Bool) -> 
     }
   }
 
-  // Toggle off hologram lights, FX, audio, UI, senses, and collision components.
+  // Strip attached cigarette / hand / prop items so zero floating props remain.
+  let giStrip: GameInstance = this.GetGame();
+  let tsStrip: ref<TransactionSystem> = GameInstance.GetTransactionSystem(giStrip);
+  if IsDefined(tsStrip) {
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.RightHand");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.LeftHand");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.WeaponRight");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.WeaponLeft");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.Hands");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.Consumable");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.Face");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.Head");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.PersonalLink");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.RightWrist");
+    this.StripEdgerunnersSlotItem(tsStrip, t"AttachmentSlots.Splinter");
+    tsStrip.ClearAllSlots(this);
+    tsStrip.RemoveAllItems(this);
+  }
+
+  // Toggle off hologram lights, FX, audio, UI, senses, interaction, and collision components.
   this.DisableEdgerunnersComponentByName(n"cyberspace_character_light");
   this.DisableEdgerunnersComponentByName(n"RimLight");
   this.DisableEdgerunnersComponentByName(n"blue_light");
@@ -1859,11 +2177,40 @@ public func ApplyEdgerunnersJohnnyHologramSuppression(forceAppearance: Bool) -> 
   this.DisableEdgerunnersComponentByName(n"fx_status_effects_extra");
   this.DisableEdgerunnersComponentByName(n"VoicesetComponent");
   this.DisableEdgerunnersComponentByName(n"SoundComponent");
-  this.DisableEdgerunnersComponentByName(n"Interaction");
   this.DisableEdgerunnersComponentByName(n"scanning");
   this.DisableEdgerunnersComponentByName(n"VisibleObject");
   this.DisableEdgerunnersComponentByName(n"PhantomEntity7436");
   this.DisableEdgerunnersComponentByName(n"HitPhysicalQueryMesh");
+
+  // C3 main-quest softlock guard: keep visual invisibility & cigarette stripping active,
+  // but skip disabling interaction components / choices while the player is in SceneTier >= 3.
+  let psTier: ref<PlayerSystem> = GameInstance.GetPlayerSystem(giStrip);
+  let localPlayer: ref<GameObject> = IsDefined(psTier) ? psTier.GetLocalPlayerControlledGameObject() : null;
+  let localPlayerPuppet: ref<PlayerPuppet> = localPlayer as PlayerPuppet;
+  let inHighSceneTier: Bool = IsDefined(localPlayerPuppet) && PlayerPuppet.GetSceneTier(localPlayerPuppet) >= 3;
+  if !inHighSceneTier {
+    this.DisableEdgerunnersComponentByName(n"Interaction");
+    this.DisableEdgerunnersComponentByName(n"interaction");
+    this.DisableEdgerunnersComponentByName(n"interactions");
+    this.DisableEdgerunnersComponentByName(n"InteractionComp");
+    this.DisableEdgerunnersComponentByName(n"choice");
+
+    let ic1: ref<InteractionComponent> = this.FindComponentByName(n"Interaction") as InteractionComponent;
+    if IsDefined(ic1) { ic1.ResetChoices(n"None", true); }
+    let ic2: ref<InteractionComponent> = this.FindComponentByName(n"interaction") as InteractionComponent;
+    if IsDefined(ic2) { ic2.ResetChoices(n"None", true); }
+    let ic3: ref<InteractionComponent> = this.FindComponentByName(n"interactions") as InteractionComponent;
+    if IsDefined(ic3) { ic3.ResetChoices(n"None", true); }
+
+    let disableTalkEvt: ref<InteractionSetEnableEvent> = new InteractionSetEnableEvent();
+    disableTalkEvt.enable = false;
+    disableTalkEvt.layer = n"GenericTalk";
+    this.QueueEvent(disableTalkEvt);
+    let disableDefEvt: ref<InteractionSetEnableEvent> = new InteractionSetEnableEvent();
+    disableDefEvt.enable = false;
+    disableDefEvt.layer = n"Default";
+    this.QueueEvent(disableDefEvt);
+  }
 
   // Mirror & suicide Johnny .ent lack silverhand_invisible: keep alive and offset out of camera/mirror view.
   if recID == t"Character.johnny_mirror" || recID == t"Character.q115_suicide_johnny" {
@@ -1929,6 +2276,7 @@ protected cb func OnPostInitialize(evt: ref<entPostInitializeEvent>) -> Bool {
 
 @wrapMethod(NPCPuppet)
 protected cb func OnGameAttached() -> Bool {
+  EdgerunnersMortalitySystem.TryPreAttachReviveIfMortalityDisabled(this);
   let result: Bool = wrappedMethod();
   EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
   EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(this);
@@ -1949,6 +2297,9 @@ public func OnGodModeChanged() -> Void {
 
 @wrapMethod(NPCPuppet)
 protected cb func OnPotentialDeath(evt: ref<gamePotentialDeathEvent>) -> Bool {
+  if EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(this.GetGame(), this.GetEntityID()) {
+    return true;
+  }
   if EdgerunnersMortalitySystem.TryInterceptPotentialDeath(this) {
     return true;
   }
@@ -2051,13 +2402,29 @@ private func PreProcess(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> B
   if IsDefined(hitEvent) && IsDefined(hitEvent.target) {
     let preTargetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
     if IsDefined(preTargetPuppet) {
+      let preGi: GameInstance = preTargetPuppet.GetGame();
+      let preRecID: TweakDBID = preTargetPuppet.GetRecordID();
       if EdgerunnersMortalitySystem.IsMortalRomanceNpc(preTargetPuppet) {
         if EdgerunnersMortalitySystem.IsRomanceNpcProtected(preTargetPuppet) {
           return false;
         }
         EdgerunnersMortalitySystem.TryStripGodModeForPuppet(preTargetPuppet);
-      } else if EdgerunnersMortalitySystem.IsMortalVendorNpc(preTargetPuppet) {
+      } else if EdgerunnersMortalitySystem.IsNonFistFightOzobRecord(preRecID)
+        && EdgerunnersMortalitySystem.IsMortalRomancesDisabledStatic(preGi) {
+        return false;
+      } else if EdgerunnersMortalitySystem.IsVendorRecord(preTargetPuppet) {
+        if EdgerunnersMortalitySystem.IsMortalVendorsDisabledStatic(preGi) {
+          return false;
+        }
         EdgerunnersMortalitySystem.TryStripGodModeForPuppet(preTargetPuppet);
+      } else if EdgerunnersMortalitySystem.IsMortalRomancesDisabledStatic(preGi) {
+        let preMortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(preGi);
+        if IsDefined(preMortSys) {
+          let preAllyIdx: Int32 = preMortSys.GetMortalAllyIndexForPuppet(preTargetPuppet);
+          if preAllyIdx == EnumInt(EdgerunnersAllyId.Panam) || preAllyIdx == EnumInt(EdgerunnersAllyId.Mitch) {
+            return false;
+          }
+        }
       }
     }
   }
@@ -2084,6 +2451,20 @@ private func PreProcess(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> B
       let lucyMinPct: Float = EdgerunnersConfig.LucyApartmentLucyMinHpPctVsNetWatch();
       if hitEvent.attackData.GetMinimumHealthPercent() < lucyMinPct {
         hitEvent.attackData.SetMinimumHealthPercent(lucyMinPct);
+      }
+    }
+    if EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(gi, targetPuppet.GetEntityID()) {
+      if hitEvent.attackData.GetMinimumHealthPercent() < 5.0 {
+        hitEvent.attackData.SetMinimumHealthPercent(5.0);
+      }
+    }
+  } else {
+    let targetPlayer: ref<PlayerPuppet> = hitEvent.target as PlayerPuppet;
+    let instigatorBot: wref<GameObject> = hitEvent.attackData.GetInstigator();
+    if IsDefined(targetPlayer) && IsDefined(instigatorBot)
+      && EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(targetPlayer.GetGame(), instigatorBot.GetEntityID()) {
+      if hitEvent.attackData.GetMinimumHealthPercent() < 15.0 {
+        hitEvent.attackData.SetMinimumHealthPercent(15.0);
       }
     }
   }
@@ -2283,6 +2664,9 @@ public const func IsPrevention() -> Bool {
     return false;
   }
   if EdgerunnersEncounterSystem.IsTrackedAptMaxTacEntity(gi, entID) {
+    return false;
+  }
+  if EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(gi, entID) {
     return false;
   }
   if EdgerunnersEncounterSystem.IsTrackedMikoshiGuardEntity(gi, entID) {
@@ -2612,9 +2996,13 @@ private func execInstructionSafe(heatChangeReason: String) -> Void {
 
 @wrapMethod(PreventionSystem)
 protected func OnCombatStartedRequest(request: ref<PreventionCombatStartedRequest>) -> Void {
-  if IsDefined(request) && IsDefined(request.requester)
-    && EdgerunnersEncounterSystem.IsTrackedAptMaxTacEntity(this.GetGameInstance(), request.requester.GetEntityID()) {
-    return;
+  if IsDefined(request) && IsDefined(request.requester) {
+    let giPrev: GameInstance = this.GetGameInstance();
+    let reqID: EntityID = request.requester.GetEntityID();
+    if EdgerunnersEncounterSystem.IsTrackedAptMaxTacEntity(giPrev, reqID)
+      || EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(giPrev, reqID) {
+      return;
+    }
   }
   wrappedMethod(request);
 }

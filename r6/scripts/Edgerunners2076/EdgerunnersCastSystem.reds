@@ -2169,6 +2169,9 @@ protected func SpawnRequestFinished(requestResult: SpawnRequestResult) -> Void {
   if IsDefined(encSys) && encSys.TryHandleReunionSuvSpawnFinished(requestResult) {
     return;
   }
+  if IsDefined(encSys) && encSys.TryHandleMikoshiVanSpawnFinished(requestResult) {
+    return;
+  }
   if IsDefined(encSys) && encSys.TryHandleWaveSpawnFinished(requestResult) {
     return;
   }
@@ -2184,7 +2187,8 @@ protected func DespawnCallback(entityID: EntityID) -> Void {
   let revengeHandled: Bool = IsDefined(encSys) && encSys.TryHandleRevengeEntityDespawn(entityID);
   let suvHandled: Bool = IsDefined(encSys) && encSys.TryHandleGetawaySuvDespawn(entityID);
   let reunionSuvHandled: Bool = IsDefined(encSys) && encSys.TryHandleReunionSuvDespawn(entityID);
-  if castHandled || revengeHandled || suvHandled || reunionSuvHandled {
+  let mikoshiVanHandled: Bool = IsDefined(encSys) && encSys.TryHandleMikoshiVanDespawn(entityID);
+  if castHandled || revengeHandled || suvHandled || reunionSuvHandled || mikoshiVanHandled {
     return;
   }
   if IsDefined(encSys) && encSys.TryHandleWaveDespawnCallback(entityID) {
@@ -2197,7 +2201,7 @@ protected func DespawnCallback(entityID: EntityID) -> Void {
 protected func VehicleEarlyInit(vehicleObject: ref<WheeledObject>) -> Void {
   let gi: GameInstance = IsDefined(vehicleObject) ? vehicleObject.GetGame() : GetGameInstance();
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-  if IsDefined(encSys) && (encSys.ShouldSuppressRevengeVehicleEarlyInit(vehicleObject) || encSys.ShouldSuppressGetawaySuvEarlyInit(vehicleObject) || encSys.ShouldSuppressReunionSuvEarlyInit(vehicleObject)) {
+  if IsDefined(encSys) && (encSys.ShouldSuppressRevengeVehicleEarlyInit(vehicleObject) || encSys.ShouldSuppressGetawaySuvEarlyInit(vehicleObject) || encSys.ShouldSuppressReunionSuvEarlyInit(vehicleObject) || encSys.ShouldSuppressMikoshiVanEarlyInit(vehicleObject)) {
     return;
   }
   wrappedMethod(vehicleObject);

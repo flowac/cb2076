@@ -184,6 +184,22 @@ public class EdgerunnersEpilogueRestoreSettleCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersMikoshiChoiceFadeTickCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersFeedbackSystem>;
+
+  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersMikoshiChoiceFadeTickCallback> {
+    let cb: ref<EdgerunnersMikoshiChoiceFadeTickCallback> = new EdgerunnersMikoshiChoiceFadeTickCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnMikoshiChoiceBlackFadeTick();
+    }
+  }
+}
+
 // =============================================================================
 // Feedback, Relic Seizure, Faraday 3s Trace -> Synapse Burnout & HUD Presentation
 // Zero persistent fields; QuestsSystem facts remain sole persisted state.
@@ -222,6 +238,11 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_faradayFadeRect: ref<inkRectangle>;
   private let m_faradayFadeDelayID: DelayID;
   private let m_faradayFadeElapsed: Float;
+  private let m_mikoshiChoiceFadeRect: ref<inkRectangle>;
+  private let m_mikoshiChoiceFadeDelayID: DelayID;
+  private let m_mikoshiChoiceFadeElapsed: Float;
+  private let m_mikoshiChoiceFadeHoldSec: Float;
+  private let m_lastSavedWeaponSlots: array<ItemID>;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersFeedbackSystem";
@@ -289,7 +310,9 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.CancelEpilogueRestoreTimers();
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
+    this.DestroyMikoshiChoiceBlackTransition();
     this.SetFaradayWorldVoMuted(false);
+    ArrayClear(this.m_lastSavedWeaponSlots);
     if ownsFaraday {
       this.ClearFaradayTraceEffects();
     } else {
@@ -312,7 +335,9 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.CancelFaradayTraceTimersAndFlags();
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
+    this.DestroyMikoshiChoiceBlackTransition();
     this.SetFaradayWorldVoMuted(false);
+    ArrayClear(this.m_lastSavedWeaponSlots);
     this.SanitizePlayerRestrictionsOnLoad();
     this.RecoverPendingFirstSurfaceFlashIfNeeded();
   }
@@ -324,6 +349,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.CancelEpilogueRestoreTimers();
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
+    this.DestroyMikoshiChoiceBlackTransition();
     this.m_faradaySuicideEndingPending = false;
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
@@ -401,6 +427,30 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
         if qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) == 0 {
           this.StripEpilogueRestrictions();
           this.StartEpilogueOptOutRestorePoll(q204Out >= 1);
+        }
+      }
+      let firstEscPhase: Int32 = qs.GetFact(EdgerunnersFacts.FirstEscapePhase());
+      let raidPhase: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase());
+      if (firstEscPhase == 3 || firstEscPhase == 4 || (raidPhase >= 1 && raidPhase <= 4))
+        && qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) == 0 {
+        let playerEsc: ref<GameObject> = this.GetLocalPlayer();
+        let playerEscPuppet: ref<PlayerPuppet> = playerEsc as PlayerPuppet;
+        if IsDefined(playerEscPuppet)
+          && !VehicleComponent.IsMountedToVehicle(gi, playerEsc)
+          && PlayerPuppet.GetSceneTier(playerEscPuppet) == 2 {
+          this.StripEpilogueRestrictions();
+          this.ForceSceneTier1FullGameplay(playerEsc);
+          EdgerunnersMortalitySystem.SweepWeaponBlockingRestrictions(gi, playerEsc, "MikoshiEscapeLoad");
+          StatusEffectHelper.RemoveStatusEffect(playerEsc, t"GameplayRestriction.Tier2Locomotion", 999u);
+          StatusEffectHelper.RemoveStatusEffect(playerEsc, t"GameplayRestriction.Tier2LocomotionSlow", 999u);
+          StatusEffectHelper.RemoveStatusEffect(playerEsc, t"GameplayRestriction.Tier2LocomotionFast", 999u);
+          StatusEffectHelper.RemoveStatusEffect(playerEsc, t"GameplayRestriction.DriverCombatFirearms", 999u);
+        }
+      }
+      if qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) == 0 {
+        let uiLoad: ref<UISystem> = GameInstance.GetUISystem(gi);
+        if IsDefined(uiLoad) && Equals(uiLoad.GetHudEntryForcedVisibility(n"player_health_bar"), worlduiEntryVisibility.ForceHide) {
+          this.RestoreFullHudVisibility(gi, false);
         }
       }
     }
@@ -1615,6 +1665,9 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     ses.RemoveStatusEffect(pid, t"GameplayRestriction.VehicleScene", 999u);
     ses.RemoveStatusEffect(pid, t"GameplayRestriction.BlockAllHubMenu", 999u);
     ses.RemoveStatusEffect(pid, t"GameplayRestriction.BlockAllMenu", 999u);
+    ses.RemoveStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessLow", 999u);
+    ses.RemoveStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessMedium", 999u);
+    ses.RemoveStatusEffect(pid, t"BaseStatusEffect.BreathingSick", 999u);
     ses.RemoveStatusEffect(pid, t"GameplayRestriction.SpaceShuttleInterior", 999u);
     ses.RemoveStatusEffect(pid, t"GameplayRestriction.BlockDeviceInteractions", 999u);
     ses.RemoveStatusEffect(pid, t"GameplayRestriction.NoPhotoMode", 999u);
@@ -1666,6 +1719,178 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     return StrContains(recStr, "mahir_mt28") || StrContains(recStr, "coach") || StrContains(recStr, "bus");
   }
 
+  // ---------------------------------------------------------------------------
+  // Pre-Mikoshi Weapon Loadout Snapshot/Restore & Post-Ending Ammo Refill (9999)
+  // Uses native persistent SLoadout.equipmentSets (zero mod persistent fields).
+  // ---------------------------------------------------------------------------
+
+  public func SnapshotPlayerWeaponLoadout(player: ref<GameObject>) -> Void {
+    if !IsDefined(player) {
+      return;
+    }
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    if IsDefined(playerPuppet) && playerPuppet.IsReplacer() {
+      return;
+    }
+    let curWeapons: array<ItemID> = EquipmentSystem.GetItemsInArea(player, gamedataEquipmentArea.Weapon);
+    let validCount: Int32 = 0;
+    let i: Int32 = 0;
+    while i < ArraySize(curWeapons) {
+      if ItemID.IsValid(curWeapons[i]) {
+        validCount += 1;
+      }
+      i += 1;
+    }
+    if validCount == 0 {
+      return;
+    }
+    if ArraySize(curWeapons) == ArraySize(this.m_lastSavedWeaponSlots) {
+      let same: Bool = true;
+      let j: Int32 = 0;
+      while j < ArraySize(curWeapons) {
+        if curWeapons[j] != this.m_lastSavedWeaponSlots[j] {
+          same = false;
+          break;
+        }
+        j += 1;
+      }
+      if same {
+        return;
+      }
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let equipSys: ref<EquipmentSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"EquipmentSystem") as EquipmentSystem;
+    if !IsDefined(equipSys) {
+      return;
+    }
+    this.m_lastSavedWeaponSlots = curWeapons;
+    let delReq: ref<DeleteEquipmentSetRequest> = new DeleteEquipmentSetRequest();
+    delReq.owner = player;
+    delReq.setName = "Edgerunners2076_PreMikoshi";
+    equipSys.QueueRequest(delReq);
+
+    let saveReq: ref<SaveEquipmentSetRequest> = new SaveEquipmentSetRequest();
+    saveReq.owner = player;
+    saveReq.setName = "Edgerunners2076_PreMikoshi";
+    saveReq.setType = EEquipmentSetType.Offensive;
+    equipSys.QueueRequest(saveReq);
+    FTLog(s"[Edgerunners2076:Feedback] SnapshotPlayerWeaponLoadout: saved \(validCount) equipped weapon slot(s) to Edgerunners2076_PreMikoshi.");
+  }
+
+  public func RestorePlayerWeaponLoadout(player: ref<GameObject>) -> Void {
+    if !IsDefined(player) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let equipSys: ref<EquipmentSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"EquipmentSystem") as EquipmentSystem;
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(equipSys) || !IsDefined(ts) {
+      return;
+    }
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let isReplacer: Bool = IsDefined(playerPuppet) && playerPuppet.IsReplacer();
+    let equipData: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+
+    if !isReplacer && IsDefined(equipData) && equipData.EdgerunnersHasEquipmentSet(n"Edgerunners2076_PreMikoshi") {
+      let loadReq: ref<LoadEquipmentSetRequest> = new LoadEquipmentSetRequest();
+      loadReq.owner = player;
+      loadReq.setName = "Edgerunners2076_PreMikoshi";
+      equipSys.QueueRequest(loadReq);
+      FTLog("[Edgerunners2076:Feedback] RestorePlayerWeaponLoadout: queued LoadEquipmentSetRequest(Edgerunners2076_PreMikoshi) for V.");
+      return;
+    }
+
+    // Fallback (q204 Johnny replacer OR save loaded inside q116/q203 without a saved set):
+    // only equip owned weapons if all Weapon slots are currently empty.
+    let curWeapons: array<ItemID> = EquipmentSystem.GetItemsInArea(player, gamedataEquipmentArea.Weapon);
+    let i: Int32 = 0;
+    while i < ArraySize(curWeapons) {
+      if ItemID.IsValid(curWeapons[i]) {
+        return;
+      }
+      i += 1;
+    }
+
+    let nextSlot: Int32 = 0;
+    let malorianID: ItemID;
+    let hasMalorianEquipped: Bool = false;
+    if isReplacer {
+      let malorianQuery: ItemID = ItemID.CreateQuery(t"Items.Preset_Silverhand_3516");
+      let malorianData: wref<gameItemData> = ts.GetItemData(player, malorianQuery);
+      if IsDefined(malorianData) {
+        malorianID = malorianData.GetID();
+        if ItemID.IsValid(malorianID) {
+          let eqMal: ref<EquipRequest> = new EquipRequest();
+          eqMal.owner = player;
+          eqMal.itemID = malorianID;
+          eqMal.slotIndex = nextSlot;
+          eqMal.addToInventory = false;
+          eqMal.equipToCurrentActiveSlot = false;
+          equipSys.QueueRequest(eqMal);
+          nextSlot += 1;
+          hasMalorianEquipped = true;
+        }
+      }
+    }
+
+    let allItems: array<wref<gameItemData>>;
+    ts.GetItemList(player, allItems);
+    let weapons: array<wref<gameItemData>>;
+    RPGManager.ExtractItemsOfEquipArea(gamedataEquipmentArea.Weapon, allItems, weapons);
+    let k: Int32 = 0;
+    while k < ArraySize(weapons) && nextSlot < 3 {
+      let wData: wref<gameItemData> = weapons[k];
+      if IsDefined(wData) {
+        let wid: ItemID = wData.GetID();
+        if ItemID.IsValid(wid) && (!hasMalorianEquipped || wid != malorianID) && ts.HasItem(player, wid) {
+          let eqReq: ref<EquipRequest> = new EquipRequest();
+          eqReq.owner = player;
+          eqReq.itemID = wid;
+          eqReq.slotIndex = nextSlot;
+          eqReq.addToInventory = false;
+          eqReq.equipToCurrentActiveSlot = false;
+          equipSys.QueueRequest(eqReq);
+          nextSlot += 1;
+        }
+      }
+      k += 1;
+    }
+    FTLog(s"[Edgerunners2076:Feedback] RestorePlayerWeaponLoadout: fallback equipped \(nextSlot) owned weapon(s) (isReplacer=\(isReplacer)).");
+  }
+
+  public func RefillPlayerAmmoTo9999(player: ref<GameObject>) -> Void {
+    if !IsDefined(player) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(ts) {
+      return;
+    }
+    let ammoTypes: array<TweakDBID>;
+    ArrayPush(ammoTypes, t"Ammo.HandgunAmmo");
+    ArrayPush(ammoTypes, t"Ammo.RifleAmmo");
+    ArrayPush(ammoTypes, t"Ammo.ShotgunAmmo");
+    ArrayPush(ammoTypes, t"Ammo.SniperRifleAmmo");
+
+    let targetAmmo: Int32 = 9999;
+    let grantedTotal: Int32 = 0;
+    let i: Int32 = 0;
+    while i < ArraySize(ammoTypes) {
+      let ammoId: TweakDBID = ammoTypes[i];
+      let cur: Int32 = ts.GetItemQuantity(player, ItemID.CreateQuery(ammoId));
+      if cur < targetAmmo {
+        let delta: Int32 = targetAmmo - cur;
+        ts.GiveItemByTDBID(player, ammoId, delta);
+        grantedTotal += delta;
+      }
+      i += 1;
+    }
+    if grantedTotal > 0 {
+      FTLog(s"[Edgerunners2076:Feedback] RefillPlayerAmmoTo9999: topped up standard ammo pools (grantedTotal=\(grantedTotal)).");
+    }
+  }
+
   public func RestoreWorldAfterEndingOptOut() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
@@ -1683,6 +1908,9 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
 
     this.StripEpilogueRestrictions();
     this.ForceSceneTier1FullGameplay(player);
+    this.RestoreFullHudVisibility(gi, true);
+    this.RestorePlayerWeaponLoadout(player);
+    this.RefillPlayerAmmoTo9999(player);
 
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
     if IsDefined(encSys) {
@@ -1766,6 +1994,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
 
     this.StripEpilogueRestrictions();
     this.ForceSceneTier1FullGameplay(player);
+    this.RestoreFullHudVisibility(gi, true);
 
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
     if IsDefined(encSys) {
@@ -1796,7 +2025,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     if IsDefined(jm) {
       let soloEntry: wref<JournalEntry> = jm.GetEntryByString("quests/meta/09_solo", "gameJournalQuest");
       if IsDefined(soloEntry) {
-        jm.ChangeEntryState("quests/meta/09_solo", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+        jm.ChangeEntryState("quests/meta/09_solo", "gameJournalQuest", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       }
     }
 
@@ -1895,6 +2124,117 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
           false
         );
       }
+    }
+  }
+
+  public func RestoreFullHudVisibility(gi: GameInstance, hideBriefing: Bool) -> Void {
+    if !GameInstance.IsValid(gi) {
+      return;
+    }
+    let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if !IsDefined(uiSys) {
+      return;
+    }
+    let presetRec: wref<HUD_Preset_Entry_Record> = TweakDBInterface.GetHUD_Preset_EntryRecord(t"HUDPreset.T5");
+    if IsDefined(presetRec) {
+      let entries: array<CName> = presetRec.HudEntries();
+      let i: Int32 = 0;
+      while i < ArraySize(entries) {
+        uiSys.SetHudEntryForcedVisibility(entries[i], worlduiEntryVisibility.TierVisibility);
+        i += 1;
+      }
+    }
+    uiSys.SetHudEntryForcedVisibility(n"player_health_bar", worlduiEntryVisibility.TierVisibility);
+    uiSys.SetHudEntryForcedVisibility(n"root_top_left", worlduiEntryVisibility.TierVisibility);
+    if !EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
+      uiSys.SetHudEntryForcedVisibility(n"hud_johnny", worlduiEntryVisibility.TierVisibility);
+    }
+    uiSys.SetHudEntryForcedVisibility(n"new_phone", worlduiEntryVisibility.TierVisibility);
+    if hideBriefing {
+      uiSys.SetHudEntryForcedVisibility(n"briefing_sequence_player", worlduiEntryVisibility.TierVisibility);
+    }
+  }
+
+  public func DestroyMikoshiChoiceBlackTransition() -> Void {
+    if this.m_mikoshiChoiceFadeDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_mikoshiChoiceFadeDelayID);
+      }
+      this.m_mikoshiChoiceFadeDelayID = GetInvalidDelayID();
+    }
+    if IsDefined(this.m_mikoshiChoiceFadeRect) {
+      let parent: wref<inkCompoundWidget> = this.m_mikoshiChoiceFadeRect.GetParentWidget() as inkCompoundWidget;
+      if IsDefined(parent) {
+        parent.RemoveChild(this.m_mikoshiChoiceFadeRect);
+      }
+      this.m_mikoshiChoiceFadeRect = null;
+    }
+    this.m_mikoshiChoiceFadeElapsed = 0.0;
+    this.m_mikoshiChoiceFadeHoldSec = 1.0;
+  }
+
+  public func StartMikoshiChoiceBlackTransition(holdSeconds: Float) -> Void {
+    this.DestroyMikoshiChoiceBlackTransition();
+    if !IsDefined(this.m_whiteFlashHudRoot) {
+      return;
+    }
+    let rect: ref<inkRectangle> = new inkRectangle();
+    rect.SetName(n"EdgerunnersMikoshiChoiceBlackFade");
+    rect.SetAnchor(inkEAnchor.Fill);
+    rect.SetSize(3840.0, 2160.0);
+    rect.SetInteractive(false);
+    let blackColor: HDRColor;
+    blackColor.Red = 0.0;
+    blackColor.Green = 0.0;
+    blackColor.Blue = 0.0;
+    blackColor.Alpha = 1.0;
+    rect.SetTintColor(blackColor);
+    rect.SetOpacity(0.0);
+    this.m_whiteFlashHudRoot.AddChildWidget(rect);
+    this.m_mikoshiChoiceFadeRect = rect;
+    this.m_mikoshiChoiceFadeElapsed = 0.0;
+    this.m_mikoshiChoiceFadeHoldSec = holdSeconds > 0.1 ? holdSeconds : 1.0;
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      this.m_mikoshiChoiceFadeDelayID = ds.DelayCallback(
+        EdgerunnersMikoshiChoiceFadeTickCallback.Create(this),
+        0.03,
+        false
+      );
+    }
+  }
+
+  public func OnMikoshiChoiceBlackFadeTick() -> Void {
+    this.m_mikoshiChoiceFadeDelayID = GetInvalidDelayID();
+    if !IsDefined(this.m_mikoshiChoiceFadeRect) {
+      return;
+    }
+    this.m_mikoshiChoiceFadeElapsed += 0.03;
+    let fadeInDur: Float = 0.25;
+    let holdEnd: Float = fadeInDur + this.m_mikoshiChoiceFadeHoldSec;
+    let fadeOutDur: Float = 0.35;
+    let totalDur: Float = holdEnd + fadeOutDur;
+
+    let alpha: Float = 0.0;
+    if this.m_mikoshiChoiceFadeElapsed < fadeInDur {
+      alpha = ClampF(this.m_mikoshiChoiceFadeElapsed / fadeInDur, 0.0, 1.0);
+    } else if this.m_mikoshiChoiceFadeElapsed < holdEnd {
+      alpha = 1.0;
+    } else if this.m_mikoshiChoiceFadeElapsed < totalDur {
+      alpha = ClampF(1.0 - ((this.m_mikoshiChoiceFadeElapsed - holdEnd) / fadeOutDur), 0.0, 1.0);
+    } else {
+      this.DestroyMikoshiChoiceBlackTransition();
+      return;
+    }
+    this.m_mikoshiChoiceFadeRect.SetOpacity(alpha);
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      this.m_mikoshiChoiceFadeDelayID = ds.DelayCallback(
+        EdgerunnersMikoshiChoiceFadeTickCallback.Create(this),
+        0.03,
+        false
+      );
     }
   }
 
@@ -2303,21 +2643,27 @@ private const func GetEdgerunnersNewsVideoPath(index: Int32) -> ResRef {
     return r"base\\movies\\tv\\n54_news\\tv_n54_news_05.bk2";
   }
   if index == 1 {
-    return r"base\\movies\\tv\\wns_news\\tv_wns_news_04.bk2";
-  }
-  if index == 2 {
     return r"base\\movies\\tv\\n54_news\\tv_n54_news_07.bk2";
   }
   let invalidPath: ResRef;
   return invalidPath;
 }
 
+@addMethod(EquipmentSystemPlayerData)
+public const func EdgerunnersHasEquipmentSet(setName: CName) -> Bool {
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_equipment.equipmentSets) {
+    if Equals(this.m_equipment.equipmentSets[i].setName, setName) {
+      return true;
+    }
+    i += 1;
+  }
+  return false;
+}
+
 @addMethod(CreditsGameController)
 private const func GetEdgerunnersNewsPlayEvent(index: Int32) -> CName {
   if index == 0 {
-    return n"mus_e3_amb_music_play";
-  }
-  if index == 1 {
     return n"q004_placeholder_ambient_on";
   }
   return n"mus_e3demo_end_short_01_START";
@@ -2329,14 +2675,10 @@ private func StopOtherEdgerunnersNewsAudio(audioSys: ref<AudioSystem>, skipIndex
     return;
   }
   if skipIndex != 0 {
-    audioSys.Play(n"mus_e3_amb_music_stop");
-    audioSys.Stop(n"mus_e3_amb_music_play");
-  }
-  if skipIndex != 1 {
     audioSys.Play(n"q004_placeholder_ambient_off");
     audioSys.Stop(n"q004_placeholder_ambient_on");
   }
-  if skipIndex != 2 {
+  if skipIndex != 1 {
     audioSys.Play(n"mus_e3demo_end_short_02_STOP");
     audioSys.Stop(n"mus_e3demo_end_short_01_START");
   }
@@ -2352,13 +2694,13 @@ private func StartEdgerunnersNewsClip(index: Int32) -> Void {
   let player: ref<GameObject> = this.GetPlayerControlledObject();
   if IsDefined(player) {
     let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(player.GetGame());
-    if index < 0 || index >= 3 {
+    if index < 0 || index >= 2 {
       this.StopAllEdgerunnersNewsAudio(audioSys);
     } else {
       this.StopOtherEdgerunnersNewsAudio(audioSys, index);
     }
   }
-  if index < 0 || index >= 3 {
+  if index < 0 || index >= 2 {
     this.m_edgerunnersNewsPlaylistDone = true;
     this.m_edgerunnersWnsAudioPending = false;
     this.m_edgerunnersWnsAudioStarted = false;
@@ -2370,7 +2712,7 @@ private func StartEdgerunnersNewsClip(index: Int32) -> Void {
       inkVideoRef.SetVideoPath(this.m_binkVideo, invalidEndPath);
       inkWidgetRef.SetVisible(this.m_binkVideo, false);
     }
-    FTLog("[Edgerunners2076:Feedback] CreditsGameController: 3-report news playlist completed; hid m_binkVideo cleanly (no loop).");
+    FTLog("[Edgerunners2076:Feedback] CreditsGameController: 2-report news playlist completed; hid m_binkVideo cleanly (no loop).");
     return;
   }
 
@@ -2392,10 +2734,10 @@ private func StartEdgerunnersNewsClip(index: Int32) -> Void {
     inkWidgetRef.SetVisible(this.m_binkVideo, true);
     inkWidgetRef.SetOpacity(this.m_binkVideo, 1.0);
     inkVideoRef.Play(this.m_binkVideo);
-    if index + 1 < 3 {
+    if index + 1 < 2 {
       inkVideoRef.PreloadNextVideo(this.m_binkVideo, this.GetEdgerunnersNewsVideoPath(index + 1));
     }
-    FTLog(s"[Edgerunners2076:Feedback] StartEdgerunnersNewsClip: started report #\(index + 1)/3 (non-looping, audio deferred to exact first decoded frame).");
+    FTLog(s"[Edgerunners2076:Feedback] StartEdgerunnersNewsClip: started report #\(index + 1)/2 (non-looping, audio deferred to exact first decoded frame).");
   }
 }
 
@@ -2404,7 +2746,7 @@ protected cb func OnEdgerunnersNewsVideoFinished(target: wref<inkVideo>) -> Bool
   if !this.m_edgerunnersTvCreditsMode || this.m_edgerunnersNewsPlaylistDone || !this.m_edgerunnersWnsAudioStarted {
     return false;
   }
-  FTLog(s"[Edgerunners2076:Feedback] OnEdgerunnersNewsVideoFinished: report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/3 finished -> advancing.");
+  FTLog(s"[Edgerunners2076:Feedback] OnEdgerunnersNewsVideoFinished: report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/2 finished -> advancing.");
   this.StartEdgerunnersNewsClip(this.m_edgerunnersNewsPlaylistIndex + 1);
   return true;
 }
@@ -2503,7 +2845,7 @@ protected cb func OnSetUserData(data: ref<IScriptable>) -> Bool {
         uiSys.QueueEvent(markEvt);
       }
     }
-    FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnSetUserData: armed 3-report news credits mode (isFaraday=\(isFaraday), isReaper=\(isReaper); single-start deferred to PlayCredits).");
+    FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnSetUserData: armed 2-report news credits mode (isFaraday=\(isFaraday), isReaper=\(isReaper); single-start deferred to PlayCredits).");
   }
   return res;
 }
@@ -2513,7 +2855,7 @@ private func PlayCredits() -> Void {
   wrappedMethod();
   if this.m_edgerunnersTvCreditsMode {
     this.ApplyFaradaySuicideVideoOverride();
-    FTLog("[Edgerunners2076:Feedback] CreditsGameController.PlayCredits: started right-side 1280x720 3-report news playlist.");
+    FTLog("[Edgerunners2076:Feedback] CreditsGameController.PlayCredits: started right-side 1280x720 2-report news playlist.");
   }
 }
 
@@ -2545,7 +2887,7 @@ protected cb func OnUpdate(timeDelta: Float) -> Bool {
         this.m_edgerunnersWnsAudioStarted = true;
         this.m_edgerunnersWnsAudioPending = false;
         this.m_edgerunnersWnsLastTimeMs = summaryValid ? summary.currentTimeMs : 0u;
-        FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnUpdate: synced report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/3 audio start (valid=\(summaryValid), size=\(summary.width)x\(summary.height), frame=\(summary.currentFrame), timeMs=\(this.m_edgerunnersWnsLastTimeMs), wait=\(this.m_edgerunnersWnsWaitElapsed)s).");
+        FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnUpdate: synced report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/2 audio start (valid=\(summaryValid), size=\(summary.width)x\(summary.height), frame=\(summary.currentFrame), timeMs=\(this.m_edgerunnersWnsLastTimeMs), wait=\(this.m_edgerunnersWnsWaitElapsed)s).");
       }
     } else if this.m_edgerunnersWnsAudioStarted {
       if isPlaying {
@@ -2553,7 +2895,7 @@ protected cb func OnUpdate(timeDelta: Float) -> Bool {
           this.m_edgerunnersWnsLastTimeMs = summary.currentTimeMs;
         }
       } else if this.m_edgerunnersWnsLastTimeMs > 500u {
-        FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnUpdate: dual-guard detected end of report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/3 (lastMs=\(this.m_edgerunnersWnsLastTimeMs)) -> advancing.");
+        FTLog(s"[Edgerunners2076:Feedback] CreditsGameController.OnUpdate: dual-guard detected end of report #\(this.m_edgerunnersNewsPlaylistIndex + 1)/2 (lastMs=\(this.m_edgerunnersWnsLastTimeMs)) -> advancing.");
         this.StartEdgerunnersNewsClip(this.m_edgerunnersNewsPlaylistIndex + 1);
       }
     }
@@ -2644,4 +2986,26 @@ protected cb func OnBack() -> Bool {
     return true;
   }
   return wrappedMethod();
+}
+
+@wrapMethod(healthbarWidgetGameController)
+protected cb func OnUpdateHealthBarVisibility() -> Bool {
+  let res: Bool = wrappedMethod();
+  if !IsDefined(this.m_playerObject) {
+    return res;
+  }
+  if this.m_isAutodriveEnabled || this.m_isControllingDevice || NotEquals(this.m_currentVisionPSM, gamePSMVision.Default) {
+    return res;
+  }
+  let gi: GameInstance = this.m_playerObject.GetGame();
+  if !GameInstance.IsValid(gi) {
+    return res;
+  }
+  let inBypassArmed: Bool = EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, this.m_playerObject) && !this.IsUnarmed();
+  let inAptCombatOrSpar: Bool = EdgerunnersEncounterSystem.IsApartmentCombatOrSparActive(gi);
+  let inMikoshiCombat: Bool = EdgerunnersEncounterSystem.IsPlayerInMikoshiEscapeCombat(gi);
+  if inBypassArmed || inAptCombatOrSpar || inMikoshiCombat {
+    this.ShowRequest();
+  }
+  return res;
 }

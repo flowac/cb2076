@@ -203,16 +203,6 @@ public sealed class WemBuildResult
     public double AppliedMakeupDb;
 }
 
-public sealed class OpusExtractResult
-{
-    public int EntryIndex;
-    public ushort PackIndex;
-    public uint Offset;
-    public ushort RiffSize;
-    public uint DataSize;
-    public int OpusBytes;
-}
-
 public sealed class VoMixResult
 {
     public int ClipCount;
@@ -232,27 +222,18 @@ public sealed class BnkPatchResult
     public uint PatchedStopTargetId;
     public uint PatchedOverrideBusId;
     public uint PatchedDirectParentId;
-    public long WnsPlayActionOffset;
-    public long WnsStopActionOffset;
-    public long WnsSoundOffset;
-    public uint PatchedWnsPlayTargetId;
-    public uint PatchedWnsStopTargetId;
-    public uint PatchedWnsPluginId;
-    public uint PatchedWnsMemSize;
-    public uint PatchedWnsOverrideBusId;
-    public uint PatchedWnsDirectParentId;
-    public uint PatchedWnsAttenuationId;
-    public byte PatchedWnsPos3D;
     public long SlotAPlayActionOffset;
     public long SlotAStopActionOffset;
     public long SlotASoundOffset;
     public uint PatchedSlotAPlayTargetId;
     public uint PatchedSlotAStopTargetId;
-    public uint PatchedSlotAStopDelayMs;
+    public uint PatchedSlotAStopFadeMs;
     public uint PatchedSlotAPluginId;
     public uint PatchedSlotAMemSize;
     public uint PatchedSlotAOverrideBusId;
     public uint PatchedSlotADirectParentId;
+    public uint PatchedSlotAAttenId;
+    public byte PatchedSlotAPos3D;
     public long SlotBPlayActionOffset;
     public long SlotBStopActionOffset;
     public long SlotBSoundOffset;
@@ -955,117 +936,6 @@ public static class Cb2076AudioBuilder
         }
     }
 
-    public static OpusExtractResult ExtractOpusFromOpusPak(string opusInfoPath, string opusPakPath, uint targetHash, ushort expectedPakIdx, string outOpusPath)
-    {
-        int foundIdx = -1;
-        ushort pakIdx = 0;
-        uint offset = 0;
-        ushort riffSz = 0;
-        uint dataSz = 0;
-
-        using (var fs = File.OpenRead(opusInfoPath))
-        using (var br = new BinaryReader(fs))
-        {
-            if (fs.Length < 20)
-            {
-                throw new InvalidDataException("sfx_container.opusinfo is too small: " + fs.Length);
-            }
-            string magic = Encoding.ASCII.GetString(br.ReadBytes(4));
-            uint ver = br.ReadUInt32();
-            br.ReadUInt32(); // header field @ +8
-            uint n = br.ReadUInt32(); // count @ +12
-            if (magic != "SND " || ver != 0xF0000002u || n == 0)
-            {
-                throw new InvalidDataException(string.Format(
-                    "Unexpected sfx_container.opusinfo header (magic='{0}', ver=0x{1:X8}, count={2}).",
-                    magic, ver, n));
-            }
-
-            long hashesOff = 0x14L;
-            long packIdxOff = hashesOff + (long)n * 4L;
-            long offsetOff = packIdxOff + (long)n * 2L;
-            long riffSzOff = offsetOff + (long)n * 4L;
-            long dataSzOff = riffSzOff + (long)n * 2L;
-            long tableEnd = dataSzOff + (long)n * 4L;
-            if (tableEnd > fs.Length)
-            {
-                throw new InvalidDataException("sfx_container.opusinfo table extends beyond EOF.");
-            }
-
-            fs.Position = hashesOff;
-            for (int i = 0; i < (int)n; i++)
-            {
-                uint h = br.ReadUInt32();
-                if (h == targetHash)
-                {
-                    foundIdx = i;
-                    break;
-                }
-            }
-            if (foundIdx < 0)
-            {
-                throw new InvalidDataException("Target hash " + targetHash + " not found in sfx_container.opusinfo.");
-            }
-
-            fs.Position = packIdxOff + (long)foundIdx * 2L;
-            pakIdx = br.ReadUInt16();
-            fs.Position = offsetOff + (long)foundIdx * 4L;
-            offset = br.ReadUInt32();
-            fs.Position = riffSzOff + (long)foundIdx * 2L;
-            riffSz = br.ReadUInt16();
-            fs.Position = dataSzOff + (long)foundIdx * 4L;
-            dataSz = br.ReadUInt32();
-        }
-
-        if (pakIdx != expectedPakIdx || offset != 0u || riffSz != 96 || dataSz <= riffSz)
-        {
-            throw new InvalidDataException(string.Format(
-                "Unexpected opusinfo entry for {0} at idx={1}: pak={2}, off={3}, riff={4}, data={5} (expected pak={6}, off=0, riff=96).",
-                targetHash, foundIdx, pakIdx, offset, riffSz, dataSz, expectedPakIdx));
-        }
-
-        byte[] opusBytes;
-        using (var fs = File.OpenRead(opusPakPath))
-        {
-            long start = (long)offset + (long)riffSz;
-            long end = (long)offset + (long)dataSz;
-            if (end > fs.Length)
-            {
-                throw new InvalidDataException(opusPakPath + " too small (" + fs.Length + " < " + end + ").");
-            }
-            int opusLen = (int)(end - start);
-            opusBytes = new byte[opusLen];
-            fs.Position = start;
-            int read = fs.Read(opusBytes, 0, opusLen);
-            if (read != opusLen)
-            {
-                throw new InvalidDataException("Short read from " + opusPakPath + ": " + read + " != " + opusLen);
-            }
-        }
-
-        if (opusBytes.Length < 4 || opusBytes[0] != (byte)'O' || opusBytes[1] != (byte)'g' || opusBytes[2] != (byte)'g' || opusBytes[3] != (byte)'S')
-        {
-            throw new InvalidDataException("Extracted WNS Opus slice does not begin with OggS magic.");
-        }
-
-        string outDir = Path.GetDirectoryName(outOpusPath);
-        if (!string.IsNullOrEmpty(outDir))
-        {
-            Directory.CreateDirectory(outDir);
-        }
-        File.WriteAllBytes(outOpusPath, opusBytes);
-
-        return new OpusExtractResult
-        {
-            EntryIndex = foundIdx,
-            PackIndex = pakIdx,
-            Offset = offset,
-            RiffSize = riffSz,
-            DataSize = dataSz,
-            OpusBytes = opusBytes.Length
-        };
-    }
-
     public static BnkPatchResult PatchCpMusicBnk(string bnkPath)
     {
         long origSize = new FileInfo(bnkPath).Length;
@@ -1081,39 +951,27 @@ public static class Cb2076AudioBuilder
         const uint TargetSourceId = 445148059u;
         const uint TargetParentId = 8085187u;
         const uint MusicQuestBusId = 0x3F9551EDu; // FNV("music_quest")
+        const uint FinalBoardsBusId = 0x2B4B8920u; // BUS_Music_FinalBoards (immune to ST_Bink / ST_Loading_Screen / Dead_Yes / Pause)
 
-        const uint WnsPlayActionId = 689890646u;  // Play in q004_placeholder_ambient_on (Report #2 wns_news_04)
-        const uint WnsStopActionId = 177071028u;  // Stop in q004_placeholder_ambient_off
-        const uint WnsVanillaTargetId = 808351029u;
-        const uint WnsTargetSoundId = 52671480u;  // Repurposed 2D AkPCM st=2 Sound -> 248854244.wem on BUS_Music_FinalBoards
-        const uint WnsSourceId = 248854244u;
-        const uint WnsVanillaOverrideBusId = 0x3CA844C8u;
-        const uint WnsVanillaParentId = 696815865u;
-        const uint WnsVanillaAttenuationId = 0x2D6071C3u;
-        const uint FinalBoardsBusId = 0x2B4B8920u; // BUS_Music_FinalBoards (immune to ST_Bink / Dead_Yes / Pause / st_blackscreen)
+        // Dead/Placeholder Slot A: Report #1 n54_news_5 -> q004_placeholder_ambient_on / _off -> SND 52671480 -> media\248854244.wem
+        const uint SlotAPlayActionId = 689890646u;
+        const uint SlotAStopActionId = 177071028u;
+        const uint SlotAVanillaTargetId = 808351029u;
+        const uint SlotATargetSoundId = 52671480u;
+        const uint SlotASourceId = 248854244u;
+        const uint SlotAVanillaParentId = 696815865u;
 
-        // Non-boot Slot A: Report #1 n54_news_5 -> mus_e3_amb_music_play / mus_e3_amb_music_stop -> SND 585827486 -> media\376790360.wem
-        const uint SlotAPlayActionId = 220027588u;
-        const uint SlotAStopActionId = 581948779u;
-        const uint SlotAVanillaTargetId = 297819639u;
-        const uint SlotATargetSoundId = 585827486u;
-        const uint SlotASourceId = 376790360u;
-        const uint SlotAVanillaParentId = 627892037u;
-
-        // Non-boot Slot B: Report #3 n54_news_7 -> mus_e3demo_end_short_01_START / mus_e3demo_end_short_02_STOP -> SND 893033778 -> media\859817699.wem
+        // Dead/E3 Slot B: Report #2 n54_news_7 -> mus_e3demo_end_short_01_START / 02_STOP -> SND 470267292 -> media\4407377.wem
         const uint SlotBPlayActionId = 917245688u;
         const uint SlotBStopActionId = 126166600u;
         const uint SlotBVanillaTargetId = 929851853u;
-        const uint SlotBTargetSoundId = 893033778u;
-        const uint SlotBSourceId = 859817699u;
-        const uint SlotBVanillaParentId = 495737815u;
+        const uint SlotBTargetSoundId = 470267292u;
+        const uint SlotBSourceId = 4407377u;
+        const uint SlotBVanillaParentId = 131901288u;
 
         long playActionObjOff = -1;
         long stopActionObjOff = -1;
         long soundObjOff = -1;
-        long wnsPlayActionObjOff = -1;
-        long wnsStopActionObjOff = -1;
-        long wnsSoundObjOff = -1;
         long slotAPlayActionObjOff = -1;
         long slotAStopActionObjOff = -1;
         long slotASoundObjOff = -1;
@@ -1215,104 +1073,17 @@ public static class Cb2076AudioBuilder
                             bw.Write(MusicQuestBusId);
                             bw.Write(0u); // directParentId = 0 (detach from ActorMixer 131901288 -18.0 dB bus attenuation)
                         }
-                        else if (objId == WnsPlayActionId && objType == 3)
-                        {
-                            wnsPlayActionObjOff = objStart;
-                            byte[] p = br.ReadBytes(payloadLen);
-                            if (p.Length < 6)
-                            {
-                                throw new InvalidDataException("Action 689890646 payload too short: " + p.Length);
-                            }
-                            byte scope = p[0];
-                            byte actType = p[1];
-                            uint targetId = BitConverter.ToUInt32(p, 2);
-                            if (scope != 0x03 || actType != 0x04 || targetId != WnsVanillaTargetId)
-                            {
-                                throw new InvalidDataException(string.Format(
-                                    "Action 689890646 vanilla assertion failed (scope=0x{0:X2}, type=0x{1:X2}, target={2}).",
-                                    scope, actType, targetId));
-                            }
-                            fs.Position = payloadStart + 2;
-                            bw.Write(WnsTargetSoundId);
-                        }
-                        else if (objId == WnsStopActionId && objType == 3)
-                        {
-                            wnsStopActionObjOff = objStart;
-                            byte[] p = br.ReadBytes(payloadLen);
-                            if (p.Length < 6)
-                            {
-                                throw new InvalidDataException("Action 177071028 payload too short: " + p.Length);
-                            }
-                            byte scope = p[0];
-                            byte actType = p[1];
-                            uint targetId = BitConverter.ToUInt32(p, 2);
-                            if (scope != 0x03 || actType != 0x01 || targetId != WnsVanillaTargetId)
-                            {
-                                throw new InvalidDataException(string.Format(
-                                    "Action 177071028 vanilla assertion failed (scope=0x{0:X2}, type=0x{1:X2}, target={2}).",
-                                    scope, actType, targetId));
-                            }
-                            fs.Position = payloadStart + 2;
-                            bw.Write(WnsTargetSoundId);
-                        }
-                        else if (objId == WnsTargetSoundId && objType == 2)
-                        {
-                            wnsSoundObjOff = objStart;
-                            byte[] p = br.ReadBytes(payloadLen);
-                            if (p.Length < 41)
-                            {
-                                throw new InvalidDataException("Sound 52671480 payload too short: " + p.Length);
-                            }
-                            uint pluginId = BitConverter.ToUInt32(p, 0);
-                            byte streamType = p[4];
-                            uint sourceId = BitConverter.ToUInt32(p, 5);
-                            uint memSize = BitConverter.ToUInt32(p, 9);
-                            byte srcBits = p[13];
-                            byte numFx = p[15];
-                            uint overrideBusId = BitConverter.ToUInt32(p, 18);
-                            uint parentId = BitConverter.ToUInt32(p, 22);
-                            byte cProps = p[27];
-                            byte propId0 = p[28];
-                            byte propId1 = p[29];
-                            uint propVal0 = BitConverter.ToUInt32(p, 30);
-                            uint propVal1 = BitConverter.ToUInt32(p, 34);
-                            byte posBits = p[39];
-                            byte pos3D = p[40];
-
-                            if (pluginId != 0x00040001u || streamType != 2 || sourceId != WnsSourceId ||
-                                memSize != 2038u || srcBits != 0x00 || numFx != 0 ||
-                                overrideBusId != WnsVanillaOverrideBusId || parentId != WnsVanillaParentId ||
-                                cProps != 2 || propId0 != 0x54 || propId1 != 0x55 ||
-                                propVal0 != 0u || propVal1 != WnsVanillaAttenuationId ||
-                                posBits != 0x03 || pos3D != 0x08)
-                            {
-                                throw new InvalidDataException(string.Format(
-                                    "Sound 52671480 vanilla assertion failed (plugin=0x{0:X8}, st={1}, src={2}, mem={3}, bits=0x{4:X2}, fx={5}, bus=0x{6:X8}, parent={7}, cProps={8}, ids=0x{9:X2}/0x{10:X2}, vals=0x{11:X8}/0x{12:X8}, pos=0x{13:X2}/0x{14:X2}).",
-                                    pluginId, streamType, sourceId, memSize, srcBits, numFx, overrideBusId, parentId, cProps, propId0, propId1, propVal0, propVal1, posBits, pos3D));
-                            }
-                            fs.Position = payloadStart + 0;
-                            bw.Write(0x00010001u);      // AkPCM
-                            fs.Position = payloadStart + 9;
-                            bw.Write(38496u);           // frame-aligned inMemMediaSize
-                            fs.Position = payloadStart + 18;
-                            bw.Write(FinalBoardsBusId); // BUS_Music_FinalBoards
-                            bw.Write(0u);               // directParentId = 0
-                            fs.Position = payloadStart + 34;
-                            bw.Write(0u);               // clear CAkAttenuation
-                            fs.Position = payloadStart + 40;
-                            bw.Write((byte)0x00);       // e3DSpatializationMode = None (pure 2D)
-                        }
                         else if (objId == SlotAPlayActionId && objType == 3)
                         {
                             slotAPlayActionObjOff = objStart;
                             byte[] p = br.ReadBytes(payloadLen);
                             if (p.Length < 6)
                             {
-                                throw new InvalidDataException("Action 220027588 payload too short: " + p.Length);
+                                throw new InvalidDataException("Action 689890646 payload too short: " + p.Length);
                             }
                             if (p[0] != 0x03 || p[1] != 0x04 || BitConverter.ToUInt32(p, 2) != SlotAVanillaTargetId)
                             {
-                                throw new InvalidDataException("Action 220027588 vanilla assertion failed.");
+                                throw new InvalidDataException("Action 689890646 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 2;
                             bw.Write(SlotATargetSoundId);
@@ -1323,31 +1094,34 @@ public static class Cb2076AudioBuilder
                             byte[] p = br.ReadBytes(payloadLen);
                             if (p.Length < 13)
                             {
-                                throw new InvalidDataException("Action 581948779 payload too short: " + p.Length);
+                                throw new InvalidDataException("Action 177071028 payload too short: " + p.Length);
                             }
                             if (p[0] != 0x03 || p[1] != 0x01 || BitConverter.ToUInt32(p, 2) != SlotAVanillaTargetId ||
-                                p[7] != 1 || p[8] != 0x39 || BitConverter.ToUInt32(p, 9) != 5000u)
+                                p[7] != 1 || p[8] != 0x3A || BitConverter.ToUInt32(p, 9) != 1500u)
                             {
-                                throw new InvalidDataException("Action 581948779 vanilla assertion failed.");
+                                throw new InvalidDataException("Action 177071028 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 2;
                             bw.Write(SlotATargetSoundId);
                             fs.Position = payloadStart + 9;
-                            bw.Write(0u); // 0x39 InitialDelay = 0ms (executes immediately at T=0ms, zero delayed-stop race)
+                            bw.Write(100u); // 0x3A TransitionTime = 100ms clean fade-out (no 0x39 delay)
                         }
                         else if (objId == SlotATargetSoundId && objType == 2)
                         {
                             slotASoundObjOff = objStart;
                             byte[] p = br.ReadBytes(payloadLen);
-                            if (p.Length < 26)
+                            if (p.Length < 41)
                             {
-                                throw new InvalidDataException("Sound 585827486 payload too short: " + p.Length);
+                                throw new InvalidDataException("Sound 52671480 payload too short: " + p.Length);
                             }
                             if (BitConverter.ToUInt32(p, 0) != 0x00040001u || p[4] != 2 || BitConverter.ToUInt32(p, 5) != SlotASourceId ||
-                                BitConverter.ToUInt32(p, 9) != 6246u || p[13] != 0x00 || p[15] != 0 ||
-                                BitConverter.ToUInt32(p, 18) != 0u || BitConverter.ToUInt32(p, 22) != SlotAVanillaParentId)
+                                BitConverter.ToUInt32(p, 9) != 2038u || p[13] != 0x00 || p[15] != 0 ||
+                                BitConverter.ToUInt32(p, 18) != 0x3CA844C8u || BitConverter.ToUInt32(p, 22) != SlotAVanillaParentId ||
+                                p[27] != 2 || p[28] != 0x54 || p[29] != 0x55 ||
+                                BitConverter.ToUInt32(p, 30) != 0u || BitConverter.ToUInt32(p, 34) != 0x2D6071C3u ||
+                                p[39] != 0x03 || p[40] != 0x08)
                             {
-                                throw new InvalidDataException("Sound 585827486 vanilla assertion failed.");
+                                throw new InvalidDataException("Sound 52671480 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 0;
                             bw.Write(0x00010001u);      // AkPCM
@@ -1356,6 +1130,10 @@ public static class Cb2076AudioBuilder
                             fs.Position = payloadStart + 18;
                             bw.Write(FinalBoardsBusId); // BUS_Music_FinalBoards
                             bw.Write(0u);               // directParentId = 0
+                            fs.Position = payloadStart + 34;
+                            bw.Write(0u);               // clear Attenuation shareSet ID (pure 2D)
+                            fs.Position = payloadStart + 40;
+                            bw.Write((byte)0x00);       // clear 3D positioning bits
                         }
                         else if (objId == SlotBPlayActionId && objType == 3)
                         {
@@ -1396,15 +1174,16 @@ public static class Cb2076AudioBuilder
                         {
                             slotBSoundObjOff = objStart;
                             byte[] p = br.ReadBytes(payloadLen);
-                            if (p.Length < 26)
+                            if (p.Length < 30)
                             {
-                                throw new InvalidDataException("Sound 893033778 payload too short: " + p.Length);
+                                throw new InvalidDataException("Sound 470267292 payload too short: " + p.Length);
                             }
                             if (BitConverter.ToUInt32(p, 0) != 0x00040001u || p[4] != 2 || BitConverter.ToUInt32(p, 5) != SlotBSourceId ||
-                                BitConverter.ToUInt32(p, 9) != 6380u || p[13] != 0x00 || p[15] != 0 ||
-                                BitConverter.ToUInt32(p, 18) != 0u || BitConverter.ToUInt32(p, 22) != SlotBVanillaParentId)
+                                BitConverter.ToUInt32(p, 9) != 8582u || p[13] != 0x00 || p[15] != 0 ||
+                                BitConverter.ToUInt32(p, 18) != 0u || BitConverter.ToUInt32(p, 22) != SlotBVanillaParentId ||
+                                p[27] != 0 || p[28] != 0 || p[29] != 0x00)
                             {
-                                throw new InvalidDataException("Sound 893033778 vanilla assertion failed.");
+                                throw new InvalidDataException("Sound 470267292 vanilla assertion failed.");
                             }
                             fs.Position = payloadStart + 0;
                             bw.Write(0x00010001u);      // AkPCM
@@ -1424,13 +1203,12 @@ public static class Cb2076AudioBuilder
             }
 
             if (!foundHirc || playActionObjOff < 0 || stopActionObjOff < 0 || soundObjOff < 0 ||
-                wnsPlayActionObjOff < 0 || wnsStopActionObjOff < 0 || wnsSoundObjOff < 0 ||
                 slotAPlayActionObjOff < 0 || slotAStopActionObjOff < 0 || slotASoundObjOff < 0 ||
                 slotBPlayActionObjOff < 0 || slotBStopActionObjOff < 0 || slotBSoundObjOff < 0)
             {
                 throw new InvalidDataException(string.Format(
-                    "Missing target HIRC objects in cp_music.bnk (HIRC={0}, mik={1}/{2}/{3}, wns={4}/{5}/{6}, slotA={7}/{8}/{9}, slotB={10}/{11}/{12}).",
-                    foundHirc, playActionObjOff, stopActionObjOff, soundObjOff, wnsPlayActionObjOff, wnsStopActionObjOff, wnsSoundObjOff,
+                    "Missing target HIRC objects in cp_music.bnk (HIRC={0}, mik={1}/{2}/{3}, slotA={4}/{5}/{6}, slotB={7}/{8}/{9}).",
+                    foundHirc, playActionObjOff, stopActionObjOff, soundObjOff,
                     slotAPlayActionObjOff, slotAStopActionObjOff, slotASoundObjOff, slotBPlayActionObjOff, slotBStopActionObjOff, slotBSoundObjOff));
             }
         }
@@ -1448,9 +1226,6 @@ public static class Cb2076AudioBuilder
             PlayActionOffset = playActionObjOff,
             StopActionOffset = stopActionObjOff,
             SoundOffset = soundObjOff,
-            WnsPlayActionOffset = wnsPlayActionObjOff,
-            WnsStopActionOffset = wnsStopActionObjOff,
-            WnsSoundOffset = wnsSoundObjOff,
             SlotAPlayActionOffset = slotAPlayActionObjOff,
             SlotAStopActionOffset = slotAStopActionObjOff,
             SlotASoundOffset = slotASoundObjOff,
@@ -1472,30 +1247,12 @@ public static class Cb2076AudioBuilder
             result.PatchedOverrideBusId = br.ReadUInt32();
             result.PatchedDirectParentId = br.ReadUInt32();
 
-            fs.Position = wnsPlayActionObjOff + 9 + 2;
-            result.PatchedWnsPlayTargetId = br.ReadUInt32();
-
-            fs.Position = wnsStopActionObjOff + 9 + 2;
-            result.PatchedWnsStopTargetId = br.ReadUInt32();
-
-            fs.Position = wnsSoundObjOff + 9 + 0;
-            result.PatchedWnsPluginId = br.ReadUInt32();
-            fs.Position = wnsSoundObjOff + 9 + 9;
-            result.PatchedWnsMemSize = br.ReadUInt32();
-            fs.Position = wnsSoundObjOff + 9 + 18;
-            result.PatchedWnsOverrideBusId = br.ReadUInt32();
-            result.PatchedWnsDirectParentId = br.ReadUInt32();
-            fs.Position = wnsSoundObjOff + 9 + 34;
-            result.PatchedWnsAttenuationId = br.ReadUInt32();
-            fs.Position = wnsSoundObjOff + 9 + 40;
-            result.PatchedWnsPos3D = br.ReadByte();
-
             fs.Position = slotAPlayActionObjOff + 9 + 2;
             result.PatchedSlotAPlayTargetId = br.ReadUInt32();
             fs.Position = slotAStopActionObjOff + 9 + 2;
             result.PatchedSlotAStopTargetId = br.ReadUInt32();
             fs.Position = slotAStopActionObjOff + 9 + 9;
-            result.PatchedSlotAStopDelayMs = br.ReadUInt32();
+            result.PatchedSlotAStopFadeMs = br.ReadUInt32();
             fs.Position = slotASoundObjOff + 9 + 0;
             result.PatchedSlotAPluginId = br.ReadUInt32();
             fs.Position = slotASoundObjOff + 9 + 9;
@@ -1503,6 +1260,10 @@ public static class Cb2076AudioBuilder
             fs.Position = slotASoundObjOff + 9 + 18;
             result.PatchedSlotAOverrideBusId = br.ReadUInt32();
             result.PatchedSlotADirectParentId = br.ReadUInt32();
+            fs.Position = slotASoundObjOff + 9 + 34;
+            result.PatchedSlotAAttenId = br.ReadUInt32();
+            fs.Position = slotASoundObjOff + 9 + 40;
+            result.PatchedSlotAPos3D = br.ReadByte();
 
             fs.Position = slotBPlayActionObjOff + 9 + 2;
             result.PatchedSlotBPlayTargetId = br.ReadUInt32();
@@ -1523,21 +1284,15 @@ public static class Cb2076AudioBuilder
                 result.PatchedStopTargetId != TargetSoundId ||
                 result.PatchedOverrideBusId != MusicQuestBusId ||
                 result.PatchedDirectParentId != 0u ||
-                result.PatchedWnsPlayTargetId != WnsTargetSoundId ||
-                result.PatchedWnsStopTargetId != WnsTargetSoundId ||
-                result.PatchedWnsPluginId != 0x00010001u ||
-                result.PatchedWnsMemSize != 38496u ||
-                result.PatchedWnsOverrideBusId != FinalBoardsBusId ||
-                result.PatchedWnsDirectParentId != 0u ||
-                result.PatchedWnsAttenuationId != 0u ||
-                result.PatchedWnsPos3D != 0x00 ||
                 result.PatchedSlotAPlayTargetId != SlotATargetSoundId ||
                 result.PatchedSlotAStopTargetId != SlotATargetSoundId ||
-                result.PatchedSlotAStopDelayMs != 0u ||
+                result.PatchedSlotAStopFadeMs != 100u ||
                 result.PatchedSlotAPluginId != 0x00010001u ||
                 result.PatchedSlotAMemSize != 38496u ||
                 result.PatchedSlotAOverrideBusId != FinalBoardsBusId ||
                 result.PatchedSlotADirectParentId != 0u ||
+                result.PatchedSlotAAttenId != 0u ||
+                result.PatchedSlotAPos3D != 0x00 ||
                 result.PatchedSlotBPlayTargetId != SlotBTargetSoundId ||
                 result.PatchedSlotBStopTargetId != SlotBTargetSoundId ||
                 result.PatchedSlotBStopDelayMs != 0u ||
@@ -1612,10 +1367,9 @@ try {
         $wemRes.PreFullRmsDbfs, $wemRes.PostFullRmsDbfs, `
         $wemRes.PrePeakDbfs, $wemRes.PostPeakDbfs, $wemRes.AppliedMakeupDb)
 
-    # Step 3b/3c: Build all 3 exact-cue synced Night City news broadcasts on BUS_Music_FinalBoards (zero boot/intro events!):
-    #   Report #1: n54_news_5  -> media\376790360.wem (Slot A: mus_e3_amb_music_play/_stop -> SND 585827486)
-    #   Report #2: wns_news_04 -> media\248854244.wem (Slot W: q004_placeholder_ambient_on/_off -> SND 52671480)
-    #   Report #3: n54_news_7  -> media\859817699.wem (Slot B: mus_e3demo_end_short_01_START/02_STOP -> SND 893033778)
+    # Step 3b: Build both exact-cue synced N54 News broadcasts on BUS_Music_FinalBoards (zero boot/intro/loading-screen events!):
+    #   Report #1: n54_news_5 -> media\248854244.wem (Slot A: q004_placeholder_ambient_on/_off -> SND 52671480)
+    #   Report #2: n54_news_7 -> media\4407377.wem (Slot B: mus_e3demo_end_short_01_START/02_STOP -> SND 470267292)
     $LangEnVoiceArchive = Join-Path $ResolvedGameDir "archive\pc\content\lang_en_voice.archive"
     $WwtoolsDir = Join-Path $RepoRoot "tools\WolvenKit.Console"
     $WwtoolsDll = Join-Path $WwtoolsDir "wwtools.dll"
@@ -1692,49 +1446,26 @@ try {
             $OutWemFileName, $wemR.TrimmedDurationSec, $wemR.WemBytes, $wemR.PostFullRmsDbfs, $wemR.PostPeakDbfs, $wemR.Md5Hex)
     }
 
-    Write-Host "[3b/5] Building 3 exact-cue synced Night City news broadcasts (n54_news_5, wns_news_04, n54_news_7)..."
-    # Report #1: n54_news_5 (pure Gillean Jordan VO, 100.600s) -> 376790360.wem
+    Write-Host "[3b/5] Building 2 exact-cue synced N54 News broadcasts (n54_news_5, n54_news_7)..."
+    # Report #1: n54_news_5 (pure Gillean Jordan VO, 100.600s) -> 248854244.wem
     $N54News5Ids = @(
         "1854000f1f68f000", "184fbb46e368e000", "184fbfe88368e000", "184fc0703168e000", "184fc07cf368e000",
         "184fc0b62d68e000", "184fc0dda168e000", "184fc1034368e000", "184fc1314a68e000", "184fc1617868e000"
     )
     [int[]]$N54News5Ms = @(750, 7343, 16169, 25077, 32450, 45893, 55573, 63986, 77742, 94805)
-    Build-NewsBroadcastWem -ReportName "n54_news_5" -VoPrefix "gillean_jordan_n54_news_5_f_" -HexIds $N54News5Ids -StartMs $N54News5Ms -BedWavPath "" -MinDurationSec 100.600 -OutWemFileName "376790360.wem"
+    Build-NewsBroadcastWem -ReportName "n54_news_5" -VoPrefix "gillean_jordan_n54_news_5_f_" -HexIds $N54News5Ids -StartMs $N54News5Ms -BedWavPath "" -MinDurationSec 100.600 -OutWemFileName "248854244.wem"
 
-    # Report #2: wns_news_04 (sfx_container_562.opuspak src=855786092 bed + 12 Arif Iqbal VO clips) -> 248854244.wem
-    Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "sfx_container\.opusinfo$") | Out-Null
-    Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "sfx_container_562\.opuspak$") | Out-Null
-    $UnbOpusInfo = Join-Path $UnbDir "base\sound\soundbanks\sfx_container.opusinfo"
-    $UnbOpusPak = Join-Path $UnbDir "base\sound\soundbanks\sfx_container_562.opuspak"
-    if (-not (Test-Path -LiteralPath $UnbOpusInfo -PathType Leaf) -or -not (Test-Path -LiteralPath $UnbOpusPak -PathType Leaf)) {
-        throw "Failed to extract sfx_container.opusinfo or sfx_container_562.opuspak from '$SoundbanksArchive'."
-    }
-    $Wns04BedOpusPath = Join-Path $WorkDir "wns04_bed.opus"
-    $wnsExtRes = [Cb2076AudioBuilder]::ExtractOpusFromOpusPak($UnbOpusInfo, $UnbOpusPak, [uint32]855786092, [uint16]562, $Wns04BedOpusPath)
-    Write-Host ("      [wns_news_04] opusinfo idx={0} pak={1} off={2} riff={3} data={4} -> wns04_bed.opus ({5} B, OggS verified)" -f `
-        $wnsExtRes.EntryIndex, $wnsExtRes.PackIndex, $wnsExtRes.Offset, $wnsExtRes.RiffSize, $wnsExtRes.DataSize, $wnsExtRes.OpusBytes)
-    $Wns04BedWavPath = Join-Path $WorkDir "wns04_bed.wav"
-    Decode-AudioViaVlc -InPath $Wns04BedOpusPath -OutWavPath $Wns04BedWavPath -Label "wns_news_04 bed"
-
-    $WnsNews04Ids = @(
-        "18e3ff7c714ea000", "18eed15e613bc000", "18eed1aa383bc000", "18eed1c54a3bc000",
-        "18eed1fee03bc000", "18eed228793bc000", "18eed27a023bc000", "18eed2a6ba3bc000",
-        "18eed2ef423bc000", "18eed319183bc000", "18eed343403bc000", "18eed375903bc000"
-    )
-    [int[]]$WnsNews04Ms = @(3037, 8119, 10845, 15429, 24369, 30998, 39685, 44456, 55343, 64542, 69576, 80631)
-    Build-NewsBroadcastWem -ReportName "wns_news_04" -VoPrefix "towfiq_iqbal_wns_news_f_" -HexIds $WnsNews04Ids -StartMs $WnsNews04Ms -BedWavPath $Wns04BedWavPath -MinDurationSec 85.067 -OutWemFileName "248854244.wem"
-
-    # Report #3: n54_news_7 (pure Gillean Jordan VO, 89.067s) -> 859817699.wem
+    # Report #2: n54_news_7 (pure Gillean Jordan VO, 89.067s) -> 4407377.wem
     $N54News7Ids = @(
         "184fde30dc68e000", "184fe13f4668e000", "184fe158bb68e000", "184fe1752d68e000", "184fe19e1168e000",
         "184fe1d44c68e000", "184fe1f62668e000", "184fe216f768e000", "184fe2380968e000", "184fe2508468e000"
     )
     [int[]]$N54News7Ms = @(696, 6286, 13170, 27949, 36539, 49335, 61183, 68715, 75228, 83681)
-    Build-NewsBroadcastWem -ReportName "n54_news_7" -VoPrefix "gillean_jordan_n54_news_7_f_" -HexIds $N54News7Ids -StartMs $N54News7Ms -BedWavPath "" -MinDurationSec 89.067 -OutWemFileName "859817699.wem"
+    Build-NewsBroadcastWem -ReportName "n54_news_7" -VoPrefix "gillean_jordan_n54_news_7_f_" -HexIds $N54News7Ids -StartMs $N54News7Ms -BedWavPath "" -MinDurationSec 89.067 -OutWemFileName "4407377.wem"
 
-    # Step 4: Unbundle cp_music.bnk and patch Mikoshi + 3 non-boot BUS_Music_FinalBoards news slots in-place
+    # Step 4: Unbundle cp_music.bnk and patch Mikoshi + 2 dead/non-boot BUS_Music_FinalBoards N54 news slots in-place
     $BnkDepotRel = "base\sound\soundbanks\cp_music.bnk"
-    Write-Host "[4/5] Unbundling & patching '$BnkDepotRel' in-place (Mikoshi + 3 non-boot BUS_Music_FinalBoards news slots, zero byte-size shift)..."
+    Write-Host "[4/5] Unbundling & patching '$BnkDepotRel' in-place (Mikoshi + 2 dead/non-boot BUS_Music_FinalBoards N54 news slots, zero byte-size shift)..."
     Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "cp_music\.bnk$") | Out-Null
     $UnbBnkPath = Join-Path $UnbDir $BnkDepotRel
     if (-not (Test-Path -LiteralPath $UnbBnkPath -PathType Leaf)) {
@@ -1744,9 +1475,9 @@ try {
     Copy-Item -LiteralPath $UnbBnkPath -Destination $StagedBnkPath -Force
 
     $bnkRes = [Cb2076AudioBuilder]::PatchCpMusicBnk($StagedBnkPath)
-    Write-Host ("      cp_music.bnk={0} B (exact parity) | Mikoshi: Sound@0x{1:X}->94701693 | SlotA(n54_5): Sound@0x{2:X}->585827486 (delay={5}ms) | SlotW(wns_04): Sound@0x{3:X}->52671480 | SlotB(n54_7): Sound@0x{4:X}->893033778 (delay={6}ms, fade={7}ms)" -f `
-        $bnkRes.FileSize, $bnkRes.SoundOffset, $bnkRes.SlotASoundOffset, $bnkRes.WnsSoundOffset, $bnkRes.SlotBSoundOffset, `
-        $bnkRes.PatchedSlotAStopDelayMs, $bnkRes.PatchedSlotBStopDelayMs, $bnkRes.PatchedSlotBStopFadeMs)
+    Write-Host ("      cp_music.bnk={0} B (exact parity) | Mikoshi: Sound@0x{1:X}->94701693 | SlotA(n54_5): Sound@0x{2:X}->52671480 (fade={4}ms) | SlotB(n54_7): Sound@0x{3:X}->470267292 (delay={5}ms, fade={6}ms)" -f `
+        $bnkRes.FileSize, $bnkRes.SoundOffset, $bnkRes.SlotASoundOffset, $bnkRes.SlotBSoundOffset, `
+        $bnkRes.PatchedSlotAStopFadeMs, $bnkRes.PatchedSlotBStopDelayMs, $bnkRes.PatchedSlotBStopFadeMs)
 
     # Step 5: Pack into archive/pc/mod/Edgerunners2076_Audio.archive & verify via archiveinfo
     Write-Host "[5/5] Packing '$OutArchivePath' & verifying via WolvenKit.CLI archiveinfo..."
@@ -1762,9 +1493,8 @@ try {
     $archInfo = Invoke-Wkit -Arguments @("archiveinfo", $OutArchivePath, "-l")
     if ($archInfo -notmatch 'base\\sound\\soundbanks\\cp_music\.bnk' -or
         $archInfo -notmatch 'base\\sound\\soundbanks\\media\\445148059\.wem' -or
-        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\376790360\.wem' -or
         $archInfo -notmatch 'base\\sound\\soundbanks\\media\\248854244\.wem' -or
-        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\859817699\.wem') {
+        $archInfo -notmatch 'base\\sound\\soundbanks\\media\\4407377\.wem') {
         throw "WolvenKit archiveinfo verification failed: missing expected paths in '$OutArchivePath':`n$archInfo"
     }
 
@@ -1772,7 +1502,7 @@ try {
     if ($archSize -le 0) {
         throw "Built archive is empty: '$OutArchivePath'."
     }
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, cp_music.bnk + 445148059.wem + 376790360.wem + 248854244.wem + 859817699.wem)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, cp_music.bnk + 445148059.wem + 248854244.wem + 4407377.wem)." -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
