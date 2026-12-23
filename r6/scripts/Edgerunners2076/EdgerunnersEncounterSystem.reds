@@ -370,6 +370,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_ozobAptRaidPromoted: Bool;
   private let m_ozobAptRaidTriggeredThisVisit: Bool;
   private let m_aptRaidIsOzobTriggered: Bool;
+  private let m_partnerRaidRolledThisVisit: Bool;
   private let m_repeatRaidOp55n1SettlePending: Bool;
   private let m_maineSkipDiagLogged: Bool;
   private let m_h10BoxingBotRequestID: Uint32;
@@ -608,6 +609,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_ozobAptRaidPromoted = false;
     this.m_ozobAptRaidTriggeredThisVisit = false;
     this.m_aptRaidIsOzobTriggered = false;
+    this.m_partnerRaidRolledThisVisit = false;
     this.m_repeatRaidOp55n1SettlePending = false;
     this.m_maineSkipDiagLogged = false;
     this.m_h10BoxingBotRequestID = 0u;
@@ -691,6 +693,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_ozobAptRaidPromoted = false;
     this.m_ozobAptRaidTriggeredThisVisit = false;
     this.m_aptRaidIsOzobTriggered = false;
+    this.m_partnerRaidRolledThisVisit = false;
     this.m_repeatRaidOp55n1SettlePending = false;
     this.DespawnH10BoxingBot();
     this.ClearScrollableDialogHub(207607);
@@ -729,6 +732,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_ozobAptRaidPromoted = false;
     this.m_ozobAptRaidTriggeredThisVisit = false;
     this.m_aptRaidIsOzobTriggered = false;
+    this.m_partnerRaidRolledThisVisit = false;
     this.m_repeatRaidOp55n1SettlePending = false;
     let emptyBoxIDOnRestore: EntityID;
     this.m_h10BoxingBotRequestID = 0u;
@@ -2649,8 +2653,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let vPos: Vector4 = player.GetWorldPosition();
     // Always keep monitor alive while V is in-world so V's apartment & vendor shop safe-zone bypass tick unconditionally.
     let keepRunning: Bool = true;
-    this.TickApartmentSystem(gi, player, vPos, fb);
     this.TickOzobRomance(gi, player, vPos, qs, castSys, fb);
+    this.TickApartmentSystem(gi, player, vPos, fb);
     this.TickVendorShopSafeZoneBypass(gi, player, vPos);
 
     // Epilogue opt-out (q203 Mr. Blue Eyes / q204 Johnny Bus) Tier1-settled free-roam restoration watch.
@@ -7641,6 +7645,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_ozobAptRaidPromoted = false;
     this.m_ozobAptRaidTriggeredThisVisit = false;
     this.m_aptRaidIsOzobTriggered = false;
+    this.m_partnerRaidRolledThisVisit = false;
     this.m_repeatRaidOp55n1SettlePending = false;
     this.m_maineSkipDiagLogged = false;
     this.m_h10BoxingBotRequestID = 0u;
@@ -12023,6 +12028,102 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return -1;
   }
 
+  // Strict interior apartment detector: requires PreventionSystem's current district (or 1 parent hop)
+  // to match one of the 5 vanilla apartment interior sub-districts AND cross-verifies against the
+  // anchor cylinder so fast-travel dataterms and exterior hallways never trigger raids or Ozob spawns.
+  public static func GetPlayerStrictApartmentInteriorIndex(gi: GameInstance, player: ref<GameObject>) -> Int32 {
+    if !GameInstance.IsValid(gi) || !IsDefined(player) {
+      return -1;
+    }
+    let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+    if !IsDefined(prevSys) {
+      return -1;
+    }
+    let dist: wref<District> = prevSys.GetCurrentDistrict();
+    if !IsDefined(dist) {
+      return -1;
+    }
+    let strictIdx: Int32 = -1;
+    let rec: wref<District_Record> = dist.GetDistrictRecord();
+    let hop: Int32 = 0;
+    while IsDefined(rec) && hop <= 1 && strictIdx < 0 {
+      let did: TweakDBID = rec.GetID();
+      if did == t"Districts.VApartment" { strictIdx = 0; }
+      else if did == t"Districts.Corpo_apart" { strictIdx = 1; }
+      else if did == t"Districts.Glen_apart" { strictIdx = 2; }
+      else if did == t"Districts.NID_apart" { strictIdx = 3; }
+      else if did == t"Districts.JPN_apart" { strictIdx = 4; }
+      rec = rec.ParentDistrict();
+      hop += 1;
+    }
+    if strictIdx < 0 {
+      return -1;
+    }
+    if EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player) != strictIdx {
+      return -1;
+    }
+    return strictIdx;
+  }
+
+  private func HasLiveRomancePartnerInApartment(gi: GameInstance, player: ref<GameObject>, aptIdx: Int32) -> Bool {
+    if !GameInstance.IsValid(gi) || !IsDefined(player) || aptIdx < 0 {
+      return false;
+    }
+    let anchor: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(aptIdx);
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    if IsDefined(mortSys) && mortSys.HasLiveTrackedRomanceNear(anchor, 14.0, 4.0) {
+      return true;
+    }
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    if !IsDefined(ts) {
+      return false;
+    }
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.searchFilter = TSF_All(TSFMV.Obj_Puppet);
+    query.maxDistance = 18.0;
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = true;
+    query.ignoreInstigator = true;
+    let parts: array<TS_TargetPartInfo>;
+    ts.GetTargetParts(player, query, parts);
+    let i: Int32 = 0;
+    while i < ArraySize(parts) {
+      let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+      if IsDefined(comp) {
+        let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
+        if IsDefined(npc)
+          && npc.IsAttached()
+          && !npc.IsDead()
+          && !ScriptedPuppet.IsDefeated(npc)
+          && EdgerunnersMortalitySystem.IsMortalRomanceNpc(npc) {
+          let npcPos: Vector4 = npc.GetWorldPosition();
+          if Vector4.Distance2D(npcPos, anchor) <= 14.0 && AbsF(npcPos.Z - anchor.Z) <= 4.0 {
+            return true;
+          }
+        }
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  private func HasLiveOzobInApartment(gi: GameInstance, qs: ref<QuestsSystem>, castSys: ref<EdgerunnersCastSystem>, aptIdx: Int32) -> Bool {
+    if !GameInstance.IsValid(gi) || !IsDefined(qs) || !IsDefined(castSys) || aptIdx < 0 {
+      return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.OzobHangoutStage()) != 3 {
+      return false;
+    }
+    let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+    if !IsDefined(ozob) || !ozob.IsAttached() || ozob.IsDead() || ScriptedPuppet.IsDefeated(ozob) {
+      return false;
+    }
+    let anchor: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(aptIdx);
+    let ozPos: Vector4 = ozob.GetWorldPosition();
+    return Vector4.Distance2D(ozPos, anchor) <= 16.0 && AbsF(ozPos.Z - anchor.Z) <= 4.5;
+  }
+
   public static func IsPlayerInAnyApartment(gi: GameInstance, player: ref<GameObject>) -> Bool {
     return EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player) >= 0;
   }
@@ -12532,6 +12633,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   private func TickApartmentSystem(gi: GameInstance, player: ref<GameObject>, vPos: Vector4, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
     let qsApt: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
     let ozobStage: Int32 = IsDefined(qsApt) ? qsApt.GetFact(EdgerunnersFacts.OzobHangoutStage()) : 0;
     if ozobStage < 2 {
       this.m_ozobAptRaidTriggeredThisVisit = false;
@@ -12539,70 +12641,92 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let aptIdx: Int32 = EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player);
     if aptIdx >= 0 {
       EdgerunnersEncounterSystem.ClearApartmentSafeZoneRestrictions(gi, player);
-      if !this.m_inApartment {
+    }
+
+    // Strict interior apartment sub-district check for MaxTac raid arming & expiry
+    // (prevents exterior fast-travel dataterms and hallways from triggering raids).
+    let strictIdx: Int32 = EdgerunnersEncounterSystem.GetPlayerStrictApartmentInteriorIndex(gi, player);
+    let aptMaxTacDisabled: Bool = IsDefined(qsApt) && qsApt.GetFact(EdgerunnersFacts.CfgAptMaxTacOff()) != 0;
+
+    if strictIdx >= 0 {
+      if !this.m_inApartment || this.m_currentApartmentIdx != strictIdx {
         this.m_inApartment = true;
-        this.m_currentApartmentIdx = aptIdx;
-        let psychoCount: Int32 = EdgerunnersEncounterSystem.CountVanillaReginaCyberpsychos(gi);
-        let onCooldown: Bool = this.IsApartmentRaidOnCooldown(gi);
-        let cdRemHrs: Float = onCooldown ? this.GetApartmentRaidCooldownRemainingHours(gi) : 0.0;
-        let ozobVisitActive: Bool = ozobStage == 2 || ozobStage == 3;
-        let aptMaxTacDisabled: Bool = IsDefined(qsApt) && qsApt.GetFact(EdgerunnersFacts.CfgAptMaxTacOff()) != 0;
-        FTLog(s"[Edgerunners2076] Entered V's apartment (\(EdgerunnersConfig.PlayerApartmentName(aptIdx))): vanillaCyberpsychos=\(psychoCount), raidPending=\(this.m_aptRaidPending), raidActive=\(this.m_aptRaidActive), onCooldown=\(onCooldown) (remH=\(cdRemHrs)), ozobVisit=\(ozobVisitActive), ozobRaidDone=\(this.m_ozobAptRaidTriggeredThisVisit), raidCfgOff=\(aptMaxTacDisabled).");
-        if !aptMaxTacDisabled {
-          if ozobVisitActive && !this.m_aptRaidPending && !this.m_aptRaidActive && !this.m_ozobAptRaidTriggeredThisVisit {
-            let ozobRoll: Int32 = RandRange(0, 100);
-            if ozobRoll < EdgerunnersConfig.OzobApartmentRaidChancePercent() {
-              let simTimeOzob: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
-              this.m_aptRaidPending = true;
-              this.m_aptRaidIsOzobTriggered = true;
-              this.m_aptRaidApartmentIdx = aptIdx;
-              this.m_aptRaidTriggerTime = simTimeOzob + EdgerunnersConfig.OzobApartmentRaidDelaySeconds();
-              FTLog(s"[Edgerunners2076] Apartment MaxTac raid ARMED (Ozob visit: 100%, delay=10s, apt=\(EdgerunnersConfig.PlayerApartmentName(aptIdx))).");
-            }
-          } else if !this.m_aptRaidPending && !this.m_aptRaidActive && !onCooldown
-            && psychoCount > EdgerunnersConfig.ApartmentRaidMinVanillaCyberpsychos() {
+        this.m_currentApartmentIdx = strictIdx;
+        this.m_partnerRaidRolledThisVisit = false;
+        let psychoLogCount: Int32 = EdgerunnersEncounterSystem.CountVanillaReginaCyberpsychos(gi);
+        let onCdLog: Bool = this.IsApartmentRaidOnCooldown(gi);
+        let cdRemHrs: Float = onCdLog ? this.GetApartmentRaidCooldownRemainingHours(gi) : 0.0;
+        FTLog(s"[Edgerunners2076] Entered V's apartment interior (\(EdgerunnersConfig.PlayerApartmentName(strictIdx))): vanillaCyberpsychos=\(psychoLogCount), raidPending=\(this.m_aptRaidPending), raidActive=\(this.m_aptRaidActive), onCooldown=\(onCdLog) (remH=\(cdRemHrs)), ozobStage=\(ozobStage), ozobRaidDone=\(this.m_ozobAptRaidTriggeredThisVisit), raidCfgOff=\(aptMaxTacDisabled).");
+      }
+
+      if !this.m_aptRaidPending && !this.m_aptRaidActive {
+        // 1. Ozob Raid: 100% / 10s, NEVER gated by 10-cyberpsycho count, cooldown, or CfgAptMaxTacOff.
+        if !this.m_ozobAptRaidTriggeredThisVisit && this.HasLiveOzobInApartment(gi, qsApt, castSys, strictIdx) {
+          let ozobRoll: Int32 = RandRange(0, 100);
+          if ozobRoll < EdgerunnersConfig.OzobApartmentRaidChancePercent() {
+            let simTimeOzob: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+            this.m_aptRaidPending = true;
+            this.m_aptRaidIsOzobTriggered = true;
+            this.m_aptRaidApartmentIdx = strictIdx;
+            this.m_aptRaidTriggerTime = simTimeOzob + EdgerunnersConfig.OzobApartmentRaidDelaySeconds();
+            FTLog(s"[Edgerunners2076] Apartment MaxTac raid ARMED (Ozob physically inside: 100%, delay=10s, apt=\(EdgerunnersConfig.PlayerApartmentName(strictIdx))).");
+          }
+        } else if !aptMaxTacDisabled && !this.m_partnerRaidRolledThisVisit && !this.IsApartmentRaidOnCooldown(gi) {
+          // 2. Normal Partner Raid: 30% / 10s, ONLY when a live romance partner (Panam/Judy/River/Kerry)
+          // is physically inside the apartment AND >10 vanilla cyberpsychos cleared (ZERO raids when alone).
+          let psychoCount: Int32 = EdgerunnersEncounterSystem.CountVanillaReginaCyberpsychos(gi);
+          if psychoCount > EdgerunnersConfig.ApartmentRaidMinVanillaCyberpsychos()
+            && this.HasLiveRomancePartnerInApartment(gi, player, strictIdx) {
+            this.m_partnerRaidRolledThisVisit = true;
             let roll: Int32 = RandRange(0, 100);
             if roll < EdgerunnersConfig.ApartmentRaidChancePercent() {
               let simTime: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
               this.m_aptRaidPending = true;
               this.m_aptRaidIsOzobTriggered = false;
-              this.m_aptRaidApartmentIdx = aptIdx;
+              this.m_aptRaidApartmentIdx = strictIdx;
               this.m_aptRaidTriggerTime = simTime + EdgerunnersConfig.ApartmentRaidDelaySec();
-              FTLog(s"[Edgerunners2076] Apartment MaxTac raid ARMED (apt=\(EdgerunnersConfig.PlayerApartmentName(aptIdx)), roll=\(roll) < 30, cyberpsychos=\(psychoCount) > 10, delay=30s).");
+              FTLog(s"[Edgerunners2076] Apartment MaxTac raid ARMED (partner physically inside, apt=\(EdgerunnersConfig.PlayerApartmentName(strictIdx)), roll=\(roll) < 30, cyberpsychos=\(psychoCount) > 10, delay=10s).");
             }
           }
         }
-      } else {
-        this.m_currentApartmentIdx = aptIdx;
       }
     } else if this.m_inApartment {
       this.m_inApartment = false;
       this.m_currentApartmentIdx = -1;
+      this.m_partnerRaidRolledThisVisit = false;
       if this.m_aptRaidPending {
         this.m_aptRaidPending = false;
         this.m_aptRaidIsOzobTriggered = false;
         this.m_aptRaidApartmentIdx = -1;
         this.m_aptRaidTriggerTime = 0.0;
-        FTLog("[Edgerunners2076] Apartment MaxTac raid timer cancelled (V left apartment before breach).");
+        FTLog("[Edgerunners2076] Apartment MaxTac raid timer cancelled (V left apartment interior before breach).");
       }
     }
 
     if this.m_aptRaidPending {
-      let raidCfgDisabledNow: Bool = IsDefined(qsApt) && qsApt.GetFact(EdgerunnersFacts.CfgAptMaxTacOff()) != 0;
-      if raidCfgDisabledNow || aptIdx < 0 || aptIdx != this.m_aptRaidApartmentIdx {
+      if (aptMaxTacDisabled && !this.m_aptRaidIsOzobTriggered) || strictIdx < 0 || strictIdx != this.m_aptRaidApartmentIdx {
         this.m_aptRaidPending = false;
         this.m_aptRaidIsOzobTriggered = false;
         this.m_aptRaidApartmentIdx = -1;
         this.m_aptRaidTriggerTime = 0.0;
       } else if EngineTime.ToFloat(GameInstance.GetSimTime(gi)) >= this.m_aptRaidTriggerTime {
         let targetApt: Int32 = this.m_aptRaidApartmentIdx;
+        let isOzobRaid: Bool = this.m_aptRaidIsOzobTriggered;
         this.m_aptRaidPending = false;
         this.m_aptRaidTriggerTime = 0.0;
-        if this.m_aptRaidIsOzobTriggered {
-          this.m_ozobAptRaidTriggeredThisVisit = true;
+        let guestStillInside: Bool = isOzobRaid
+          ? this.HasLiveOzobInApartment(gi, qsApt, castSys, targetApt)
+          : this.HasLiveRomancePartnerInApartment(gi, player, targetApt);
+        if !guestStillInside {
           this.m_aptRaidIsOzobTriggered = false;
+          this.m_aptRaidApartmentIdx = -1;
+          FTLog("[Edgerunners2076] Apartment MaxTac raid cancelled at timer expiry (guest no longer physically inside).");
+        } else {
+          if isOzobRaid {
+            this.m_ozobAptRaidTriggeredThisVisit = true;
+          }
+          this.SpawnApartmentMaxTacRaid(gi, player, targetApt, fb);
         }
-        this.SpawnApartmentMaxTacRaid(gi, player, targetApt, fb);
       }
     }
 
@@ -12622,6 +12746,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_aptRaidApartmentIdx = -1;
         this.m_aptRaidCombatRefreshTicks = 0;
         this.m_ozobAptRaidPromoted = false;
+        this.m_aptRaidIsOzobTriggered = false;
         ArrayClear(this.m_aptRaidMaxTac);
         FTLog("[Edgerunners2076] Apartment MaxTac raid neutralized.");
         return;
@@ -12995,12 +13120,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     // Standby prompt (hub 207607): suppress if Ozob hangout prompt (207603) is live or closer.
-    let distBot: Float = Vector4.Distance2D(vPos, bot.GetWorldPosition());
+    let botPos: Vector4 = bot.GetWorldPosition();
+    let distBot: Float = Vector4.Distance2D(vPos, botPos);
+    let dzBot: Float = AbsF(vPos.Z - botPos.Z);
     let ozobCloser: Bool = IsDefined(ozob) && !ozob.IsDead() && Vector4.Distance2D(vPos, ozob.GetWorldPosition()) < distBot;
     let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
-    if distBot <= 3.0 && !this.IsCustomDialogLiveOnBlackboard(207603) && !ozobCloser && (now - this.m_h10BoxingMatchEndSimTime) >= 1.5 {
+    if distBot <= EdgerunnersConfig.H10BoxingBotInteractRadius() && dzBot <= 2.0
+      && !this.IsCustomDialogLiveOnBlackboard(207603) && !ozobCloser
+      && (now - this.m_h10BoxingMatchEndSimTime) >= 1.5 {
       this.ShowH10BoxingBotPrompt();
-    } else if distBot > 3.8 || this.IsCustomDialogLiveOnBlackboard(207603) || ozobCloser {
+    } else if distBot > EdgerunnersConfig.H10BoxingBotClearHubRadius() || dzBot > 2.5
+      || this.IsCustomDialogLiveOnBlackboard(207603) || ozobCloser {
       this.ClearScrollableDialogHub(207607);
     }
   }
@@ -13026,6 +13156,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     ArrayPush(compNames, n"HitPhysicalQueryMesh");
     ArrayPush(compNames, n"vision");
     ArrayPush(compNames, n"scanning");
+    ArrayPush(compNames, n"gameTargeting0152");
     let i: Int32 = 0;
     while i < ArraySize(compNames) {
       let comp: ref<IComponent> = ent.FindComponentByName(compNames[i]);
@@ -13454,6 +13585,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     if queuedCount == 0 {
+      this.m_aptRaidIsOzobTriggered = false;
       FTLog(s"[Edgerunners2076] SpawnApartmentMaxTacRaid: 0 spawn requests queued at \(EdgerunnersConfig.PlayerApartmentName(aptIdx)); will retry.");
       return;
     }
@@ -13461,7 +13593,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_aptRaidActive = true;
     this.m_aptRaidApartmentIdx = aptIdx;
     this.m_aptRaidCombatRefreshTicks = 0;
-    this.ArmApartmentRaidCooldown(gi);
+    if !this.m_aptRaidIsOzobTriggered {
+      this.ArmApartmentRaidCooldown(gi);
+    }
 
     if IsDefined(fb) {
       fb.ShowWarningBanner("MAXTAC BREACH DETECTED — APARTMENT COMPROMISED", 5.5, SimpleMessageType.Boss, true);
@@ -13639,7 +13773,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   public func ApplyAptMaxTacToggle(gi: GameInstance, disabled: Bool) -> Void {
-    if !disabled {
+    if !disabled || this.m_aptRaidIsOzobTriggered {
       return;
     }
     let wasActive: Bool = this.m_aptRaidActive;
@@ -16319,15 +16453,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let aptIdx: Int32 = EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player);
 
-    // Stage 2: Accepted — waiting for V to enter any of the 5 apartments.
+    // Stage 2: Accepted — waiting for V to step strictly inside any of the 5 apartments
+    // (never spawns prematurely from exterior fast-travel dataterms or hallways).
     if stage == 2 {
-      if aptIdx >= 0 && IsDefined(castSys) {
-        let anchor: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(aptIdx);
+      let strictAptIdx: Int32 = EdgerunnersEncounterSystem.GetPlayerStrictApartmentInteriorIndex(gi, player);
+      if strictAptIdx >= 0 && IsDefined(castSys) {
+        let anchor: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(strictAptIdx);
         let ozobPos: Vector4 = this.FindOzobApartmentSpawnPos(gi, vPos, anchor);
         castSys.SpawnCastMemberAt(EdgerunnersCastRole.Ozob, ozobPos, vPos, false, true);
         this.m_ozobSpawnSimTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
         qs.SetFact(EdgerunnersFacts.OzobHangoutStage(), 3);
-        qs.SetFact(EdgerunnersFacts.OzobAptIdx(), aptIdx);
+        qs.SetFact(EdgerunnersFacts.OzobAptIdx(), strictAptIdx);
 
         let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
         if IsDefined(jm) {
@@ -16341,7 +16477,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         if IsDefined(fb) {
           fb.ShowOnscreenMessage("Ozob dropped by — go say hi.", 3.5);
         }
-        FTLog(s"[Edgerunners2076] TickOzobRomance: spawned mortal Ozob inside \(EdgerunnersConfig.PlayerApartmentName(aptIdx)) (aptIdx=\(aptIdx)).");
+        FTLog(s"[Edgerunners2076] TickOzobRomance: spawned mortal Ozob inside \(EdgerunnersConfig.PlayerApartmentName(strictAptIdx)) (aptIdx=\(strictAptIdx)).");
       }
       return;
     }

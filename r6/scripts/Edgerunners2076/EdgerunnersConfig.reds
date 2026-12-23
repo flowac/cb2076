@@ -892,7 +892,7 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func ApartmentRaidDelaySec() -> Float {
-    return 30.0;
+    return 10.0;
   }
 
   public static func ApartmentRaidChancePercent() -> Int32 {
@@ -933,11 +933,19 @@ public abstract class EdgerunnersConfig {
 
   public static func H10DeskPillsAnchorPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1386.85;
-    pos.Y = 1273.82;
+    pos.X = -1386.80;
+    pos.Y = 1273.80;
     pos.Z = 123.865;
     pos.W = 1.0;
     return pos;
+  }
+
+  public static func H10BoxingBotInteractRadius() -> Float {
+    return 1.7;
+  }
+
+  public static func H10BoxingBotClearHubRadius() -> Float {
+    return 2.2;
   }
 
   public static func OzobRomanceCooldownDays() -> Int32 {

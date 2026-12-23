@@ -1055,6 +1055,25 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
   }
 
+  public func HasLiveTrackedRomanceNear(anchor: Vector4, maxDist2D: Float, maxHalfZ: Float) -> Bool {
+    let i: Int32 = ArraySize(this.m_trackedRomancePuppets) - 1;
+    while i >= 0 {
+      let npc: ref<NPCPuppet> = this.m_trackedRomancePuppets[i];
+      if !IsDefined(npc) || !npc.IsAttached() {
+        ArrayErase(this.m_trackedRomancePuppets, i);
+      } else if EdgerunnersMortalitySystem.IsMortalRomanceNpc(npc)
+        && !npc.IsDead()
+        && !ScriptedPuppet.IsDefeated(npc) {
+        let pos: Vector4 = npc.GetWorldPosition();
+        if Vector4.Distance2D(pos, anchor) <= maxDist2D && AbsF(pos.Z - anchor.Z) <= maxHalfZ {
+          return true;
+        }
+      }
+      i -= 1;
+    }
+    return false;
+  }
+
   private func TrackRomancePuppet(npc: ref<NPCPuppet>) -> Void {
     if !IsDefined(npc) {
       return;

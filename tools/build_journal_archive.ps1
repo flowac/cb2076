@@ -523,19 +523,19 @@ public static class EdgerunnersFnv1a64 {
         nodeFlags = "FLAG_AllowForceStreamIn"
         nodeIdx = "0"
         patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.76; Z = 123.865 }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.75; Z = 123.865 }
         proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
         scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
         secondaryRefPointDistance = 0.0
-        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.76; Z = 123.865 }
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.75; Z = 123.865 }
         streamingDistance = 80.0
         streamingPriority = "1"
-        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.76; Z = 123.865 }
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.75; Z = 123.865 }
         todvisMask = "0"
         transform = [ordered]@{
             '$type' = "Transform"
             orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
-            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1386.85; Y = 1273.76; Z = 123.865 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1386.80; Y = 1273.75; Z = 123.865 }
         }
     }
 
@@ -551,19 +551,19 @@ public static class EdgerunnersFnv1a64 {
         nodeFlags = "FLAG_AllowForceStreamIn"
         nodeIdx = "1"
         patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.88; Z = 123.865 }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.85; Z = 123.865 }
         proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
         scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
         secondaryRefPointDistance = 0.0
-        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.88; Z = 123.865 }
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.85; Z = 123.865 }
         streamingDistance = 80.0
         streamingPriority = "1"
-        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.85; Y = 1273.88; Z = 123.865 }
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.85; Z = 123.865 }
         todvisMask = "0"
         transform = [ordered]@{
             '$type' = "Transform"
             orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
-            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1386.85; Y = 1273.88; Z = 123.865 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1386.80; Y = 1273.85; Z = 123.865 }
         }
     }
 
@@ -578,7 +578,7 @@ public static class EdgerunnersFnv1a64 {
             BuildVersion = 0
             RootChunk = [ordered]@{
                 '$type' = "worldStreamingSector"
-                category = "Interior"
+                category = "Exterior"
                 cookingPlatform = "PLATFORM_PC"
                 externInplaceResource = [ordered]@{
                     DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
@@ -630,7 +630,7 @@ public static class EdgerunnersFnv1a64 {
                 )
                 persistentNodeIndex = 0
                 persistentNodes = @($omegaNodeDataEntry, $pseudoNodeDataEntry)
-                variantIndices = @(0, 0)
+                variantIndices = @(0)
                 variantNodes = @()
                 version = 68
             }
@@ -653,8 +653,8 @@ public static class EdgerunnersFnv1a64 {
                 descriptors = @(
                     [ordered]@{
                         '$type' = "worldStreamingSectorDescriptor"
-                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 68046548 }
-                        category = "Interior"
+                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 8491882 }
+                        category = "Exterior"
                         data = [ordered]@{
                             DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $h10DeskSectorDepot }
                             Flags = "Soft"
@@ -947,8 +947,10 @@ public static class EdgerunnersFnv1a64 {
     $rtH10DeskSectorObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_h10_desk.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     $rtH10Nodes = @($rtH10DeskSectorObj.Data.RootChunk.nodes)
     $rtH10Refs = @($rtH10DeskSectorObj.Data.RootChunk.nodeRefs)
-    if ($rtH10DeskSectorObj.Data.RootChunk.category -ne "Interior" -or $rtH10Nodes.Count -ne 2 -or $rtH10Refs.Count -ne 2) {
-        throw "Round-trip H10 Desk streamingsector structure mismatch (category='$($rtH10DeskSectorObj.Data.RootChunk.category)', nodes=$($rtH10Nodes.Count), refs=$($rtH10Refs.Count))."
+    $rtH10PersNodes = @($rtH10DeskSectorObj.Data.RootChunk.persistentNodes)
+    $rtH10VarNodes = @($rtH10DeskSectorObj.Data.RootChunk.variantNodes)
+    if ($rtH10DeskSectorObj.Data.RootChunk.category -ne "Exterior" -or $rtH10Nodes.Count -ne 2 -or $rtH10Refs.Count -ne 2 -or $rtH10PersNodes.Count -ne 2 -or $rtH10VarNodes.Count -ne 0) {
+        throw "Round-trip H10 Desk streamingsector structure mismatch (category='$($rtH10DeskSectorObj.Data.RootChunk.category)', nodes=$($rtH10Nodes.Count), refs=$($rtH10Refs.Count), pers=$($rtH10PersNodes.Count), var=$($rtH10VarNodes.Count))."
     }
     if ($rtH10Refs[0].'$value' -ne $omegaNodeRef -or $rtH10Nodes[0].Data.entityTemplate.DepotPath.'$value' -ne $omegaEntPath -or
         $rtH10Refs[1].'$value' -ne $pseudoNodeRef -or $rtH10Nodes[1].Data.entityTemplate.DepotPath.'$value' -ne $pseudoEntPath) {
@@ -956,7 +958,7 @@ public static class EdgerunnersFnv1a64 {
     }
     $rtH10DeskBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_h10_desk.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     $rtH10Desc = $rtH10DeskBlockObj.Data.RootChunk.descriptors[0]
-    if ($rtH10Desc.data.DepotPath.'$value' -ne $h10DeskSectorDepot -or $rtH10Desc.category -ne "Interior" -or $rtH10Desc.blockIndex.oup -ne "Base" -or $rtH10Desc.blockIndex.rldGridCell -ne 68046548) {
+    if ($rtH10Desc.data.DepotPath.'$value' -ne $h10DeskSectorDepot -or $rtH10Desc.category -ne "Exterior" -or $rtH10Desc.blockIndex.oup -ne "Base" -or $rtH10Desc.blockIndex.rldGridCell -ne 8491882) {
         throw "Round-trip H10 Desk streamingblock descriptor mismatch (depot='$($rtH10Desc.data.DepotPath.'$value')', category='$($rtH10Desc.category)', oup='$($rtH10Desc.blockIndex.oup)', cell='$($rtH10Desc.blockIndex.rldGridCell)')."
     }
 

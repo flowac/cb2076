@@ -1,43 +1,263 @@
 module Edgerunners2076
 
 // =============================================================================
-// Edgerunners 2076 — Apartment Computer Security Override Terminal
+// Edgerunners 2076 — Apartment Computer OS Security Override Tab ("2076 CONFIG")
 // Pure REDscript 1.0.5 (zero Codeware, zero CET, zero NativeSettingsUI).
-// Hooks BrowserController directly so all callbacks & private BrowserController
-// members are accessed legally with zero helper classes and zero persistent let.
+// Injects a native Computer OS tab between MESSAGES and NET on all 5 of V's
+// apartment computers via ComputerControllerPS + ComputerMainLayoutWidgetController
+// + ComputerInkGameController, with rendered inkRectangle hit targets handling
+// click / click_devices / tap (mouse + gamepad).
 // =============================================================================
 
-@addField(BrowserController)
-private let m_er2076ConfigActive: Bool;
+// -----------------------------------------------------------------------------
+// 1. ComputerControllerPS — Inject "2076 CONFIG" Tab Before "internet" (NET)
+// -----------------------------------------------------------------------------
 
-@addField(BrowserController)
-private let m_er2076HomeTile: ref<inkCanvas>;
+@wrapMethod(ComputerControllerPS)
+public func GetMenuButtonWidgets() -> array<SComputerMenuButtonWidgetPackage> {
+  let pkgs: array<SComputerMenuButtonWidgetPackage> = wrappedMethod();
+  if ArraySize(pkgs) == 0 {
+    return pkgs;
+  }
+  let gi: GameInstance = this.GetGameInstance();
+  if !GameInstance.IsValid(gi) {
+    return pkgs;
+  }
+  let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+  let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerMainGameObject() : null;
+  if !IsDefined(player) || EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player) < 0 {
+    return pkgs;
+  }
 
-@addField(BrowserController)
-private let m_er2076HomeTileBorder: wref<inkRectangle>;
+  // Avoid duplicate injection if already present.
+  let k: Int32 = 0;
+  let internetIdx: Int32 = -1;
+  while k < ArraySize(pkgs) {
+    if Equals(pkgs[k].widgetName, "er2076_config") {
+      return pkgs;
+    }
+    if Equals(pkgs[k].widgetName, "internet") {
+      internetIdx = k;
+    }
+    k += 1;
+  }
 
-@addField(BrowserController)
-private let m_er2076HomeTileBg: wref<inkRectangle>;
+  let cfgPkg: SComputerMenuButtonWidgetPackage = pkgs[0];
+  cfgPkg.widgetName = "er2076_config";
+  cfgPkg.displayName = "2076 CONFIG";
+  cfgPkg.counter = 0;
+  cfgPkg.ownerID = this.GetID();
+  cfgPkg.iconID = n"iconNetwork";
 
-@addField(BrowserController)
+  if internetIdx >= 0 {
+    ArrayInsert(pkgs, internetIdx, cfgPkg);
+  } else {
+    ArrayPush(pkgs, cfgPkg);
+  }
+  return pkgs;
+}
+
+// -----------------------------------------------------------------------------
+// 2. ComputerMainLayoutWidgetController — Tab Ordering & Panel Window Lifecycle
+// -----------------------------------------------------------------------------
+
+@addField(ComputerMainLayoutWidgetController)
+private let m_er2076PendingOpen: Bool;
+
+@addField(ComputerMainLayoutWidgetController)
 private let m_er2076Panel: ref<inkCanvas>;
 
-@addField(BrowserController)
+@addField(ComputerMainLayoutWidgetController)
+private let m_er2076OwnerController: wref<ComputerInkGameController>;
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+protected cb func OnMenuButtonWidgetSpawned(widget: ref<inkWidget>, userData: ref<IScriptable>) -> Bool {
+  let res: Bool = wrappedMethod(widget, userData);
+  let parent: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_menuButtonList) as inkCompoundWidget;
+  if !IsDefined(parent) {
+    return res;
+  }
+  let cfgWidget: wref<inkWidget> = null;
+  let internetWidget: wref<inkWidget> = null;
+  let i: Int32 = 0;
+  while i < ArraySize(this.m_computerMenuButtonWidgetsData) {
+    let pkg: SComputerMenuButtonWidgetPackage = this.m_computerMenuButtonWidgetsData[i];
+    if Equals(pkg.widgetName, "er2076_config") {
+      cfgWidget = pkg.widget;
+    } else if Equals(pkg.widgetName, "internet") {
+      internetWidget = pkg.widget;
+    }
+    i += 1;
+  }
+  if IsDefined(cfgWidget) && IsDefined(internetWidget) {
+    let numChildren: Int32 = parent.GetNumChildren();
+    let cfgIdx: Int32 = -1;
+    let netIdx: Int32 = -1;
+    let c: Int32 = 0;
+    while c < numChildren {
+      let ch: wref<inkWidget> = parent.GetWidgetByIndex(c);
+      if ch == cfgWidget {
+        cfgIdx = c;
+      } else if ch == internetWidget {
+        netIdx = c;
+      }
+      c += 1;
+    }
+    if cfgIdx >= 0 && netIdx >= 0 && cfgIdx > netIdx {
+      parent.ReorderChild(cfgWidget, netIdx);
+    }
+  }
+  return res;
+}
+
+@addMethod(ComputerMainLayoutWidgetController)
+public func HideEr2076Config() -> Void {
+  this.m_er2076PendingOpen = false;
+  if IsDefined(this.m_er2076Panel) {
+    this.m_er2076Panel.SetVisible(false);
+  }
+}
+
+@addMethod(ComputerMainLayoutWidgetController)
+public func CleanupEr2076Panel() -> Void {
+  this.m_er2076PendingOpen = false;
+  if IsDefined(this.m_er2076Panel) {
+    let panelParent: wref<inkCompoundWidget> = this.m_er2076Panel.GetParentWidget() as inkCompoundWidget;
+    if IsDefined(panelParent) {
+      panelParent.RemoveChild(this.m_er2076Panel);
+    }
+    this.m_er2076Panel = null;
+  }
+  this.m_er2076OwnerController = null;
+}
+
+@addMethod(ComputerMainLayoutWidgetController)
+public func ShowEr2076Config(ownerCtrl: ref<ComputerInkGameController>) -> Void {
+  if !IsDefined(ownerCtrl) {
+    return;
+  }
+  this.m_er2076OwnerController = ownerCtrl;
+
+  // Hide all vanilla computer menus cleanly.
+  let fileMenu: ref<ComputerMenuWidgetController> = this.GetFileMenuController();
+  if IsDefined(fileMenu) { fileMenu.HideFileThumbnailWidgets(); }
+  let mailMenu: ref<ComputerMenuWidgetController> = this.GetMailMenuController();
+  if IsDefined(mailMenu) { mailMenu.HideFileThumbnailWidgets(); }
+  let newsMenu: ref<NewsFeedMenuWidgetController> = this.GetNewsFeedController();
+  if IsDefined(newsMenu) { newsMenu.HideBannerWidgets(); }
+  this.HideFullBanner();
+  if IsDefined(this.m_mailsMenu) { this.m_mailsMenu.SetVisible(false); }
+  if IsDefined(this.m_filesMenu) { this.m_filesMenu.SetVisible(false); }
+  if IsDefined(this.m_devicesMenu) { this.m_devicesMenu.SetVisible(false); }
+  if IsDefined(this.m_newsFeedMenu) { this.m_newsFeedMenu.SetVisible(false); }
+  if IsDefined(this.m_mainMenu) { this.m_mainMenu.SetVisible(false); }
+  if IsDefined(this.m_internetData) { this.m_internetData.SetVisible(false); }
+
+  let headerTitle: String = "ER2076 SECURITY OVERRIDE";
+  if this.m_isWindowOpened && NotEquals(this.m_activeWindowID, headerTitle) {
+    this.m_menuToOpen = EComputerMenuType.INVALID;
+    if IsNameValid(this.m_windowCloseAanimation) {
+      // Safeguard A: call HideWindow() first, then set m_er2076PendingOpen = true
+      // so HideWindow() never wipes it before OnWindowClosed -> ResolveWindowClose().
+      this.HideWindow();
+      this.m_er2076PendingOpen = true;
+      return;
+    }
+    this.HideWindow();
+  }
+
+  this.m_er2076PendingOpen = false;
+  this.ShowWindow(headerTitle, EComputerMenuType.INVALID);
+  this.MarkManuButtonAsSelected("er2076_config");
+
+  if !IsDefined(this.m_er2076Panel) {
+    let container: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_menuContainer) as inkCompoundWidget;
+    if IsDefined(container) {
+      this.m_er2076Panel = ownerCtrl.BuildEdgerunnersConfigPanel(container);
+    }
+  }
+  if IsDefined(this.m_er2076Panel) {
+    this.m_er2076Panel.SetVisible(true);
+  }
+  ownerCtrl.RefreshEdgerunnersConfigUI();
+}
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+private func ResolveWindowClose() -> Void {
+  if this.m_er2076PendingOpen {
+    this.m_er2076PendingOpen = false;
+    let ownerCtrl: ref<ComputerInkGameController> = this.m_er2076OwnerController;
+    if IsDefined(ownerCtrl) {
+      this.ShowEr2076Config(ownerCtrl);
+      return;
+    }
+  }
+  wrappedMethod();
+}
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+public func ShowNewsfeed() -> Void {
+  this.HideEr2076Config();
+  wrappedMethod();
+}
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+public func ShowMails() -> Void {
+  this.HideEr2076Config();
+  wrappedMethod();
+}
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+public func ShowFiles() -> Void {
+  this.HideEr2076Config();
+  wrappedMethod();
+}
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+public func ShowDevices() -> Void {
+  this.HideEr2076Config();
+  wrappedMethod();
+}
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+public func ShowMainMenu() -> Void {
+  this.HideEr2076Config();
+  wrappedMethod();
+}
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+public func ShowInternet(const startingPage: script_ref<String>) -> Void {
+  this.HideEr2076Config();
+  wrappedMethod(startingPage);
+}
+
+@wrapMethod(ComputerMainLayoutWidgetController)
+public func HideWindow() -> Void {
+  // Safeguard A: only hide the panel widget here; do NOT clear m_er2076PendingOpen
+  // so animated switches from another open window still resolve cleanly in ResolveWindowClose().
+  if IsDefined(this.m_er2076Panel) {
+    this.m_er2076Panel.SetVisible(false);
+  }
+  wrappedMethod();
+}
+
+// -----------------------------------------------------------------------------
+// 3. ComputerInkGameController — Panel Builder, Hit Targets & Lifecycle Wraps
+// -----------------------------------------------------------------------------
+
+@addField(ComputerInkGameController)
 private let m_er2076ModeLabel: wref<inkText>;
 
-@addField(BrowserController)
-private let m_er2076Buttons: array<wref<inkCanvas>>;
+@addField(ComputerInkGameController)
+private let m_er2076HitTargets: array<wref<inkRectangle>>;
 
-@addField(BrowserController)
+@addField(ComputerInkGameController)
 private let m_er2076BtnBorders: array<wref<inkRectangle>>;
 
-@addField(BrowserController)
-private let m_er2076BtnBgs: array<wref<inkRectangle>>;
-
-@addField(BrowserController)
+@addField(ComputerInkGameController)
 private let m_er2076BtnLabels: array<wref<inkText>>;
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076MakeColor(r: Float, g: Float, b: Float, a: Float) -> HDRColor {
   let c: HDRColor;
   c.Red = r;
@@ -47,7 +267,7 @@ private func Er2076MakeColor(r: Float, g: Float, b: Float, a: Float) -> HDRColor
   return c;
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076MakeMargin(l: Float, t: Float, r: Float, b: Float) -> inkMargin {
   let m: inkMargin;
   m.left = l;
@@ -57,7 +277,7 @@ private func Er2076MakeMargin(l: Float, t: Float, r: Float, b: Float) -> inkMarg
   return m;
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076MakeVec2(x: Float, y: Float) -> Vector2 {
   let v: Vector2;
   v.X = x;
@@ -65,34 +285,17 @@ private func Er2076MakeVec2(x: Float, y: Float) -> Vector2 {
   return v;
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076ResolveGameInstance(out gi: GameInstance) -> Bool {
-  if !IsDefined(this.m_gameController) {
+  let owner: ref<GameObject> = this.GetOwner();
+  if !IsDefined(owner) {
     return false;
   }
-  let comp: ref<Computer> = this.GetOwnerGameObject();
-  if !IsDefined(comp) {
-    return false;
-  }
-  gi = comp.GetGame();
+  gi = owner.GetGame();
   return GameInstance.IsValid(gi);
 }
 
-@addMethod(BrowserController)
-private func Er2076IsInPlayerApartment() -> Bool {
-  let gi: GameInstance;
-  if !this.Er2076ResolveGameInstance(gi) {
-    return false;
-  }
-  let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
-  let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerMainGameObject() : null;
-  if !IsDefined(player) {
-    return false;
-  }
-  return EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player) >= 0;
-}
-
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076CreateText(parent: ref<inkCompoundWidget>, text: String, fontSize: Int32, style: CName, color: HDRColor, uppercase: Bool) -> ref<inkText> {
   let t: ref<inkText> = new inkText();
   t.SetFontFamily("base\\gameplay\\gui\\fonts\\blender\\blender.inkfontfamily");
@@ -108,149 +311,29 @@ private func Er2076CreateText(parent: ref<inkCompoundWidget>, text: String, font
   return t;
 }
 
-@addMethod(BrowserController)
-private func CleanupEdgerunnersConfigUI() -> Void {
-  if IsDefined(this.m_er2076HomeTile) {
-    this.m_er2076HomeTile.UnregisterFromCallback(n"OnRelease", this, n"OnEr2076HomeTileRelease");
-    this.m_er2076HomeTile.UnregisterFromCallback(n"OnHoverOver", this, n"OnEr2076HomeTileHoverOver");
-    this.m_er2076HomeTile.UnregisterFromCallback(n"OnHoverOut", this, n"OnEr2076HomeTileHoverOut");
-    let tileParent: wref<inkCompoundWidget> = this.m_er2076HomeTile.GetParentWidget() as inkCompoundWidget;
-    if IsDefined(tileParent) {
-      tileParent.RemoveChild(this.m_er2076HomeTile);
-    }
-    this.m_er2076HomeTile = null;
-  }
-  this.m_er2076HomeTileBorder = null;
-  this.m_er2076HomeTileBg = null;
-
+@addMethod(ComputerInkGameController)
+private func CleanupEr2076ButtonCallbacks() -> Void {
   let i: Int32 = 0;
-  while i < ArraySize(this.m_er2076Buttons) {
-    let btn: wref<inkCanvas> = this.m_er2076Buttons[i];
-    if IsDefined(btn) {
-      btn.UnregisterFromCallback(n"OnRelease", this, n"OnEr2076TerminalButtonRelease");
-      btn.UnregisterFromCallback(n"OnHoverOver", this, n"OnEr2076TerminalButtonHoverOver");
-      btn.UnregisterFromCallback(n"OnHoverOut", this, n"OnEr2076TerminalButtonHoverOut");
+  while i < ArraySize(this.m_er2076HitTargets) {
+    let hitRect: wref<inkRectangle> = this.m_er2076HitTargets[i];
+    if IsDefined(hitRect) {
+      hitRect.UnregisterFromCallback(n"OnRelease", this, n"OnEr2076TerminalButtonRelease");
+      hitRect.UnregisterFromCallback(n"OnHoverOver", this, n"OnEr2076TerminalButtonHoverOver");
+      hitRect.UnregisterFromCallback(n"OnHoverOut", this, n"OnEr2076TerminalButtonHoverOut");
     }
     i += 1;
   }
-  ArrayClear(this.m_er2076Buttons);
+  ArrayClear(this.m_er2076HitTargets);
   ArrayClear(this.m_er2076BtnBorders);
-  ArrayClear(this.m_er2076BtnBgs);
   ArrayClear(this.m_er2076BtnLabels);
-
-  if IsDefined(this.m_er2076Panel) {
-    let panelParent: wref<inkCompoundWidget> = this.m_er2076Panel.GetParentWidget() as inkCompoundWidget;
-    if IsDefined(panelParent) {
-      panelParent.RemoveChild(this.m_er2076Panel);
-    }
-    this.m_er2076Panel = null;
-  }
   this.m_er2076ModeLabel = null;
-  this.m_er2076ConfigActive = false;
 }
 
-@addMethod(BrowserController)
-private func InjectEdgerunnersHomeTile() -> Void {
-  if !IsDefined(this.m_currentPage) {
-    return;
-  }
-  if IsDefined(this.m_er2076HomeTile) {
-    return;
-  }
-
-  let tile: ref<inkCanvas> = new inkCanvas();
-  tile.SetName(n"er2076_home_tile");
-  tile.SetAnchor(inkEAnchor.TopRight);
-  tile.SetAnchorPoint(this.Er2076MakeVec2(1.0, 0.0));
-  tile.SetMargin(this.Er2076MakeMargin(0.0, 28.0, 44.0, 0.0));
-  tile.SetSize(this.Er2076MakeVec2(370.0, 80.0));
-  tile.SetInteractive(true);
-  tile.Reparent(this.m_currentPage);
-
-  let border: ref<inkRectangle> = new inkRectangle();
-  border.SetAnchor(inkEAnchor.Fill);
-  border.SetTintColor(this.Er2076MakeColor(0.18, 0.85, 0.92, 0.92));
-  border.SetInteractive(false);
-  border.Reparent(tile);
-
-  let bg: ref<inkRectangle> = new inkRectangle();
-  bg.SetAnchor(inkEAnchor.Fill);
-  bg.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 2.0, 2.0));
-  bg.SetTintColor(this.Er2076MakeColor(0.03, 0.08, 0.10, 0.96));
-  bg.SetInteractive(false);
-  bg.Reparent(tile);
-
-  let leftAccent: ref<inkRectangle> = new inkRectangle();
-  leftAccent.SetAnchor(inkEAnchor.LeftFillVerticaly);
-  leftAccent.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 0.0, 2.0));
-  leftAccent.SetSize(this.Er2076MakeVec2(8.0, 76.0));
-  leftAccent.SetTintColor(this.Er2076MakeColor(0.18, 0.92, 0.98, 1.0));
-  leftAccent.SetInteractive(false);
-  leftAccent.Reparent(tile);
-
-  let col: ref<inkVerticalPanel> = new inkVerticalPanel();
-  col.SetAnchor(inkEAnchor.CenterLeft);
-  col.SetAnchorPoint(this.Er2076MakeVec2(0.0, 0.5));
-  col.SetMargin(this.Er2076MakeMargin(22.0, 0.0, 0.0, 0.0));
-  col.SetFitToContent(true);
-  col.SetInteractive(false);
-  col.Reparent(tile);
-
-  this.Er2076CreateText(col, "SYS // LOCAL SECURITY TERMINAL", 16, n"Medium", this.Er2076MakeColor(0.45, 0.88, 0.94, 0.90), true);
-  this.Er2076CreateText(col, "EDGERUNNERS 2076 CONFIG", 24, n"Bold", this.Er2076MakeColor(0.88, 0.99, 1.0, 1.0), true);
-
-  tile.RegisterToCallback(n"OnRelease", this, n"OnEr2076HomeTileRelease");
-  tile.RegisterToCallback(n"OnHoverOver", this, n"OnEr2076HomeTileHoverOver");
-  tile.RegisterToCallback(n"OnHoverOut", this, n"OnEr2076HomeTileHoverOut");
-
-  this.m_er2076HomeTile = tile;
-  this.m_er2076HomeTileBorder = border;
-  this.m_er2076HomeTileBg = bg;
-}
-
-@addMethod(BrowserController)
-protected cb func OnEr2076HomeTileRelease(evt: ref<inkPointerEvent>) -> Bool {
-  if !IsDefined(evt) {
-    return false;
-  }
-  if evt.IsAction(n"click") || evt.IsAction(n"tap") {
-    evt.Handle();
-    this.PlaySound(n"Button", n"OnPress");
-    this.LoadWebPage("NETdir://edgerunners2076.sys");
-    return true;
-  }
-  return false;
-}
-
-@addMethod(BrowserController)
-protected cb func OnEr2076HomeTileHoverOver(evt: ref<inkPointerEvent>) -> Bool {
-  this.PlaySound(n"Button", n"OnHoverOver");
-  if IsDefined(this.m_er2076HomeTileBorder) {
-    this.m_er2076HomeTileBorder.SetTintColor(this.Er2076MakeColor(0.45, 1.0, 1.0, 1.0));
-  }
-  if IsDefined(this.m_er2076HomeTileBg) {
-    this.m_er2076HomeTileBg.SetTintColor(this.Er2076MakeColor(0.06, 0.18, 0.22, 0.98));
-  }
-  return true;
-}
-
-@addMethod(BrowserController)
-protected cb func OnEr2076HomeTileHoverOut(evt: ref<inkPointerEvent>) -> Bool {
-  if IsDefined(this.m_er2076HomeTileBorder) {
-    this.m_er2076HomeTileBorder.SetTintColor(this.Er2076MakeColor(0.18, 0.85, 0.92, 0.92));
-  }
-  if IsDefined(this.m_er2076HomeTileBg) {
-    this.m_er2076HomeTileBg.SetTintColor(this.Er2076MakeColor(0.03, 0.08, 0.10, 0.96));
-  }
-  return true;
-}
-
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076CreatePillButton(parent: ref<inkCompoundWidget>, btnName: CName, labelText: String, width: Float, height: Float) -> ref<inkCanvas> {
   let pill: ref<inkCanvas> = new inkCanvas();
-  pill.SetName(btnName);
   pill.SetSize(this.Er2076MakeVec2(width, height));
-  pill.SetInteractive(true);
+  pill.SetInteractive(false);
   pill.Reparent(parent);
 
   let border: ref<inkRectangle> = new inkRectangle();
@@ -259,29 +342,30 @@ private func Er2076CreatePillButton(parent: ref<inkCompoundWidget>, btnName: CNa
   border.SetInteractive(false);
   border.Reparent(pill);
 
-  let bg: ref<inkRectangle> = new inkRectangle();
-  bg.SetAnchor(inkEAnchor.Fill);
-  bg.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 2.0, 2.0));
-  bg.SetTintColor(this.Er2076MakeColor(0.04, 0.14, 0.17, 0.96));
-  bg.SetInteractive(false);
-  bg.Reparent(pill);
+  // Rendered inkRectangle is the interactive hit target (mouse + gamepad virtual cursor).
+  let hitBg: ref<inkRectangle> = new inkRectangle();
+  hitBg.SetName(btnName);
+  hitBg.SetAnchor(inkEAnchor.Fill);
+  hitBg.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 2.0, 2.0));
+  hitBg.SetTintColor(this.Er2076MakeColor(0.04, 0.14, 0.17, 0.96));
+  hitBg.SetInteractive(true);
+  hitBg.Reparent(pill);
 
   let lbl: ref<inkText> = this.Er2076CreateText(pill, labelText, 24, n"Bold", this.Er2076MakeColor(0.86, 0.99, 1.0, 1.0), true);
   lbl.SetAnchor(inkEAnchor.Centered);
   lbl.SetAnchorPoint(this.Er2076MakeVec2(0.5, 0.5));
 
-  pill.RegisterToCallback(n"OnRelease", this, n"OnEr2076TerminalButtonRelease");
-  pill.RegisterToCallback(n"OnHoverOver", this, n"OnEr2076TerminalButtonHoverOver");
-  pill.RegisterToCallback(n"OnHoverOut", this, n"OnEr2076TerminalButtonHoverOut");
+  hitBg.RegisterToCallback(n"OnRelease", this, n"OnEr2076TerminalButtonRelease");
+  hitBg.RegisterToCallback(n"OnHoverOver", this, n"OnEr2076TerminalButtonHoverOver");
+  hitBg.RegisterToCallback(n"OnHoverOut", this, n"OnEr2076TerminalButtonHoverOut");
 
-  ArrayPush(this.m_er2076Buttons, pill);
+  ArrayPush(this.m_er2076HitTargets, hitBg);
   ArrayPush(this.m_er2076BtnBorders, border);
-  ArrayPush(this.m_er2076BtnBgs, bg);
   ArrayPush(this.m_er2076BtnLabels, lbl);
   return pill;
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076CreateToggleRow(parent: ref<inkCompoundWidget>, rowIndex: Int32, title: String, subtitle: String, btnName: CName) -> Void {
   let row: ref<inkCanvas> = new inkCanvas();
   row.SetSize(this.Er2076MakeVec2(1260.0, 108.0));
@@ -329,19 +413,15 @@ private func Er2076CreateToggleRow(parent: ref<inkCompoundWidget>, rowIndex: Int
   pill.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 24.0, 0.0));
 }
 
-@addMethod(BrowserController)
-private func BuildEdgerunnersConfigPanel() -> Void {
-  let rootComp: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_pageContentRoot) as inkCompoundWidget;
-  if !IsDefined(rootComp) {
-    return;
-  }
+@addMethod(ComputerInkGameController)
+public func BuildEdgerunnersConfigPanel(container: ref<inkCompoundWidget>) -> ref<inkCanvas> {
+  this.CleanupEr2076ButtonCallbacks();
 
   let root: ref<inkCanvas> = new inkCanvas();
   root.SetName(n"er2076_config_panel");
   root.SetAnchor(inkEAnchor.Fill);
   root.SetInteractive(false);
-  root.Reparent(rootComp);
-  this.m_er2076Panel = root;
+  root.Reparent(container);
 
   let backdrop: ref<inkRectangle> = new inkRectangle();
   backdrop.SetAnchor(inkEAnchor.Fill);
@@ -402,11 +482,6 @@ private func BuildEdgerunnersConfigPanel() -> Void {
   headerTitle.SetAnchor(inkEAnchor.CenterLeft);
   headerTitle.SetAnchorPoint(this.Er2076MakeVec2(0.0, 0.5));
   headerTitle.SetMargin(this.Er2076MakeMargin(22.0, 0.0, 0.0, 0.0));
-
-  let returnBtn: ref<inkCanvas> = this.Er2076CreatePillButton(header, n"er2076_btn_return", "[ < RETURN ]", 210.0, 48.0);
-  returnBtn.SetAnchor(inkEAnchor.CenterRight);
-  returnBtn.SetAnchorPoint(this.Er2076MakeVec2(1.0, 0.5));
-  returnBtn.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 16.0, 0.0));
 
   // --- Master Preset Bar ---
   let presetBar: ref<inkCanvas> = new inkCanvas();
@@ -469,8 +544,8 @@ private func BuildEdgerunnersConfigPanel() -> Void {
   this.Er2076CreateToggleRow(
     body,
     2,
-    "APARTMENT MAXTAC RAIDS",
-    "High-cyberpsycho and Ozob apartment MaxTac breach squads (BYPASSED cancels raids).",
+    "APARTMENT MAXTAC RAIDS (EXCEPT OZOB)",
+    "High-cyberpsycho partner apartment MaxTac raids (Ozob's raid always stays active).",
     n"er2076_btn_toggle_2"
   );
   this.Er2076CreateToggleRow(
@@ -507,14 +582,14 @@ private func BuildEdgerunnersConfigPanel() -> Void {
   footerText.SetMargin(this.Er2076MakeMargin(16.0, 0.0, 16.0, 0.0));
   footerText.SetWrapping(true, 1228.0);
 
-  this.RefreshEdgerunnersConfigUI();
+  return root;
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076FindButtonIndex(btnName: CName) -> Int32 {
   let i: Int32 = 0;
-  while i < ArraySize(this.m_er2076Buttons) {
-    let b: wref<inkCanvas> = this.m_er2076Buttons[i];
+  while i < ArraySize(this.m_er2076HitTargets) {
+    let b: wref<inkRectangle> = this.m_er2076HitTargets[i];
     if IsDefined(b) && Equals(b.GetName(), btnName) {
       return i;
     }
@@ -523,13 +598,13 @@ private func Er2076FindButtonIndex(btnName: CName) -> Int32 {
   return -1;
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076StyleButton(idx: Int32, borderCol: HDRColor, bgCol: HDRColor, textCol: HDRColor, label: String) -> Void {
-  if idx < 0 || idx >= ArraySize(this.m_er2076Buttons) {
+  if idx < 0 || idx >= ArraySize(this.m_er2076HitTargets) {
     return;
   }
+  let bg: wref<inkRectangle> = this.m_er2076HitTargets[idx];
   let border: wref<inkRectangle> = this.m_er2076BtnBorders[idx];
-  let bg: wref<inkRectangle> = this.m_er2076BtnBgs[idx];
   let lbl: wref<inkText> = this.m_er2076BtnLabels[idx];
   if IsDefined(border) { border.SetTintColor(borderCol); }
   if IsDefined(bg) { bg.SetTintColor(bgCol); }
@@ -541,7 +616,7 @@ private func Er2076StyleButton(idx: Int32, borderCol: HDRColor, bgCol: HDRColor,
   }
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func Er2076RefreshSingleButton(btnName: CName, hovered: Bool) -> Void {
   let gi: GameInstance;
   if !this.Er2076ResolveGameInstance(gi) {
@@ -557,17 +632,6 @@ private func Er2076RefreshSingleButton(btnName: CName, hovered: Bool) -> Void {
   }
 
   let boost: Float = hovered ? 0.14 : 0.0;
-  if Equals(btnName, n"er2076_btn_return") {
-    this.Er2076StyleButton(
-      idx,
-      this.Er2076MakeColor(0.22 + boost, 0.84 + boost, 0.92, 0.96),
-      this.Er2076MakeColor(0.04 + boost * 0.5, 0.14 + boost, 0.18 + boost, 0.96),
-      this.Er2076MakeColor(0.88, 0.99, 1.0, 1.0),
-      "[ < RETURN ]"
-    );
-    return;
-  }
-
   let f0: Bool = qs.GetFact(EdgerunnersFacts.CfgEmbersTrapOff()) != 0;
   let f1: Bool = qs.GetFact(EdgerunnersFacts.CfgMortalRomancesOff()) != 0;
   let f2: Bool = qs.GetFact(EdgerunnersFacts.CfgAptMaxTacOff()) != 0;
@@ -642,8 +706,8 @@ private func Er2076RefreshSingleButton(btnName: CName, hovered: Bool) -> Void {
   }
 }
 
-@addMethod(BrowserController)
-private func RefreshEdgerunnersConfigUI() -> Void {
+@addMethod(ComputerInkGameController)
+public func RefreshEdgerunnersConfigUI() -> Void {
   let gi: GameInstance;
   if !this.Er2076ResolveGameInstance(gi) {
     return;
@@ -672,8 +736,8 @@ private func RefreshEdgerunnersConfigUI() -> Void {
   }
 
   let i: Int32 = 0;
-  while i < ArraySize(this.m_er2076Buttons) {
-    let b: wref<inkCanvas> = this.m_er2076Buttons[i];
+  while i < ArraySize(this.m_er2076HitTargets) {
+    let b: wref<inkRectangle> = this.m_er2076HitTargets[i];
     if IsDefined(b) {
       this.Er2076RefreshSingleButton(b.GetName(), false);
     }
@@ -681,7 +745,7 @@ private func RefreshEdgerunnersConfigUI() -> Void {
   }
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 private func ApplyEdgerunnersToggleSideEffects(gi: GameInstance, rowIdx: Int32, disabled: Bool) -> Void {
   if rowIdx == 1 {
     let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
@@ -701,12 +765,12 @@ private func ApplyEdgerunnersToggleSideEffects(gi: GameInstance, rowIdx: Int32, 
   }
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 protected cb func OnEr2076TerminalButtonRelease(evt: ref<inkPointerEvent>) -> Bool {
-  if !IsDefined(evt) {
+  if !IsDefined(evt) || this.IsInteractivityBlocked() {
     return false;
   }
-  if !evt.IsAction(n"click") && !evt.IsAction(n"tap") {
+  if !evt.IsAction(n"click") && !evt.IsAction(n"click_devices") && !evt.IsAction(n"tap") {
     return false;
   }
   let target: wref<inkWidget> = evt.GetCurrentTarget();
@@ -715,12 +779,6 @@ protected cb func OnEr2076TerminalButtonRelease(evt: ref<inkPointerEvent>) -> Bo
   }
   evt.Handle();
   this.PlaySound(n"Button", n"OnPress");
-
-  let btnName: CName = target.GetName();
-  if Equals(btnName, n"er2076_btn_return") {
-    this.LoadWebPage(this.m_defaultDevicePage);
-    return true;
-  }
 
   let gi: GameInstance;
   if !this.Er2076ResolveGameInstance(gi) {
@@ -731,6 +789,7 @@ protected cb func OnEr2076TerminalButtonRelease(evt: ref<inkPointerEvent>) -> Bo
     return true;
   }
 
+  let btnName: CName = target.GetName();
   if Equals(btnName, n"er2076_btn_preset_masochist") {
     qs.SetFact(EdgerunnersFacts.CfgEmbersTrapOff(), 0);
     qs.SetFact(EdgerunnersFacts.CfgMortalRomancesOff(), 0);
@@ -785,9 +844,9 @@ protected cb func OnEr2076TerminalButtonRelease(evt: ref<inkPointerEvent>) -> Bo
   return true;
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 protected cb func OnEr2076TerminalButtonHoverOver(evt: ref<inkPointerEvent>) -> Bool {
-  if !IsDefined(evt) {
+  if !IsDefined(evt) || this.IsInteractivityBlocked() {
     return false;
   }
   let target: wref<inkWidget> = evt.GetCurrentTarget();
@@ -798,7 +857,7 @@ protected cb func OnEr2076TerminalButtonHoverOver(evt: ref<inkPointerEvent>) -> 
   return true;
 }
 
-@addMethod(BrowserController)
+@addMethod(ComputerInkGameController)
 protected cb func OnEr2076TerminalButtonHoverOut(evt: ref<inkPointerEvent>) -> Bool {
   if !IsDefined(evt) {
     return false;
@@ -810,57 +869,47 @@ protected cb func OnEr2076TerminalButtonHoverOut(evt: ref<inkPointerEvent>) -> B
   return true;
 }
 
-// =============================================================================
-// BrowserController Lifecycle Wraps
-// =============================================================================
-
-@wrapMethod(BrowserController)
-protected cb func OnPageSpawned(widget: ref<inkWidget>, userData: ref<IScriptable>) -> Bool {
-  let res: Bool = wrappedMethod(widget, userData);
-  if IsDefined(this.m_currentRequestedPage)
-    && IsDefined(this.m_currentPage)
-    && Equals(this.m_currentRequestedPage.GetAddress(), this.m_defaultDevicePage)
-    && this.Er2076IsInPlayerApartment() {
-    this.InjectEdgerunnersHomeTile();
-  }
-  return res;
-}
-
-@wrapMethod(BrowserController)
-private func LoadWebPage(const address: script_ref<String>) -> Void {
-  if Equals(Deref(address), "NETdir://edgerunners2076.sys") {
-    if IsDefined(this.m_webPageSpawnRequest) {
-      this.m_webPageSpawnRequest.Cancel();
-      this.m_webPageSpawnRequest = null;
+@wrapMethod(ComputerInkGameController)
+private func ShowMenuByName(elementName: String) -> Void {
+  if Equals(elementName, "er2076_config") {
+    let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
+    if IsDefined(layout) {
+      layout.ShowEr2076Config(this);
+      layout.MarkManuButtonAsSelected("er2076_config");
     }
-    this.UnloadCurrentWebsite();
-    this.m_currentPage = null;
-    this.m_currentRequestedPage = null;
-    inkWidgetRef.SetVisible(this.m_spinnerContentRoot, false);
-    inkTextRef.SetText(this.m_addressText, "NETdir://edgerunners2076.sys");
-    this.BuildEdgerunnersConfigPanel();
-    this.m_er2076ConfigActive = true;
     return;
   }
-  wrappedMethod(address);
+  wrappedMethod(elementName);
 }
 
-@wrapMethod(BrowserController)
-private func UnloadCurrentWebsite() -> Void {
-  this.CleanupEdgerunnersConfigUI();
+@wrapMethod(ComputerInkGameController)
+private func HideMenuByName(elementName: String) -> Void {
+  if Equals(elementName, "er2076_config") {
+    let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
+    if IsDefined(layout) {
+      layout.HideEr2076Config();
+    }
+    return;
+  }
+  wrappedMethod(elementName);
+}
+
+@wrapMethod(ComputerInkGameController)
+protected func TurnOff() -> Void {
+  this.CleanupEr2076ButtonCallbacks();
+  let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
+  if IsDefined(layout) {
+    layout.CleanupEr2076Panel();
+  }
   wrappedMethod();
 }
 
-@wrapMethod(BrowserController)
-public func SetWebsiteData() -> Void {
-  if this.m_er2076ConfigActive {
-    return;
-  }
-  wrappedMethod();
-}
-
-@addMethod(BrowserController)
+@wrapMethod(ComputerInkGameController)
 protected cb func OnUninitialize() -> Bool {
-  this.CleanupEdgerunnersConfigUI();
-  return true;
+  this.CleanupEr2076ButtonCallbacks();
+  let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
+  if IsDefined(layout) {
+    layout.CleanupEr2076Panel();
+  }
+  return wrappedMethod();
 }
