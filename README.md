@@ -10,9 +10,9 @@ A parallel-timeline quest, encounter, and world-reactivity mod for *Cyberpunk 20
 - *(Zero Codeware or Audioware dependencies. Cyber Engine Tweaks is optional and dev-harness only.)*
 
 ## Repository Layout
-- `r6/scripts/Edgerunners2076/` — 6 decoupled REDscript systems (`Config`, `State`, `Mortality`, `Feedback`, `Cast`, `Encounter`). Zero `persistent let` fields; all persisted state lives in `QuestsSystem` facts (`edgerunners_*`).
-- `r6/tweaks/Edgerunners2076/` — TweakXL NPC, vehicle, loot, and item records.
-- `archive/pc/mod/` — ArchiveXL manifest (`edgerunners2076.xl`) and packed `.archive` bundles (`Edgerunners2076`, `_Loc`, `_Journal`, `_Endgame`, `_Audio`, `_WorldCleanup`).
+- `r6/scripts/Edgerunners2076/` — 8 REDscript files: 5 `ScriptableSystem`s (`State`, `Mortality`, `Feedback`, `Cast`, `Encounter`), `Config`, `TerminalConfigUI` (native `2076 CONFIG` tab between `MESSAGES` and `NET` on all 5 apartment computers — `[ MASOCHIST ]` / `[ FILTHY CASUAL ]` presets & 4 live toggles), and global-namespace `MortalityRequests` (thread-safe `QueueRequest` marshaling). Zero `persistent let` fields; all persisted state lives in `QuestsSystem` facts (`edgerunners_*`).
+- `r6/tweaks/Edgerunners2076/` — TweakXL NPC, vehicle, loot, H10 boxing bot, and item records.
+- `archive/pc/mod/` — ArchiveXL manifest (`edgerunners2076.xl`) and packed `.archive` bundles (`Edgerunners2076` custom cast, `_Loc`, `_Journal` incl. H10 desk pill bottles & workspots, `_Endgame`, `_Audio`, `_WorldCleanup`).
 - `source/archive/edgerunners2076/` — Uncooked localization (`onscreens.json`) and native `.journal` (`edgerunners2076.journal.json`) sources.
 - `docs/` — [ARCHITECTURE.md](docs/ARCHITECTURE.md) (fact registry), [MISSION_WORKFLOW.md](docs/MISSION_WORKFLOW.md) (authoring playbook & REDscript 1.0.5 rules), [VANILLA_251_REF.md](docs/VANILLA_251_REF.md) (2.51 engine recipes), and [design.txt](design.txt) (narrative & feature spec).
 - `tools/` — Archive builders (`build_*_archive.ps1`), non-mutating verification suite (`verify_phase1.ps1`), and optional CET dev harness (`tools/cet_dev_harness/init.lua`).

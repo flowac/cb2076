@@ -200,6 +200,24 @@ public class EdgerunnersMikoshiChoiceFadeTickCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersSubtitleHideCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersFeedbackSystem>;
+  private let m_gen: Int32;
+
+  public static func Create(system: ref<EdgerunnersFeedbackSystem>, gen: Int32) -> ref<EdgerunnersSubtitleHideCallback> {
+    let cb: ref<EdgerunnersSubtitleHideCallback> = new EdgerunnersSubtitleHideCallback();
+    cb.m_system = system;
+    cb.m_gen = gen;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnSubtitleHideTimeout(this.m_gen);
+    }
+  }
+}
+
 // =============================================================================
 // Feedback, Relic Seizure, Faraday 3s Trace -> Synapse Burnout & HUD Presentation
 // Zero persistent fields; QuestsSystem facts remain sole persisted state.
@@ -219,6 +237,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_faradayUnlockPulseDelayID: DelayID;
   private let m_faradaySafetyWatchdogDelayID: DelayID;
   private let m_faradaySuicideEndingPending: Bool;
+  private let m_rebeccaDeathCreditsPending: Bool;
   private let m_faradayCreditsActive: Bool;
   private let m_faradayCreditsShown: Bool;
   private let m_faradayFinalBoardsEntered: Bool;
@@ -243,6 +262,9 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_mikoshiChoiceFadeElapsed: Float;
   private let m_mikoshiChoiceFadeHoldSec: Float;
   private let m_lastSavedWeaponSlots: array<ItemID>;
+  private let m_subtitleRoot: ref<inkCanvas>;
+  private let m_subtitleDelayID: DelayID;
+  private let m_subtitleGen: Int32;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersFeedbackSystem";
@@ -274,6 +296,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayUnlockPulseDelayID = GetInvalidDelayID();
     this.m_faradaySafetyWatchdogDelayID = GetInvalidDelayID();
     this.m_faradaySuicideEndingPending = false;
+    this.m_rebeccaDeathCreditsPending = false;
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
@@ -293,6 +316,9 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayFadeRect = null;
     this.m_faradayFadeDelayID = GetInvalidDelayID();
     this.m_faradayFadeElapsed = 0.0;
+    this.m_subtitleRoot = null;
+    this.m_subtitleDelayID = GetInvalidDelayID();
+    this.m_subtitleGen = 0;
 
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if IsDefined(ps) {
@@ -311,6 +337,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
     this.DestroyMikoshiChoiceBlackTransition();
+    this.ClearSubtitle();
     this.SetFaradayWorldVoMuted(false);
     ArrayClear(this.m_lastSavedWeaponSlots);
     if ownsFaraday {
@@ -336,6 +363,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
     this.DestroyMikoshiChoiceBlackTransition();
+    this.ClearSubtitle();
     this.SetFaradayWorldVoMuted(false);
     ArrayClear(this.m_lastSavedWeaponSlots);
     this.SanitizePlayerRestrictionsOnLoad();
@@ -351,6 +379,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.DestroyFaradayBlackFadeWidget();
     this.DestroyMikoshiChoiceBlackTransition();
     this.m_faradaySuicideEndingPending = false;
+    this.m_rebeccaDeathCreditsPending = false;
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
@@ -461,12 +490,18 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   // ---------------------------------------------------------------------------
 
   // Drops V to a crouch/kneel, locks weapons & combat cyberware, and triggers heavy Relic malfunction.
-  public func TriggerRelicSeizure(durationSeconds: Float) -> Void {
+  public func TriggerRelicSeizure(durationSeconds: Float, opt customBanner: String) -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
     let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
     if !IsDefined(player) || !IsDefined(ses) {
       return;
+    }
+
+    // Latch RelicSeizureActive BEFORE applying restrictions so SanitizePlayerRestrictionsOnLoad clears them on mid-seizure reload.
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if IsDefined(qs) {
+      qs.SetFact(EdgerunnersFacts.RelicSeizureActive(), 1);
     }
 
     let pid: EntityID = player.GetEntityID();
@@ -476,10 +511,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     ses.ApplyStatusEffect(pid, t"GameplayRestriction.ForceCrouch");
     ses.ApplyStatusEffect(pid, t"GameplayRestriction.NoMovement");
 
-    let banner: String = this.ResolveLocalizedOrFallback(
-      n"Edgerunners2076_HUD_RelicSeizure",
-      "RELIC MALFUNCTION — JOHNNY RAGE SEIZURE: WEAPONS LOCKED"
-    );
+    let banner: String = StrLen(customBanner) > 0
+      ? customBanner
+      : this.ResolveLocalizedOrFallback(
+          n"Edgerunners2076_HUD_RelicSeizure",
+          "RELIC MALFUNCTION — JOHNNY RAGE SEIZURE: WEAPONS LOCKED"
+        );
     this.ShowWarningBanner(banner, durationSeconds > 0.0 ? durationSeconds : EdgerunnersConfig.RelicSeizureLockoutSeconds(), SimpleMessageType.Relic, true);
 
     let clearDuration: Float = durationSeconds > 0.0 ? durationSeconds : EdgerunnersConfig.RelicSeizureLockoutSeconds();
@@ -957,9 +994,71 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     return this.m_faradayCreditsShown;
   }
 
+  public func SetRebeccaDeathCreditsPending(pending: Bool) -> Void {
+    this.m_rebeccaDeathCreditsPending = pending;
+  }
+
+  public const func IsRebeccaDeathCreditsPending() -> Bool {
+    return this.m_rebeccaDeathCreditsPending;
+  }
+
+  public func TriggerRebeccaShotgunFlatline(player: ref<GameObject>) -> Void {
+    if !IsDefined(player) {
+      return;
+    }
+    this.m_rebeccaDeathCreditsPending = true;
+    this.ExecutePlayerFlatlineNow(player);
+  }
+
+  // Opens WNS TV end-credits directly for Rebecca's motel shotgun flatline without mutating any Embers/Faraday quest facts.
+  public func FireRebeccaTvCreditsNow(player: ref<GameObject>) -> Void {
+    if this.m_faradayCreditsShown || this.m_faradayFinalBoardsEntered {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    this.m_rebeccaDeathCreditsPending = false;
+    this.m_faradayCreditsActive = true;
+    this.CancelFaradayEndingTimer();
+    this.CancelFaradayUnlockPulseTimer();
+    this.CancelFaradaySafetyWatchdogTimer();
+
+    if IsDefined(player) {
+      let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+      if IsDefined(ses) {
+        ses.RemoveStatusEffect(player.GetEntityID(), t"GameplayRestriction.BlockAllMenu", 999u);
+      }
+      GameObjectEffectHelper.StopEffectEvent(player, n"dying");
+    }
+    let ts: ref<TimeSystem> = GameInstance.GetTimeSystem(gi);
+    if IsDefined(ts) {
+      ts.UnsetTimeDilation(n"radial");
+      ts.UnsetTimeDilation(n"hubMenu");
+    }
+    let uiSys: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if IsDefined(uiSys) {
+      let tvData: ref<EdgerunnersTvCreditsData> = new EdgerunnersTvCreditsData();
+      tvData.isFaradayTrap = true;
+      tvData.isFinalBoards = false;
+      tvData.showRewardPrompt = false;
+      let showEvt: ref<inkMenuInstance_SpawnEvent> = new inkMenuInstance_SpawnEvent();
+      showEvt.Init(n"OnShowFaradayDeathCredits", tvData);
+      uiSys.QueueEvent(showEvt);
+    }
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if IsDefined(ds) {
+      this.m_faradaySafetyWatchdogDelayID = ds.DelayCallback(
+        EdgerunnersFaradayEndingWatchdogCallback.Create(this),
+        5.0,
+        false
+      );
+    }
+    FTLog("[Edgerunners2076:Feedback] FireRebeccaTvCreditsNow: queued OnShowFaradayDeathCredits (zero Embers fact mutation) + 5.0s watchdog.");
+  }
+
   public func MarkFaradayCreditsShown() -> Void {
     this.m_faradayCreditsShown = true;
     this.m_faradaySuicideEndingPending = false;
+    this.m_rebeccaDeathCreditsPending = false;
     this.CancelFaradayUnlockPulseTimer();
     this.CancelFaradaySafetyWatchdogTimer();
   }
@@ -967,6 +1066,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   public func ClearFaradayCreditsState() -> Void {
     let wasPulsedImSorry: Bool = this.m_faradayPulsedImSorry;
     this.m_faradaySuicideEndingPending = false;
+    this.m_rebeccaDeathCreditsPending = false;
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
@@ -1122,6 +1222,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayTraceStartTime = 0.0;
     this.m_faradayTraceElapsed = 0.0;
     this.m_faradaySuicideEndingPending = false;
+    this.m_rebeccaDeathCreditsPending = false;
     this.m_faradayCreditsActive = false;
     this.m_faradayCreditsShown = false;
     this.m_faradayFinalBoardsEntered = false;
@@ -1402,7 +1503,126 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
 
   public func ShowSmsNotification(sender: String, body: String) -> Void {
     this.ShowCustomQuestPopup(s"SMS // \(sender)", body, "INCOMING MESSAGE", true);
-    this.ShowOnscreenMessage(s"[\(sender)] \(body)", 6.5);
+  }
+
+  // Bottom-center character dialogue subtitle renderer mounted on m_whiteFlashHudRoot.
+  // Never falls back to a toast/banner; auto-hides via generation-guarded DelayCallback.
+  public func ShowSubtitle(speaker: String, line: String, opt duration: Float) -> Void {
+    this.ClearSubtitle();
+    if !IsDefined(this.m_whiteFlashHudRoot) || Equals(line, "") {
+      return;
+    }
+    this.m_subtitleGen += 1;
+    let gen: Int32 = this.m_subtitleGen;
+
+    let root: ref<inkCanvas> = new inkCanvas();
+    root.SetName(n"EdgerunnersSubtitleRoot");
+    root.SetAnchor(inkEAnchor.BottomCenter);
+    let anchorPt: Vector2;
+    anchorPt.X = 0.5;
+    anchorPt.Y = 1.0;
+    root.SetAnchorPoint(anchorPt);
+    let rootMargin: inkMargin;
+    rootMargin.bottom = 220.0;
+    root.SetMargin(rootMargin);
+    root.SetFitToContent(true);
+    root.SetInteractive(false);
+
+    let bg: ref<inkRectangle> = new inkRectangle();
+    bg.SetAnchor(inkEAnchor.Fill);
+    let bgCol: HDRColor;
+    bgCol.Red = 0.02;
+    bgCol.Green = 0.03;
+    bgCol.Blue = 0.04;
+    bgCol.Alpha = 0.78;
+    bg.SetTintColor(bgCol);
+    bg.SetInteractive(false);
+    bg.Reparent(root);
+
+    let row: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+    row.SetAnchor(inkEAnchor.Centered);
+    let rowAnchor: Vector2;
+    rowAnchor.X = 0.5;
+    rowAnchor.Y = 0.5;
+    row.SetAnchorPoint(rowAnchor);
+    let rowPad: inkMargin;
+    rowPad.left = 26.0;
+    rowPad.top = 12.0;
+    rowPad.right = 26.0;
+    rowPad.bottom = 12.0;
+    row.SetMargin(rowPad);
+    row.SetFitToContent(true);
+    row.SetInteractive(false);
+    row.Reparent(root);
+
+    if !Equals(speaker, "") {
+      let spkText: ref<inkText> = new inkText();
+      spkText.SetFontFamily("base\\gameplay\\gui\\fonts\\blender\\blender.inkfontfamily");
+      spkText.SetFontStyle(n"Bold");
+      spkText.SetFontSize(34);
+      let spkCol: HDRColor;
+      spkCol.Red = 0.36;
+      spkCol.Green = 0.92;
+      spkCol.Blue = 0.98;
+      spkCol.Alpha = 1.0;
+      spkText.SetTintColor(spkCol);
+      spkText.SetText(s"\(speaker): ");
+      spkText.SetInteractive(false);
+      spkText.Reparent(row);
+    }
+
+    let lineText: ref<inkText> = new inkText();
+    lineText.SetFontFamily("base\\gameplay\\gui\\fonts\\blender\\blender.inkfontfamily");
+    lineText.SetFontStyle(n"Medium");
+    lineText.SetFontSize(34);
+    let lineCol: HDRColor;
+    lineCol.Red = 0.96;
+    lineCol.Green = 0.96;
+    lineCol.Blue = 0.92;
+    lineCol.Alpha = 1.0;
+    lineText.SetTintColor(lineCol);
+    lineText.SetText(line);
+    lineText.SetWrapping(true, 1100.0);
+    lineText.SetInteractive(false);
+    lineText.Reparent(row);
+
+    this.m_whiteFlashHudRoot.AddChildWidget(root);
+    this.m_subtitleRoot = root;
+
+    let dur: Float = duration > 0.0 ? duration : 4.5;
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      this.m_subtitleDelayID = ds.DelayCallback(
+        EdgerunnersSubtitleHideCallback.Create(this, gen),
+        dur,
+        false
+      );
+    }
+  }
+
+  public func OnSubtitleHideTimeout(gen: Int32) -> Void {
+    if gen != this.m_subtitleGen {
+      return;
+    }
+    this.m_subtitleDelayID = GetInvalidDelayID();
+    this.ClearSubtitle();
+  }
+
+  public func ClearSubtitle() -> Void {
+    if this.m_subtitleDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_subtitleDelayID);
+      }
+      this.m_subtitleDelayID = GetInvalidDelayID();
+    }
+    if IsDefined(this.m_subtitleRoot) {
+      let parent: wref<inkCompoundWidget> = this.m_subtitleRoot.GetParentWidget() as inkCompoundWidget;
+      if IsDefined(parent) {
+        parent.RemoveChild(this.m_subtitleRoot);
+      }
+      this.m_subtitleRoot = null;
+    }
   }
 
   public func ShowMysteriousStrangerUnlockedPopup() -> Void {
@@ -1427,6 +1647,26 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     ses.ApplyStatusEffect(pid, t"GameplayRestriction.NoMovement");
     GameObjectEffectHelper.StartEffectEvent(player, n"hacking_glitch_heavy");
     this.ShowWarningBanner("Spiked braindance — neural feedback spiking...", 2.5, SimpleMessageType.Negative, true);
+  }
+
+  // Dedicated Kiwi balcony System Collapse knockout (reload-safe via SpikedBdLockActive, never touches Kiwi's shard).
+  public func StartSystemCollapseKnockoutEffects() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if !IsDefined(player) || !IsDefined(ses) {
+      return;
+    }
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if IsDefined(qs) {
+      qs.SetFact(EdgerunnersFacts.SpikedBdLockActive(), 1);
+    }
+    let pid: EntityID = player.GetEntityID();
+    ses.ApplyStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessHeavy");
+    ses.ApplyStatusEffect(pid, t"GameplayRestriction.NoWeapons");
+    ses.ApplyStatusEffect(pid, t"GameplayRestriction.NoMovement");
+    GameObjectEffectHelper.StartEffectEvent(player, n"hacking_glitch_heavy");
+    this.ShowWarningBanner("SYSTEM COLLAPSE — NEURAL SHUTDOWN", 2.5, SimpleMessageType.Negative, true);
   }
 
   public func ClearSpikedBdKnockoutEffects() -> Void {
@@ -2472,6 +2712,17 @@ protected cb func OnDisplayDeathMenu(value: Bool) -> Bool {
     if IsDefined(player) {
       let gi: GameInstance = player.GetGame();
       let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+      if IsDefined(fb) && fb.IsRebeccaDeathCreditsPending() {
+        fb.SetFaradayCreditsActive(true);
+        fb.ArmFaradayEndingWatchdog();
+        let dsR: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+        if IsDefined(dsR) {
+          let delayEvtR: ref<DeathMenuDelayEvent> = new DeathMenuDelayEvent();
+          dsR.DelayEvent(player, delayEvtR, 1.5);
+        }
+        FTLog("[Edgerunners2076:Feedback] OnDisplayDeathMenu: armed Rebecca motel TV credits via native DeathMenuDelayEvent (+1.5s).");
+        return true;
+      }
       if IsDefined(fb) && fb.IsFaradaySuicideEndingPending() {
         fb.SetFaradayCreditsActive(true);
         fb.ArmFaradayEndingWatchdog();
@@ -2497,6 +2748,10 @@ protected cb func OnDeathScreenDelayEvent(evt: ref<DeathMenuDelayEvent>) -> Bool
   if IsDefined(player) {
     let gi: GameInstance = player.GetGame();
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) && fb.IsRebeccaDeathCreditsPending() {
+      fb.FireRebeccaTvCreditsNow(player);
+      return true;
+    }
     if IsDefined(fb) && (fb.IsFaradaySuicideEndingPending() || (fb.IsFaradayCreditsActive() && !fb.IsFaradayFinalBoardsEntered())) {
       fb.FireFaradayCr2wCreditsNow(player);
       return true;

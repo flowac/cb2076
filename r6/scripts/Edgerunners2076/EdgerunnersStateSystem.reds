@@ -232,6 +232,17 @@ public final class EdgerunnersFacts {
   public static func FaradayCreditsTrigger() -> CName { return n"edgerunners_faraday_credits_trigger"; }
   public static func MikoshiChoicePending() -> CName { return n"edgerunners_mikoshi_choice_pending"; }
   public static func MikoshiChoice() -> CName { return n"edgerunners_mikoshi_choice"; }
+
+  // --- Post-Smasher Motel Romance Traps & Lucy David's Jacket ---
+  public static func LucyTookDavidJacket() -> CName { return n"edgerunners_lucy_took_david_jacket"; }
+  public static func LucyDavidJacketDropped() -> CName { return n"edgerunners_lucy_david_jacket_dropped"; }
+  public static func LucyMotelRejected() -> CName { return n"edgerunners_lucy_motel_rejected"; }
+  public static func KiwiBalconyTrapDone() -> CName { return n"edgerunners_kiwi_balcony_trap_done"; }
+  public static func KiwiNetdriverDelta() -> CName { return n"edgerunners_kiwi_netdriver_delta"; }
+  public static func KiwiNetdriverPity() -> CName { return n"edgerunners_kiwi_netdriver_pity"; }
+
+  // --- Steve Post-q204 World State ---
+  public static func SteveDead() -> CName { return n"edgerunners_steve_dead"; }
 }
 
 // =============================================================================
@@ -780,7 +791,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     if IsDefined(encSys) {
       encSys.RefreshWorldProgressionWatches();
     }
-    this.DebugLog("Kiwi BD 15 INT inspection skipped/failed -> skipping Badlands, routing directly to Corpo Plaza.");
+    this.DebugLog("Kiwi shard inspection skipped -> spiked-BD Vik wakeup armed 3-hour post-test delay.");
   }
 
   public func RecordKiwiGasStationActive() -> Void {
@@ -1031,6 +1042,14 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       fb.ShowAllyKiaBanner("MAINE", false);
     }
     this.DebugLog("Maine killed in action.");
+  }
+
+  public func RecordSteveDeath() -> Void {
+    if this.GetFact(EdgerunnersFacts.SteveDead()) == 1 {
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.SteveDead(), 1);
+    this.DebugLog("Recorded Steve death (edgerunners_steve_dead=1).");
   }
 
   public func RecordFalcoDeath() -> Void {
@@ -2561,7 +2580,12 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 0);
       let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
       if IsDefined(encSys) {
-        encSys.TriggerReginaLucyWarningSmsNow();
+        if !encSys.TriggerReginaLucyWarningSmsNow() {
+          // Phone busy or journal dispatch failed — retry cleanly in 5s.
+          this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 1);
+          this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 5);
+          this.ScheduleNextReginaLucyWarnCountdownTick();
+        }
       }
       return;
     }
@@ -2903,6 +2927,13 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.FaradayCreditsTrigger(), 0);
     this.SetFact(EdgerunnersFacts.MikoshiChoicePending(), 0);
     this.SetFact(EdgerunnersFacts.MikoshiChoice(), 0);
+    this.SetFact(EdgerunnersFacts.LucyTookDavidJacket(), 0);
+    this.SetFact(EdgerunnersFacts.LucyDavidJacketDropped(), 0);
+    this.SetFact(EdgerunnersFacts.LucyMotelRejected(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiBalconyTrapDone(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiNetdriverDelta(), 0);
+    this.SetFact(EdgerunnersFacts.KiwiNetdriverPity(), 0);
+    this.SetFact(EdgerunnersFacts.SteveDead(), 0);
     // Reset pre-death snapshot facts (preserve user Cfg*Off preferences across story resets).
     this.SetFact(EdgerunnersFacts.SnapPanamLover(), 0);
     this.SetFact(EdgerunnersFacts.SnapJudyLover(), 0);
@@ -2973,6 +3004,17 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   // Clean one-line query helpers reading derived facts (zero duplicated boolean logic).
+  public const func ShouldLucyWearDavidJacket() -> Bool {
+    if this.GetFact(EdgerunnersFacts.LucyDavidJacketDropped()) >= 1 {
+      return false;
+    }
+    if this.GetFact(EdgerunnersFacts.LucyTookDavidJacket()) >= 1 {
+      return true;
+    }
+    return this.GetFact(EdgerunnersFacts.DavidDead()) == 0
+      && (this.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) >= 1 || this.GetFact(EdgerunnersFacts.CrewArrivedMotel()) >= 1);
+  }
+
   public const func CanCallPanamOnRooftop() -> Bool {
     return this.GetFact(EdgerunnersFacts.Q115HideCallPanam()) == 0;
   }

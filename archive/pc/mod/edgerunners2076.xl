@@ -4,11 +4,15 @@ localization:
       - edgerunners2076\localization\en-us\onscreens.json
 journal:
   - edgerunners2076\journal\edgerunners2076.journal
+factories:
+  - edgerunners2076\factories\edgerunners2076_props.csv
 streaming:
   blocks:
     - edgerunners2076\world\edgerunners2076_afterlife.streamingblock
     - edgerunners2076\world\edgerunners2076_sunset_motel.streamingblock
     - edgerunners2076\world\edgerunners2076_h10_desk.streamingblock
+    - edgerunners2076\world\edgerunners2076_apt_sandwiches.streamingblock
+    - edgerunners2076\world\edgerunners2076_steve_stairs.streamingblock
   sectors:
     # Guts shotgun (Corpo Plaza Memorial Park) — preserves Items.Preset_Carnage_Edgerunners TweakDB record
     - path: base\worlds\03_night_city\_compiled\default\exterior_-23_-2_0_0.streamingsector

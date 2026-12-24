@@ -392,6 +392,7 @@ Character.Edgerunners2076_Rebecca:
   uiNameplate: UINameplate.QuestSettings
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
+  lootDrop: LootTables.Empty
   dropsWeaponOnDeath: false
   primaryEquipment:
     $type: gamedataNPCEquipmentGroup_Record

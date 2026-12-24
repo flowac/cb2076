@@ -108,6 +108,90 @@ public class EdgerunnersPostTestKiwiDelayCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersRebeccaMotelShootCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersRebeccaMotelShootCallback> {
+    let cb: ref<EdgerunnersRebeccaMotelShootCallback> = new EdgerunnersRebeccaMotelShootCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnRebeccaMotelShootTick();
+    }
+  }
+}
+
+public class EdgerunnersKiwiBalconyTrapCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+  private let m_step: Int32;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>, step: Int32) -> ref<EdgerunnersKiwiBalconyTrapCallback> {
+    let cb: ref<EdgerunnersKiwiBalconyTrapCallback> = new EdgerunnersKiwiBalconyTrapCallback();
+    cb.m_system = system;
+    cb.m_step = step;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnKiwiBalconyTrapStep(this.m_step);
+    }
+  }
+}
+
+public class EdgerunnersOzobAptSandwichCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+  private let m_aptIdx: Int32;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>, aptIdx: Int32) -> ref<EdgerunnersOzobAptSandwichCallback> {
+    let cb: ref<EdgerunnersOzobAptSandwichCallback> = new EdgerunnersOzobAptSandwichCallback();
+    cb.m_system = system;
+    cb.m_aptIdx = aptIdx;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.TriggerApartmentSandwichFall(this.m_aptIdx);
+    }
+  }
+}
+
+public class EdgerunnersOzobMotelEatSetupCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersOzobMotelEatSetupCallback> {
+    let cb: ref<EdgerunnersOzobMotelEatSetupCallback> = new EdgerunnersOzobMotelEatSetupCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnOzobMotelEatSetupTick();
+    }
+  }
+}
+
+public class EdgerunnersSteveStairsSetupCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersSteveStairsSetupCallback> {
+    let cb: ref<EdgerunnersSteveStairsSetupCallback> = new EdgerunnersSteveStairsSetupCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnSteveStairsSetupTick();
+    }
+  }
+}
+
 public class EdgerunnersSunsetMotelWave1DelayCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersEncounterSystem>;
 
@@ -179,6 +263,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
   private let m_afterlifeKiwiPromptIs15Int: Bool;
+  private let m_kiwiPreShardLineShown: Bool;
   private let m_activeDialogHubID: Int32;
   private let m_activeDialogHubs: DialogChoiceHubs;
   private let m_dialogChoiceCount: Int32;
@@ -253,6 +338,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_lucyApartmentCombatPresetSet: Bool;
   private let m_lucyApartmentHitByPlayer: Bool;
   private let m_lucyApartmentHostile: Bool;
+  private let m_lucyApartmentWalkingAway: Bool;
+  private let m_lucyApartmentHangAroundElapsed: Float;
+  private let m_lucyApartmentMissingTicks: Int32;
+  private let m_lucyApartmentRespawnAttempts: Int32;
   private let m_lucyApartmentCombatRefreshTicks: Int32;
   private let m_lucyApartmentHostileRefreshTicks: Int32;
   private let m_lucyApartmentNextHackNetWatchTime: Float;
@@ -279,6 +368,18 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_rebeccaAllFoodsCombatPresetSet: Bool;
   private let m_allFoodsRebeccaHitByPlayer: Bool;
   private let m_allFoodsRebeccaHostile: Bool;
+  private let m_allFoodsRebeccaKillHandled: Bool;
+  private let m_rebeccaAllFoodsWalkingAway: Bool;
+  private let m_rebeccaMotelShootActive: Bool;
+  private let m_rebeccaMotelShootDelayID: DelayID;
+  private let m_kiwiBalconyTrapPhase: Int32;
+  private let m_kiwiBalconyTrapDelayID: DelayID;
+  private let m_kiwiBalconyLastPity: Bool;
+  private let m_ozobMotelSandwichDropped: Bool;
+  private let m_steveStairsSpawned: Bool;
+  private let m_rebeccaAllFoodsHangAroundElapsed: Float;
+  private let m_rebeccaAllFoodsMissingTicks: Int32;
+  private let m_rebeccaAllFoodsRespawnAttempts: Int32;
   private let m_allFoodsRebeccaAlertElapsed: Float;
   private let m_allFoodsCombatRefreshTicks: Int32;
   private let m_allFoodsRebeccaRefreshTicks: Int32;
@@ -476,6 +577,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
+    this.m_kiwiPreShardLineShown = false;
     let emptyDialogHubs: DialogChoiceHubs;
     this.m_activeDialogHubID = 0;
     this.m_activeDialogHubs = emptyDialogHubs;
@@ -528,6 +630,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_lucyApartmentCombatPresetSet = false;
     this.m_lucyApartmentHitByPlayer = false;
     this.m_lucyApartmentHostile = false;
+    this.m_lucyApartmentWalkingAway = false;
+    this.m_lucyApartmentHangAroundElapsed = 0.0;
+    this.m_lucyApartmentMissingTicks = 0;
     this.m_lucyApartmentCombatRefreshTicks = 0;
     this.m_lucyApartmentHostileRefreshTicks = 0;
     this.m_lucyApartmentNextHackNetWatchTime = 0.0;
@@ -548,6 +653,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_rebeccaAllFoodsCombatPresetSet = false;
     this.m_allFoodsRebeccaHitByPlayer = false;
     this.m_allFoodsRebeccaHostile = false;
+    this.m_allFoodsRebeccaKillHandled = false;
+    this.m_rebeccaAllFoodsWalkingAway = false;
+    this.m_rebeccaMotelShootActive = false;
+    this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyTrapPhase = 0;
+    this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyLastPity = false;
+    this.m_ozobMotelSandwichDropped = false;
+    this.m_steveStairsSpawned = false;
+    this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
+    this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
     this.m_allFoodsCombatRefreshTicks = 0;
     this.m_allFoodsRebeccaRefreshTicks = 0;
@@ -610,6 +726,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_ozobAptRaidTriggeredThisVisit = false;
     this.m_aptRaidIsOzobTriggered = false;
     this.m_partnerRaidRolledThisVisit = false;
+    this.m_lucyApartmentRespawnAttempts = 0;
+    this.m_rebeccaAllFoodsRespawnAttempts = 0;
     this.m_repeatRaidOp55n1SettlePending = false;
     this.m_maineSkipDiagLogged = false;
     this.m_h10BoxingBotRequestID = 0u;
@@ -653,6 +771,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_getawayPssArmedByMod = false;
     this.m_getawayJogDispatched = false;
     this.m_reunionSpawned = false;
+    this.m_ozobMotelSandwichDropped = false;
     this.m_reunionSuvRequestID = 0u;
     this.m_hasOzobHangoutMappin = false;
     this.m_ozobChatIdx = 0;
@@ -699,6 +818,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearScrollableDialogHub(207607);
     this.ClearScrollableDialogHub(207608);
     this.ClearScrollableDialogHub(207609);
+    this.ClearScrollableDialogHub(207610);
+    this.ClearScrollableDialogHub(207611);
+    this.ClearScrollableDialogHub(207612);
+    this.CancelMotelRomanceTrapTimers();
+    this.m_allFoodsRebeccaKillHandled = false;
     this.m_h10DeskPillsLastUseSimTime = -999.0;
     this.StopMikoshiMusicIfPlaying(this.GetGameInstance());
     this.CleanupAllEncounters();
@@ -733,6 +857,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_ozobAptRaidTriggeredThisVisit = false;
     this.m_aptRaidIsOzobTriggered = false;
     this.m_partnerRaidRolledThisVisit = false;
+    this.m_lucyApartmentWalkingAway = false;
+    this.m_lucyApartmentHangAroundElapsed = 0.0;
+    this.m_lucyApartmentMissingTicks = 0;
+    this.m_lucyApartmentRespawnAttempts = 0;
+    this.m_rebeccaAllFoodsWalkingAway = false;
+    this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
+    this.m_rebeccaAllFoodsMissingTicks = 0;
+    this.m_rebeccaAllFoodsRespawnAttempts = 0;
     this.m_repeatRaidOp55n1SettlePending = false;
     let emptyBoxIDOnRestore: EntityID;
     this.m_h10BoxingBotRequestID = 0u;
@@ -744,6 +876,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearScrollableDialogHub(207607);
     this.ClearScrollableDialogHub(207608);
     this.ClearScrollableDialogHub(207609);
+    this.ClearScrollableDialogHub(207610);
+    this.ClearScrollableDialogHub(207611);
+    this.ClearScrollableDialogHub(207612);
+    this.CancelMotelRomanceTrapTimers();
+    this.m_allFoodsRebeccaKillHandled = false;
     this.m_firstEscapeSettleStartSimTime = -1.0;
     this.m_firstEscapeNestWaveSpawned = false;
     this.m_firstEscapeLobbyWaveSpawned = false;
@@ -1126,7 +1263,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   // Choice 2 at Afterlife Kiwi: slot spiked BD without inspecting -> 2.0s knockout glitch
-  // -> teleport safely beside Vik's ripperdoc chair -> Falco urgent SMS -> Corpo Plaza.
+  // -> teleport safely beside Vik's ripperdoc chair -> arm 3-hour post-test delay.
   public func TakeKiwiShardWithoutInspecting() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
@@ -1195,11 +1332,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(fb) {
       fb.ClearSpikedBdKnockoutEffects();
     }
-    this.SendNativePhoneSms(
-      "contacts/edgerunners_falco",
-      "contacts/edgerunners_falco/falco_loose_ends",
-      "contacts/edgerunners_falco/falco_loose_ends/msg_falco_vik_wakeup"
-    );
     if IsDefined(stateSys) {
       stateSys.MarkDavidQuestStarted();
       stateSys.RecordKiwiBreachFailed();
@@ -1207,7 +1339,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ArmPostTestOneDayDelay();
     this.SyncEdgerunnersJournalStage();
     this.SyncHudTrackerIfChanged();
-    this.DebugLog("Vik's clinic wakeup + Falco urgent SMS complete -> armed 1-game-day post-test delay.");
+    this.DebugLog("Vik's clinic wakeup complete -> armed 3-hour post-test delay.");
   }
 
   public func CancelSpikedBdKnockout() -> Void {
@@ -2654,6 +2786,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     // Always keep monitor alive while V is in-world so V's apartment & vendor shop safe-zone bypass tick unconditionally.
     let keepRunning: Bool = true;
     this.TickOzobRomance(gi, player, vPos, qs, castSys, fb);
+    this.TickStevePostQ204(gi, vPos, qs, castSys);
     this.TickApartmentSystem(gi, player, vPos, fb);
     this.TickVendorShopSafeZoneBypass(gi, player, vPos);
 
@@ -6652,7 +6785,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(qs) {
       out += s"[Facts] act1=\(qs.GetFact(EdgerunnersFacts.Act1Path())) honeypot=\(qs.GetFact(EdgerunnersFacts.HoneypotExposed())) kiwiFail=\(qs.GetFact(EdgerunnersFacts.KiwiBreachFailed())) smasherAtt=\(qs.GetFact(EdgerunnersFacts.SmasherAttempted())) nocturneDis=\(qs.GetFact(EdgerunnersFacts.NocturneDisabled())) davidDead=\(qs.GetFact(EdgerunnersFacts.DavidDead())) rebeccaDead=\(qs.GetFact(EdgerunnersFacts.RebeccaDead())) lucyDead=\(qs.GetFact(EdgerunnersFacts.LucyDead())) csDone=\(qs.GetFact(EdgerunnersFacts.ConstructionNcpdDone())) csSpawned=\(this.m_constructionSiteSpawned) crewEsc=\(this.m_crewEscalated) davHostile=\(this.m_davidHostile) lucHostile=\(this.m_lucyHostile)\n";
       out += s"[RevengeAmbush] state=\(this.m_revengeState) attempts=\(qs.GetFact(EdgerunnersFacts.RevengeAmbushAttempts())) done=\(qs.GetFact(EdgerunnersFacts.RevengeAmbushDone())) cdActive=\(qs.GetFact(EdgerunnersFacts.RevengeAmbushCdActive())) cdSec=\(qs.GetFact(EdgerunnersFacts.RevengeAmbushCdSec())) reginaLucyWarnSent=\(qs.GetFact(EdgerunnersFacts.ReginaLucyWarnSent())) mappin=\(this.m_hasRevengeNcpdMappin)\n";
-      out += s"[Stage1Psycho] maineEligible=\(this.IsMainePsychoEligible()) maineDone=\(qs.GetFact(EdgerunnersFacts.MainePsychoDone())) maineDead=\(qs.GetFact(EdgerunnersFacts.MaineDead())) maineSms=\(qs.GetFact(EdgerunnersFacts.MainePsychoSmsSent())) maineSpawned=\(this.m_mainePsychoSpawned) mainePin=\(this.m_hasMainePsychoMappin) maineSettle=\(this.m_maineStreamSettleTicks) maineBatch=\(this.m_maineCorpseBatchIndex) lucyEligible=\(this.IsLucyApartmentEligible()) lucyDone=\(qs.GetFact(EdgerunnersFacts.LucyPsychoDone())) lucyFailed=\(qs.GetFact(EdgerunnersFacts.LucyPsychoFailed())) lucyDead=\(qs.GetFact(EdgerunnersFacts.LucyDead())) lucyBrief=\(qs.GetFact(EdgerunnersFacts.LucyPsychoBriefSent())) lucySpawned=\(this.m_lucyApartmentSpawned) lucyPin=\(this.m_hasLucyApartmentMappin) lucySettle=\(this.m_lucyStreamSettleTicks)\n";
+      let castSysDbg: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+      let lucyDbg: ref<NPCPuppet> = IsDefined(castSysDbg) ? castSysDbg.GetLivePuppetForRole(EdgerunnersCastRole.Lucy) : null;
+      let rebDbg: ref<NPCPuppet> = IsDefined(castSysDbg) ? castSysDbg.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
+      out += s"[Stage1Psycho] maineEligible=\(this.IsMainePsychoEligible()) maineDone=\(qs.GetFact(EdgerunnersFacts.MainePsychoDone())) maineDead=\(qs.GetFact(EdgerunnersFacts.MaineDead())) maineSms=\(qs.GetFact(EdgerunnersFacts.MainePsychoSmsSent())) maineSpawned=\(this.m_mainePsychoSpawned) mainePin=\(this.m_hasMainePsychoMappin) maineSettle=\(this.m_maineStreamSettleTicks) maineBatch=\(this.m_maineCorpseBatchIndex) lucyEligible=\(this.IsLucyApartmentEligible()) lucyDone=\(qs.GetFact(EdgerunnersFacts.LucyPsychoDone())) lucyFailed=\(qs.GetFact(EdgerunnersFacts.LucyPsychoFailed())) lucyDead=\(qs.GetFact(EdgerunnersFacts.LucyDead())) lucyBrief=\(qs.GetFact(EdgerunnersFacts.LucyPsychoBriefSent())) lucySpawned=\(this.m_lucyApartmentSpawned) lucyPin=\(this.m_hasLucyApartmentMappin) lucySettle=\(this.m_lucyStreamSettleTicks) lucyLive=\(IsDefined(lucyDbg)) lucyWalk=\(this.m_lucyApartmentWalkingAway) lucyHang=\(this.m_lucyApartmentHangAroundElapsed) rebLive=\(IsDefined(rebDbg)) rebWalk=\(this.m_rebeccaAllFoodsWalkingAway) rebHang=\(this.m_rebeccaAllFoodsHangAroundElapsed)\n";
       out += s"[Mikoshi] smasherDefeated=\(qs.GetFact(EdgerunnersFacts.SmasherDefeated())) q116SmasherDefeated=\(qs.GetFact(n"q116_smasher_defeated")) q115DidItSolo=\(qs.GetFact(n"q115_did_it_solo")) q115Done=\(qs.GetFact(n"q115_done")) directReaper=\(qs.GetFact(EdgerunnersFacts.TriggerDirectReaper())) monitorRunning=\(this.m_monitorRunning)\n";
     }
     out += s"[Apartment] vanilla_cyberpsychos=\(EdgerunnersEncounterSystem.CountVanillaReginaCyberpsychos(gi)) in_apartment=\(this.m_inApartment) aptIdx=\(this.m_currentApartmentIdx) (\(EdgerunnersConfig.PlayerApartmentName(this.m_currentApartmentIdx))) apt_raid_pending=\(this.m_aptRaidPending) apt_raid_active=\(this.m_aptRaidActive) apt_raid_alive=\(this.CountAliveAptRaidMaxTac()) apt_raid_cd=\(this.IsApartmentRaidOnCooldown(gi)) apt_raid_cd_hrs=\(this.GetApartmentRaidCooldownRemainingHours(gi))\n";
@@ -6888,6 +7024,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_dialogChoiceCount = 0;
       this.m_dialogSelectedIndex = 0;
       this.m_afterlifeKiwiPromptIs15Int = false;
+    this.m_kiwiPreShardLineShown = false;
 
       let bbSys: ref<BlackboardSystem> = GameInstance.GetBlackboardSystem(this.GetGameInstance());
       if IsDefined(bbSys) {
@@ -6913,7 +7050,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private func ShowAfterlifeKiwiPrompt(effectiveInt: Int32) -> Void {
     let reqInt: Int32 = EdgerunnersConfig.KiwiInspectIntRequired();
     let hasReqInt: Bool = effectiveInt >= reqInt;
-    if this.IsCustomDialogLiveOnBlackboard(207601) && Equals(this.m_afterlifeKiwiPromptIs15Int, hasReqInt) {
+    let wasLive: Bool = this.IsCustomDialogLiveOnBlackboard(207601);
+    if wasLive && Equals(this.m_afterlifeKiwiPromptIs15Int, hasReqInt) {
       return;
     }
     let c0: ListChoiceData;
@@ -6938,10 +7076,18 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let defaultIdx: Int32 = 0;
     if this.ShowScrollableDialogHub(207601, "Kiwi", choices, defaultIdx) {
       this.m_afterlifeKiwiPromptIs15Int = hasReqInt;
+      if !wasLive && !this.m_kiwiPreShardLineShown {
+        this.m_kiwiPreShardLineShown = true;
+        let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+        if IsDefined(fb) {
+          fb.ShowSubtitle("Kiwi", "Need a Plan B for an upcoming job. Shard's got details on an equipment pickup for the prep.", 5.5);
+        }
+      }
     }
   }
 
   public func ClearAfterlifeKiwiPrompt() -> Void {
+    this.m_kiwiPreShardLineShown = false;
     this.ClearScrollableDialogHub(207601);
   }
 
@@ -7053,6 +7199,18 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       if hubId == 207609 {
         this.HandleH10DeskPillsChoice(selIdx);
+        return true;
+      }
+      if hubId == 207610 {
+        this.HandleRebeccaMotelRomanceChoice(selIdx);
+        return true;
+      }
+      if hubId == 207611 {
+        this.HandleKiwiBalconyRomanceChoice(selIdx);
+        return true;
+      }
+      if hubId == 207612 {
+        this.HandleLucyMotelRomanceChoice(selIdx);
         return true;
       }
     }
@@ -7495,6 +7653,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
+    this.m_kiwiPreShardLineShown = false;
     let emptyDialogHubs: DialogChoiceHubs;
     this.m_activeDialogHubID = 0;
     this.m_activeDialogHubs = emptyDialogHubs;
@@ -7553,6 +7712,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_lucyApartmentCombatPresetSet = false;
     this.m_lucyApartmentHitByPlayer = false;
     this.m_lucyApartmentHostile = false;
+    this.m_lucyApartmentWalkingAway = false;
+    this.m_lucyApartmentHangAroundElapsed = 0.0;
+    this.m_lucyApartmentMissingTicks = 0;
     this.m_lucyApartmentCombatRefreshTicks = 0;
     this.m_lucyApartmentHostileRefreshTicks = 0;
     this.m_lucyApartmentNextHackNetWatchTime = 0.0;
@@ -7573,6 +7735,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_rebeccaAllFoodsCombatPresetSet = false;
     this.m_allFoodsRebeccaHitByPlayer = false;
     this.m_allFoodsRebeccaHostile = false;
+    this.m_allFoodsRebeccaKillHandled = false;
+    this.m_rebeccaAllFoodsWalkingAway = false;
+    this.m_rebeccaMotelShootActive = false;
+    this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyTrapPhase = 0;
+    this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyLastPity = false;
+    this.m_ozobMotelSandwichDropped = false;
+    this.m_steveStairsSpawned = false;
+    this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
+    this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
     this.m_allFoodsCombatRefreshTicks = 0;
     this.m_allFoodsRebeccaRefreshTicks = 0;
@@ -7646,6 +7819,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_ozobAptRaidTriggeredThisVisit = false;
     this.m_aptRaidIsOzobTriggered = false;
     this.m_partnerRaidRolledThisVisit = false;
+    this.m_lucyApartmentRespawnAttempts = 0;
+    this.m_rebeccaAllFoodsRespawnAttempts = 0;
     this.m_repeatRaidOp55n1SettlePending = false;
     this.m_maineSkipDiagLogged = false;
     this.m_h10BoxingBotRequestID = 0u;
@@ -7696,6 +7871,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_getawayPssArmedByMod = false;
     this.m_getawayJogDispatched = false;
     this.m_reunionSpawned = false;
+    this.m_ozobMotelSandwichDropped = false;
     this.m_reunionSuvRequestID = 0u;
     this.m_reunionSuv = null;
     this.m_reunionSuvID = emptyGetawayID;
@@ -8218,7 +8394,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_rebeccaAggroed = true;
     this.EngageSingleConstructionMember(rebecca, EdgerunnersCastRole.Rebecca, player, castSys);
     if IsDefined(fb) {
-      fb.ShowOnscreenMessage("REBECCA: \"Hey! This salvage is ours, choom — back off!\"", 3.5);
+      fb.ShowSubtitle("Rebecca", "Hey! This salvage is ours, choom - back off!", 3.5);
     }
     this.DebugLog("Construction Site Phase 1: Rebecca aggroed solo on proximity.");
   }
@@ -9257,6 +9433,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_lucyApartmentCombatPresetSet = false;
     this.m_lucyApartmentHitByPlayer = false;
     this.m_lucyApartmentHostile = false;
+    this.m_lucyApartmentWalkingAway = false;
+    this.m_lucyApartmentHangAroundElapsed = 0.0;
+    this.m_lucyApartmentMissingTicks = 0;
     this.m_lucyApartmentCombatRefreshTicks = 0;
     this.m_lucyApartmentHostileRefreshTicks = 0;
     this.m_lucyApartmentNextHackNetWatchTime = 0.0;
@@ -9553,6 +9732,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_lucyApartmentCombatPresetSet = false;
     this.m_lucyApartmentHitByPlayer = false;
     this.m_lucyApartmentHostile = false;
+    this.m_lucyApartmentWalkingAway = false;
+    this.m_lucyApartmentHangAroundElapsed = 0.0;
+    this.m_lucyApartmentMissingTicks = 0;
     this.m_lucyApartmentCombatRefreshTicks = 0;
     this.m_lucyApartmentHostileRefreshTicks = 0;
     this.m_lucyApartmentNextHackNetWatchTime = 0.0;
@@ -9625,7 +9807,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.UnregisterLucyApartmentMappin();
 
     if IsDefined(fb) {
-      fb.ShowOnscreenMessage("Lucy: Stay back. This has nothing to do with you.", 5.5);
+      fb.ShowSubtitle("Lucy", "Stay back. This has nothing to do with you.", 5.5);
       fb.ShowWarningBanner("CYBERPSYCHO SIGHTING: FAILED — False Alarm", 5.5, SimpleMessageType.Negative, true);
     }
 
@@ -9645,11 +9827,36 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return this.m_lucyApartmentSpawned && !this.m_constructionSiteSpawned && this.m_revengeState == 0;
   }
 
+  private func DispatchFakePsychoWalkToSunsetMotel(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) || !npc.IsAttached() || npc.IsDead() || ScriptedPuppet.IsDefeated(npc) {
+      return false;
+    }
+    NPCPuppet.ChangeHighLevelState(npc, gamedataNPCHighLevelState.Relaxed);
+    let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
+    let spec: AIPositionSpec;
+    let worldPos: WorldPosition;
+    WorldPosition.SetVector4(worldPos, EdgerunnersConfig.BadlandsContainerPosition());
+    AIPositionSpec.SetWorldPosition(spec, worldPos);
+    moveCmd.movementTarget = spec;
+    moveCmd.movementType = moveMovementType.Run;
+    moveCmd.ignoreNavigation = false;
+    moveCmd.useStart = true;
+    moveCmd.useStop = true;
+    moveCmd.desiredDistanceFromTarget = 1.5;
+    moveCmd.finishWhenDestinationReached = true;
+    moveCmd.ignoreInCombat = true;
+    moveCmd.removeAfterCombat = false;
+    AIComponent.SendCommand(npc, moveCmd);
+    return true;
+  }
+
   private func EscalateLucyApartmentHostile(lucy: ref<NPCPuppet>, player: ref<GameObject>, vPos: Vector4, now: Float) -> Void {
     if this.m_lucyApartmentHostile || !IsDefined(lucy) || lucy.IsDead() || !IsDefined(player) {
       return;
     }
     this.m_lucyApartmentHostile = true;
+    this.m_lucyApartmentWalkingAway = false;
+    this.m_lucyApartmentHangAroundElapsed = 0.0;
     let lucyAgent: ref<AttitudeAgent> = lucy.GetAttitudeAgent();
     let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
     if IsDefined(lucyAgent) && IsDefined(playerAgent) {
@@ -9693,6 +9900,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       aliveNetWatch > 0 ? gamedataNPCHighLevelState.Combat : gamedataNPCHighLevelState.Alerted
     );
     this.m_lucyApartmentHostile = false;
+    this.m_lucyApartmentWalkingAway = false;
+    this.m_lucyApartmentHangAroundElapsed = 0.0;
+    this.m_lucyApartmentMissingTicks = 0;
     this.m_lucyApartmentHitByPlayer = false;
     this.m_lucyApartmentHostileRefreshTicks = 0;
     FTLog("[Edgerunners2076] DeescalateLucyApartment: V left leash range -> Lucy de-aggroed and will not chase.");
@@ -9803,7 +10013,26 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       if this.m_lucyApartmentSpawned {
         if qs.GetFact(EdgerunnersFacts.LucyPsychoFailed()) == 1 || qs.GetFact(EdgerunnersFacts.LucyDead()) == 1 {
+          let lucyPost: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Lucy) : null;
+          let aliveNwPost: Int32 = this.CountAliveLucyApartmentNetWatch();
+          if this.m_lucyApartmentHostile || aliveNwPost > 0 {
+            this.m_lucyApartmentHangAroundElapsed = 0.0;
+          } else if !this.m_lucyApartmentWalkingAway
+            && IsDefined(lucyPost) && lucyPost.IsAttached() && !lucyPost.IsDead() && !ScriptedPuppet.IsDefeated(lucyPost) {
+            this.m_lucyApartmentHangAroundElapsed += 0.5;
+            if this.m_lucyApartmentHangAroundElapsed >= EdgerunnersConfig.FakePsychoHangAroundSeconds() {
+              this.m_lucyApartmentWalkingAway = this.DispatchFakePsychoWalkToSunsetMotel(lucyPost);
+            }
+          }
+          if this.m_lucyApartmentWalkingAway && IsDefined(lucyPost) && !lucyPost.IsDead() {
+            if Vector4.Distance2D(vPos, lucyPost.GetWorldPosition()) > EdgerunnersConfig.FakePsychoWalkAwayDespawnRadius() {
+              this.DespawnLucyApartmentActors();
+              return false;
+            }
+            return true;
+          }
           if dist2D > EdgerunnersConfig.LucyApartmentDespawnRadius() {
+            this.m_lucyApartmentRespawnAttempts = 0;
             this.DespawnLucyApartmentActors();
             return false;
           }
@@ -9872,14 +10101,34 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return true;
     }
 
-    if dist2D > EdgerunnersConfig.LucyApartmentDespawnRadius() {
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance()));
+    let lucy: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Lucy) : null;
+    let aliveNetWatch: Int32 = this.CountAliveLucyApartmentNetWatch();
+
+    if this.m_lucyApartmentWalkingAway && IsDefined(lucy) && !lucy.IsDead() {
+      if Vector4.Distance2D(vPos, lucy.GetWorldPosition()) > EdgerunnersConfig.FakePsychoWalkAwayDespawnRadius() {
+        this.DespawnLucyApartmentActors();
+        return true;
+      }
+    } else if dist2D > EdgerunnersConfig.LucyApartmentDespawnRadius() {
+      this.m_lucyApartmentRespawnAttempts = 0;
       this.DespawnLucyApartmentActors();
       return true;
     }
 
-    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(this.GetGameInstance()));
-    let lucy: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Lucy) : null;
-    let aliveNetWatch: Int32 = this.CountAliveLucyApartmentNetWatch();
+    if IsDefined(lucy) {
+      this.m_lucyApartmentMissingTicks = 0;
+    } else if !failed && qs.GetFact(EdgerunnersFacts.LucyDead()) == 0
+      && dist2D <= EdgerunnersConfig.LucyApartmentSpawnRadius()
+      && IsDefined(castSys) && !castSys.HasPendingSpawnForRole(EdgerunnersCastRole.Lucy) {
+      this.m_lucyApartmentMissingTicks += 1;
+      if this.m_lucyApartmentMissingTicks >= 6 && this.m_lucyApartmentRespawnAttempts < 3 {
+        this.m_lucyApartmentRespawnAttempts += 1;
+        FTLog(s"[Edgerunners2076] Self-healing missing Lucy puppet (attempt \(this.m_lucyApartmentRespawnAttempts)/3, dist2D=\(dist2D)m).");
+        this.DespawnLucyApartmentActors();
+        return true;
+      }
+    }
 
     if aliveNetWatch > 0 && IsDefined(lucy) && !lucy.IsDead() {
       this.m_lucyApartmentCombatRefreshTicks += 1;
@@ -9920,6 +10169,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if !failed && distToLucy <= EdgerunnersConfig.LucyApartmentSightingEndRadius() {
         this.TriggerLucyApartmentConfrontation(lucy, vPos, stateSys, fb, aliveNetWatch > 0);
         failed = true;
+      }
+
+      if this.m_lucyApartmentHostile || aliveNetWatch > 0 {
+        this.m_lucyApartmentHangAroundElapsed = 0.0;
+      } else if failed && !this.m_lucyApartmentWalkingAway
+        && lucy.IsAttached() && !ScriptedPuppet.IsDefeated(lucy) {
+        this.m_lucyApartmentHangAroundElapsed += 0.5;
+        if this.m_lucyApartmentHangAroundElapsed >= EdgerunnersConfig.FakePsychoHangAroundSeconds() {
+          this.m_lucyApartmentWalkingAway = this.DispatchFakePsychoWalkToSunsetMotel(lucy);
+        }
       }
 
       if !this.m_lucyApartmentHostile {
@@ -10032,6 +10291,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_rebeccaAllFoodsCombatPresetSet = false;
     this.m_allFoodsRebeccaHitByPlayer = false;
     this.m_allFoodsRebeccaHostile = false;
+    this.m_allFoodsRebeccaKillHandled = false;
+    this.m_rebeccaAllFoodsWalkingAway = false;
+    this.m_rebeccaMotelShootActive = false;
+    this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyTrapPhase = 0;
+    this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyLastPity = false;
+    this.m_ozobMotelSandwichDropped = false;
+    this.m_steveStairsSpawned = false;
+    this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
+    this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
     this.m_allFoodsCombatRefreshTicks = 0;
     this.m_allFoodsRebeccaRefreshTicks = 0;
@@ -10327,6 +10597,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_rebeccaAllFoodsCombatPresetSet = false;
     this.m_allFoodsRebeccaHitByPlayer = false;
     this.m_allFoodsRebeccaHostile = false;
+    this.m_allFoodsRebeccaKillHandled = false;
+    this.m_rebeccaAllFoodsWalkingAway = false;
+    this.m_rebeccaMotelShootActive = false;
+    this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyTrapPhase = 0;
+    this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyLastPity = false;
+    this.m_ozobMotelSandwichDropped = false;
+    this.m_steveStairsSpawned = false;
+    this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
+    this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
     this.m_allFoodsCombatRefreshTicks = 0;
 
@@ -10397,7 +10678,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.UnregisterRebeccaAllFoodsMappin();
 
     if IsDefined(fb) {
-      fb.ShowOnscreenMessage("Rebecca: Who the hell are you? Do you want to get shot too?", 6.0);
+      fb.ShowSubtitle("Rebecca", "Who the hell are you? Do you want to get shot too?", 6.0);
       fb.ShowWarningBanner("CYBERPSYCHO SIGHTING: FAILED — False Alarm", 5.5, SimpleMessageType.Negative, true);
     }
 
@@ -10422,6 +10703,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
     this.m_allFoodsRebeccaHostile = true;
+    this.m_rebeccaAllFoodsWalkingAway = false;
+    this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
     let rebAgent: ref<AttitudeAgent> = rebecca.GetAttitudeAgent();
     let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
     if IsDefined(rebAgent) && IsDefined(playerAgent) {
@@ -10464,6 +10747,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       aliveMaelstrom > 0 ? gamedataNPCHighLevelState.Combat : gamedataNPCHighLevelState.Alerted
     );
     this.m_allFoodsRebeccaHostile = false;
+    this.m_rebeccaAllFoodsWalkingAway = false;
+    this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
+    this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaHitByPlayer = false;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
     this.m_allFoodsRebeccaRefreshTicks = 0;
@@ -10494,41 +10780,52 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) || !IsDefined(stateSys) {
       return;
     }
-    if qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) == 1 {
+    if this.m_allFoodsRebeccaKillHandled
+      || qs.GetFact(EdgerunnersFacts.ReginaLucyWarnStarted()) == 1
+      || qs.GetFact(EdgerunnersFacts.ReginaLucyWarnSent()) == 1 {
       return;
     }
+    this.m_allFoodsRebeccaKillHandled = true;
 
+    let wasPsychoDone: Bool = qs.GetFact(EdgerunnersFacts.RebeccaPsychoDone()) == 1;
     stateSys.RecordRebeccaDeath();
     this.UnregisterRebeccaAllFoodsMappin();
 
-    // Explicitly deactivate the false-alarm reply BEFORE latching RebeccaPsychoDone = 1.
-    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
-    if IsDefined(jm) {
-      this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply/reply_regina_rebecca_not_psycho", "gameJournalPhoneChoiceEntry");
-      this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply", "gameJournalPhoneChoiceGroup");
-    }
-
-    if qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 0 {
-      stateSys.RecordRebeccaPsychoFailed();
-    }
-    stateSys.RecordRebeccaPsychoDone();
-
-    if killedByPlayer || this.m_allFoodsRebeccaHitByPlayer {
-      let player: ref<GameObject> = this.GetLocalPlayer();
-      let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
-      if IsDefined(player) && IsDefined(ts) {
-        ts.GiveItem(player, MarketSystem.Money(), 2000);
+    if !wasPsychoDone {
+      // Explicitly deactivate the false-alarm reply BEFORE latching RebeccaPsychoDone = 1.
+      let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+      if IsDefined(jm) {
+        this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply/reply_regina_rebecca_not_psycho", "gameJournalPhoneChoiceEntry");
+        this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_rebecca_allfoods/ch_regina_allfoods_reply", "gameJournalPhoneChoiceGroup");
       }
-      this.SendNativePhoneSms(
-        "contacts/regina_jones",
-        "contacts/regina_jones/edgerunners_rebecca_allfoods",
-        "contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_killed"
-      );
+      if qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 0 {
+        stateSys.RecordRebeccaPsychoFailed();
+      }
+      stateSys.RecordRebeccaPsychoDone();
+    }
+
+    let playerCaused: Bool = killedByPlayer
+      || this.m_allFoodsRebeccaHitByPlayer
+      || this.m_rebeccaAllFoodsWalkingAway
+      || this.CountAliveAllFoodsMaelstrom() == 0;
+    if playerCaused {
+      if !wasPsychoDone {
+        let player: ref<GameObject> = this.GetLocalPlayer();
+        let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+        if IsDefined(player) && IsDefined(ts) {
+          ts.GiveItem(player, MarketSystem.Money(), 2000);
+        }
+        this.SendNativePhoneSms(
+          "contacts/regina_jones",
+          "contacts/regina_jones/edgerunners_rebecca_allfoods",
+          "contacts/regina_jones/edgerunners_rebecca_allfoods/msg_regina_allfoods_killed"
+        );
+      }
       if qs.GetFact(EdgerunnersFacts.LucyDead()) == 0 {
         stateSys.StartReginaLucyWarningCountdown();
-        FTLog("[Edgerunners2076] OnAllFoodsRebeccaKilled: player killed Rebecca -> paid 2000eb, sent Regina killed SMS, armed 60s Lucy warning.");
+        FTLog(s"[Edgerunners2076] OnAllFoodsRebeccaKilled: player killed Rebecca (wasPsychoDone=\(wasPsychoDone), walkingAway=\(this.m_rebeccaAllFoodsWalkingAway)) -> armed 60s Regina angry-Lucy warning.");
       } else {
-        FTLog("[Edgerunners2076] OnAllFoodsRebeccaKilled: player killed Rebecca -> paid 2000eb, sent Regina killed SMS (Lucy already dead -> NO warning / NO car chase).");
+        FTLog(s"[Edgerunners2076] OnAllFoodsRebeccaKilled: player killed Rebecca (wasPsychoDone=\(wasPsychoDone), Lucy already dead -> NO warning / NO car chase).");
       }
     }
 
@@ -10536,14 +10833,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.EnsureMonitorRunning();
   }
 
-  public func TriggerReginaLucyWarningSmsNow() -> Void {
+  public func TriggerReginaLucyWarningSmsNow() -> Bool {
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
     if !IsDefined(qs) || !IsDefined(stateSys)
       || qs.GetFact(EdgerunnersFacts.ReginaLucyWarnSent()) == 1
       || qs.GetFact(EdgerunnersFacts.LucyDead()) == 1 {
-      return;
+      return true;
     }
     if this.SendNativePhoneSms(
       "contacts/regina_jones",
@@ -10558,7 +10855,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       this.RefreshWorldProgressionWatches();
       FTLog("[Edgerunners2076] TriggerReginaLucyWarningSmsNow: delivered Regina 60s Lucy warning SMS & armed Revenge Ambush grace cooldown.");
+      return true;
     }
+    return false;
   }
 
   public func OnReginaRebeccaSmsReplySelected() -> Void {
@@ -10600,7 +10899,30 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       if this.m_rebeccaAllFoodsSpawned {
         if qs.GetFact(EdgerunnersFacts.RebeccaPsychoFailed()) == 1 || qs.GetFact(EdgerunnersFacts.RebeccaDead()) == 1 {
+          let rebPost: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
+          let aliveMaelPost: Int32 = this.CountAliveAllFoodsMaelstrom();
+          if this.m_allFoodsRebeccaHitByPlayer && !this.m_allFoodsRebeccaHostile
+            && IsDefined(rebPost) && rebPost.IsAttached() && !rebPost.IsDead() && !ScriptedPuppet.IsDefeated(rebPost) {
+            this.EscalateAllFoodsRebeccaHostile(rebPost, player, vPos);
+          }
+          if this.m_allFoodsRebeccaHostile || aliveMaelPost > 0 {
+            this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
+          } else if !this.m_rebeccaAllFoodsWalkingAway
+            && IsDefined(rebPost) && rebPost.IsAttached() && !rebPost.IsDead() && !ScriptedPuppet.IsDefeated(rebPost) {
+            this.m_rebeccaAllFoodsHangAroundElapsed += 0.5;
+            if this.m_rebeccaAllFoodsHangAroundElapsed >= EdgerunnersConfig.FakePsychoHangAroundSeconds() {
+              this.m_rebeccaAllFoodsWalkingAway = this.DispatchFakePsychoWalkToSunsetMotel(rebPost);
+            }
+          }
+          if this.m_rebeccaAllFoodsWalkingAway && IsDefined(rebPost) && !rebPost.IsDead() {
+            if Vector4.Distance2D(vPos, rebPost.GetWorldPosition()) > EdgerunnersConfig.FakePsychoWalkAwayDespawnRadius() {
+              this.DespawnRebeccaAllFoodsActors();
+              return false;
+            }
+            return true;
+          }
           if dist2D > EdgerunnersConfig.AllFoodsDespawnRadius() {
+            this.m_rebeccaAllFoodsRespawnAttempts = 0;
             this.DespawnRebeccaAllFoodsActors();
             return false;
           }
@@ -10649,13 +10971,33 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return true;
     }
 
-    if dist2D > EdgerunnersConfig.AllFoodsDespawnRadius() {
+    let rebecca: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
+    let aliveMaelstrom: Int32 = this.CountAliveAllFoodsMaelstrom();
+
+    if this.m_rebeccaAllFoodsWalkingAway && IsDefined(rebecca) && !rebecca.IsDead() {
+      if Vector4.Distance2D(vPos, rebecca.GetWorldPosition()) > EdgerunnersConfig.FakePsychoWalkAwayDespawnRadius() {
+        this.DespawnRebeccaAllFoodsActors();
+        return true;
+      }
+    } else if dist2D > EdgerunnersConfig.AllFoodsDespawnRadius() {
+      this.m_rebeccaAllFoodsRespawnAttempts = 0;
       this.DespawnRebeccaAllFoodsActors();
       return true;
     }
 
-    let rebecca: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
-    let aliveMaelstrom: Int32 = this.CountAliveAllFoodsMaelstrom();
+    if IsDefined(rebecca) {
+      this.m_rebeccaAllFoodsMissingTicks = 0;
+    } else if !failed && qs.GetFact(EdgerunnersFacts.RebeccaDead()) == 0
+      && dist2D <= EdgerunnersConfig.AllFoodsSpawnRadius()
+      && IsDefined(castSys) && !castSys.HasPendingSpawnForRole(EdgerunnersCastRole.Rebecca) {
+      this.m_rebeccaAllFoodsMissingTicks += 1;
+      if this.m_rebeccaAllFoodsMissingTicks >= 6 && this.m_rebeccaAllFoodsRespawnAttempts < 3 {
+        this.m_rebeccaAllFoodsRespawnAttempts += 1;
+        FTLog(s"[Edgerunners2076] Self-healing missing Rebecca puppet (attempt \(this.m_rebeccaAllFoodsRespawnAttempts)/3, dist2D=\(dist2D)m).");
+        this.DespawnRebeccaAllFoodsActors();
+        return true;
+      }
+    }
 
     if aliveMaelstrom > 0 && IsDefined(rebecca) && !rebecca.IsDead() {
       this.m_allFoodsCombatRefreshTicks += 1;
@@ -10702,9 +11044,19 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         failed = true;
       }
 
+      if this.m_allFoodsRebeccaHostile || aliveMaelstrom > 0 {
+        this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
+      } else if failed && !this.m_rebeccaAllFoodsWalkingAway
+        && rebecca.IsAttached() && !ScriptedPuppet.IsDefeated(rebecca) {
+        this.m_rebeccaAllFoodsHangAroundElapsed += 0.5;
+        if this.m_rebeccaAllFoodsHangAroundElapsed >= EdgerunnersConfig.FakePsychoHangAroundSeconds() {
+          this.m_rebeccaAllFoodsWalkingAway = this.DispatchFakePsychoWalkToSunsetMotel(rebecca);
+        }
+      }
+
       if failed && !this.m_allFoodsRebeccaHostile {
         if distToReb <= EdgerunnersConfig.AllFoodsAggroRadius() {
-          if aliveMaelstrom == 0 {
+          if aliveMaelstrom == 0 && !this.m_rebeccaAllFoodsWalkingAway {
             NPCPuppet.ChangeHighLevelState(rebecca, gamedataNPCHighLevelState.Alerted);
           }
           this.m_allFoodsRebeccaAlertElapsed += 0.5;
@@ -10766,7 +11118,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if this.m_spikedBdKnockoutActive
       || this.m_badlandsWave != 0
       || this.m_corpoPlazaActive
-      || this.m_constructionSiteSpawned {
+      || this.m_constructionSiteSpawned
+      || this.m_lucyApartmentSpawned {
       return false;
     }
     return true;
@@ -14360,6 +14713,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(ent) {
       return;
     }
+    let resetEvt: ref<gameTransformAnimationResetEvent> = new gameTransformAnimationResetEvent();
+    resetEvt.animationName = n"fall";
+    ent.QueueEvent(resetEvt);
     let playEvt: ref<gameTransformAnimationPlayEvent> = new gameTransformAnimationPlayEvent();
     playEvt.animationName = n"fall";
     playEvt.timeScale = 1.0;
@@ -14368,7 +14724,55 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     playEvt.useEntitySetup = false;
     ent.QueueEvent(playEvt);
     this.m_motelSandwichDropped = true;
-    FTLog("[Edgerunners2076] TriggerSunsetMotelSandwichFall: queued native 'fall' animation on #edgerunners_ozob_sandwich.");
+    FTLog("[Edgerunners2076] TriggerSunsetMotelSandwichFall: queued native reset + 'fall' animation on #edgerunners_ozob_sandwich.");
+  }
+
+  private func ResolveApartmentSandwichEntity(aptIdx: Int32) -> ref<Entity> {
+    let gi: GameInstance = this.GetGameInstance();
+    let emptyNames: array<CName>;
+    let entRef: EntityReference = CreateEntityReference(EdgerunnersConfig.OzobApartmentSandwichNodeRef(aptIdx), emptyNames);
+    let globalRef: GlobalNodeRef = ResolveNodeRef(entRef.reference, Cast<GlobalNodeRef>(GlobalNodeID.GetRoot()));
+    if !GlobalNodeRef.IsDefined(globalRef) {
+      return null;
+    }
+    return GameInstance.FindEntityByID(gi, Cast<EntityID>(globalRef));
+  }
+
+  private func SetApartmentSandwichVisible(aptIdx: Int32, visible: Bool) -> Void {
+    let ent: ref<Entity> = this.ResolveApartmentSandwichEntity(aptIdx);
+    if !IsDefined(ent) {
+      return;
+    }
+    let c1: ref<IComponent> = ent.FindComponentByName(n"sandwich1");
+    if IsDefined(c1) { c1.Toggle(visible); }
+    let c2: ref<IComponent> = ent.FindComponentByName(n"sandwich2");
+    if IsDefined(c2) { c2.Toggle(visible); }
+    let c3: ref<IComponent> = ent.FindComponentByName(n"sandwich3");
+    if IsDefined(c3) { c3.Toggle(visible); }
+    if !visible {
+      let resetEvt: ref<gameTransformAnimationResetEvent> = new gameTransformAnimationResetEvent();
+      resetEvt.animationName = n"fall";
+      ent.QueueEvent(resetEvt);
+    }
+  }
+
+  public func TriggerApartmentSandwichFall(aptIdx: Int32) -> Void {
+    let ent: ref<Entity> = this.ResolveApartmentSandwichEntity(aptIdx);
+    if !IsDefined(ent) {
+      return;
+    }
+    this.SetApartmentSandwichVisible(aptIdx, true);
+    let resetEvt: ref<gameTransformAnimationResetEvent> = new gameTransformAnimationResetEvent();
+    resetEvt.animationName = n"fall";
+    ent.QueueEvent(resetEvt);
+    let playEvt: ref<gameTransformAnimationPlayEvent> = new gameTransformAnimationPlayEvent();
+    playEvt.animationName = n"fall";
+    playEvt.timeScale = 1.0;
+    playEvt.looping = false;
+    playEvt.timesPlayed = 1u;
+    playEvt.useEntitySetup = false;
+    ent.QueueEvent(playEvt);
+    FTLog(s"[Edgerunners2076] TriggerApartmentSandwichFall: enabled sandwich1..3 & queued reset+'fall' on aptIdx=\(aptIdx).");
   }
 
   private const func IsCorpoPlazaComplete(qs: ref<QuestsSystem>) -> Bool {
@@ -15938,6 +16342,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(existing) && !existing.IsDead() && !ScriptedPuppet.IsDefeated(existing)
       && Vector4.Distance2D(existing.GetWorldPosition(), motelAnchor) <= 65.0 {
       NPCPuppet.ChangeHighLevelState(existing, gamedataNPCHighLevelState.Relaxed);
+      if Equals(role, EdgerunnersCastRole.Lucy) {
+        castSys.ApplyLucyAppearanceAndJacket(existing);
+      }
       return;
     }
     castSys.SpawnCastMemberAt(role, slotPos, facePos, false, true);
@@ -15962,9 +16369,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if qs.GetFact(EdgerunnersFacts.OzobDead()) == 0
       && qs.GetFact(n"mq025_ozob_exploded") == 0
       && qs.GetFact(EdgerunnersFacts.OzobHangoutStage()) != 3 {
-      let ozobPos: Vector4 = EdgerunnersConfig.SunsetMotelOzobPosition();
+      let ozobPos: Vector4 = EdgerunnersConfig.SunsetMotelOzobWallPosition();
       ozobPos.Z = this.ProbeGroundZ(ozobPos.X, ozobPos.Y, ozobPos.Z);
-      this.SpawnOrAdoptReunionMember(castSys, EdgerunnersCastRole.Ozob, ozobPos, panamPos);
+      this.SpawnOrAdoptReunionMember(castSys, EdgerunnersCastRole.Ozob, ozobPos, centerFace);
+      this.m_ozobMotelSandwichDropped = false;
+      let dsOzob: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(dsOzob) {
+        dsOzob.DelayCallback(EdgerunnersOzobMotelEatSetupCallback.Create(this), 0.5, false);
+      }
     }
 
     // Surviving Edgerunners crew (each checked independently — zero resurrections).
@@ -15979,6 +16391,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     if !stateSys.IsRebeccaDead() {
       this.SpawnOrAdoptReunionMember(castSys, EdgerunnersCastRole.Rebecca, this.GetReunionCrewSlotPosition(EdgerunnersCastRole.Rebecca), panamPos);
+    }
+    // Saved & living Kiwi on Sunset Motel 2nd-floor balcony (RAW Z — never ground-probe).
+    if qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 1 && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0 {
+      this.SpawnOrAdoptReunionMember(
+        castSys,
+        EdgerunnersCastRole.Kiwi,
+        EdgerunnersConfig.SunsetMotelKiwiBalconyPosition(),
+        EdgerunnersConfig.SunsetMotelKiwiBalconyLookTarget()
+      );
     }
 
     // Parked intact getaway SUV if not destroyed.
@@ -16000,11 +16421,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     ArrayPush(roles, EdgerunnersCastRole.Lucy);
     ArrayPush(roles, EdgerunnersCastRole.David);
     ArrayPush(roles, EdgerunnersCastRole.Rebecca);
+    ArrayPush(roles, EdgerunnersCastRole.Kiwi);
     let i: Int32 = 0;
     while i < ArraySize(roles) {
       this.DespawnLivingTransitRole(castSys, roles[i]);
       i += 1;
     }
+    this.ClearScrollableDialogHub(207610);
+    this.ClearScrollableDialogHub(207611);
+    this.ClearScrollableDialogHub(207612);
+    this.CancelMotelRomanceTrapTimers();
     this.CleanupSunsetMotelReunion();
     FTLog("[Edgerunners2076] DespawnSunsetMotelReunionOnLeave: despawned living reunion actors & parked SUV on leave (>125m).");
   }
@@ -16013,13 +16439,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(qs) || !IsDefined(stateSys) || !IsDefined(castSys) {
       return false;
     }
-    let reunionEligible: Bool = this.IsCorpoPlazaComplete(qs)
-      && qs.GetFact(EdgerunnersFacts.CrewArrivedMotel()) == 1
+    let postCorpoReady: Bool = this.IsCorpoPlazaComplete(qs)
       && !this.m_corpoPlazaActive
       && this.m_badlandsWave == 0
       && this.m_getawaySuvState == 0;
-    if !reunionEligible {
+    if !postCorpoReady {
       return false;
+    }
+    if qs.GetFact(EdgerunnersFacts.CrewArrivedMotel()) == 0 {
+      qs.SetFact(EdgerunnersFacts.CrewArrivedMotel(), 1);
     }
 
     let distMotel: Float = Vector4.Distance2D(vPos, EdgerunnersConfig.BadlandsSpawnPosition());
@@ -16036,10 +16464,568 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.OnReunionSuvDestroyed();
     }
 
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
+    this.TickSunsetMotelRomanceTraps(vPos, player, qs, stateSys, castSys, fb);
+
+    // Belt-and-braces proximity + velocity bump fallback for wall-leaning Ozob eating his half-eaten sandwich.
+    if !this.m_ozobMotelSandwichDropped {
+      let ozobEat: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+      let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+      if IsDefined(ozobEat) && ozobEat.IsAttached() && !ozobEat.IsDead() && IsDefined(playerPuppet) {
+        let oPos: Vector4 = ozobEat.GetWorldPosition();
+        let d2: Float = Vector4.Distance2D(vPos, oPos);
+        let dz: Float = AbsF(vPos.Z - oPos.Z);
+        let pVel: Vector4 = playerPuppet.GetVelocity();
+        if d2 <= 1.05 && dz <= 1.5 && Vector4.Length2D(pVel) >= 1.2 {
+          this.OnOzobMotelBumped(ozobEat);
+        }
+      }
+    }
+
     if distMotel > EdgerunnersConfig.SunsetMotelReunionDespawnRadius() {
       this.DespawnSunsetMotelReunionOnLeave(castSys);
     }
     return true;
+  }
+
+  // ===========================================================================
+  // Post-Smasher Sunset Motel Romance Traps (Hubs 207610 / 207611 / 207612)
+  // & Lucy David's Jacket Transmog/Inventory Theft
+  // ===========================================================================
+
+  private func CancelMotelRomanceTrapTimers() -> Void {
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      if this.m_rebeccaMotelShootDelayID != GetInvalidDelayID() {
+        ds.CancelCallback(this.m_rebeccaMotelShootDelayID);
+      }
+      if this.m_kiwiBalconyTrapDelayID != GetInvalidDelayID() {
+        ds.CancelCallback(this.m_kiwiBalconyTrapDelayID);
+      }
+    }
+    this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
+    this.m_rebeccaMotelShootActive = false;
+    this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_kiwiBalconyTrapPhase = 0;
+  }
+
+  private func TickSunsetMotelRomanceTraps(
+    vPos: Vector4,
+    player: ref<GameObject>,
+    qs: ref<QuestsSystem>,
+    stateSys: ref<EdgerunnersStateSystem>,
+    castSys: ref<EdgerunnersCastSystem>,
+    fb: ref<EdgerunnersFeedbackSystem>
+  ) -> Void {
+    if !IsDefined(player) || !IsDefined(qs) || !IsDefined(stateSys) || !IsDefined(castSys) {
+      return;
+    }
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let inCombat: Bool = IsDefined(playerPuppet) && playerPuppet.IsInCombat();
+    let inHighTier: Bool = IsDefined(playerPuppet) && PlayerPuppet.GetSceneTier(playerPuppet) >= 3;
+    let busy: Bool = inCombat || inHighTier || this.m_rebeccaMotelShootActive || this.m_kiwiBalconyTrapPhase != 0;
+    if busy {
+      this.ClearScrollableDialogHub(207610);
+      this.ClearScrollableDialogHub(207611);
+      this.ClearScrollableDialogHub(207612);
+      return;
+    }
+
+    let reb: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca);
+    let kiwi: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
+    let lucy: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Lucy);
+
+    let bestHub: Int32 = 0;
+    let bestDist: Float = 2.6;
+
+    if IsDefined(reb) && reb.IsAttached() && !reb.IsDead() && !ScriptedPuppet.IsDefeated(reb) {
+      let rp: Vector4 = reb.GetWorldPosition();
+      let dR: Float = Vector4.Distance2D(vPos, rp);
+      if dR < bestDist && AbsF(vPos.Z - rp.Z) <= 2.2 {
+        bestDist = dR;
+        bestHub = 207610;
+      }
+    }
+    if IsDefined(kiwi) && kiwi.IsAttached() && !kiwi.IsDead() && !ScriptedPuppet.IsDefeated(kiwi)
+      && qs.GetFact(EdgerunnersFacts.KiwiBalconyTrapDone()) == 0 {
+      let kp: Vector4 = kiwi.GetWorldPosition();
+      let dK: Float = Vector4.Distance2D(vPos, kp);
+      if dK < bestDist && AbsF(vPos.Z - kp.Z) <= 2.2 {
+        bestDist = dK;
+        bestHub = 207611;
+      }
+    }
+    if IsDefined(lucy) && lucy.IsAttached() && !lucy.IsDead() && !ScriptedPuppet.IsDefeated(lucy)
+      && qs.GetFact(EdgerunnersFacts.LucyMotelRejected()) == 0 {
+      let lp: Vector4 = lucy.GetWorldPosition();
+      let dL: Float = Vector4.Distance2D(vPos, lp);
+      if dL < bestDist && AbsF(vPos.Z - lp.Z) <= 2.2 {
+        bestDist = dL;
+        bestHub = 207612;
+      }
+    }
+
+    if bestHub != 207610 { this.ClearScrollableDialogHub(207610); }
+    if bestHub != 207611 { this.ClearScrollableDialogHub(207611); }
+    if bestHub != 207612 { this.ClearScrollableDialogHub(207612); }
+
+    if bestHub == 207610 && !this.IsCustomDialogLiveOnBlackboard(207610) {
+      let cR: ListChoiceData;
+      cR.inputActionName = n"None";
+      cR.localizedName = "Wanna head to Room 102 with me?";
+      let choicesR: array<ListChoiceData>;
+      ArrayPush(choicesR, cR);
+      this.ShowScrollableDialogHub(207610, "Rebecca", choicesR, 0);
+    } else if bestHub == 207611 && !this.IsCustomDialogLiveOnBlackboard(207611) {
+      let cK: ListChoiceData;
+      cK.inputActionName = n"None";
+      cK.localizedName = "Wanna head to Room 102 with me?";
+      let choicesK: array<ListChoiceData>;
+      ArrayPush(choicesK, cK);
+      this.ShowScrollableDialogHub(207611, "Kiwi", choicesK, 0);
+    } else if bestHub == 207612 && !this.IsCustomDialogLiveOnBlackboard(207612) {
+      let cL: ListChoiceData;
+      cL.inputActionName = n"None";
+      cL.localizedName = "Wanna head to Room 102 with me?";
+      let choicesL: array<ListChoiceData>;
+      ArrayPush(choicesL, cL);
+      this.ShowScrollableDialogHub(207612, "Lucy", choicesL, 0);
+    }
+  }
+
+  private func HandleRebeccaMotelRomanceChoice(selIdx: Int32) -> Void {
+    if selIdx != 0 || this.m_rebeccaMotelShootActive {
+      return;
+    }
+    this.ClearScrollableDialogHub(207610);
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let reb: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
+    if !IsDefined(reb) || reb.IsDead() || !IsDefined(player) {
+      return;
+    }
+    this.m_rebeccaMotelShootActive = true;
+    if IsDefined(fb) {
+      fb.ShowSubtitle("Rebecca", "...Are you fucking kidding me?", 2.0);
+    }
+
+    // Force Guts draw + Alerted stance + aim directly at V.
+    NPCPuppet.ChangeHighLevelState(reb, gamedataNPCHighLevelState.Alerted);
+    castSys.EquipRebeccaGutsShotgun(reb);
+    let aiComp: ref<AIHumanComponent> = reb.GetAIControllerComponent();
+    if IsDefined(aiComp) {
+      let eqCmd: ref<AIEquipCommand> = new AIEquipCommand();
+      eqCmd.slotId = t"AttachmentSlots.WeaponRight";
+      eqCmd.itemId = t"Items.Preset_Carnage_Edgerunners";
+      eqCmd.failIfItemNotFound = false;
+      aiComp.SendCommand(eqCmd);
+
+      let emptyNames: array<CName>;
+      let aimCmd: ref<AIAimAtTargetCommand> = new AIAimAtTargetCommand();
+      aimCmd.targetOverridePuppetRef = CreateEntityReference("#player", emptyNames);
+      aimCmd.duration = 1.5;
+      aiComp.SendCommand(aimCmd);
+    }
+
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if IsDefined(ds) {
+      this.m_rebeccaMotelShootDelayID = ds.DelayCallback(
+        EdgerunnersRebeccaMotelShootCallback.Create(this),
+        0.55,
+        false
+      );
+    }
+  }
+
+  public func OnRebeccaMotelShootTick() -> Void {
+    this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
+    if !this.m_rebeccaMotelShootActive {
+      return;
+    }
+    this.m_rebeccaMotelShootActive = false;
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let reb: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
+    if !IsDefined(player) || !IsDefined(fb) {
+      return;
+    }
+    if IsDefined(reb) && !reb.IsDead() {
+      let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+      if IsDefined(ts) {
+        let wpnObj: ref<WeaponObject> = ts.GetItemInSlot(reb, t"AttachmentSlots.WeaponRight") as WeaponObject;
+        if IsDefined(wpnObj) {
+          WeaponObject.TriggerWeaponEffects(wpnObj, gamedataFxAction.Shoot);
+        }
+      }
+    }
+    fb.TriggerRebeccaShotgunFlatline(player);
+  }
+
+  private func HandleKiwiBalconyRomanceChoice(selIdx: Int32) -> Void {
+    if selIdx != 0 || this.m_kiwiBalconyTrapPhase != 0 {
+      return;
+    }
+    this.ClearScrollableDialogHub(207611);
+    this.m_kiwiBalconyTrapPhase = 1;
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
+        EdgerunnersKiwiBalconyTrapCallback.Create(this, 1),
+        2.0,
+        false
+      );
+    }
+  }
+
+  public func OnKiwiBalconyTrapStep(step: Int32) -> Void {
+    this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if !IsDefined(qs) || !IsDefined(castSys) || !IsDefined(fb) || !IsDefined(player) {
+      this.m_kiwiBalconyTrapPhase = 0;
+      return;
+    }
+
+    if step == 1 {
+      if this.m_kiwiBalconyTrapPhase != 1 {
+        return;
+      }
+      let kiwi1: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
+      if !IsDefined(kiwi1) || kiwi1.IsDead() {
+        this.m_kiwiBalconyTrapPhase = 0;
+        return;
+      }
+      fb.ShowSubtitle("Kiwi", "Sure, room 102.", 3.5);
+      this.m_kiwiBalconyTrapPhase = 2;
+      if IsDefined(ds) {
+        this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
+          EdgerunnersKiwiBalconyTrapCallback.Create(this, 2),
+          0.25,
+          false
+        );
+      }
+      return;
+    }
+
+    if step == 2 {
+      if this.m_kiwiBalconyTrapPhase != 2 {
+        return;
+      }
+      let kiwi2: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
+      let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+      if !IsDefined(kiwi2) || kiwi2.IsDead() || (IsDefined(playerPuppet) && playerPuppet.IsInCombat()) {
+        this.m_kiwiBalconyTrapPhase = 0;
+        return;
+      }
+      let vPos: Vector4 = player.GetWorldPosition();
+      let kPos: Vector4 = kiwi2.GetWorldPosition();
+      let dist2D: Float = Vector4.Distance2D(vPos, kPos);
+      if dist2D > 45.0 {
+        this.m_kiwiBalconyTrapPhase = 0;
+        return;
+      }
+      let camSys: ref<CameraSystem> = GameInstance.GetCameraSystem(gi);
+      let camFwd: Vector4 = IsDefined(camSys) ? camSys.GetActiveCameraForward() : player.GetWorldForward();
+      let toKiwi: Vector4 = kPos - vPos;
+      let dot: Float = Vector4.Dot2D(Vector4.Normalize2D(camFwd), Vector4.Normalize2D(toKiwi));
+      let turnedAway: Bool = dot < -0.17;
+      let walkedAway: Bool = dist2D > 10.0 && dist2D <= 45.0;
+      if !turnedAway && !walkedAway {
+        if IsDefined(ds) {
+          this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
+            EdgerunnersKiwiBalconyTrapCallback.Create(this, 2),
+            0.25,
+            false
+          );
+        }
+        return;
+      }
+
+      // Resolve real-time NetWatch Netdriver buy price BEFORE teleport while Kiwi is alive on balcony (NO level limit).
+      this.m_kiwiBalconyTrapPhase = 3;
+      let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+      let mult: Float = qs.GetFact(n"kab_05_bribe_accepted") >= 1 ? 0.8 : 1.0;
+      let cost: Int32 = 0;
+      if IsDefined(ts) {
+        let deckTdbid: TweakDBID = t"Items.AdvancedNetwatchNetdriverMKLegendary";
+        ts.GiveItem(kiwi2, ItemID.FromTDBID(deckTdbid), 1);
+        let liveDeck: wref<gameItemData> = ts.GetItemDataByTDBID(kiwi2, deckTdbid);
+        if IsDefined(liveDeck) {
+          cost = RPGManager.CalculateBuyPrice(gi, kiwi2, liveDeck.GetID(), mult);
+        }
+        ts.RemoveItemByTDBID(kiwi2, deckTdbid, 99, true);
+      }
+      if cost <= 0 {
+        cost = Cast<Int32>(EdgerunnersConfig.KiwiNetdriverFallbackBasePrice() * mult);
+      }
+
+      let eddies: Int32 = IsDefined(ts) ? ts.GetItemQuantity(player, MarketSystem.Money()) : 0;
+      if cost > (eddies / 2) {
+        if IsDefined(ts) {
+          ts.GiveItem(player, MarketSystem.Money(), 10);
+        }
+        qs.SetFact(EdgerunnersFacts.KiwiNetdriverPity(), 1);
+        qs.SetFact(EdgerunnersFacts.KiwiNetdriverDelta(), 10);
+        this.m_kiwiBalconyLastPity = true;
+      } else {
+        if IsDefined(ts) && cost > 0 {
+          ts.RemoveItem(player, MarketSystem.Money(), cost);
+        }
+        qs.SetFact(EdgerunnersFacts.KiwiNetdriverPity(), 0);
+        qs.SetFact(EdgerunnersFacts.KiwiNetdriverDelta(), cost);
+        this.m_kiwiBalconyLastPity = false;
+      }
+
+      fb.StartSystemCollapseKnockoutEffects();
+      if IsDefined(ds) {
+        this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
+          EdgerunnersKiwiBalconyTrapCallback.Create(this, 3),
+          2.0,
+          false
+        );
+      }
+      FTLog(s"[Edgerunners2076] Kiwi balcony System Collapse triggered (cost=\(cost), eddies=\(eddies), pity=\(this.m_kiwiBalconyLastPity)).");
+      return;
+    }
+
+    if step == 3 {
+      castSys.TeleportToVikClinic();
+      fb.ClearSpikedBdKnockoutEffects();
+      qs.SetFact(EdgerunnersFacts.KiwiBalconyTrapDone(), 1);
+      if IsDefined(ds) {
+        this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
+          EdgerunnersKiwiBalconyTrapCallback.Create(this, 4),
+          1.5,
+          false
+        );
+      }
+      return;
+    }
+
+    if step == 4 {
+      this.m_kiwiBalconyTrapPhase = 0;
+      let isPity: Bool = qs.GetFact(EdgerunnersFacts.KiwiNetdriverPity()) >= 1;
+      let msgPath: String = isPity
+        ? "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_room102_pity"
+        : "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_room102_charged";
+      this.SendNativePhoneSms("contacts/edgerunners_kiwi", "contacts/edgerunners_kiwi/kiwi_thread", msgPath);
+      FTLog(s"[Edgerunners2076] Kiwi balcony Room 102 SMS sent (pity=\(isPity), delta=\(qs.GetFact(EdgerunnersFacts.KiwiNetdriverDelta()))).");
+    }
+  }
+
+  private func PlayerHasDavidJacket(gi: GameInstance, player: ref<GameObject>) -> Bool {
+    if !IsDefined(player) {
+      return false;
+    }
+    let jacketTdbid: TweakDBID = t"Items.MQ049_martinez_jacket";
+    let eqSys: ref<EquipmentSystem> = EquipmentSystem.GetInstance(player);
+    if IsDefined(eqSys) {
+      let equipped: ItemID = eqSys.GetItemInEquipSlot(player, gamedataEquipmentArea.OuterChest, 0);
+      if ItemID.IsValid(equipped) && ItemID.GetTDBID(equipped) == jacketTdbid {
+        return true;
+      }
+      let activeVis: ItemID = eqSys.GetActiveVisualItem(player, gamedataEquipmentArea.OuterChest);
+      if ItemID.IsValid(activeVis) && ItemID.GetTDBID(activeVis) == jacketTdbid {
+        return true;
+      }
+    }
+    let ws: ref<WardrobeSystem> = GameInstance.GetWardrobeSystem(gi);
+    if IsDefined(ws) {
+      let sets: array<ref<ClothingSet>> = ws.GetClothingSets();
+      let s: Int32 = 0;
+      while s < ArraySize(sets) {
+        let cs: ref<ClothingSet> = sets[s];
+        if IsDefined(cs) {
+          let j: Int32 = 0;
+          while j < ArraySize(cs.clothingList) {
+            if ItemID.IsValid(cs.clothingList[j].visualItem)
+              && ItemID.GetTDBID(cs.clothingList[j].visualItem) == jacketTdbid {
+              return true;
+            }
+            j += 1;
+          }
+        }
+        s += 1;
+      }
+    }
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if IsDefined(ts) {
+      let inv: array<wref<gameItemData>>;
+      ts.GetItemList(player, inv);
+      let i: Int32 = 0;
+      while i < ArraySize(inv) {
+        if IsDefined(inv[i]) && ItemID.GetTDBID(inv[i].GetID()) == jacketTdbid {
+          return true;
+        }
+        i += 1;
+      }
+    }
+    return false;
+  }
+
+  private func StripDavidJacketFromPlayer(gi: GameInstance, player: ref<GameObject>) -> Void {
+    if !IsDefined(player) {
+      return;
+    }
+    let jacketTdbid: TweakDBID = t"Items.MQ049_martinez_jacket";
+    let eqSys: ref<EquipmentSystem> = EquipmentSystem.GetInstance(player);
+    if IsDefined(eqSys) {
+      let equipped: ItemID = eqSys.GetItemInEquipSlot(player, gamedataEquipmentArea.OuterChest, 0);
+      if ItemID.IsValid(equipped) && ItemID.GetTDBID(equipped) == jacketTdbid {
+        EquipmentSystem.RequestUnequipItem(player, gamedataEquipmentArea.OuterChest, 0);
+      }
+      let activeVis: ItemID = eqSys.GetActiveVisualItem(player, gamedataEquipmentArea.OuterChest);
+      if ItemID.IsValid(activeVis) && ItemID.GetTDBID(activeVis) == jacketTdbid {
+        let unVisReq: ref<UnequipVisualsRequest> = new UnequipVisualsRequest();
+        unVisReq.owner = player;
+        unVisReq.area = gamedataEquipmentArea.OuterChest;
+        unVisReq.removeItem = false;
+        eqSys.QueueRequest(unVisReq);
+      }
+    }
+
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if IsDefined(ts) {
+      let inv: array<wref<gameItemData>>;
+      ts.GetItemList(player, inv);
+      let i: Int32 = 0;
+      while i < ArraySize(inv) {
+        if IsDefined(inv[i]) && ItemID.GetTDBID(inv[i].GetID()) == jacketTdbid {
+          ts.RemoveItem(player, inv[i].GetID(), inv[i].GetQuantity());
+        }
+        i += 1;
+      }
+      ts.RemoveItemByTDBID(player, jacketTdbid, 99, true);
+    }
+
+    // Mutate saved Wardrobe ClothingSets via PushBackClothingSet upsert (NEVER DeleteClothingSet on active set!).
+    let ws: ref<WardrobeSystem> = GameInstance.GetWardrobeSystem(gi);
+    if IsDefined(ws) {
+      let activeIdx: gameWardrobeClothingSetIndex = ws.GetActiveClothingSetIndex();
+      let sets: array<ref<ClothingSet>> = ws.GetClothingSets();
+      let s: Int32 = 0;
+      while s < ArraySize(sets) {
+        let cs: ref<ClothingSet> = sets[s];
+        if IsDefined(cs) {
+          let modified: Bool = false;
+          let j: Int32 = 0;
+          while j < ArraySize(cs.clothingList) {
+            if ItemID.IsValid(cs.clothingList[j].visualItem)
+              && ItemID.GetTDBID(cs.clothingList[j].visualItem) == jacketTdbid {
+              cs.clothingList[j].visualItem = ItemID.None();
+              modified = true;
+            }
+            j += 1;
+          }
+          if modified {
+            ws.PushBackClothingSet(cs);
+            if Equals(cs.setID, activeIdx) && IsDefined(eqSys) {
+              let eqSetReq: ref<EquipWardrobeSetRequest> = new EquipWardrobeSetRequest();
+              eqSetReq.owner = player;
+              eqSetReq.setID = activeIdx;
+              eqSys.QueueRequest(eqSetReq);
+            }
+          }
+        }
+        s += 1;
+      }
+    }
+  }
+
+  private func ApplyDirectShortCircuitZap(gi: GameInstance, player: ref<GameObject>, damagePct: Float, minRemainPct: Float) -> Void {
+    if !IsDefined(player) {
+      return;
+    }
+    GameObjectEffectHelper.StartEffectEvent(player, n"hacking_glitch_heavy");
+    GameObjectEffectHelper.StartEffectEvent(player, n"hacks_brain_bolt");
+    GameObjectEffectHelper.StartEffectEvent(player, n"hacking_interference_shot");
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+    if IsDefined(sps) {
+      let pid: StatsObjectID = Cast<StatsObjectID>(player.GetEntityID());
+      let curPct: Float = sps.GetStatPoolValue(pid, gamedataStatPoolType.Health, true);
+      let targetPct: Float = MaxF(minRemainPct, curPct - damagePct);
+      let delta: Float = targetPct - curPct;
+      if delta < 0.0 {
+        sps.RequestChangingStatPoolValue(pid, gamedataStatPoolType.Health, delta, player, false, true);
+      }
+    }
+  }
+
+  private func HandleLucyMotelRomanceChoice(selIdx: Int32) -> Void {
+    if selIdx != 0 {
+      return;
+    }
+    this.ClearScrollableDialogHub(207612);
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if !IsDefined(qs) || !IsDefined(stateSys) || !IsDefined(player) {
+      return;
+    }
+
+    qs.SetFact(EdgerunnersFacts.LucyMotelRejected(), 1);
+    let davidDead: Bool = stateSys.IsDavidDead();
+    let hasJacket: Bool = davidDead && this.PlayerHasDavidJacket(gi, player);
+
+    if hasJacket {
+      this.ApplyDirectShortCircuitZap(gi, player, 55.0, 15.0);
+      if IsDefined(fb) {
+        fb.ShowSubtitle("Lucy", "Take his jacket off. You don't get to wear that.", 3.5);
+        fb.TriggerRelicSeizure(6.5, "RELIC MALFUNCTION — NEURAL OVERLOAD DETECTED");
+      }
+      this.StripDavidJacketFromPlayer(gi, player);
+      qs.SetFact(EdgerunnersFacts.LucyTookDavidJacket(), 1);
+      if IsDefined(castSys) {
+        let lucy: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Lucy);
+        if IsDefined(lucy) && !lucy.IsDead() {
+          castSys.ApplyLucyAppearanceAndJacket(lucy);
+        }
+      }
+      FTLog("[Edgerunners2076] Lucy motel romance trap: David dead + V had David's jacket -> heavy Short Circuit + non-Johnny Relic Seizure + jacket stripped & equipped on Lucy.");
+    } else {
+      this.ApplyDirectShortCircuitZap(gi, player, 25.0, 20.0);
+      if IsDefined(fb) {
+        let line: String = !davidDead
+          ? "Seriously? David's standing right there."
+          : "Don't touch me, V.";
+        fb.ShowSubtitle("Lucy", line, 3.0);
+      }
+      FTLog(s"[Edgerunners2076] Lucy motel romance trap: normal Short Circuit zap (davidDead=\(davidDead)).");
+    }
+  }
+
+  public static func FormatKiwiDynamicSms(raw: String) -> String {
+    let resolved: String = GetLocalizedText(raw);
+    if StrLen(resolved) == 0 {
+      resolved = raw;
+    }
+    if !StrContains(resolved, "{AMOUNT}") {
+      return resolved;
+    }
+    let gi: GameInstance = GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let amount: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.KiwiNetdriverDelta()) : 0;
+    return StrReplaceAll(resolved, "{AMOUNT}", IntToString(amount));
+  }
+
+  public static func IsDavidJacketTransmogLocked(gi: GameInstance) -> Bool {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) {
+      return false;
+    }
+    return qs.GetFact(EdgerunnersFacts.LucyTookDavidJacket()) >= 1
+      && qs.GetFact(EdgerunnersFacts.LucyDavidJacketDropped()) == 0;
   }
 
   private func CleanupSunsetMotelReunion() -> Void {
@@ -16055,9 +17041,207 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let emptyID: EntityID;
     this.m_reunionSpawned = false;
+    this.m_ozobMotelSandwichDropped = false;
     this.m_reunionSuvRequestID = 0u;
     this.m_reunionSuv = null;
     this.m_reunionSuvID = emptyID;
+  }
+
+  // ===========================================================================
+  // Final Badlands Ozob Wall-Lean Eating + Bump Drop (C1/C2)
+  // ===========================================================================
+
+  public const func IsReunionOzobPuppet(npc: ref<NPCPuppet>) -> Bool {
+    if !this.m_reunionSpawned || !IsDefined(npc) {
+      return false;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
+    if !IsDefined(castSys) {
+      return false;
+    }
+    let liveOzob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+    return IsDefined(liveOzob) && Equals(liveOzob.GetEntityID(), npc.GetEntityID());
+  }
+
+  public func OnOzobMotelEatSetupTick() -> Void {
+    if !this.m_reunionSpawned || this.m_ozobMotelSandwichDropped {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(castSys) || !IsDefined(ts) {
+      return;
+    }
+    let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+    if !IsDefined(ozob) || !ozob.IsAttached() || ozob.IsDead() || ScriptedPuppet.IsDefeated(ozob) {
+      return;
+    }
+    let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
+    let sandTdbid: TweakDBID = t"Items.Edgerunners2076_OzobSandwichHalf";
+    let curObj: ref<ItemObject> = ts.GetItemInSlot(ozob, slotLeft);
+    if !IsDefined(curObj) || ItemID.GetTDBID(curObj.GetItemID()) != sandTdbid {
+      let existingData: wref<gameItemData> = ts.GetItemDataByTDBID(ozob, sandTdbid);
+      let sandID: ItemID;
+      if IsDefined(existingData) {
+        sandID = existingData.GetID();
+      } else {
+        sandID = ItemID.FromTDBID(sandTdbid);
+        ts.GiveItem(ozob, sandID, 1);
+        let createdData: wref<gameItemData> = ts.GetItemDataByTDBID(ozob, sandTdbid);
+        if IsDefined(createdData) {
+          sandID = createdData.GetID();
+        }
+      }
+      ts.AddItemToSlot(ozob, slotLeft, sandID, true);
+    }
+
+    let aiComp: ref<AIHumanComponent> = ozob.GetAIControllerComponent();
+    if IsDefined(aiComp) {
+      let emptyNames: array<CName>;
+      let entRef: EntityReference = CreateEntityReference(EdgerunnersConfig.SunsetMotelOzobEatWorkspotNodeRef(), emptyNames);
+      let wsCmd: ref<AIUseWorkspotCommand> = new AIUseWorkspotCommand();
+      wsCmd.workspotNode = entRef.reference;
+      wsCmd.moveToWorkspot = false;
+      wsCmd.jumpToEntry = true;
+      aiComp.SendCommand(wsCmd);
+    }
+    FTLog("[Edgerunners2076] OnOzobMotelEatSetupTick: attached OzobSandwichHalf (WeaponLeft) & entered #edgerunners_ozob_eat_ws.");
+  }
+
+  public func OnOzobMotelBumped(ozob: ref<NPCPuppet>) -> Void {
+    if this.m_ozobMotelSandwichDropped || !this.m_reunionSpawned || !IsDefined(ozob) || ozob.IsDead() {
+      return;
+    }
+    this.m_ozobMotelSandwichDropped = true;
+    let gi: GameInstance = this.GetGameInstance();
+    let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
+    if IsDefined(ws) {
+      ws.StopNpcInWorkspot(ozob);
+    }
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    let tf: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+    if IsDefined(ts) {
+      let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
+      let heldItem: wref<ItemObject> = ts.GetItemInSlot(ozob, slotLeft);
+      ts.DropItemFromSlot(ozob, slotLeft, false, true);
+      if IsDefined(heldItem) && IsDefined(tf) {
+        let oPos: Vector4 = ozob.GetWorldPosition() + ozob.GetWorldForward() * 0.42;
+        let floorZ: Float = this.ProbeGroundZ(oPos.X, oPos.Y, oPos.Z);
+        let floorPos: Vector4;
+        floorPos.X = oPos.X;
+        floorPos.Y = oPos.Y;
+        floorPos.Z = floorZ + 0.03;
+        floorPos.W = 1.0;
+        let dropRot: EulerAngles;
+        dropRot.Pitch = 0.0;
+        dropRot.Roll = 0.0;
+        dropRot.Yaw = ozob.GetWorldYaw() + 25.0;
+        tf.Teleport(heldItem, floorPos, dropRot);
+      }
+    }
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) {
+      fb.ShowSubtitle("Ozob", "Aw, come on — right in the dirt!", 3.0);
+    }
+    FTLog("[Edgerunners2076] OnOzobMotelBumped: exited wall-lean workspot, dropped OzobSandwichHalf & grounded at feet.");
+  }
+
+  // ===========================================================================
+  // Steve Post-q204 World State (Pacifica West Wind Estate Stairs: Crying vs Guitar)
+  // ===========================================================================
+
+  private func TickStevePostQ204(gi: GameInstance, vPos: Vector4, qs: ref<QuestsSystem>, castSys: ref<EdgerunnersCastSystem>) -> Void {
+    if !IsDefined(qs) || !IsDefined(castSys) {
+      return;
+    }
+    let eligible: Bool = qs.GetFact(EdgerunnersFacts.Q204OptOut()) >= 1
+      && qs.GetFact(EdgerunnersFacts.SteveDead()) == 0;
+    let stairsPos: Vector4 = EdgerunnersConfig.SteveStairsPosition();
+    let dist2D: Float = Vector4.Distance2D(vPos, stairsPos);
+
+    if !eligible {
+      if this.m_steveStairsSpawned {
+        this.DespawnLivingTransitRole(castSys, EdgerunnersCastRole.Steve);
+        this.m_steveStairsSpawned = false;
+      }
+      return;
+    }
+
+    if !this.m_steveStairsSpawned {
+      if dist2D <= 45.0 {
+        let player: ref<GameObject> = this.GetLocalPlayer();
+        if IsDefined(player) && this.IsStaticTerrainStreamedAtPlayer(player) {
+          this.m_steveStairsSpawned = true;
+          castSys.SpawnCastMemberAt(EdgerunnersCastRole.Steve, stairsPos, EdgerunnersConfig.SteveStairsLookTarget(), false, true);
+          let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+          if IsDefined(ds) {
+            ds.DelayCallback(EdgerunnersSteveStairsSetupCallback.Create(this), 0.5, false);
+          }
+          FTLog("[Edgerunners2076] TickStevePostQ204: spawned Steve at Pacifica stairs (#q204_ws_dad_outside_building).");
+        }
+      }
+      return;
+    }
+
+    if dist2D > 80.0 {
+      this.DespawnLivingTransitRole(castSys, EdgerunnersCastRole.Steve);
+      this.m_steveStairsSpawned = false;
+    }
+  }
+
+  public func OnSteveStairsSetupTick() -> Void {
+    if !this.m_steveStairsSpawned {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(qs) || !IsDefined(castSys) {
+      return;
+    }
+    let steve: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Steve);
+    if !IsDefined(steve) || !steve.IsAttached() || steve.IsDead() || ScriptedPuppet.IsDefeated(steve) {
+      return;
+    }
+
+    let boughtGuitar: Bool = qs.GetFact(n"q204_var_guitar_bought") >= 1;
+    let wsNodeRefStr: String = boughtGuitar
+      ? EdgerunnersConfig.SteveStairsGuitarNodeRef()
+      : EdgerunnersConfig.SteveStairsCryNodeRef();
+
+    if boughtGuitar && IsDefined(ts) {
+      let guitarTdbid: TweakDBID = qs.GetFact(n"q204_guitar_01_chosen") == 1
+        ? t"Items.Edgerunners2076_SteveGuitarDeluze"
+        : t"Items.Edgerunners2076_SteveGuitarTensor";
+      let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
+      let existingData: wref<gameItemData> = ts.GetItemDataByTDBID(steve, guitarTdbid);
+      let guitarID: ItemID;
+      if IsDefined(existingData) {
+        guitarID = existingData.GetID();
+      } else {
+        guitarID = ItemID.FromTDBID(guitarTdbid);
+        ts.GiveItem(steve, guitarID, 1);
+        let createdData: wref<gameItemData> = ts.GetItemDataByTDBID(steve, guitarTdbid);
+        if IsDefined(createdData) {
+          guitarID = createdData.GetID();
+        }
+      }
+      ts.AddItemToSlot(steve, slotLeft, guitarID, true);
+    }
+
+    let aiComp: ref<AIHumanComponent> = steve.GetAIControllerComponent();
+    if IsDefined(aiComp) {
+      let emptyNames: array<CName>;
+      let entRef: EntityReference = CreateEntityReference(wsNodeRefStr, emptyNames);
+      let wsCmd: ref<AIUseWorkspotCommand> = new AIUseWorkspotCommand();
+      wsCmd.workspotNode = entRef.reference;
+      wsCmd.moveToWorkspot = false;
+      wsCmd.jumpToEntry = true;
+      aiComp.SendCommand(wsCmd);
+    }
+    FTLog(s"[Edgerunners2076] OnSteveStairsSetupTick: dispatched Steve to \(wsNodeRefStr) (boughtGuitar=\(boughtGuitar)).");
   }
 
   // ===========================================================================
@@ -16270,13 +17454,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_ozobChatIdx += 1;
       if IsDefined(fb) {
         if chatIdx == 0 {
-          fb.ShowOnscreenMessage("Ozob: \"Nice digs, V. Way less shrapnel in the drywall than my last place.\"", 4.5);
+          fb.ShowSubtitle("Ozob", "Nice digs, V. Way less shrapnel in the drywall than my last place.", 4.5);
         } else if chatIdx == 1 {
-          fb.ShowOnscreenMessage("Ozob: \"You ever notice nobody tries to mug you when your nose is live ordnance?\"", 4.5);
+          fb.ShowSubtitle("Ozob", "You ever notice nobody tries to mug you when your nose is live ordnance?", 4.5);
         } else if chatIdx == 2 {
-          fb.ShowOnscreenMessage("Ozob: \"Back in Rio, we called nights like this a miracle. In Night City? Just Tuesday.\"", 4.5);
+          fb.ShowSubtitle("Ozob", "Back in Rio, we called nights like this a miracle. In Night City? Just Tuesday.", 4.5);
         } else {
-          fb.ShowOnscreenMessage("Ozob: \"If Arasaka kicks down that door, I'm headbutting the first one through.\"", 4.5);
+          fb.ShowSubtitle("Ozob", "If Arasaka kicks down that door, I'm headbutting the first one through.", 4.5);
         }
       }
       return;
@@ -16288,11 +17472,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_ozobFlirtIdx += 1;
       if IsDefined(fb) {
         if flirtIdx == 0 {
-          fb.ShowOnscreenMessage("Ozob: \"Careful leaning in like that, V... pull the pin and we're both going out with a bang.\"", 4.5);
+          fb.ShowSubtitle("Ozob", "Careful leaning in like that, V... pull the pin and we're both going out with a bang.", 4.5);
         } else if flirtIdx == 1 {
-          fb.ShowOnscreenMessage("Ozob: \"You've got a thing for high explosives, huh? Good thing I'm all yours tonight.\"", 4.5);
+          fb.ShowSubtitle("Ozob", "You've got a thing for high explosives, huh? Good thing I'm all yours tonight.", 4.5);
         } else {
-          fb.ShowOnscreenMessage("Ozob: \"Best face in Night City, and you're looking right past the grenade. I like your style.\"", 4.5);
+          fb.ShowSubtitle("Ozob", "Best face in Night City, and you're looking right past the grenade. I like your style.", 4.5);
         }
       }
       return;
@@ -16304,11 +17488,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_ozobCuddleIdx += 1;
       if IsDefined(fb) {
         if cuddleIdx == 0 {
-          fb.ShowOnscreenMessage("You pull Ozob close. He laughs softly — carefully tilting his grenade-nose away from your shoulder.", 5.0);
+          fb.ShowSubtitle("Ozob", "Careful of the nose, V... heh, alright, come here.", 5.0);
         } else if cuddleIdx == 1 {
-          fb.ShowOnscreenMessage("Ozob wraps a heavy arm around you. \"Easy, V... best kind of quiet in the whole damn city.\"", 5.0);
+          fb.ShowSubtitle("Ozob", "Easy, V... best kind of quiet in the whole damn city.", 5.0);
         } else {
-          fb.ShowOnscreenMessage("You and Ozob share a warm, unhurried moment together away from the noise of Night City.", 5.0);
+          fb.ShowSubtitle("Ozob", "Forget Night City for a minute. Just stay right here.", 5.0);
         }
       }
       return;
@@ -16370,6 +17554,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearOzobHangoutPrompt();
     this.UnregisterOzobHangoutMappin();
 
+    let prevAptIdx: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.OzobAptIdx()) : -1;
+    if prevAptIdx >= 0 && prevAptIdx < EdgerunnersConfig.PlayerApartmentCount() {
+      this.SetApartmentSandwichVisible(prevAptIdx, false);
+    }
+
     // Despawn Ozob ONLY if alive & undefeated so a corpse remains in the apartment if V killed him.
     if IsDefined(castSys) {
       let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
@@ -16400,7 +17589,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ArmOzobRomanceCooldown(gi);
 
     if manualWrapUp && IsDefined(fb) {
-      fb.ShowOnscreenMessage("Ozob: \"Catch you later, V. Don't get blown up without me.\"", 4.0);
+      fb.ShowSubtitle("Ozob", "Catch you later, V. Don't get blown up without me.", 4.0);
     }
     FTLog(s"[Edgerunners2076] FinishOzobHangout: completed (manual=\(manualWrapUp), visits=\(visits + 1), 2-day cooldown armed).");
   }
@@ -16473,6 +17662,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let spawnedOzob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
         if IsDefined(spawnedOzob) {
           this.RegisterOzobHangoutMappin(spawnedOzob);
+        }
+        let dsAptSand: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+        if IsDefined(dsAptSand) {
+          dsAptSand.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this, strictAptIdx), 0.6, false);
         }
         if IsDefined(fb) {
           fb.ShowOnscreenMessage("Ozob dropped by — go say hi.", 3.5);
@@ -16653,6 +17846,168 @@ private static func AddContactData(journal: ref<JournalManager>, contactDataArra
       idx -= 1;
     }
   }
+  // C5 Path 5: substitute {AMOUNT} in Kiwi contact preview text.
+  let pIdx: Int32 = startIdx;
+  while pIdx < ArraySize(Deref(contactDataArray)) {
+    let cdP: ref<ContactData> = Deref(contactDataArray)[pIdx] as ContactData;
+    if IsDefined(cdP) {
+      if StrContains(cdP.lastMesssagePreview, "{AMOUNT}") || StrContains(GetLocalizedText(cdP.lastMesssagePreview), "{AMOUNT}") {
+        cdP.lastMesssagePreview = EdgerunnersEncounterSystem.FormatKiwiDynamicSms(cdP.lastMesssagePreview);
+      }
+      if StrContains(cdP.localizedPreview, "{AMOUNT}") || StrContains(GetLocalizedText(cdP.localizedPreview), "{AMOUNT}") {
+        cdP.localizedPreview = EdgerunnersEncounterSystem.FormatKiwiDynamicSms(cdP.localizedPreview);
+      }
+    }
+    pIdx += 1;
+  }
+}
+
+// C5 Path 1: MessengerNotification toast popup ({AMOUNT} dynamic Kiwi SMS).
+@wrapMethod(MessengerNotification)
+public func SetNotificationData(notificationData: ref<GenericNotificationViewData>) -> Void {
+  let msgData: ref<PhoneMessageNotificationViewData> = notificationData as PhoneMessageNotificationViewData;
+  if IsDefined(msgData) {
+    let raw: String = StrLen(msgData.SMSLocKey) > 0 ? msgData.SMSLocKey : msgData.SMSText;
+    let formatted: String = EdgerunnersEncounterSystem.FormatKiwiDynamicSms(raw);
+    if !Equals(formatted, raw) {
+      msgData.SMSLocKey = "";
+      msgData.SMSText = formatted;
+    }
+  }
+  wrappedMethod(notificationData);
+}
+
+// C5 Path 2: Full-screen Phone/Messages thread bubble ({AMOUNT} dynamic Kiwi SMS).
+@wrapMethod(MessangerItemRenderer)
+protected func OnJournalEntryUpdated(entry: wref<JournalEntry>, extraData: ref<IScriptable>) -> Void {
+  wrappedMethod(entry, extraData);
+  let msg: wref<JournalPhoneMessage> = entry as JournalPhoneMessage;
+  if IsDefined(msg) {
+    let raw: String = msg.GetText();
+    let formatted: String = EdgerunnersEncounterSystem.FormatKiwiDynamicSms(raw);
+    if !Equals(formatted, GetLocalizedText(raw)) && !Equals(formatted, raw) {
+      inkTextRef.SetText(this.m_labelPathRef, formatted);
+    }
+  }
+}
+
+// C5 Path 3: HUD Phone Message popup ({AMOUNT} dynamic Kiwi SMS).
+@wrapMethod(HudPhoneMessageController)
+protected func OnDequeue(message: wref<JournalPhoneMessage>) -> Void {
+  wrappedMethod(message);
+  if IsDefined(message) {
+    let raw: String = message.GetText();
+    let formatted: String = EdgerunnersEncounterSystem.FormatKiwiDynamicSms(raw);
+    if !Equals(formatted, GetLocalizedText(raw)) && !Equals(formatted, raw) {
+      if StrLen(formatted) > this.m_MessageMaxLength {
+        formatted = StrLeft(formatted, this.m_MessageMaxLength - StrLen(this.m_MessageTopper)) + this.m_MessageTopper;
+      }
+      inkTextRef.SetText(this.m_MessageText, formatted);
+    }
+  }
+}
+
+// C5 Path 4: Legacy PhoneMessageNotificationsGameController widget ({AMOUNT} dynamic Kiwi SMS).
+@wrapMethod(PhoneMessageNotificationsGameController)
+private func ShowNotification() -> Void {
+  wrappedMethod();
+  if IsDefined(this.m_data) {
+    let entry: wref<JournalPhoneMessage> = this.m_data.journalEntry as JournalPhoneMessage;
+    if IsDefined(entry) {
+      let raw: String = entry.GetText();
+      let formatted: String = EdgerunnersEncounterSystem.FormatKiwiDynamicSms(raw);
+      if !Equals(formatted, GetLocalizedText(raw)) && !Equals(formatted, raw) {
+        if StrLen(formatted) > this.m_maxMessageSize {
+          formatted = StrLeft(formatted, this.m_maxMessageSize) + "...";
+        }
+        inkTextRef.SetText(this.m_text, formatted);
+      }
+    }
+  }
+}
+
+// C5 Path 6: JournalManager.GetContactDataArray HUD dialer preview ({AMOUNT} dynamic Kiwi SMS).
+@wrapMethod(JournalManager)
+public func GetContactDataArray(includeUnknown: Bool, includeNonCallable: Bool) -> array<ref<IScriptable>> {
+  let arr: array<ref<IScriptable>> = wrappedMethod(includeUnknown, includeNonCallable);
+  let i: Int32 = 0;
+  while i < ArraySize(arr) {
+    let cd: ref<ContactData> = arr[i] as ContactData;
+    if IsDefined(cd) {
+      if StrContains(cd.lastMesssagePreview, "{AMOUNT}") || StrContains(GetLocalizedText(cd.lastMesssagePreview), "{AMOUNT}") {
+        cd.lastMesssagePreview = EdgerunnersEncounterSystem.FormatKiwiDynamicSms(cd.lastMesssagePreview);
+      }
+      if StrContains(cd.localizedPreview, "{AMOUNT}") || StrContains(GetLocalizedText(cd.localizedPreview), "{AMOUNT}") {
+        cd.localizedPreview = EdgerunnersEncounterSystem.FormatKiwiDynamicSms(cd.localizedPreview);
+      }
+    }
+    i += 1;
+  }
+  return arr;
+}
+
+// M4 Re-Transmog Guard: blocks re-applying David's jacket visual while Lucy has it (lifted once Lucy drops it).
+@wrapMethod(EquipmentSystemPlayerData)
+private func EquipVisuals(item: ItemID) -> Void {
+  if ItemID.IsValid(item) && ItemID.GetTDBID(item) == t"Items.MQ049_martinez_jacket"
+    && IsDefined(this.m_owner)
+    && EdgerunnersEncounterSystem.IsDavidJacketTransmogLocked(this.m_owner.GetGame()) {
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.m_owner.GetGame());
+    if IsDefined(fb) {
+      fb.ShowOnscreenMessage("Lucy has David's jacket.", 2.5);
+    }
+    return;
+  }
+  wrappedMethod(item);
+}
+
+@wrapMethod(EquipmentSystemPlayerData)
+public func EquipWardrobeSet(setID: gameWardrobeClothingSetIndex) -> Void {
+  if IsDefined(this.m_owner) && EdgerunnersEncounterSystem.IsDavidJacketTransmogLocked(this.m_owner.GetGame()) {
+    let gi: GameInstance = this.m_owner.GetGame();
+    let ws: ref<WardrobeSystem> = GameInstance.GetWardrobeSystem(gi);
+    if IsDefined(ws) {
+      let sets: array<ref<ClothingSet>> = ws.GetClothingSets();
+      let s: Int32 = 0;
+      while s < ArraySize(sets) {
+        let cs: ref<ClothingSet> = sets[s];
+        if IsDefined(cs) && Equals(cs.setID, setID) {
+          let modified: Bool = false;
+          let j: Int32 = 0;
+          while j < ArraySize(cs.clothingList) {
+            if ItemID.IsValid(cs.clothingList[j].visualItem)
+              && ItemID.GetTDBID(cs.clothingList[j].visualItem) == t"Items.MQ049_martinez_jacket" {
+              cs.clothingList[j].visualItem = ItemID.None();
+              modified = true;
+            }
+            j += 1;
+          }
+          if modified {
+            ws.PushBackClothingSet(cs);
+            let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+            if IsDefined(fb) {
+              fb.ShowOnscreenMessage("Lucy has David's jacket.", 2.5);
+            }
+          }
+        }
+        s += 1;
+      }
+    }
+  }
+  wrappedMethod(setID);
+}
+
+// C2 Bump Hook: runs BEFORE wrappedMethod(evt) (which early-returns on AIA_Friendly) so bumping reunion Ozob drops his sandwich.
+@wrapMethod(ReactionManagerComponent)
+protected cb func OnBumpEvent(evt: ref<BumpEvent>) -> Bool {
+  let owner: ref<NPCPuppet> = this.GetOwner() as NPCPuppet;
+  if IsDefined(owner) {
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(owner.GetGame());
+    if IsDefined(encSys) && encSys.IsReunionOzobPuppet(owner) {
+      encSys.OnOzobMotelBumped(owner);
+    }
+  }
+  return wrappedMethod(evt);
 }
 
 @wrapMethod(JournalNotificationQueue)

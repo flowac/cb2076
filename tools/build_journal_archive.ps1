@@ -115,8 +115,10 @@ try {
     $kiwiSosMsg = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_gas_sos" } | Select-Object -First 1 } else { $null }
     $kiwiSavedMsg = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_saved_thanks" } | Select-Object -First 1 } else { $null }
     $kiwiApologyMsg = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_apology_sos" } | Select-Object -First 1 } else { $null }
-    if ($null -eq $kiwiSosMsg -or $null -eq $kiwiSavedMsg -or $null -eq $kiwiApologyMsg) {
-        throw "Source edgerunners2076.journal.json missing Kiwi contact messages ('msg_kiwi_gas_sos', 'msg_kiwi_saved_thanks', or 'msg_kiwi_apology_sos')."
+    $kiwiRoom102Charged = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_room102_charged" } | Select-Object -First 1 } else { $null }
+    $kiwiRoom102Pity = if ($null -ne $kiwiConv) { $kiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_room102_pity" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $kiwiSosMsg -or $null -eq $kiwiSavedMsg -or $null -eq $kiwiApologyMsg -or $null -eq $kiwiRoom102Charged -or $null -eq $kiwiRoom102Pity) {
+        throw "Source edgerunners2076.journal.json missing Kiwi contact messages ('msg_kiwi_gas_sos', 'msg_kiwi_saved_thanks', 'msg_kiwi_apology_sos', 'msg_kiwi_room102_charged', or 'msg_kiwi_room102_pity')."
     }
     $reginaContact = $contactsFolder.Data.entries | Where-Object { $_.Data.id -eq "regina_jones" } | Select-Object -First 1
     $reginaMaineConv = if ($null -ne $reginaContact) { $reginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_maine_psycho" } | Select-Object -First 1 } else { $null }
@@ -374,6 +376,9 @@ public static class EdgerunnersFnv1a64 {
     $sandwichEntPath = "base\quest\minor_quests\mq025\entities\mq025_ozob_sandwich.ent"
     $sandwichNodeRef = '$/03_night_city/c_badlands/sunset_motel/#edgerunners_ozob_sandwich'
     $sandwichGlobalNodeHash = [EdgerunnersFnv1a64]::Compute($sandwichNodeRef)
+    $ozobEatNodeRef = '$/03_night_city/c_badlands/sunset_motel/#edgerunners_ozob_eat_ws'
+    $ozobEatWorkspot = "base\workspots\common\wall\generic__stand_wall_lean_back_burger__eat__01.workspot"
+    $ozobEatGlobalNodeHash = [EdgerunnersFnv1a64]::Compute($ozobEatNodeRef)
 
     # Ozob Sunset Motel apron pos (1635.0, -775.5, 49.98) facing West (-X) -> sandwich at (1634.72, -775.50, 51.24), yaw 90 deg
     $sandwichNodeDataEntry = [ordered]@{
@@ -404,6 +409,35 @@ public static class EdgerunnersFnv1a64 {
         }
     }
 
+    # Final Badlands Ozob wall-lean eating spot flush against Sunset Motel exterior wall (1648.0, -789.6, 49.84), yaw +105 deg (NNW into courtyard).
+    $ozobEatNodeDataEntry = [ordered]@{
+        '$type' = "worldCompiledNodeInstanceSetupInfo"
+        dataGroup = "Base"
+        externalInplaceResourceHash = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+            Flags = "Default"
+        }
+        globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $ozobEatGlobalNodeHash }
+        instanceIndex = 4294967295
+        nodeFlags = "FLAG_AllowForceStreamIn"
+        nodeIdx = "1"
+        patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = 1648.0; Y = -789.6; Z = 49.84 }
+        proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+        scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+        secondaryRefPointDistance = 0.0
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = 1648.0; Y = -789.6; Z = 49.84 }
+        streamingDistance = 80.0
+        streamingPriority = "1"
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = 1648.0; Y = -789.6; Z = 49.84 }
+        todvisMask = "0"
+        transform = [ordered]@{
+            '$type' = "Transform"
+            orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.7933533; r = 0.6087614 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = 1648.0; Y = -789.6; Z = 49.84 }
+        }
+    }
+
     $motelSectorJson = [ordered]@{
         Header = [ordered]@{
             WKitJsonVersion = "0.0.9"
@@ -427,10 +461,11 @@ public static class EdgerunnersFnv1a64 {
                     BufferId = "0"
                     Flags = 7471104
                     Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
-                    Data = @($sandwichNodeDataEntry)
+                    Data = @($sandwichNodeDataEntry, $ozobEatNodeDataEntry)
                 }
                 nodeRefs = @(
-                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $sandwichNodeRef }
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $sandwichNodeRef },
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $ozobEatNodeRef }
                 )
                 nodes = @(
                     [ordered]@{
@@ -447,10 +482,47 @@ public static class EdgerunnersFnv1a64 {
                             isVisibleInGame = 1
                             sourcePrefabHash = "0"
                         }
+                    },
+                    [ordered]@{
+                        HandleId = "1"
+                        Data = [ordered]@{
+                            '$type' = "worldAISpotNode"
+                            crowdBlacklist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            crowdWhitelist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_ozob_eat_ws" }
+                            disableBumps = 0
+                            isHostOnly = 0
+                            isVisibleInGame = 1
+                            isWorkspotInfinite = 1
+                            isWorkspotStatic = 0
+                            lookAtTarget = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                            markings = @()
+                            proxyScale = $null
+                            sourcePrefabHash = "0"
+                            spot = [ordered]@{
+                                HandleId = "2"
+                                Data = [ordered]@{
+                                    '$type' = "AIActionSpot"
+                                    ActorBodytypeE3 = "Undefined"
+                                    clippingSpaceOrientation = 180
+                                    clippingSpaceRange = 120
+                                    enabledWhenMasterOccupied = 0
+                                    masterNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                                    resource = [ordered]@{
+                                        DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $ozobEatWorkspot }
+                                        Flags = "Soft"
+                                    }
+                                    snapToGround = 0
+                                    useClippingSpace = 0
+                                }
+                            }
+                            useCrowdBlacklist = 0
+                            useCrowdWhitelist = 0
+                        }
                     }
                 )
                 persistentNodeIndex = 0
-                persistentNodes = @($sandwichNodeDataEntry)
+                persistentNodes = @($sandwichNodeDataEntry, $ozobEatNodeDataEntry)
                 variantIndices = @(0)
                 variantNodes = @()
                 version = 68
@@ -680,6 +752,342 @@ public static class EdgerunnersFnv1a64 {
     [System.IO.File]::WriteAllText($inH10DeskSectorJson, ($h10DeskSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($inH10DeskBlockJson, ($h10DeskBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
 
+    # 2D. Clone mq025_ozob_sandwich.ent with sandwich1..3 isEnabled=0 by default (zero ghost giant sandwiches on cell restream!)
+    $aptSandwichEntDepot = "edgerunners2076\world\edgerunners_ozob_sandwich_apt.ent"
+    $gameNightCityArchive = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077\archive\pc\content\basegame_3_nightcity.archive"
+    if (-not (Test-Path -LiteralPath $gameNightCityArchive)) {
+        throw "Missing basegame_3_nightcity.archive at '$gameNightCityArchive'."
+    }
+    $entExtractDir = Join-Path $WorkDir "ent_extract"
+    New-Item -ItemType Directory -Path $entExtractDir -Force | Out-Null
+    Invoke-Wkit -Arguments @("unbundle", $gameNightCityArchive, "-r", "mq025_ozob_sandwich\.ent$", "-o", $entExtractDir) | Out-Null
+    $srcSandwichEnt = Join-Path $entExtractDir $sandwichEntPath
+    if (-not (Test-Path -LiteralPath $srcSandwichEnt)) {
+        throw "Failed to extract '$sandwichEntPath' from basegame_3_nightcity.archive."
+    }
+    Invoke-Wkit -Arguments @("convert", "serialize", $srcSandwichEnt, "-o", $InDir) | Out-Null
+    $aptSandwichEntJsonPath = Join-Path $InDir "edgerunners_ozob_sandwich_apt.ent.json"
+    $aptSandwichObj = Get-Content -LiteralPath (Join-Path $InDir "mq025_ozob_sandwich.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $disabledCount = 0
+    foreach ($c in @($aptSandwichObj.Data.RootChunk.components)) {
+        if ($null -ne $c.PSObject.Properties["name"] -and [string]$c.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3")) {
+            $c.isEnabled = 0
+            $disabledCount++
+        }
+    }
+    foreach ($ch in @($aptSandwichObj.Data.RootChunk.compiledData.Data.Chunks)) {
+        if ($null -ne $ch.PSObject.Properties["name"] -and [string]$ch.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3")) {
+            $ch.isEnabled = 0
+            $disabledCount++
+        }
+    }
+    if ($disabledCount -ne 6) {
+        throw "Expected 6 disabled sandwich1..3 entries (3 components + 3 compiledData chunks), got $disabledCount."
+    }
+    [System.IO.File]::WriteAllText($aptSandwichEntJsonPath, ($aptSandwichObj | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
+
+    # 2E. Emit 5 Apartment Sandwich worldEntityNodes (edgerunners2076_apt_sandwiches.streamingsector/.streamingblock)
+    $aptSandSectorDepot = "edgerunners2076\world\edgerunners2076_apt_sandwiches.streamingsector"
+    $aptSandBlockDepot = "edgerunners2076\world\edgerunners2076_apt_sandwiches.streamingblock"
+    $aptSpecs = @(
+        @{ Idx = 0; Ref = '$/03_night_city/c_watson/little_china/#edgerunners_ozob_sandwich_apt_0'; Name = "edgerunners_ozob_sandwich_apt_0"; X = -1382.20; Y = 1270.59; Z = 124.20 },
+        @{ Idx = 1; Ref = '$/03_night_city/c_city_center/corpo_plaza/#edgerunners_ozob_sandwich_apt_1'; Name = "edgerunners_ozob_sandwich_apt_1"; X = -1606.57; Y = 359.04; Z = 50.56 },
+        @{ Idx = 2; Ref = '$/03_night_city/c_heywood/gle/#edgerunners_ozob_sandwich_apt_2'; Name = "edgerunners_ozob_sandwich_apt_2"; X = -1525.41; Y = -969.75; Z = 88.51 },
+        @{ Idx = 3; Ref = '$/03_night_city/c_watson/nid/#edgerunners_ozob_sandwich_apt_3'; Name = "edgerunners_ozob_sandwich_apt_3"; X = -1504.78; Y = 2228.61; Z = 23.41 },
+        @{ Idx = 4; Ref = '$/03_night_city/c_westbrook/jpn/#edgerunners_ozob_sandwich_apt_4'; Name = "edgerunners_ozob_sandwich_apt_4"; X = -784.79; Y = 978.12; Z = 29.35 }
+    )
+    $aptNodeDataList = @()
+    $aptNodeRefsList = @()
+    $aptNodesList = @()
+    foreach ($sp in $aptSpecs) {
+        $h = [EdgerunnersFnv1a64]::Compute($sp.Ref)
+        $aptNodeDataList += [ordered]@{
+            '$type' = "worldCompiledNodeInstanceSetupInfo"
+            dataGroup = "Base"
+            externalInplaceResourceHash = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }; Flags = "Default" }
+            globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $h }
+            instanceIndex = 4294967295
+            nodeFlags = "FLAG_AllowForceStreamIn"
+            nodeIdx = [string]$sp.Idx
+            patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+            preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = $sp.X; Y = $sp.Y; Z = $sp.Z }
+            proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+            scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+            secondaryRefPointDistance = 0.0
+            secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = $sp.X; Y = $sp.Y; Z = $sp.Z }
+            streamingDistance = 80.0
+            streamingPriority = "1"
+            streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = $sp.X; Y = $sp.Y; Z = $sp.Z }
+            todvisMask = "0"
+            transform = [ordered]@{
+                '$type' = "Transform"
+                orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
+                position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = $sp.X; Y = $sp.Y; Z = $sp.Z }
+            }
+        }
+        $aptNodeRefsList += [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $sp.Ref }
+        $aptNodesList += [ordered]@{
+            HandleId = [string]$sp.Idx
+            Data = [ordered]@{
+                '$type' = "worldEntityNode"
+                appearanceName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "default" }
+                debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $sp.Name }
+                entityTemplate = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $aptSandwichEntDepot }; Flags = "Soft" }
+                instanceData = $null
+                isVisibleInGame = 1
+                sourcePrefabHash = "0"
+            }
+        }
+    }
+    $aptSandSectorJson = [ordered]@{
+        Header = [ordered]@{ WKitJsonVersion = "0.0.9"; GameVersion = 2500; DataType = "CR2W" }
+        Data = [ordered]@{
+            Version = 195; BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingSector"
+                category = "Exterior"
+                cookingPlatform = "PLATFORM_PC"
+                externInplaceResource = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }; Flags = "Default" }
+                level = 0
+                localInplaceResource = @()
+                nodeData = [ordered]@{
+                    BufferId = "0"; Flags = 7471104
+                    Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
+                    Data = $aptNodeDataList
+                }
+                nodeRefs = $aptNodeRefsList
+                nodes = $aptNodesList
+                persistentNodeIndex = 0
+                persistentNodes = $aptNodeDataList
+                variantIndices = @(0)
+                variantNodes = @()
+                version = 68
+            }
+            EmbeddedFiles = @()
+        }
+    }
+    $aptSandBlockJson = [ordered]@{
+        Header = [ordered]@{ WKitJsonVersion = "0.0.9"; GameVersion = 2500; DataType = "CR2W" }
+        Data = [ordered]@{
+            Version = 195; BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingBlock"
+                cookingPlatform = "PLATFORM_PC"
+                descriptors = @(
+                    [ordered]@{
+                        '$type' = "worldStreamingSectorDescriptor"
+                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 8491883 }
+                        category = "Exterior"
+                        data = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $aptSandSectorDepot }; Flags = "Soft" }
+                        level = 0; numNodeRanges = 1
+                        questPrefabNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                        streamingBox = [ordered]@{
+                            '$type' = "Box"
+                            Max = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -700.0; Y = 2300.0; Z = 160.0 }
+                            Min = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -1700.0; Y = -1050.0; Z = 0.0 }
+                        }
+                        variants = @()
+                    }
+                )
+            }
+            EmbeddedFiles = @()
+        }
+    }
+    $inAptSandSectorJson = Join-Path $InDir "edgerunners2076_apt_sandwiches.streamingsector.json"
+    $inAptSandBlockJson = Join-Path $InDir "edgerunners2076_apt_sandwiches.streamingblock.json"
+    [System.IO.File]::WriteAllText($inAptSandSectorJson, ($aptSandSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($inAptSandBlockJson, ($aptSandBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+
+    # 2F. Emit Steve Post-q204 Stairs workspots (edgerunners2076_steve_stairs.streamingsector/.streamingblock)
+    $steveSectorDepot = "edgerunners2076\world\edgerunners2076_steve_stairs.streamingsector"
+    $steveBlockDepot = "edgerunners2076\world\edgerunners2076_steve_stairs.streamingblock"
+    $steveCryNodeRef = '$/03_night_city/c_pacifica/wwd/#edgerunners_steve_stairs_cry'
+    $steveGuitarNodeRef = '$/03_night_city/c_pacifica/wwd/#edgerunners_steve_stairs_guitar'
+    $steveCryWorkspot = "base\workspots\common\stairs\generic__sit_stairs__cry__01.workspot"
+    $steveGuitarWorkspot = "base\workspots\common\chair\generic__sit_chair_lean_front_guitar__play__01.workspot"
+    $steveCryHash = [EdgerunnersFnv1a64]::Compute($steveCryNodeRef)
+    $steveGuitarHash = [EdgerunnersFnv1a64]::Compute($steveGuitarNodeRef)
+
+    $steveCryNodeData = [ordered]@{
+        '$type' = "worldCompiledNodeInstanceSetupInfo"
+        dataGroup = "Base"
+        externalInplaceResourceHash = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }; Flags = "Default" }
+        globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $steveCryHash }
+        instanceIndex = 4294967295
+        nodeFlags = "FLAG_AllowForceStreamIn"
+        nodeIdx = "0"
+        patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -2460.0095; Y = -2445.2481; Z = 16.7861 }
+        proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+        scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+        secondaryRefPointDistance = 0.0
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -2460.0095; Y = -2445.2481; Z = 16.7861 }
+        streamingDistance = 80.0
+        streamingPriority = "1"
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -2460.0095; Y = -2445.2481; Z = 16.7861 }
+        todvisMask = "0"
+        transform = [ordered]@{
+            '$type' = "Transform"
+            orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = -0.49998; r = 0.86604 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -2460.0095; Y = -2445.2481; Z = 16.7861 }
+        }
+    }
+    $steveGuitarNodeData = [ordered]@{
+        '$type' = "worldCompiledNodeInstanceSetupInfo"
+        dataGroup = "Base"
+        externalInplaceResourceHash = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }; Flags = "Default" }
+        globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $steveGuitarHash }
+        instanceIndex = 4294967295
+        nodeFlags = "FLAG_AllowForceStreamIn"
+        nodeIdx = "1"
+        patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -2460.0095; Y = -2445.2481; Z = 17.1661 }
+        proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+        scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+        secondaryRefPointDistance = 0.0
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -2460.0095; Y = -2445.2481; Z = 17.1661 }
+        streamingDistance = 80.0
+        streamingPriority = "1"
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -2460.0095; Y = -2445.2481; Z = 17.1661 }
+        todvisMask = "0"
+        transform = [ordered]@{
+            '$type' = "Transform"
+            orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = -0.49998; r = 0.86604 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -2460.0095; Y = -2445.2481; Z = 17.1661 }
+        }
+    }
+    $steveSectorJson = [ordered]@{
+        Header = [ordered]@{ WKitJsonVersion = "0.0.9"; GameVersion = 2500; DataType = "CR2W" }
+        Data = [ordered]@{
+            Version = 195; BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingSector"
+                category = "Exterior"
+                cookingPlatform = "PLATFORM_PC"
+                externInplaceResource = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }; Flags = "Default" }
+                level = 0
+                localInplaceResource = @()
+                nodeData = [ordered]@{
+                    BufferId = "0"; Flags = 7471104
+                    Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
+                    Data = @($steveCryNodeData, $steveGuitarNodeData)
+                }
+                nodeRefs = @(
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $steveCryNodeRef },
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $steveGuitarNodeRef }
+                )
+                nodes = @(
+                    [ordered]@{
+                        HandleId = "0"
+                        Data = [ordered]@{
+                            '$type' = "worldAISpotNode"
+                            crowdBlacklist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            crowdWhitelist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_steve_stairs_cry" }
+                            disableBumps = 0; isHostOnly = 0; isVisibleInGame = 1; isWorkspotInfinite = 1; isWorkspotStatic = 0
+                            lookAtTarget = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                            markings = @(); proxyScale = $null; sourcePrefabHash = "0"
+                            spot = [ordered]@{
+                                HandleId = "1"
+                                Data = [ordered]@{
+                                    '$type' = "AIActionSpot"; ActorBodytypeE3 = "Undefined"
+                                    clippingSpaceOrientation = 180; clippingSpaceRange = 120; enabledWhenMasterOccupied = 0
+                                    masterNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                                    resource = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $steveCryWorkspot }; Flags = "Soft" }
+                                    snapToGround = 0; useClippingSpace = 0
+                                }
+                            }
+                            useCrowdBlacklist = 0; useCrowdWhitelist = 0
+                        }
+                    },
+                    [ordered]@{
+                        HandleId = "2"
+                        Data = [ordered]@{
+                            '$type' = "worldAISpotNode"
+                            crowdBlacklist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            crowdWhitelist = [ordered]@{ '$type' = "redTagList"; tags = @() }
+                            debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_steve_stairs_guitar" }
+                            disableBumps = 0; isHostOnly = 0; isVisibleInGame = 1; isWorkspotInfinite = 1; isWorkspotStatic = 0
+                            lookAtTarget = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                            markings = @(); proxyScale = $null; sourcePrefabHash = "0"
+                            spot = [ordered]@{
+                                HandleId = "3"
+                                Data = [ordered]@{
+                                    '$type' = "AIActionSpot"; ActorBodytypeE3 = "Undefined"
+                                    clippingSpaceOrientation = 180; clippingSpaceRange = 120; enabledWhenMasterOccupied = 0
+                                    masterNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                                    resource = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $steveGuitarWorkspot }; Flags = "Soft" }
+                                    snapToGround = 0; useClippingSpace = 0
+                                }
+                            }
+                            useCrowdBlacklist = 0; useCrowdWhitelist = 0
+                        }
+                    }
+                )
+                persistentNodeIndex = 0
+                persistentNodes = @($steveCryNodeData, $steveGuitarNodeData)
+                variantIndices = @(0)
+                variantNodes = @()
+                version = 68
+            }
+            EmbeddedFiles = @()
+        }
+    }
+    $steveBlockJson = [ordered]@{
+        Header = [ordered]@{ WKitJsonVersion = "0.0.9"; GameVersion = 2500; DataType = "CR2W" }
+        Data = [ordered]@{
+            Version = 195; BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingBlock"
+                cookingPlatform = "PLATFORM_PC"
+                descriptors = @(
+                    [ordered]@{
+                        '$type' = "worldStreamingSectorDescriptor"
+                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 8491884 }
+                        category = "Exterior"
+                        data = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $steveSectorDepot }; Flags = "Soft" }
+                        level = 0; numNodeRanges = 1
+                        questPrefabNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                        streamingBox = [ordered]@{
+                            '$type' = "Box"
+                            Max = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -2410.0; Y = -2400.0; Z = 35.0 }
+                            Min = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -2510.0; Y = -2500.0; Z = 5.0 }
+                        }
+                        variants = @()
+                    }
+                )
+            }
+            EmbeddedFiles = @()
+        }
+    }
+    $inSteveSectorJson = Join-Path $InDir "edgerunners2076_steve_stairs.streamingsector.json"
+    $inSteveBlockJson = Join-Path $InDir "edgerunners2076_steve_stairs.streamingblock.json"
+    [System.IO.File]::WriteAllText($inSteveSectorJson, ($steveSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($inSteveBlockJson, ($steveBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+
+    # 2G. Emit ArchiveXL Entity Factory CSV (Ozob half-eaten sandwich + Steve guitars)
+    $propsCsvDepot = "edgerunners2076\factories\edgerunners2076_props.csv"
+    $StageFactoriesDir = Join-Path $StageRoot "edgerunners2076\factories"
+    New-Item -ItemType Directory -Path $StageFactoriesDir -Force | Out-Null
+    $propsCsvJson = [ordered]@{
+        Header = [ordered]@{ WKitJsonVersion = "0.0.9"; GameVersion = 2500; DataType = "CR2W" }
+        Data = [ordered]@{
+            Version = 195; BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "C2dArray"
+                compiledData = @(
+                    @("edgerunners_ozob_sandwich_half", "base\items\interactive\food\int_food_001__mixed_fast_food_c_sandwich_half.ent", "true"),
+                    @("edgerunners_steve_guitar_deluze", "base\quest\main_quests\epilogue\q204\entities\q204_guitar_01.ent", "true"),
+                    @("edgerunners_steve_guitar_tensor", "base\quest\main_quests\epilogue\q204\entities\q204_guitar_02.ent", "true")
+                )
+                headers = @("name", "path", "preload")
+            }
+            EmbeddedFiles = @()
+        }
+    }
+    $inPropsCsvJson = Join-Path $InDir "edgerunners2076_props.csv.json"
+    [System.IO.File]::WriteAllText($inPropsCsvJson, ($propsCsvJson | ConvertTo-Json -Depth 15), (New-Object System.Text.UTF8Encoding($false)))
+
     Write-Host "[2/4] Cooking CR2W journal + Afterlife, Sunset Motel & H10 Desk streamingsector/streamingblock via WolvenKit CLI..."
     $deserOut1 = Invoke-Wkit -Arguments @("convert", "deserialize", $inJournalJson, "-o", $StageJournalDir)
     if ($deserOut1 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI journal deserialize error:`n$deserOut1" }
@@ -702,6 +1110,24 @@ public static class EdgerunnersFnv1a64 {
     $deserOut7 = Invoke-Wkit -Arguments @("convert", "deserialize", $inH10DeskBlockJson, "-o", $StageWorldDir)
     if ($deserOut7 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI H10 Desk streamingblock deserialize error:`n$deserOut7" }
 
+    $deserOut8 = Invoke-Wkit -Arguments @("convert", "deserialize", $aptSandwichEntJsonPath, "-o", $StageWorldDir)
+    if ($deserOut8 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI apt sandwich .ent deserialize error:`n$deserOut8" }
+
+    $deserOut9 = Invoke-Wkit -Arguments @("convert", "deserialize", $inAptSandSectorJson, "-o", $StageWorldDir)
+    if ($deserOut9 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI apt sandwiches streamingsector deserialize error:`n$deserOut9" }
+
+    $deserOut10 = Invoke-Wkit -Arguments @("convert", "deserialize", $inAptSandBlockJson, "-o", $StageWorldDir)
+    if ($deserOut10 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI apt sandwiches streamingblock deserialize error:`n$deserOut10" }
+
+    $deserOut11 = Invoke-Wkit -Arguments @("convert", "deserialize", $inSteveSectorJson, "-o", $StageWorldDir)
+    if ($deserOut11 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Steve stairs streamingsector deserialize error:`n$deserOut11" }
+
+    $deserOut12 = Invoke-Wkit -Arguments @("convert", "deserialize", $inSteveBlockJson, "-o", $StageWorldDir)
+    if ($deserOut12 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Steve stairs streamingblock deserialize error:`n$deserOut12" }
+
+    $deserOut13 = Invoke-Wkit -Arguments @("convert", "deserialize", $inPropsCsvJson, "-o", $StageFactoriesDir)
+    if ($deserOut13 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI props factory .csv deserialize error:`n$deserOut13" }
+
     $cookedJournal = Join-Path $StageJournalDir "edgerunners2076.journal"
     $cookedSector = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingsector"
     $cookedBlock = Join-Path $StageWorldDir "edgerunners2076_afterlife.streamingblock"
@@ -709,7 +1135,13 @@ public static class EdgerunnersFnv1a64 {
     $cookedMotelBlock = Join-Path $StageWorldDir "edgerunners2076_sunset_motel.streamingblock"
     $cookedH10DeskSector = Join-Path $StageWorldDir "edgerunners2076_h10_desk.streamingsector"
     $cookedH10DeskBlock = Join-Path $StageWorldDir "edgerunners2076_h10_desk.streamingblock"
-    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock, $cookedH10DeskSector, $cookedH10DeskBlock)) {
+    $cookedAptSandwichEnt = Join-Path $StageWorldDir "edgerunners_ozob_sandwich_apt.ent"
+    $cookedAptSandSector = Join-Path $StageWorldDir "edgerunners2076_apt_sandwiches.streamingsector"
+    $cookedAptSandBlock = Join-Path $StageWorldDir "edgerunners2076_apt_sandwiches.streamingblock"
+    $cookedSteveSector = Join-Path $StageWorldDir "edgerunners2076_steve_stairs.streamingsector"
+    $cookedSteveBlock = Join-Path $StageWorldDir "edgerunners2076_steve_stairs.streamingblock"
+    $cookedPropsCsv = Join-Path $StageFactoriesDir "edgerunners2076_props.csv"
+    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock, $cookedH10DeskSector, $cookedH10DeskBlock, $cookedAptSandwichEnt, $cookedAptSandSector, $cookedAptSandBlock, $cookedSteveSector, $cookedSteveBlock, $cookedPropsCsv)) {
         if (-not (Test-Path -LiteralPath $p)) { throw "Cooked CR2W file missing at '$p'." }
     }
     Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), afterlife, sunset_motel, and h10_desk sector ($((Get-Item -LiteralPath $cookedH10DeskSector).Length)B) / block ($((Get-Item -LiteralPath $cookedH10DeskBlock).Length)B)."
@@ -735,24 +1167,17 @@ public static class EdgerunnersFnv1a64 {
     Write-Host "[4/4] Running archiveinfo + extract & CR2W round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
     $expectedJournalDepot = "edgerunners2076\journal\edgerunners2076.journal"
-    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot, $h10DeskSectorDepot, $h10DeskBlockDepot)) {
+    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot, $h10DeskSectorDepot, $h10DeskBlockDepot, $aptSandwichEntDepot, $aptSandSectorDepot, $aptSandBlockDepot, $steveSectorDepot, $steveBlockDepot, $propsCsvDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
     }
 
     $xlRaw = Get-Content -LiteralPath $XlManifest -Raw -Encoding UTF8
-    if ($xlRaw -notmatch [regex]::Escape($expectedJournalDepot)) {
-        throw "edgerunners2076.xl does not reference '$expectedJournalDepot'."
-    }
-    if ($xlRaw -notmatch [regex]::Escape($blockDepot)) {
-        throw "edgerunners2076.xl does not reference '$blockDepot'."
-    }
-    if ($xlRaw -notmatch [regex]::Escape($motelBlockDepot)) {
-        throw "edgerunners2076.xl does not reference '$motelBlockDepot'."
-    }
-    if ($xlRaw -notmatch [regex]::Escape($h10DeskBlockDepot)) {
-        throw "edgerunners2076.xl does not reference '$h10DeskBlockDepot'."
+    foreach ($xlReq in @($expectedJournalDepot, $blockDepot, $motelBlockDepot, $h10DeskBlockDepot, $aptSandBlockDepot, $steveBlockDepot, $propsCsvDepot)) {
+        if ($xlRaw -notmatch [regex]::Escape($xlReq)) {
+            throw "edgerunners2076.xl does not reference '$xlReq'."
+        }
     }
 
     $unbundleDir = Join-Path $VerifyDir "unbundled"
@@ -767,6 +1192,12 @@ public static class EdgerunnersFnv1a64 {
     $extractedMotelBlock = Join-Path $unbundleDir $motelBlockDepot
     $extractedH10DeskSector = Join-Path $unbundleDir $h10DeskSectorDepot
     $extractedH10DeskBlock = Join-Path $unbundleDir $h10DeskBlockDepot
+    $extractedAptSandwichEnt = Join-Path $unbundleDir $aptSandwichEntDepot
+    $extractedAptSandSector = Join-Path $unbundleDir $aptSandSectorDepot
+    $extractedAptSandBlock = Join-Path $unbundleDir $aptSandBlockDepot
+    $extractedSteveSector = Join-Path $unbundleDir $steveSectorDepot
+    $extractedSteveBlock = Join-Path $unbundleDir $steveBlockDepot
+    $extractedPropsCsv = Join-Path $unbundleDir $propsCsvDepot
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedJournal, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedBlock, "-o", $rtDir) | Out-Null
@@ -774,6 +1205,12 @@ public static class EdgerunnersFnv1a64 {
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedMotelBlock, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedH10DeskSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedH10DeskBlock, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedAptSandwichEnt, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedAptSandSector, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedAptSandBlock, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedSteveSector, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedSteveBlock, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedPropsCsv, "-o", $rtDir) | Out-Null
 
     $rtJournalRaw = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076.journal.json") -Raw -Encoding UTF8
     if ($rtJournalRaw -match 'LocKey#') {
@@ -834,8 +1271,10 @@ public static class EdgerunnersFnv1a64 {
     $rtKiwiSosMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_gas_sos" } | Select-Object -First 1 } else { $null }
     $rtKiwiSavedMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_saved_thanks" } | Select-Object -First 1 } else { $null }
     $rtKiwiApologyMsg = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_apology_sos" } | Select-Object -First 1 } else { $null }
-    if ($null -eq $rtKiwiSosMsg -or $null -eq $rtKiwiSavedMsg -or $null -eq $rtKiwiApologyMsg) {
-        throw "Round-trip Kiwi SMS contact mismatch (missing 'msg_kiwi_gas_sos', 'msg_kiwi_saved_thanks', or 'msg_kiwi_apology_sos')."
+    $rtKiwiRoom102Charged = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_room102_charged" } | Select-Object -First 1 } else { $null }
+    $rtKiwiRoom102Pity = if ($null -ne $rtKiwiConv) { $rtKiwiConv.Data.entries | Where-Object { $_.Data.id -eq "msg_kiwi_room102_pity" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $rtKiwiSosMsg -or $null -eq $rtKiwiSavedMsg -or $null -eq $rtKiwiApologyMsg -or $null -eq $rtKiwiRoom102Charged -or $null -eq $rtKiwiRoom102Pity) {
+        throw "Round-trip Kiwi SMS contact mismatch (missing 'msg_kiwi_gas_sos', 'msg_kiwi_saved_thanks', 'msg_kiwi_apology_sos', 'msg_kiwi_room102_charged', or 'msg_kiwi_room102_pity')."
     }
     $rtReginaContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "regina_jones" } | Select-Object -First 1
     $rtReginaMaineConv = if ($null -ne $rtReginaContact) { $rtReginaContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_maine_psycho" } | Select-Object -First 1 } else { $null }
@@ -931,12 +1370,22 @@ public static class EdgerunnersFnv1a64 {
     }
 
     $rtMotelSectorObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_sunset_motel.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    $rtMotelNode = $rtMotelSectorObj.Data.RootChunk.nodes[0].Data
-    $rtMotelRef = $rtMotelSectorObj.Data.RootChunk.nodeRefs[0].'$value'
+    $rtMotelNodes = @($rtMotelSectorObj.Data.RootChunk.nodes)
+    $rtMotelRefs = @($rtMotelSectorObj.Data.RootChunk.nodeRefs)
+    $rtMotelPers = @($rtMotelSectorObj.Data.RootChunk.persistentNodes)
+    $rtMotelVar = @($rtMotelSectorObj.Data.RootChunk.variantNodes)
+    if ($rtMotelNodes.Count -ne 2 -or $rtMotelRefs.Count -ne 2 -or $rtMotelPers.Count -ne 2 -or $rtMotelVar.Count -ne 0) {
+        throw "Round-trip Sunset Motel streamingsector count mismatch (nodes=$($rtMotelNodes.Count), pers=$($rtMotelPers.Count), var=$($rtMotelVar.Count))."
+    }
+    $rtMotelNode = $rtMotelNodes[0].Data
+    $rtMotelRef = $rtMotelRefs[0].'$value'
     $rtMotelEnt = $rtMotelNode.entityTemplate.DepotPath.'$value'
     $rtMotelHash = $rtMotelSectorObj.Data.RootChunk.nodeData.Data[0].globalNodeId.hash
     if ($rtMotelNode.'$type' -ne "worldEntityNode" -or $rtMotelRef -ne $sandwichNodeRef -or $rtMotelEnt -ne $sandwichEntPath -or $rtMotelHash -ne $sandwichGlobalNodeHash) {
-        throw "Round-trip Sunset Motel streamingsector mismatch (type='$($rtMotelNode.'$type')', nodeRef='$rtMotelRef', ent='$rtMotelEnt', hash='$rtMotelHash', expected='$sandwichGlobalNodeHash')."
+        throw "Round-trip Sunset Motel streamingsector node[0] mismatch."
+    }
+    if ($rtMotelNodes[1].Data.'$type' -ne "worldAISpotNode" -or $rtMotelRefs[1].'$value' -ne $ozobEatNodeRef -or $rtMotelNodes[1].Data.spot.Data.resource.DepotPath.'$value' -ne $ozobEatWorkspot) {
+        throw "Round-trip Sunset Motel streamingsector node[1] (#edgerunners_ozob_eat_ws) mismatch."
     }
     $rtMotelBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_sunset_motel.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     $rtMotelDesc = $rtMotelBlockObj.Data.RootChunk.descriptors[0]
@@ -962,8 +1411,45 @@ public static class EdgerunnersFnv1a64 {
         throw "Round-trip H10 Desk streamingblock descriptor mismatch (depot='$($rtH10Desc.data.DepotPath.'$value')', category='$($rtH10Desc.category)', oup='$($rtH10Desc.blockIndex.oup)', cell='$($rtH10Desc.blockIndex.rldGridCell)')."
     }
 
+    # Verify cloned edgerunners_ozob_sandwich_apt.ent has sandwich1..3 isEnabled=0
+    $rtAptEntObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners_ozob_sandwich_apt.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($c in @($rtAptEntObj.Data.RootChunk.components)) {
+        if ($null -ne $c.PSObject.Properties["name"] -and [string]$c.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3") -and [int]$c.isEnabled -ne 0) {
+            throw "Round-trip edgerunners_ozob_sandwich_apt.ent component '$($c.name.'$value')' is not disabled by default."
+        }
+    }
+    foreach ($ch in @($rtAptEntObj.Data.RootChunk.compiledData.Data.Chunks)) {
+        if ($null -ne $ch.PSObject.Properties["name"] -and [string]$ch.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3") -and [int]$ch.isEnabled -ne 0) {
+            throw "Round-trip edgerunners_ozob_sandwich_apt.ent chunk '$($ch.name.'$value')' is not disabled by default."
+        }
+    }
+
+    # Verify 5-apartment sandwich streamingsector
+    $rtAptSandObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_apt_sandwiches.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (@($rtAptSandObj.Data.RootChunk.nodes).Count -ne 5 -or @($rtAptSandObj.Data.RootChunk.persistentNodes).Count -ne 5 -or @($rtAptSandObj.Data.RootChunk.variantNodes).Count -ne 0) {
+        throw "Round-trip apt_sandwiches streamingsector count mismatch."
+    }
+
+    # Verify Steve stairs streamingsector
+    $rtSteveObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_steve_stairs.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtSteveNodes = @($rtSteveObj.Data.RootChunk.nodes)
+    $rtSteveRefs = @($rtSteveObj.Data.RootChunk.nodeRefs)
+    if ($rtSteveNodes.Count -ne 2 -or @($rtSteveObj.Data.RootChunk.persistentNodes).Count -ne 2 -or @($rtSteveObj.Data.RootChunk.variantNodes).Count -ne 0) {
+        throw "Round-trip steve_stairs streamingsector count mismatch."
+    }
+    if ($rtSteveRefs[0].'$value' -ne $steveCryNodeRef -or $rtSteveNodes[0].Data.spot.Data.resource.DepotPath.'$value' -ne $steveCryWorkspot -or
+        $rtSteveRefs[1].'$value' -ne $steveGuitarNodeRef -or $rtSteveNodes[1].Data.spot.Data.resource.DepotPath.'$value' -ne $steveGuitarWorkspot) {
+        throw "Round-trip steve_stairs streamingsector NodeRef/workspot mismatch."
+    }
+
+    # Verify entity factory CSV
+    $rtCsvObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_props.csv.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([string]$rtCsvObj.Data.RootChunk.'$type' -ne "C2dArray" -or @($rtCsvObj.Data.RootChunk.compiledData).Count -ne 3) {
+        throw "Round-trip edgerunners2076_props.csv mismatch."
+    }
+
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat, Sunset Motel sandwich, H10 Desk pills)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat, Sunset Motel sandwich+eat_ws, H10 Desk pills, 5 Apt sandwiches, Steve stairs, props CSV)." -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue

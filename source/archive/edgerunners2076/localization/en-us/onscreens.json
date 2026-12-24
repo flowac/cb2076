@@ -712,6 +712,20 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "You really fell for 'room 102', V? Amateur. Pulled {AMOUNT} eddies off your tab for a shiny new NetWatch Netdriver. Consider it tuition.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_KiwiRoom102Charged"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "You actually walked toward room 102, V? Checked your account while you were out — broke as hell. Left you {AMOUNT} eddies for cab fare home. Pathetic.",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_SMS_KiwiRoom102Pity"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
             "femaleVariant": "I Really Want to Stay at Your House (Ozob)",
             "maleVariant": "",
             "primaryKey": 0,

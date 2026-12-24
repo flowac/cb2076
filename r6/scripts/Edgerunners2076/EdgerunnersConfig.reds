@@ -65,7 +65,7 @@ public abstract class EdgerunnersConfig {
     return 60.0;
   }
 
-  // Delay (seconds) before Faraday sends his blackmail SMS after Badlands arrival or Vik's Clinic wakeup.
+  // Delay (seconds) before Faraday sends his blackmail SMS after Badlands arrival.
   public static func FaradaySmsDelaySeconds() -> Int32 {
     return 30;
   }
@@ -130,6 +130,54 @@ public abstract class EdgerunnersConfig {
 
   public static func SunsetMotelSandwichNodeRef() -> String {
     return "$/03_night_city/c_badlands/sunset_motel/#edgerunners_ozob_sandwich";
+  }
+
+  public static func SunsetMotelOzobEatWorkspotNodeRef() -> String {
+    return "$/03_night_city/c_badlands/sunset_motel/#edgerunners_ozob_eat_ws";
+  }
+
+  public static func SunsetMotelOzobWallPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1648.0;
+    pos.Y = -789.6;
+    pos.Z = 49.84;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func OzobApartmentSandwichNodeRef(aptIdx: Int32) -> String {
+    if aptIdx == 0 { return "$/03_night_city/c_watson/little_china/#edgerunners_ozob_sandwich_apt_0"; }
+    if aptIdx == 1 { return "$/03_night_city/c_city_center/corpo_plaza/#edgerunners_ozob_sandwich_apt_1"; }
+    if aptIdx == 2 { return "$/03_night_city/c_heywood/gle/#edgerunners_ozob_sandwich_apt_2"; }
+    if aptIdx == 3 { return "$/03_night_city/c_watson/nid/#edgerunners_ozob_sandwich_apt_3"; }
+    return "$/03_night_city/c_westbrook/jpn/#edgerunners_ozob_sandwich_apt_4";
+  }
+
+  // Verified Steve post-q204 stairs spot (#q204_ws_dad_outside_building, Pacifica West Wind Estate, zero free-roam NPCs).
+  public static func SteveStairsPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -2460.0095;
+    pos.Y = -2445.2481;
+    pos.Z = 16.7861;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func SteveStairsLookTarget() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -2459.0603;
+    pos.Y = -2444.9356;
+    pos.Z = 16.6038;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func SteveStairsCryNodeRef() -> String {
+    return "$/03_night_city/c_pacifica/wwd/#edgerunners_steve_stairs_cry";
+  }
+
+  public static func SteveStairsGuitarNodeRef() -> String {
+    return "$/03_night_city/c_pacifica/wwd/#edgerunners_steve_stairs_guitar";
   }
 
   public static func SunsetMotelOzobTriggerRadius() -> Float {
@@ -234,6 +282,29 @@ public abstract class EdgerunnersConfig {
 
   public static func SunsetMotelReunionDespawnRadius() -> Float {
     return 125.0;
+  }
+
+  // Verified Sunset Motel 2nd-floor balcony anchor for saved/living Kiwi (RAW Z — never ground-probe).
+  public static func SunsetMotelKiwiBalconyPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1658.0;
+    pos.Y = -784.2;
+    pos.Z = 53.84;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func SunsetMotelKiwiBalconyLookTarget() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 1631.0;
+    pos.Y = -776.0;
+    pos.Z = 50.0;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func KiwiNetdriverFallbackBasePrice() -> Float {
+    return 42000.0;
   }
 
   // Tight Sunset Motel courtyard arrival trigger radius (meters) so allies do not engage before V arrives.
@@ -729,11 +800,11 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func AllFoodsSpawnRadius() -> Float {
-    return 60.0;
+    return 50.0;
   }
 
   public static func AllFoodsDespawnRadius() -> Float {
-    return 110.0;
+    return 95.0;
   }
 
   public static func AllFoodsConfrontationRadius() -> Float {
@@ -768,19 +839,9 @@ public abstract class EdgerunnersConfig {
     return 0.0;
   }
 
-  // Verified low-collision Japantown apartment building POI (ma_wbr_jpn_16; zero overlap with V's apartment
-  // or sts_wbr_jpn_12) for Stage 1 Lucy Fake Cyberpsycho Sighting.
+  // Verified open-street Japantown coordinate (87m+ from nearest vanilla ma_* NCPD scanner,
+  // 36.8m+ from nearest POI, solid ground hitZ=19.80) for Stage 1 Lucy Fake Cyberpsycho Sighting.
   public static func LucyApartmentAnchorPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -582.25;
-    pos.Y = 986.23;
-    pos.Z = 20.05;
-    pos.W = 1.0;
-    return pos;
-  }
-
-  // Verified open-street Japantown dataterm sidewalk (~117m SW of ma_wbr_jpn_16, clear open sky).
-  public static func LucyApartmentSafeApproachPosition() -> Vector4 {
     let pos: Vector4;
     pos.X = -642.24;
     pos.Y = 887.50;
@@ -789,16 +850,34 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
+  // Open road/sidewalk 25.6m south facing Lucy's Japantown sighting anchor (clear of stalls/walls).
+  public static func LucyApartmentSafeApproachPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -644.0;
+    pos.Y = 862.0;
+    pos.Z = 19.5;
+    pos.W = 1.0;
+    return pos;
+  }
+
   public static func LucyApartmentSafeApproachYaw() -> Float {
-    return -31.29;
+    return 0.0;
   }
 
   public static func LucyApartmentSpawnRadius() -> Float {
-    return 130.0;
+    return 50.0;
   }
 
   public static func LucyApartmentDespawnRadius() -> Float {
-    return 180.0;
+    return 95.0;
+  }
+
+  public static func FakePsychoWalkAwayDespawnRadius() -> Float {
+    return 65.0;
+  }
+
+  public static func FakePsychoHangAroundSeconds() -> Float {
+    return 30.0;
   }
 
   public static func LucyApartmentSightingEndRadius() -> Float {

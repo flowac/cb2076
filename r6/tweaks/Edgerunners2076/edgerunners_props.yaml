@@ -1,0 +1,29 @@
+# =============================================================================
+# Edgerunners 2076 — Custom Handheld Props (Ozob Half-Eaten Sandwich & Steve Guitars)
+# Entity factory entries registered in archive/pc/mod/edgerunners2076.xl -> factories:
+# =============================================================================
+
+Items.Edgerunners2076_OzobSandwichHalf:
+  $base: Items.PropItem
+  entityName: edgerunners_ozob_sandwich_half
+  canDrop: true
+  placementSlots:
+    - AttachmentSlots.WeaponLeft
+    - AttachmentSlots.WeaponRight
+  tags: []
+
+Items.Edgerunners2076_SteveGuitarDeluze:
+  $base: Items.PropItem
+  entityName: edgerunners_steve_guitar_deluze
+  canDrop: false
+  placementSlots:
+    - AttachmentSlots.WeaponLeft
+    - AttachmentSlots.WeaponRight
+
+Items.Edgerunners2076_SteveGuitarTensor:
+  $base: Items.PropItem
+  entityName: edgerunners_steve_guitar_tensor
+  canDrop: false
+  placementSlots:
+    - AttachmentSlots.WeaponLeft
+    - AttachmentSlots.WeaponRight

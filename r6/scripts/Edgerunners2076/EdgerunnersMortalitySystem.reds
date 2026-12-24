@@ -180,6 +180,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   private let m_isKillingSmasher: Bool;
   private let m_isStrippingGodMode: Bool;
   private let m_lastGutsDropEntityID: EntityID;
+  private let m_lastLucyJacketDropEntityID: EntityID;
   private let m_suppressedJohnnyPuppets: array<wref<NPCPuppet>>;
   private let m_suppressedJohnnyIDs: array<EntityID>;
   private let m_johnnySuppressDelayID: DelayID;
@@ -208,6 +209,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_isStrippingGodMode = false;
     let emptyGutsID: EntityID;
     this.m_lastGutsDropEntityID = emptyGutsID;
+    this.m_lastLucyJacketDropEntityID = emptyGutsID;
     this.m_johnnySuppressDelayID = GetInvalidDelayID();
     this.m_romanceSuppressDelayID = GetInvalidDelayID();
     ArrayClear(this.m_suppressedJohnnyPuppets);
@@ -237,6 +239,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_isStrippingGodMode = false;
     let emptyGutsID: EntityID;
     this.m_lastGutsDropEntityID = emptyGutsID;
+    this.m_lastLucyJacketDropEntityID = emptyGutsID;
   }
 
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
@@ -257,6 +260,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     this.m_isStrippingGodMode = false;
     let emptyGutsID: EntityID;
     this.m_lastGutsDropEntityID = emptyGutsID;
+    this.m_lastLucyJacketDropEntityID = emptyGutsID;
   }
 
   // ---------------------------------------------------------------------------
@@ -1096,7 +1100,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   }
 
   private func TrackVendorPuppet(npc: ref<NPCPuppet>) -> Void {
-    if !IsDefined(npc) {
+    if !IsDefined(npc) || npc.IsCrowd() {
       return;
     }
     let entID: EntityID = npc.GetEntityID();
@@ -1237,6 +1241,76 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
         }
       }
       i -= 1;
+    }
+  }
+
+  // Pure read-only fast filter safe to run on redDispatcher worker threads
+  // (ZERO writes and ZERO ScriptableSystem array reads).
+  public static func ShouldQueueStripGodModeForPuppet(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) || npc.IsPlayer() {
+      return false;
+    }
+    let recID: TweakDBID = npc.GetRecordID();
+    if EdgerunnersRecords.IsMortalRomanceRecord(recID)
+      || EdgerunnersRecords.IsAnyOzobRecord(recID)
+      || EdgerunnersRecords.IsAnyEdgerunnersRecord(recID)
+      || EdgerunnersMortalitySystem.IsVendorRecord(npc) {
+      return true;
+    }
+    return recID == t"Character.Panam"
+      || recID == t"Character.Mitch"
+      || recID == t"Character.Rogue"
+      || recID == t"Character.Weyland"
+      || recID == t"Character.mq025_cesar"
+      || recID == t"Character.songbird"
+      || recID == t"Character.Placide"
+      || recID == t"Character.q112_arasaka_netrunner";
+  }
+
+  public static func QueuePuppetStripGodModeRequest(npc: ref<NPCPuppet>) -> Void {
+    if !EdgerunnersMortalitySystem.ShouldQueueStripGodModeForPuppet(npc) {
+      return;
+    }
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(npc.GetGame());
+    if !IsDefined(mortSys) {
+      return;
+    }
+    let req: ref<EdgerunnersPuppetStripGodModeRequest> = new EdgerunnersPuppetStripGodModeRequest();
+    req.puppet = npc;
+    mortSys.QueueRequest(req);
+  }
+
+  public static func QueueJohnnyHologramSuppressRequest(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) || npc.IsPlayer() {
+      return;
+    }
+    if !EdgerunnersRecords.IsJohnnyHologramRecord(npc.GetRecordID()) {
+      return;
+    }
+    let gi: GameInstance = npc.GetGame();
+    if !EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
+      return;
+    }
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    if !IsDefined(mortSys) {
+      return;
+    }
+    let req: ref<EdgerunnersJohnnySuppressRequest> = new EdgerunnersJohnnySuppressRequest();
+    req.puppet = npc;
+    mortSys.QueueRequest(req);
+  }
+
+  private func OnEdgerunnersPuppetStripGodModeRequest(request: ref<EdgerunnersPuppetStripGodModeRequest>) -> Void {
+    let npc: ref<NPCPuppet> = IsDefined(request) ? request.puppet : null;
+    if IsDefined(npc) && npc.IsAttached() {
+      EdgerunnersMortalitySystem.TryStripGodModeForPuppet(npc);
+    }
+  }
+
+  private func OnEdgerunnersJohnnySuppressRequest(request: ref<EdgerunnersJohnnySuppressRequest>) -> Void {
+    let npc: ref<NPCPuppet> = IsDefined(request) ? request.puppet : null;
+    if IsDefined(npc) && npc.IsAttached() {
+      EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(npc);
     }
   }
 
@@ -1845,6 +1919,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     if recID == EdgerunnersRecords.Lucy() || roleIdx == EnumInt(EdgerunnersCastRole.Lucy) {
       stateSys.RecordLucyDeath();
+      this.DropLucyDavidJacketOnGround(npc);
       let encSysL: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
       if IsDefined(encSysL) {
         if encSysL.IsLucyApartmentActive() {
@@ -1866,6 +1941,10 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
     if recID == EdgerunnersRecords.Falco() || roleIdx == EnumInt(EdgerunnersCastRole.Falco) {
       stateSys.RecordFalcoDeath();
+      return;
+    }
+    if recID == t"Character.Steve" || roleIdx == EnumInt(EdgerunnersCastRole.Steve) {
+      stateSys.RecordSteveDeath();
     }
   }
 
@@ -1873,8 +1952,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   // Internal Helpers
   // ---------------------------------------------------------------------------
 
-  // Guarantees Rebecca always drops the actual 3D Guts shotgun onto the ground beside her body.
-  private func DropRebeccaGutsOnGround(npc: ref<NPCPuppet>) -> Void {
+  // Guarantees Rebecca always drops exactly 1 3D Guts shotgun onto the ground beside her body (zero corpse duplication).
+  public func DropRebeccaGutsOnGround(npc: ref<NPCPuppet>) -> Void {
     if !IsDefined(npc) {
       return;
     }
@@ -1925,11 +2004,12 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     let npcDropOk: Bool = false;
     if liveFound {
       npcDropOk = lm.SpawnItemDrop(npc, liveGutsID, dropPos, rot);
+      // Unconditionally remove all Guts copies from Rebecca's inventory so vanilla corpse loot never duplicates it.
+      ts.RemoveItemByTDBID(npc, gutsTdbid, 99, true);
       if npcDropOk {
         FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=npc liveFound=true npcDropOk=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
         return;
       }
-      ts.RemoveItemByTDBID(npc, gutsTdbid, 99, true);
     }
 
     // Seeded atomic player fallback: snapshot player's existing Guts IDs, GiveItemByTDBID, locate newly seeded ID, drop, rollback on failure.
@@ -1980,11 +2060,13 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
         }
         if foundNew {
           playerDropOk = lm.SpawnItemDrop(player, newSeededID, dropPos, rot);
+          if ts.HasItem(player, newSeededID) {
+            ts.RemoveItem(player, newSeededID, 1);
+          }
           if playerDropOk {
             FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=player-fallback liveFound=\(liveFound) npcDropOk=\(npcDropOk) playerGiveOk=true playerDropOk=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
             return;
           }
-          ts.RemoveItem(player, newSeededID, 1);
         } else {
           ts.RemoveItemByTDBID(player, gutsTdbid, 1, true);
         }
@@ -1992,6 +2074,127 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     }
 
     FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=failed liveFound=\(liveFound) npcDropOk=\(npcDropOk) playerGiveOk=\(playerGiveOk) playerDropOk=\(playerDropOk) pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+  }
+
+  // Guarantees Lucy drops exactly 1 David's Edgerunners jacket onto the ground when killed while wearing it,
+  // latching edgerunners_lucy_david_jacket_dropped=1 (which also lifts V's transmog lock).
+  public func DropLucyDavidJacketOnGround(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if !IsDefined(stateSys) || !stateSys.ShouldLucyWearDavidJacket() {
+      return;
+    }
+    let npcID: EntityID = npc.GetEntityID();
+    if EntityID.IsDefined(this.m_lastLucyJacketDropEntityID) && Equals(this.m_lastLucyJacketDropEntityID, npcID) {
+      return;
+    }
+    this.m_lastLucyJacketDropEntityID = npcID;
+
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    let lm: ref<LootManager> = GameInstance.GetLootManager(gi);
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(ts) || !IsDefined(lm) {
+      return;
+    }
+
+    let jacketTdbid: TweakDBID = t"Items.MQ049_martinez_jacket";
+    let dropPos: Vector4 = npc.GetWorldPosition() + npc.GetWorldForward() * 0.45 + npc.GetWorldRight() * 0.20;
+    dropPos.Z += 0.35;
+    dropPos.W = 1.0;
+    let rot: Quaternion = npc.GetWorldOrientation() * Quaternion.Rand(0.0, 360.0);
+
+    let npcItems: array<wref<gameItemData>>;
+    let liveJacketID: ItemID;
+    let liveFound: Bool = false;
+    ts.GetItemList(npc, npcItems);
+    let i: Int32 = 0;
+    while i < ArraySize(npcItems) {
+      let itemData: wref<gameItemData> = npcItems[i];
+      if IsDefined(itemData) && ItemID.GetTDBID(itemData.GetID()) == jacketTdbid {
+        if !liveFound {
+          liveJacketID = itemData.GetID();
+          liveFound = true;
+        } else {
+          ts.RemoveItem(npc, itemData.GetID(), itemData.GetQuantity());
+        }
+      }
+      i += 1;
+    }
+
+    if liveFound {
+      let npcDropOk: Bool = lm.SpawnItemDrop(npc, liveJacketID, dropPos, rot);
+      ts.RemoveItemByTDBID(npc, jacketTdbid, 99, true);
+      if npcDropOk {
+        if IsDefined(qs) {
+          qs.SetFact(EdgerunnersFacts.LucyDavidJacketDropped(), 1);
+        }
+        FTLog(s"[Edgerunners2076] DropLucyDavidJacketOnGround: path=npc dropped=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+        return;
+      }
+    }
+
+    // Seeded atomic player fallback if Lucy had not yet received her deferred inventory copy.
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerMainGameObject() : null;
+    if IsDefined(player) {
+      let beforeItems: array<wref<gameItemData>>;
+      let beforeIDs: array<ItemID>;
+      ts.GetItemList(player, beforeItems);
+      let b: Int32 = 0;
+      while b < ArraySize(beforeItems) {
+        let bData: wref<gameItemData> = beforeItems[b];
+        if IsDefined(bData) && ItemID.GetTDBID(bData.GetID()) == jacketTdbid {
+          ArrayPush(beforeIDs, bData.GetID());
+        }
+        b += 1;
+      }
+      if ts.GiveItemByTDBID(player, jacketTdbid, 1) {
+        let afterItems: array<wref<gameItemData>>;
+        ts.GetItemList(player, afterItems);
+        let newSeededID: ItemID;
+        let foundNew: Bool = false;
+        let a: Int32 = 0;
+        while a < ArraySize(afterItems) {
+          let aData: wref<gameItemData> = afterItems[a];
+          if IsDefined(aData) && ItemID.GetTDBID(aData.GetID()) == jacketTdbid {
+            let candID: ItemID = aData.GetID();
+            let existed: Bool = false;
+            let k: Int32 = 0;
+            while k < ArraySize(beforeIDs) {
+              if Equals(beforeIDs[k], candID) {
+                existed = true;
+                break;
+              }
+              k += 1;
+            }
+            if !existed {
+              newSeededID = candID;
+              foundNew = true;
+              break;
+            }
+          }
+          a += 1;
+        }
+        if foundNew {
+          let playerDropOk: Bool = lm.SpawnItemDrop(player, newSeededID, dropPos, rot);
+          if ts.HasItem(player, newSeededID) {
+            ts.RemoveItem(player, newSeededID, 1);
+          }
+          if playerDropOk {
+            if IsDefined(qs) {
+              qs.SetFact(EdgerunnersFacts.LucyDavidJacketDropped(), 1);
+            }
+            FTLog(s"[Edgerunners2076] DropLucyDavidJacketOnGround: path=player-fallback dropped=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+            return;
+          }
+        } else {
+          ts.RemoveItemByTDBID(player, jacketTdbid, 1, true);
+        }
+      }
+    }
   }
 
   private func ApplyBleedoutEffectToPuppet(npc: ref<NPCPuppet>) -> Void {
@@ -2288,8 +2491,8 @@ public func ApplyEdgerunnersDeadRomanceSuppression() -> Void {
 @wrapMethod(NPCPuppet)
 protected cb func OnPostInitialize(evt: ref<entPostInitializeEvent>) -> Bool {
   let result: Bool = wrappedMethod(evt);
-  EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
-  EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(this);
+  EdgerunnersMortalitySystem.QueuePuppetStripGodModeRequest(this);
+  EdgerunnersMortalitySystem.QueueJohnnyHologramSuppressRequest(this);
   return result;
 }
 
@@ -2297,20 +2500,20 @@ protected cb func OnPostInitialize(evt: ref<entPostInitializeEvent>) -> Bool {
 protected cb func OnGameAttached() -> Bool {
   EdgerunnersMortalitySystem.TryPreAttachReviveIfMortalityDisabled(this);
   let result: Bool = wrappedMethod();
-  EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
-  EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(this);
+  EdgerunnersMortalitySystem.QueuePuppetStripGodModeRequest(this);
+  EdgerunnersMortalitySystem.QueueJohnnyHologramSuppressRequest(this);
   return result;
 }
 
 @addMethod(NPCPuppet)
 protected cb func OnAppearanceChangeFinishEvent(evt: ref<entAppearanceChangeFinishEvent>) -> Bool {
-  EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(this);
+  EdgerunnersMortalitySystem.QueueJohnnyHologramSuppressRequest(this);
   return true;
 }
 
 @wrapMethod(NPCPuppet)
 public func OnGodModeChanged() -> Void {
-  EdgerunnersMortalitySystem.TryStripGodModeForPuppet(this);
+  EdgerunnersMortalitySystem.QueuePuppetStripGodModeRequest(this);
   wrappedMethod();
 }
 
@@ -2327,6 +2530,17 @@ protected cb func OnPotentialDeath(evt: ref<gamePotentialDeathEvent>) -> Bool {
 
 @wrapMethod(NPCPuppet)
 protected cb func OnDeath(evt: ref<gameDeathEvent>) -> Bool {
+  let mortSysPre: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(this.GetGame());
+  if IsDefined(mortSysPre) {
+    let recPre: TweakDBID = this.GetRecordID();
+    if recPre == EdgerunnersRecords.Rebecca() {
+      // Unslot & drop Guts BEFORE vanilla OnDeath/loot generation so Rebecca never double-drops Guts.
+      mortSysPre.DropRebeccaGutsOnGround(this);
+    } else if recPre == EdgerunnersRecords.Lucy() {
+      // Drop David's jacket BEFORE vanilla OnDeath/loot generation when Lucy is wearing it.
+      mortSysPre.DropLucyDavidJacketOnGround(this);
+    }
+  }
   let result: Bool = wrappedMethod(evt);
   let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(this.GetGame());
   if IsDefined(mortSys) {

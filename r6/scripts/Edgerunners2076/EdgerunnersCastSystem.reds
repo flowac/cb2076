@@ -19,7 +19,8 @@ public enum EdgerunnersCastRole {
   Rebecca = 10,
   Johnny = 11,
   Ozob = 12,
-  Falco = 13
+  Falco = 13,
+  Steve = 14
 }
 
 public class EdgerunnersCastMappinData extends MappinScriptData {
@@ -33,6 +34,42 @@ public class EdgerunnersCastMappinData extends MappinScriptData {
     d.m_isHostile = isHostile;
     d.m_entityID = entityID;
     return d;
+  }
+}
+
+public class EdgerunnersRebeccaGutsEquipCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersCastSystem>;
+  private let m_npc: wref<NPCPuppet>;
+
+  public static func Create(system: ref<EdgerunnersCastSystem>, npc: ref<NPCPuppet>) -> ref<EdgerunnersRebeccaGutsEquipCallback> {
+    let cb: ref<EdgerunnersRebeccaGutsEquipCallback> = new EdgerunnersRebeccaGutsEquipCallback();
+    cb.m_system = system;
+    cb.m_npc = npc;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) && IsDefined(this.m_npc) {
+      this.m_system.EquipRebeccaGutsShotgun(this.m_npc);
+    }
+  }
+}
+
+public class EdgerunnersLucyDavidJacketGrantCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersCastSystem>;
+  private let m_npc: wref<NPCPuppet>;
+
+  public static func Create(system: ref<EdgerunnersCastSystem>, npc: ref<NPCPuppet>) -> ref<EdgerunnersLucyDavidJacketGrantCallback> {
+    let cb: ref<EdgerunnersLucyDavidJacketGrantCallback> = new EdgerunnersLucyDavidJacketGrantCallback();
+    cb.m_system = system;
+    cb.m_npc = npc;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) && IsDefined(this.m_npc) {
+      this.m_system.GrantLucyDavidJacketItem(this.m_npc);
+    }
   }
 }
 
@@ -751,6 +788,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if Equals(role, EdgerunnersCastRole.Johnny) { return "Johnny Silverhand"; }
     if Equals(role, EdgerunnersCastRole.Ozob) { return "Ozob Bozo"; }
     if Equals(role, EdgerunnersCastRole.Falco) { return "Falco"; }
+    if Equals(role, EdgerunnersCastRole.Steve) { return "Steve"; }
     return "";
   }
 
@@ -796,6 +834,12 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         return "FALCO [DEAD]";
       }
       return "FALCO";
+    }
+    if Equals(role, EdgerunnersCastRole.Steve) {
+      if isPuppetDead || (IsDefined(qs) && qs.GetFact(EdgerunnersFacts.SteveDead()) == 1) {
+        return "STEVE [DEAD]";
+      }
+      return "STEVE";
     }
     if isPuppetDead {
       return s"\(this.GetDisplayLabelForRole(role)) [DEAD]";
@@ -1069,8 +1113,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
           npc.PrefetchAppearanceChange(n"david_martinez");
           npc.ScheduleAppearanceChange(n"david_martinez");
         } else if Equals(pending.role, EdgerunnersCastRole.Lucy) {
-          npc.PrefetchAppearanceChange(n"lucy_edgerunner");
-          npc.ScheduleAppearanceChange(n"lucy_edgerunner");
+          this.ApplyLucyAppearanceAndJacket(npc);
         } else if Equals(pending.role, EdgerunnersCastRole.Kiwi) {
           npc.PrefetchAppearanceChange(n"kiwi_edgerunner");
           npc.ScheduleAppearanceChange(n"kiwi_edgerunner");
@@ -1080,7 +1123,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         } else if Equals(pending.role, EdgerunnersCastRole.Rebecca) {
           npc.PrefetchAppearanceChange(n"rebecca_edgerunner");
           npc.ScheduleAppearanceChange(n"rebecca_edgerunner");
-          this.EquipRebeccaGutsShotgun(npc);
+          this.ScheduleEquipRebeccaGutsShotgun(npc);
         }
 
         this.ApplyCastBaseTimeDilation(npc, pending.role);
@@ -1198,8 +1241,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       npc.PrefetchAppearanceChange(n"david_martinez");
       npc.ScheduleAppearanceChange(n"david_martinez");
     } else if Equals(role, EdgerunnersCastRole.Lucy) {
-      npc.PrefetchAppearanceChange(n"lucy_edgerunner");
-      npc.ScheduleAppearanceChange(n"lucy_edgerunner");
+      this.ApplyLucyAppearanceAndJacket(npc);
     } else if Equals(role, EdgerunnersCastRole.Kiwi) {
       npc.PrefetchAppearanceChange(n"kiwi_edgerunner");
       npc.ScheduleAppearanceChange(n"kiwi_edgerunner");
@@ -1209,7 +1251,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     } else if Equals(role, EdgerunnersCastRole.Rebecca) {
       npc.PrefetchAppearanceChange(n"rebecca_edgerunner");
       npc.ScheduleAppearanceChange(n"rebecca_edgerunner");
-      this.EquipRebeccaGutsShotgun(npc);
+      this.ScheduleEquipRebeccaGutsShotgun(npc);
     }
 
     this.ApplyCastBaseTimeDilation(npc, role);
@@ -1528,6 +1570,17 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   }
 
   // Spawns a cast member in the vanilla neutral attitude group with squads cleared (zero ally aggro bleed).
+  public const func HasPendingSpawnForRole(role: EdgerunnersCastRole) -> Bool {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_pendingSpawns) {
+      if IsDefined(this.m_pendingSpawns[i]) && Equals(this.m_pendingSpawns[i].role, role) {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
   public func SpawnIsolatedNeutralCastMemberAt(role: EdgerunnersCastRole, spawnPos: Vector4, facePos: Vector4) -> Void {
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
     if !IsDefined(pss) {
@@ -1571,6 +1624,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       pending.targetRot = targetRot;
       pending.hasTargetTransform = true;
       ArrayPush(this.m_pendingSpawns, pending);
+    } else {
+      FTLog(s"[Edgerunners2076] SpawnIsolatedNeutralCastMemberAt: RequestUnitSpawn returned 0u for role=\(EnumInt(role)) at (\(spawnPos.X), \(spawnPos.Y), \(spawnPos.Z)).");
     }
   }
 
@@ -1699,6 +1754,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     } else if Equals(role, EdgerunnersCastRole.Falco) {
       customID = EdgerunnersRecords.Falco();
       fallbackID = t"Character.Cassidy";
+    } else if Equals(role, EdgerunnersCastRole.Steve) {
+      customID = t"Character.Steve";
+      fallbackID = t"Character.Steve";
     } else {
       return t"";
     }
@@ -1721,6 +1779,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if recordID == EdgerunnersRecords.Weyland() { return EdgerunnersCastRole.Weyland; }
     if recordID == EdgerunnersRecords.Ozob() { return EdgerunnersCastRole.Ozob; }
     if recordID == EdgerunnersRecords.Falco() { return EdgerunnersCastRole.Falco; }
+    if recordID == t"Character.Steve" { return EdgerunnersCastRole.Steve; }
     return EdgerunnersCastRole.None;
   }
 
@@ -1738,12 +1797,64 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     if Equals(role, EdgerunnersCastRole.Johnny) { return "JOHNNY SILVERHAND"; }
     if Equals(role, EdgerunnersCastRole.Ozob) { return "OZOB"; }
     if Equals(role, EdgerunnersCastRole.Falco) { return "FALCO"; }
+    if Equals(role, EdgerunnersCastRole.Steve) { return "STEVE"; }
     return "";
   }
 
-  private func EquipRebeccaGutsShotgun(npc: ref<NPCPuppet>) -> Void {
+  public func ApplyLucyAppearanceAndJacket(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(stateSys) && stateSys.ShouldLucyWearDavidJacket() {
+      npc.PrefetchAppearanceChange(n"lucy_david_jacket");
+      npc.ScheduleAppearanceChange(n"lucy_david_jacket");
+      this.ScheduleGrantLucyDavidJacketItem(npc);
+    } else {
+      npc.PrefetchAppearanceChange(n"lucy_edgerunner");
+      npc.ScheduleAppearanceChange(n"lucy_edgerunner");
+    }
+  }
+
+  public func ScheduleGrantLucyDavidJacketItem(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      ds.DelayCallback(EdgerunnersLucyDavidJacketGrantCallback.Create(this, npc), 0.35, false);
+    }
+  }
+
+  public func GrantLucyDavidJacketItem(npc: ref<NPCPuppet>) -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(ts) || !IsDefined(npc) || !npc.IsAttached() || npc.IsDead() {
+      return;
+    }
+    if !IsDefined(stateSys) || !stateSys.ShouldLucyWearDavidJacket() {
+      return;
+    }
+    let jacketTdbid: TweakDBID = t"Items.MQ049_martinez_jacket";
+    if !IsDefined(ts.GetItemDataByTDBID(npc, jacketTdbid)) {
+      ts.GiveItemByTDBID(npc, jacketTdbid, 1);
+    }
+  }
+
+  private func ScheduleEquipRebeccaGutsShotgun(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      ds.DelayCallback(EdgerunnersRebeccaGutsEquipCallback.Create(this, npc), 0.35, false);
+    }
+  }
+
+  public func EquipRebeccaGutsShotgun(npc: ref<NPCPuppet>) -> Void {
     let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(this.GetGameInstance());
-    if !IsDefined(ts) || !IsDefined(npc) {
+    if !IsDefined(ts) || !IsDefined(npc) || !npc.IsAttached() || npc.IsDead() {
       return;
     }
     let slotID: TweakDBID = t"AttachmentSlots.WeaponRight";
