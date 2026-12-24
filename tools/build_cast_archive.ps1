@@ -9,6 +9,7 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $WkitCli = Join-Path $RepoRoot "tools\WolvenKit.Console\WolvenKit.CLI.exe"
 $BaseAppArchive = Join-Path $GameDir "archive\pc\content\basegame_4_appearance.archive"
 $BaseGameDataArchive = Join-Path $GameDir "archive\pc\content\basegame_4_gamedata.archive"
+$MemGeneralArchive = Join-Path $GameDir "archive\pc\content\memoryresident_1_general.archive"
 $Ep1GameDataArchive = Join-Path $GameDir "archive\pc\ep1\ep1_2_gamedata.archive"
 $ContentArchiveDir = Join-Path $GameDir "archive\pc\content"
 $OutArchiveDir = Join-Path $RepoRoot "archive\pc\mod"
@@ -23,6 +24,9 @@ if (-not (Test-Path -LiteralPath $BaseAppArchive)) {
 }
 if (-not (Test-Path -LiteralPath $BaseGameDataArchive)) {
     throw "Missing game archive '$BaseGameDataArchive'."
+}
+if (-not (Test-Path -LiteralPath $MemGeneralArchive)) {
+    throw "Missing game archive '$MemGeneralArchive'."
 }
 if (-not (Test-Path -LiteralPath $Ep1GameDataArchive)) {
     throw "Missing Phantom Liberty archive '$Ep1GameDataArchive'."
@@ -742,7 +746,7 @@ function Build-RebeccaEntJson {
     $newApps.Add($newEntApp) | Out-Null
     $rc.appearances = @($newApps)
 
-    $wsRig = "base\characters\base_entities\woman_small\woman_small.rig"
+    $wsRig = "base\characters\appearances\edgerunners2076\rebecca_woman_small.rig"
     $wsDefRig = "base\characters\base_entities\woman_small\deformations_rigs\woman_small_deformations.rig"
     $wsDefGraph = "base\characters\base_entities\woman_small\deformations_rigs\woman_small_deformations.animgraph"
 
@@ -794,6 +798,71 @@ function Build-RebeccaEntJson {
     $jsonOut = $entObj | ConvertTo-Json -Depth 100
     [System.IO.File]::WriteAllText($OutEntJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
     return @{ VanillaCount = $apps.Count; TotalCount = $newApps.Count }
+}
+
+function Build-RebeccaSmallRigJson {
+    param(
+        [string]$WomanSmallRigJsonPath,
+        [string]$WomanBaseRigJsonPath,
+        [string]$OutRigJsonPath
+    )
+    $smallObj = Get-Content -LiteralPath $WomanSmallRigJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $baseObj = Get-Content -LiteralPath $WomanBaseRigJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $srcSmall = $smallObj.Data.RootChunk
+    $srcBase = $baseObj.Data.RootChunk
+
+    $sBones = @($srcSmall.boneNames)
+    $bBones = @($srcBase.boneNames)
+    if ($sBones.Count -ne 71 -or $bBones.Count -ne 71) {
+        throw "Build-RebeccaSmallRigJson: unexpected boneNames count (small=$($sBones.Count), base=$($bBones.Count))."
+    }
+    for ($i = 0; $i -lt 71; $i++) {
+        if ([string]$sBones[$i].'$value' -ne [string]$bBones[$i].'$value') {
+            throw "Build-RebeccaSmallRigJson: boneNames[$i] mismatch ('$($sBones[$i].'$value')' vs '$($bBones[$i].'$value')')."
+        }
+    }
+
+    $sTracks = @($srcSmall.trackNames)
+    $bTracks = @($srcBase.trackNames)
+    if ($sTracks.Count -ne 13 -or $bTracks.Count -ne 13) {
+        throw "Build-RebeccaSmallRigJson: unexpected trackNames count (small=$($sTracks.Count), base=$($bTracks.Count))."
+    }
+    for ($i = 0; $i -lt 13; $i++) {
+        if ([string]$sTracks[$i].'$value' -ne [string]$bTracks[$i].'$value') {
+            throw "Build-RebeccaSmallRigJson: trackNames[$i] mismatch ('$($sTracks[$i].'$value')' vs '$($bTracks[$i].'$value')')."
+        }
+    }
+
+    $scale = 0.85
+    $ragdollDesc = Deep-Clone $srcBase.ragdollDesc
+    foreach ($body in @($ragdollDesc)) {
+        if ($null -ne $body.PSObject.Properties["ShapeRadius"] -and $null -ne $body.ShapeRadius) {
+            $body.ShapeRadius = [double]$body.ShapeRadius * $scale
+        }
+        if ($null -ne $body.PSObject.Properties["HalfHeight"] -and $null -ne $body.HalfHeight) {
+            $body.HalfHeight = [double]$body.HalfHeight * $scale
+        }
+        if ($null -ne $body.PSObject.Properties["ShapeLocalTranslation"] -and $null -ne $body.ShapeLocalTranslation) {
+            $body.ShapeLocalTranslation.X = [double]$body.ShapeLocalTranslation.X * $scale
+            $body.ShapeLocalTranslation.Y = [double]$body.ShapeLocalTranslation.Y * $scale
+            $body.ShapeLocalTranslation.Z = [double]$body.ShapeLocalTranslation.Z * $scale
+        }
+    }
+
+    Set-JsonProp -Obj $srcSmall -Name "ragdollDesc" -Value @($ragdollDesc)
+    Set-JsonProp -Obj $srcSmall -Name "ragdollNames" -Value @((Deep-Clone $srcBase.ragdollNames))
+    Set-JsonProp -Obj $srcSmall -Name "parts" -Value @((Deep-Clone $srcBase.parts))
+    Set-JsonProp -Obj $srcSmall -Name "ikSetups" -Value @((Deep-Clone $srcBase.ikSetups))
+    # Force ArrayList wrapper so PowerShell 5.1 ConvertTo-Json never unwraps a 1-element retargets array into a bare object.
+    $retargetsArr = New-Object System.Collections.ArrayList
+    foreach ($rt in @($srcBase.retargets)) { [void]$retargetsArr.Add((Deep-Clone $rt)) }
+    Set-JsonProp -Obj $srcSmall -Name "retargets" -Value $retargetsArr
+    Set-JsonProp -Obj $srcSmall -Name "rigExtraTracks" -Value @((Deep-Clone $srcBase.rigExtraTracks))
+
+    $jsonOut = $smallObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutRigJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host ("  - Synthesized rebecca_woman_small.rig: bones={0}, ragdollDesc={1}, parts={2}, ikSetups={3}, retargets={4}, extraTracks={5}" -f `
+        @($srcSmall.boneNames).Count, @($srcSmall.ragdollDesc).Count, @($srcSmall.parts).Count, @($srcSmall.ikSetups).Count, @($srcSmall.retargets).Count, @($srcSmall.rigExtraTracks).Count)
 }
 
 function Build-DavidAppJson {
@@ -2215,7 +2284,7 @@ try {
     New-Item -ItemType Directory -Path $ExtractDir, $JsonDir, $StageCesarDir, $StageSongbirdDir, $StageKiwiDir, $StagePlacideDir, $StageRebeccaDir, $StageAppDir, $RoundTripExtractDir, $RoundTripJsonDir -Force | Out-Null
 
     Write-Host "[1/6] Extracting 5 base .ent files, 3 template .app files, shared pwa morph/skin/hair/texture/garment templates (read-only)..."
-    $appExtractRegex = "((gang__valentinos_ma|corpo__arasaka_wa|corpo__generic_mb)\.app|(woman_average\\t0_000_wa_base__full|player_female_average\\t0_000_pwa_base__full_seamfix|h0_000_pwa_c__basehead|he_000_pwa_c__basehead|heb_000_pwa_c__basehead|ht_000_pwa_c__basehead|hx_000_pwa_c__basehead_makeup_eyes_01|hx_000_pwa_c__basehead_makeup_lips_01|hh_011_wa__demo|hh_106_wa__ponytails|t2_064_mb_jacket__t2_player_heavy|t2_064_pwa_jacket__t2_player_heavy|t2_139_wa_jacket__bolero|t1_082_wa_tank__casual|t2_006_wa_hood__loose|l1_004_wa_pants__sweatpants)\.mesh|(h0_000_pwa__morphs|he_000_pwa__morphs|heb_000_pwa__morphs|ht_000_pwa__morphs|hx_000_pwa__morphs_makeup_eyes_01|hx_000_pwa__morphs_makeup_lips_01)\.morphtarget|(silver_rose|teal_ombre)\.hp|(ml_t2_064_pma_jacket__t2_player_heavy|ml_t2_064_pma_jacket__t2_player_heavy_green_blue|ml_t2_139_wa_jacket__white|ml_t1_082_wa_tank__casual|t2_006_hood__loose\\textures\\purple|ml_l1_004_ma_pants__sweatpants_white)\.mlsetup|(he_000_base_d02|hx_eyes_makeup_01_d05|t0_000_wa__c_base_d02)\.xbm)$"
+    $appExtractRegex = "((gang__valentinos_ma|corpo__arasaka_wa|corpo__generic_mb)\.app|(woman_base\\woman_base|woman_small\\woman_small)\.rig|(woman_average\\t0_000_wa_base__full|player_female_average\\t0_000_pwa_base__full_seamfix|h0_000_pwa_c__basehead|he_000_pwa_c__basehead|heb_000_pwa_c__basehead|ht_000_pwa_c__basehead|hx_000_pwa_c__basehead_makeup_eyes_01|hx_000_pwa_c__basehead_makeup_lips_01|hh_011_wa__demo|hh_106_wa__ponytails|t2_064_mb_jacket__t2_player_heavy|t2_064_pwa_jacket__t2_player_heavy|t2_139_wa_jacket__bolero|t1_082_wa_tank__casual|t2_006_wa_hood__loose|l1_004_wa_pants__sweatpants)\.mesh|(h0_000_pwa__morphs|he_000_pwa__morphs|heb_000_pwa__morphs|ht_000_pwa__morphs|hx_000_pwa__morphs_makeup_eyes_01|hx_000_pwa__morphs_makeup_lips_01)\.morphtarget|(silver_rose|teal_ombre)\.hp|(ml_t2_064_pma_jacket__t2_player_heavy|ml_t2_064_pma_jacket__t2_player_heavy_green_blue|ml_t2_139_wa_jacket__white|ml_t1_082_wa_tank__casual|t2_006_hood__loose\\textures\\purple|ml_l1_004_ma_pants__sweatpants_white)\.mlsetup|(he_000_base_d02|hx_eyes_makeup_01_d05|t0_000_wa__c_base_d02)\.xbm)$"
     Invoke-Wkit -Arguments @("unbundle", $BaseAppArchive, "-o", $ExtractDir, "-r", $appExtractRegex) | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $BaseGameDataArchive, "-o", $ExtractDir, "-r", "(mq025_cesar|q112_arasaka_netrunner|tertiary_characters\\placide)\.ent$") | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $Ep1GameDataArchive, "-o", $ExtractDir, "-r", "(ep1\\quest\\primary_characters\\songbird|ep1\\characters\\entities\\gang\\gang__ep1_tyger_wa)\.ent$") | Out-Null
@@ -2228,6 +2297,8 @@ try {
     $ValAppPath = Join-Path $ExtractDir "base\characters\appearances\gang\gang__valentinos_ma.app"
     $ArasakaWaAppPath = Join-Path $ExtractDir "base\characters\appearances\corpo\corpo__arasaka_wa.app"
     $GenericMbAppPath = Join-Path $ExtractDir "base\characters\appearances\corpo\corpo__generic_mb.app"
+    $WomanBaseRigPath = Join-Path $ExtractDir "base\characters\base_entities\woman_base\woman_base.rig"
+    $WomanSmallRigPath = Join-Path $ExtractDir "base\characters\base_entities\woman_small\woman_small.rig"
 
     $PwaHeadDir = Join-Path $ExtractDir "base\characters\head\player_base_heads\player_female_average\h0_000_pwa_c__basehead"
     $PwaMorphDir = Join-Path $ExtractDir "base\characters\head\player_base_heads\player_female_average"
@@ -2273,6 +2344,7 @@ try {
     $requiredExtracted = @(
         $CesarEntPath, $SongbirdEntPath, $KiwiEntPath, $PlacideEntPath, $RebeccaEntPath,
         $ValAppPath, $ArasakaWaAppPath, $GenericMbAppPath,
+        $WomanBaseRigPath, $WomanSmallRigPath,
         $WaBodyMeshPath, $PwaSeamfixMeshPath,
         $LucyHairMeshPath, $LucyHairHpPath, $RebeccaHairMeshPath, $RebeccaHairHpPath,
         $RebeccaJacketMeshPath, $RebeccaJacketMlPath,
@@ -2367,6 +2439,7 @@ try {
     $RebeccaBodyMeshJson = Join-Path $JsonDir "rebecca_body.mesh.json"
     $RebeccaJacketMlJson = Join-Path $JsonDir "rebecca_jacket.mlsetup.json"
     $RebeccaJacketMeshJson = Join-Path $JsonDir "rebecca_jacket.mesh.json"
+    $RebeccaSmallRigJson = Join-Path $JsonDir "rebecca_woman_small.rig.json"
 
     $hairDangleTemplate = Get-HairDangleTemplateFromArasakaApp -ArasakaWaAppJsonPath (Join-Path $JsonDir "corpo__arasaka_wa.app.json")
     Build-DavidAppJson   -ValAppJsonPath (Join-Path $JsonDir "gang__valentinos_ma.app.json") -OutAppJsonPath $DavidAppJson
@@ -2604,6 +2677,9 @@ try {
     Build-RebeccaJacketMlsetupJson -SourceMlsetupJsonPath (Join-Path $JsonDir "ml_t2_064_pma_jacket__t2_player_heavy_green_blue.mlsetup.json") -OutMlsetupJsonPath $RebeccaJacketMlJson
     Build-PatchedMlsetupMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t2_064_pwa_jacket__t2_player_heavy.mesh.json") -OutMeshJsonPath $RebeccaJacketMeshJson `
         -MaterialIndex 9 -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\rebecca_jacket.mlsetup"
+    Build-RebeccaSmallRigJson -WomanSmallRigJsonPath (Join-Path $JsonDir "woman_small.rig.json") `
+        -WomanBaseRigJsonPath (Join-Path $JsonDir "woman_base.rig.json") `
+        -OutRigJsonPath $RebeccaSmallRigJson
 
     # Procedural original .xbm textures staged directly into $StageAppDir.
     $TexWorkRoot = Join-Path $WorkDir "tex_work"
@@ -2611,7 +2687,7 @@ try {
     Build-LucyMakeupEyesTextureXbm -SourceXbmPath $BaseEyeMakeupXbmPath -TexWorkDir (Join-Path $TexWorkRoot "lucy_makeup") -OutXbmPath (Join-Path $StageAppDir "lucy_makeup_eyes_d01.xbm")
     Build-RebeccaBodyTextureXbm -SourceXbmPath $BaseWaBodyXbmPath -TexWorkDir (Join-Path $TexWorkRoot "rebecca_body") -OutXbmPath (Join-Path $StageAppDir "rebecca_body_d01.xbm")
 
-    Write-Host "[5/6] Deserializing all CR2W files & packing 53 files into archive/pc/mod/Edgerunners2076.archive..."
+    Write-Host "[5/6] Deserializing all CR2W files & packing 54 files into archive/pc/mod/Edgerunners2076.archive..."
     foreach ($spec in $entSpecs) {
         Invoke-Wkit -Arguments @("convert", "deserialize", $spec.Out, "-o", $spec.StageDir) | Out-Null
         $patchedName = [System.IO.Path]::GetFileNameWithoutExtension($spec.Out)
@@ -2622,7 +2698,7 @@ try {
     }
 
     $customAssetJsons = @(
-        $RebeccaDedicatedEntJson,
+        $RebeccaDedicatedEntJson, $RebeccaSmallRigJson,
         $DavidAppJson, $LucyAppJson, $LucyDavidJacketAppJson, $KiwiAppJson, $MaineAppJson, $RebeccaAppJson,
         $KiwiHeadMeshJson, $KiwiEyesMeshJson, $KiwiBrowsMeshJson, $KiwiTeethMeshJson, $KiwiMakeupEyesMeshJson, $KiwiMakeupLipsMeshJson,
         $LucyHeadMeshJson, $LucyEyesMeshJson, $LucyBrowsMeshJson, $LucyTeethMeshJson, $LucyMakeupEyesMeshJson, $LucyMakeupLipsMeshJson,
@@ -2642,6 +2718,67 @@ try {
         Invoke-Wkit -Arguments @("convert", "deserialize", $assetJson, "-o", $StageAppDir) | Out-Null
     }
 
+    # Patch enemy takedown & disposal .workspot files so petite rebecca_woman_small.rig matches woman_base.rig animsets.
+    $WorkspotExtractDir = Join-Path $WorkDir "workspot_extract"
+    $WorkspotJsonDir = Join-Path $WorkDir "workspot_json"
+    New-Item -ItemType Directory -Path $WorkspotExtractDir, $WorkspotJsonDir -Force | Out-Null
+    $wsRegex = "(base\\gameplay\\workspots\\takedowns\\(.*enemy.*|stealth_takedown_target)|base\\gameplay\\workspots\\devices\\npc\\npc_disposal_takedown_.*)\.workspot$"
+    Invoke-Wkit -Arguments @("unbundle", $MemGeneralArchive, "-o", $WorkspotExtractDir, "-r", $wsRegex) | Out-Null
+    $extractedWorkspots = @(Get-ChildItem -Path $WorkspotExtractDir -Recurse -Filter "*.workspot" -File)
+    $patchedWorkspotDepotPaths = New-Object System.Collections.Generic.List[string]
+    $womanBaseRigDepot = "base\characters\base_entities\woman_base\woman_base.rig"
+    $rebeccaSmallRigDepot = "base\characters\appearances\edgerunners2076\rebecca_woman_small.rig"
+    foreach ($wsFile in $extractedWorkspots) {
+        $relDepot = $wsFile.FullName.Substring($WorkspotExtractDir.Length + 1)
+        if ($relDepot -match "(boss\\|player_|animal_boss_|t_flathead_)") { continue }
+        Invoke-Wkit -Arguments @("convert", "serialize", $wsFile.FullName, "-o", $WorkspotJsonDir) | Out-Null
+        $wsJsonPath = Join-Path $WorkspotJsonDir ($wsFile.Name + ".json")
+        if (-not (Test-Path -LiteralPath $wsJsonPath)) { continue }
+        $wsObj = Get-Content -LiteralPath $wsJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $tree = $wsObj.Data.RootChunk.workspotTree.Data
+        if ($null -eq $tree -or $null -eq $tree.PSObject.Properties["finalAnimsets"]) { continue }
+        $animsets = @($tree.finalAnimsets)
+        $wbEntry = $null
+        $alreadyHasReb = $false
+        foreach ($as in $animsets) {
+            if ($null -ne $as.PSObject.Properties["rig"] -and $null -ne $as.rig -and $null -ne $as.rig.DepotPath) {
+                $rPath = [string]$as.rig.DepotPath.'$value'
+                if ($rPath -eq $womanBaseRigDepot -and $null -eq $wbEntry) { $wbEntry = $as }
+                if ($rPath -eq $rebeccaSmallRigDepot) { $alreadyHasReb = $true }
+            }
+        }
+        if ($null -eq $wbEntry) { continue }
+        if (-not $alreadyHasReb) {
+            $rebEntry = Deep-Clone $wbEntry
+            $rebEntry.rig.DepotPath.'$value' = $rebeccaSmallRigDepot
+            $rebEntry.rig.DepotPath.'$storage' = "string"
+            $newAnimsets = New-Object System.Collections.ArrayList
+            foreach ($as in $animsets) { [void]$newAnimsets.Add($as) }
+            [void]$newAnimsets.Add($rebEntry)
+            $tree.finalAnimsets = $newAnimsets
+        }
+        $patchedWsJson = Join-Path $WorkspotJsonDir ($wsFile.Name + ".patched.json")
+        [System.IO.File]::WriteAllText($patchedWsJson, ($wsObj | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
+        $destDir = Split-Path -Path (Join-Path $StageRoot $relDepot) -Parent
+        if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+        $deserWsOut = Invoke-Wkit -Arguments @("convert", "deserialize", $patchedWsJson, "-o", $destDir)
+        if ($deserWsOut -match "\[\s*\d+:\s*Error") { throw "Failed to deserialize patched workspot '$relDepot':`n$deserWsOut" }
+        $deserWsFile = Join-Path $destDir ($wsFile.Name + ".patched")
+        $finalWsFile = Join-Path $destDir $wsFile.Name
+        if (Test-Path -LiteralPath $finalWsFile) { Remove-Item -LiteralPath $finalWsFile -Force }
+        Move-Item -LiteralPath $deserWsFile -Destination $finalWsFile -Force
+        [void]$patchedWorkspotDepotPaths.Add($relDepot)
+    }
+    if ($patchedWorkspotDepotPaths.Count -lt 12) {
+        throw "Expected >= 12 patched takedown/disposal workspots, got $($patchedWorkspotDepotPaths.Count)."
+    }
+    foreach ($reqWs in @("enemy_grapple_workspot.workspot", "stealth_takedown_target.workspot", "enemy_kill_choice_workspot.workspot", "enemy_spare_choice_workspot.workspot", "enemy_instant_takedown.workspot")) {
+        if (-not ($patchedWorkspotDepotPaths | Where-Object { $_ -like "*$reqWs" })) {
+            throw "Required takedown workspot '$reqWs' was not patched."
+        }
+    }
+    Write-Host ("  - Patched {0} enemy takedown/disposal .workspot files with rebecca_woman_small.rig." -f $patchedWorkspotDepotPaths.Count)
+
     if (-not (Test-Path -LiteralPath $OutArchiveDir)) {
         New-Item -ItemType Directory -Path $OutArchiveDir -Force | Out-Null
     }
@@ -2654,7 +2791,7 @@ try {
         throw "Expected packed archive not found at '$OutArchivePath'."
     }
 
-    Write-Host "[6/6] Running built-in archiveinfo & CR2W serialize round-trip check on all 53 packed files..."
+    Write-Host "[6/6] Running built-in archiveinfo & CR2W serialize round-trip check on all 54 packed files..."
     $archiveListOut = Invoke-Wkit -Arguments @("archiveinfo", $OutArchivePath, "-l")
     $expectedDepotPaths = @(
         "base\quest\minor_quests\mq025\characters\mq025_cesar.ent",
@@ -2663,6 +2800,7 @@ try {
         "base\quest\tertiary_characters\placide.ent",
         "ep1\characters\entities\gang\gang__ep1_tyger_wa.ent",
         "base\characters\appearances\edgerunners2076\rebecca.ent",
+        "base\characters\appearances\edgerunners2076\rebecca_woman_small.rig",
         "base\characters\appearances\edgerunners2076\david_martinez.app",
         "base\characters\appearances\edgerunners2076\lucy_edgerunner.app",
         "base\characters\appearances\edgerunners2076\lucy_david_jacket.app",
@@ -2710,7 +2848,7 @@ try {
         "base\characters\appearances\edgerunners2076\lucy_hoodie_lavender.mlsetup",
         "base\characters\appearances\edgerunners2076\lucy_trackpants.mesh",
         "base\characters\appearances\edgerunners2076\lucy_trackpants_lavender.mlsetup"
-    )
+    ) + @($patchedWorkspotDepotPaths)
     foreach ($dp in $expectedDepotPaths) {
         if ($archiveListOut -notmatch [regex]::Escape($dp)) {
             throw "Round-trip check failed: missing '$dp' in packed archive."
@@ -2742,8 +2880,8 @@ try {
                 }
                 $rtRootChunk = @($rtObj.Data.RootChunk.compiledData.Data.Chunks) | Where-Object { $null -ne $_.PSObject.Properties["name"] -and [string]$_.name.'$value' -eq "root" } | Select-Object -First 1
                 $rtDefChunk = @($rtObj.Data.RootChunk.compiledData.Data.Chunks) | Where-Object { $null -ne $_.PSObject.Properties["name"] -and [string]$_.name.'$value' -eq "deformations" } | Select-Object -First 1
-                if ($null -eq $rtRootChunk -or [string]$rtRootChunk.rig.DepotPath.'$value' -ne "base\characters\base_entities\woman_small\woman_small.rig") {
-                    throw "Round-trip rebecca.ent root chunk missing native woman_small.rig."
+                if ($null -eq $rtRootChunk -or [string]$rtRootChunk.rig.DepotPath.'$value' -ne "base\characters\appearances\edgerunners2076\rebecca_woman_small.rig") {
+                    throw "Round-trip rebecca.ent root chunk missing custom full-ragdoll rebecca_woman_small.rig."
                 }
                 if ([string]$rtRootChunk.controlBinding.Data.bindName.'$value' -ne "AnimationControllerComponent") {
                     throw "Round-trip rebecca.ent root chunk controlBinding is not AnimationControllerComponent."
@@ -2895,6 +3033,29 @@ try {
         } elseif ($ef.Extension -eq ".hp") {
             if ([string]$rtObj.Data.RootChunk.'$type' -ne "CHairProfile" -or @($rtObj.Data.RootChunk.gradientEntriesRootToTip).Count -lt 3) {
                 throw "Round-trip $($ef.Name) invalid CHairProfile."
+            }
+        } elseif ($ef.Extension -eq ".rig") {
+            $rtRig = $rtObj.Data.RootChunk
+            if ([string]$rtRig.'$type' -ne "animRig" -or
+                @($rtRig.boneNames).Count -ne 71 -or @($rtRig.trackNames).Count -ne 13 -or
+                @($rtRig.ragdollDesc).Count -ne 22 -or @($rtRig.ragdollNames).Count -ne 22 -or
+                @($rtRig.parts).Count -ne 37 -or @($rtRig.ikSetups).Count -ne 3 -or
+                @($rtRig.retargets).Count -ne 1 -or @($rtRig.rigExtraTracks).Count -ne 24) {
+                throw "Round-trip $($ef.Name) failed full-ragdoll animRig assertions."
+            }
+        } elseif ($ef.Extension -eq ".workspot") {
+            $rtTree = $rtObj.Data.RootChunk.workspotTree.Data
+            $rtFinal = @($rtTree.finalAnimsets)
+            $hasWb = $false; $hasReb = $false
+            foreach ($as in $rtFinal) {
+                if ($null -ne $as.PSObject.Properties["rig"] -and $null -ne $as.rig -and $null -ne $as.rig.DepotPath) {
+                    $rp = [string]$as.rig.DepotPath.'$value'
+                    if ($rp -eq "base\characters\base_entities\woman_base\woman_base.rig") { $hasWb = $true }
+                    if ($rp -eq "base\characters\appearances\edgerunners2076\rebecca_woman_small.rig") { $hasReb = $true }
+                }
+            }
+            if (-not $hasWb -or -not $hasReb) {
+                throw "Round-trip $($ef.Name) missing woman_base.rig ($hasWb) or rebecca_woman_small.rig ($hasReb) in finalAnimsets."
             }
         } elseif ($ef.Extension -eq ".xbm") {
             if ([string]$rtObj.Data.RootChunk.'$type' -ne "CBitmapTexture") {

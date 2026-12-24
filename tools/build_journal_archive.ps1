@@ -752,151 +752,62 @@ public static class EdgerunnersFnv1a64 {
     [System.IO.File]::WriteAllText($inH10DeskSectorJson, ($h10DeskSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($inH10DeskBlockJson, ($h10DeskBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
 
-    # 2D. Clone mq025_ozob_sandwich.ent with sandwich1..3 isEnabled=0 by default (zero ghost giant sandwiches on cell restream!)
-    $aptSandwichEntDepot = "edgerunners2076\world\edgerunners_ozob_sandwich_apt.ent"
+    # 2D. Synthesize gameItemObject edgerunners_ozob_sandwich_big.ent (cloned from half-sandwich item template + mq025 sandwich1..3 triple-decker meshes, isEnabled=1)
+    $bigSandwichEntDepot = "edgerunners2076\world\edgerunners_ozob_sandwich_big.ent"
+    $halfSandwichEntPath = "base\items\interactive\food\int_food_001__mixed_fast_food_c_sandwich_half.ent"
     $gameNightCityArchive = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077\archive\pc\content\basegame_3_nightcity.archive"
-    if (-not (Test-Path -LiteralPath $gameNightCityArchive)) {
-        throw "Missing basegame_3_nightcity.archive at '$gameNightCityArchive'."
+    $gameDataArchive = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077\archive\pc\content\basegame_4_gamedata.archive"
+    if (-not (Test-Path -LiteralPath $gameNightCityArchive) -or -not (Test-Path -LiteralPath $gameDataArchive)) {
+        throw "Missing basegame_3_nightcity.archive or basegame_4_gamedata.archive."
     }
     $entExtractDir = Join-Path $WorkDir "ent_extract"
     New-Item -ItemType Directory -Path $entExtractDir -Force | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $gameNightCityArchive, "-r", "mq025_ozob_sandwich\.ent$", "-o", $entExtractDir) | Out-Null
+    Invoke-Wkit -Arguments @("unbundle", $gameDataArchive, "-r", "int_food_001__mixed_fast_food_c_sandwich_half\.ent$", "-o", $entExtractDir) | Out-Null
     $srcSandwichEnt = Join-Path $entExtractDir $sandwichEntPath
-    if (-not (Test-Path -LiteralPath $srcSandwichEnt)) {
-        throw "Failed to extract '$sandwichEntPath' from basegame_3_nightcity.archive."
+    $srcHalfEnt = Join-Path $entExtractDir $halfSandwichEntPath
+    if (-not (Test-Path -LiteralPath $srcSandwichEnt) -or -not (Test-Path -LiteralPath $srcHalfEnt)) {
+        throw "Failed to extract mq025_ozob_sandwich.ent or int_food_001__mixed_fast_food_c_sandwich_half.ent."
     }
     Invoke-Wkit -Arguments @("convert", "serialize", $srcSandwichEnt, "-o", $InDir) | Out-Null
-    $aptSandwichEntJsonPath = Join-Path $InDir "edgerunners_ozob_sandwich_apt.ent.json"
-    $aptSandwichObj = Get-Content -LiteralPath (Join-Path $InDir "mq025_ozob_sandwich.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    $disabledCount = 0
-    foreach ($c in @($aptSandwichObj.Data.RootChunk.components)) {
-        if ($null -ne $c.PSObject.Properties["name"] -and [string]$c.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3")) {
-            $c.isEnabled = 0
-            $disabledCount++
-        }
-    }
-    foreach ($ch in @($aptSandwichObj.Data.RootChunk.compiledData.Data.Chunks)) {
-        if ($null -ne $ch.PSObject.Properties["name"] -and [string]$ch.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3")) {
-            $ch.isEnabled = 0
-            $disabledCount++
-        }
-    }
-    if ($disabledCount -ne 6) {
-        throw "Expected 6 disabled sandwich1..3 entries (3 components + 3 compiledData chunks), got $disabledCount."
-    }
-    [System.IO.File]::WriteAllText($aptSandwichEntJsonPath, ($aptSandwichObj | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
+    Invoke-Wkit -Arguments @("convert", "serialize", $srcHalfEnt, "-o", $InDir) | Out-Null
+    $bigSandwichEntJsonPath = Join-Path $InDir "edgerunners_ozob_sandwich_big.ent.json"
+    $mqObj = Get-Content -LiteralPath (Join-Path $InDir "mq025_ozob_sandwich.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $bigObj = Get-Content -LiteralPath (Join-Path $InDir "int_food_001__mixed_fast_food_c_sandwich_half.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $bigRc = $bigObj.Data.RootChunk
+    $bigRc.appearances = @()
 
-    # 2E. Emit 5 Apartment Sandwich worldEntityNodes (edgerunners2076_apt_sandwiches.streamingsector/.streamingblock)
-    $aptSandSectorDepot = "edgerunners2076\world\edgerunners2076_apt_sandwiches.streamingsector"
-    $aptSandBlockDepot = "edgerunners2076\world\edgerunners2076_apt_sandwiches.streamingblock"
-    $aptSpecs = @(
-        @{ Idx = 0; Ref = '$/03_night_city/c_watson/little_china/#edgerunners_ozob_sandwich_apt_0'; Name = "edgerunners_ozob_sandwich_apt_0"; X = -1382.20; Y = 1270.59; Z = 124.20 },
-        @{ Idx = 1; Ref = '$/03_night_city/c_city_center/corpo_plaza/#edgerunners_ozob_sandwich_apt_1'; Name = "edgerunners_ozob_sandwich_apt_1"; X = -1606.57; Y = 359.04; Z = 50.56 },
-        @{ Idx = 2; Ref = '$/03_night_city/c_heywood/gle/#edgerunners_ozob_sandwich_apt_2'; Name = "edgerunners_ozob_sandwich_apt_2"; X = -1525.41; Y = -969.75; Z = 88.51 },
-        @{ Idx = 3; Ref = '$/03_night_city/c_watson/nid/#edgerunners_ozob_sandwich_apt_3'; Name = "edgerunners_ozob_sandwich_apt_3"; X = -1504.78; Y = 2228.61; Z = 23.41 },
-        @{ Idx = 4; Ref = '$/03_night_city/c_westbrook/jpn/#edgerunners_ozob_sandwich_apt_4'; Name = "edgerunners_ozob_sandwich_apt_4"; X = -784.79; Y = 978.12; Z = 29.35 }
-    )
-    $aptNodeDataList = @()
-    $aptNodeRefsList = @()
-    $aptNodesList = @()
-    foreach ($sp in $aptSpecs) {
-        $h = [EdgerunnersFnv1a64]::Compute($sp.Ref)
-        $aptNodeDataList += [ordered]@{
-            '$type' = "worldCompiledNodeInstanceSetupInfo"
-            dataGroup = "Base"
-            externalInplaceResourceHash = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }; Flags = "Default" }
-            globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $h }
-            instanceIndex = 4294967295
-            nodeFlags = "FLAG_AllowForceStreamIn"
-            nodeIdx = [string]$sp.Idx
-            patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-            preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = $sp.X; Y = $sp.Y; Z = $sp.Z }
-            proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
-            scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
-            secondaryRefPointDistance = 0.0
-            secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = $sp.X; Y = $sp.Y; Z = $sp.Z }
-            streamingDistance = 80.0
-            streamingPriority = "1"
-            streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = $sp.X; Y = $sp.Y; Z = $sp.Z }
-            todvisMask = "0"
-            transform = [ordered]@{
-                '$type' = "Transform"
-                orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
-                position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = $sp.X; Y = $sp.Y; Z = $sp.Z }
-            }
-        }
-        $aptNodeRefsList += [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $sp.Ref }
-        $aptNodesList += [ordered]@{
-            HandleId = [string]$sp.Idx
-            Data = [ordered]@{
-                '$type' = "worldEntityNode"
-                appearanceName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "default" }
-                debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $sp.Name }
-                entityTemplate = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $aptSandwichEntDepot }; Flags = "Soft" }
-                instanceData = $null
-                isVisibleInGame = 1
-                sourcePrefabHash = "0"
-            }
+    $bigComps = New-Object System.Collections.ArrayList
+    foreach ($c in @($bigRc.components)) { [void]$bigComps.Add($c) }
+    $bigChunks = New-Object System.Collections.ArrayList
+    foreach ($ch in @($bigRc.compiledData.Data.Chunks)) { [void]$bigChunks.Add($ch) }
+
+    $addedCompCount = 0
+    foreach ($mc in @($mqObj.Data.RootChunk.components)) {
+        if ($null -ne $mc.PSObject.Properties["name"] -and [string]$mc.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3")) {
+            $clone = ($mc | ConvertTo-Json -Depth 100 | ConvertFrom-Json)
+            $clone.isEnabled = 1
+            $clone.parentTransform = $null
+            [void]$bigComps.Add($clone)
+            $addedCompCount++
         }
     }
-    $aptSandSectorJson = [ordered]@{
-        Header = [ordered]@{ WKitJsonVersion = "0.0.9"; GameVersion = 2500; DataType = "CR2W" }
-        Data = [ordered]@{
-            Version = 195; BuildVersion = 0
-            RootChunk = [ordered]@{
-                '$type' = "worldStreamingSector"
-                category = "Exterior"
-                cookingPlatform = "PLATFORM_PC"
-                externInplaceResource = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }; Flags = "Default" }
-                level = 0
-                localInplaceResource = @()
-                nodeData = [ordered]@{
-                    BufferId = "0"; Flags = 7471104
-                    Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
-                    Data = $aptNodeDataList
-                }
-                nodeRefs = $aptNodeRefsList
-                nodes = $aptNodesList
-                persistentNodeIndex = 0
-                persistentNodes = $aptNodeDataList
-                variantIndices = @(0)
-                variantNodes = @()
-                version = 68
-            }
-            EmbeddedFiles = @()
+    $addedChunkCount = 0
+    foreach ($mch in @($mqObj.Data.RootChunk.compiledData.Data.Chunks)) {
+        if ($null -ne $mch.PSObject.Properties["name"] -and [string]$mch.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3")) {
+            $cloneCh = ($mch | ConvertTo-Json -Depth 100 | ConvertFrom-Json)
+            $cloneCh.isEnabled = 1
+            $cloneCh.parentTransform = $null
+            [void]$bigChunks.Add($cloneCh)
+            $addedChunkCount++
         }
     }
-    $aptSandBlockJson = [ordered]@{
-        Header = [ordered]@{ WKitJsonVersion = "0.0.9"; GameVersion = 2500; DataType = "CR2W" }
-        Data = [ordered]@{
-            Version = 195; BuildVersion = 0
-            RootChunk = [ordered]@{
-                '$type' = "worldStreamingBlock"
-                cookingPlatform = "PLATFORM_PC"
-                descriptors = @(
-                    [ordered]@{
-                        '$type' = "worldStreamingSectorDescriptor"
-                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 8491883 }
-                        category = "Exterior"
-                        data = [ordered]@{ DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $aptSandSectorDepot }; Flags = "Soft" }
-                        level = 0; numNodeRanges = 1
-                        questPrefabNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-                        streamingBox = [ordered]@{
-                            '$type' = "Box"
-                            Max = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -700.0; Y = 2300.0; Z = 160.0 }
-                            Min = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -1700.0; Y = -1050.0; Z = 0.0 }
-                        }
-                        variants = @()
-                    }
-                )
-            }
-            EmbeddedFiles = @()
-        }
+    if ($addedCompCount -ne 3 -or $addedChunkCount -ne 3) {
+        throw "Expected 3 sandwich1..3 components & 3 chunks for edgerunners_ozob_sandwich_big.ent, got ($addedCompCount, $addedChunkCount)."
     }
-    $inAptSandSectorJson = Join-Path $InDir "edgerunners2076_apt_sandwiches.streamingsector.json"
-    $inAptSandBlockJson = Join-Path $InDir "edgerunners2076_apt_sandwiches.streamingblock.json"
-    [System.IO.File]::WriteAllText($inAptSandSectorJson, ($aptSandSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
-    [System.IO.File]::WriteAllText($inAptSandBlockJson, ($aptSandBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+    $bigRc.components = $bigComps
+    $bigRc.compiledData.Data.Chunks = $bigChunks
+    [System.IO.File]::WriteAllText($bigSandwichEntJsonPath, ($bigObj | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
 
     # 2F. Emit Steve Post-q204 Stairs workspots (edgerunners2076_steve_stairs.streamingsector/.streamingblock)
     $steveSectorDepot = "edgerunners2076\world\edgerunners2076_steve_stairs.streamingsector"
@@ -1077,6 +988,7 @@ public static class EdgerunnersFnv1a64 {
                 '$type' = "C2dArray"
                 compiledData = @(
                     @("edgerunners_ozob_sandwich_half", "base\items\interactive\food\int_food_001__mixed_fast_food_c_sandwich_half.ent", "true"),
+                    @("edgerunners_ozob_sandwich_big", "edgerunners2076\world\edgerunners_ozob_sandwich_big.ent", "true"),
                     @("edgerunners_steve_guitar_deluze", "base\quest\main_quests\epilogue\q204\entities\q204_guitar_01.ent", "true"),
                     @("edgerunners_steve_guitar_tensor", "base\quest\main_quests\epilogue\q204\entities\q204_guitar_02.ent", "true")
                 )
@@ -1110,14 +1022,8 @@ public static class EdgerunnersFnv1a64 {
     $deserOut7 = Invoke-Wkit -Arguments @("convert", "deserialize", $inH10DeskBlockJson, "-o", $StageWorldDir)
     if ($deserOut7 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI H10 Desk streamingblock deserialize error:`n$deserOut7" }
 
-    $deserOut8 = Invoke-Wkit -Arguments @("convert", "deserialize", $aptSandwichEntJsonPath, "-o", $StageWorldDir)
-    if ($deserOut8 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI apt sandwich .ent deserialize error:`n$deserOut8" }
-
-    $deserOut9 = Invoke-Wkit -Arguments @("convert", "deserialize", $inAptSandSectorJson, "-o", $StageWorldDir)
-    if ($deserOut9 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI apt sandwiches streamingsector deserialize error:`n$deserOut9" }
-
-    $deserOut10 = Invoke-Wkit -Arguments @("convert", "deserialize", $inAptSandBlockJson, "-o", $StageWorldDir)
-    if ($deserOut10 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI apt sandwiches streamingblock deserialize error:`n$deserOut10" }
+    $deserOut8 = Invoke-Wkit -Arguments @("convert", "deserialize", $bigSandwichEntJsonPath, "-o", $StageWorldDir)
+    if ($deserOut8 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI big sandwich .ent deserialize error:`n$deserOut8" }
 
     $deserOut11 = Invoke-Wkit -Arguments @("convert", "deserialize", $inSteveSectorJson, "-o", $StageWorldDir)
     if ($deserOut11 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Steve stairs streamingsector deserialize error:`n$deserOut11" }
@@ -1135,13 +1041,11 @@ public static class EdgerunnersFnv1a64 {
     $cookedMotelBlock = Join-Path $StageWorldDir "edgerunners2076_sunset_motel.streamingblock"
     $cookedH10DeskSector = Join-Path $StageWorldDir "edgerunners2076_h10_desk.streamingsector"
     $cookedH10DeskBlock = Join-Path $StageWorldDir "edgerunners2076_h10_desk.streamingblock"
-    $cookedAptSandwichEnt = Join-Path $StageWorldDir "edgerunners_ozob_sandwich_apt.ent"
-    $cookedAptSandSector = Join-Path $StageWorldDir "edgerunners2076_apt_sandwiches.streamingsector"
-    $cookedAptSandBlock = Join-Path $StageWorldDir "edgerunners2076_apt_sandwiches.streamingblock"
+    $cookedBigSandwichEnt = Join-Path $StageWorldDir "edgerunners_ozob_sandwich_big.ent"
     $cookedSteveSector = Join-Path $StageWorldDir "edgerunners2076_steve_stairs.streamingsector"
     $cookedSteveBlock = Join-Path $StageWorldDir "edgerunners2076_steve_stairs.streamingblock"
     $cookedPropsCsv = Join-Path $StageFactoriesDir "edgerunners2076_props.csv"
-    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock, $cookedH10DeskSector, $cookedH10DeskBlock, $cookedAptSandwichEnt, $cookedAptSandSector, $cookedAptSandBlock, $cookedSteveSector, $cookedSteveBlock, $cookedPropsCsv)) {
+    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock, $cookedH10DeskSector, $cookedH10DeskBlock, $cookedBigSandwichEnt, $cookedSteveSector, $cookedSteveBlock, $cookedPropsCsv)) {
         if (-not (Test-Path -LiteralPath $p)) { throw "Cooked CR2W file missing at '$p'." }
     }
     Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), afterlife, sunset_motel, and h10_desk sector ($((Get-Item -LiteralPath $cookedH10DeskSector).Length)B) / block ($((Get-Item -LiteralPath $cookedH10DeskBlock).Length)B)."
@@ -1167,17 +1071,20 @@ public static class EdgerunnersFnv1a64 {
     Write-Host "[4/4] Running archiveinfo + extract & CR2W round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
     $expectedJournalDepot = "edgerunners2076\journal\edgerunners2076.journal"
-    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot, $h10DeskSectorDepot, $h10DeskBlockDepot, $aptSandwichEntDepot, $aptSandSectorDepot, $aptSandBlockDepot, $steveSectorDepot, $steveBlockDepot, $propsCsvDepot)) {
+    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot, $h10DeskSectorDepot, $h10DeskBlockDepot, $bigSandwichEntDepot, $steveSectorDepot, $steveBlockDepot, $propsCsvDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
     }
 
     $xlRaw = Get-Content -LiteralPath $XlManifest -Raw -Encoding UTF8
-    foreach ($xlReq in @($expectedJournalDepot, $blockDepot, $motelBlockDepot, $h10DeskBlockDepot, $aptSandBlockDepot, $steveBlockDepot, $propsCsvDepot)) {
+    foreach ($xlReq in @($expectedJournalDepot, $blockDepot, $motelBlockDepot, $h10DeskBlockDepot, $steveBlockDepot, $propsCsvDepot)) {
         if ($xlRaw -notmatch [regex]::Escape($xlReq)) {
             throw "edgerunners2076.xl does not reference '$xlReq'."
         }
+    }
+    if ($xlRaw -match "edgerunners2076_apt_sandwiches") {
+        throw "edgerunners2076.xl still references removed edgerunners2076_apt_sandwiches."
     }
 
     $unbundleDir = Join-Path $VerifyDir "unbundled"
@@ -1192,9 +1099,7 @@ public static class EdgerunnersFnv1a64 {
     $extractedMotelBlock = Join-Path $unbundleDir $motelBlockDepot
     $extractedH10DeskSector = Join-Path $unbundleDir $h10DeskSectorDepot
     $extractedH10DeskBlock = Join-Path $unbundleDir $h10DeskBlockDepot
-    $extractedAptSandwichEnt = Join-Path $unbundleDir $aptSandwichEntDepot
-    $extractedAptSandSector = Join-Path $unbundleDir $aptSandSectorDepot
-    $extractedAptSandBlock = Join-Path $unbundleDir $aptSandBlockDepot
+    $extractedBigSandwichEnt = Join-Path $unbundleDir $bigSandwichEntDepot
     $extractedSteveSector = Join-Path $unbundleDir $steveSectorDepot
     $extractedSteveBlock = Join-Path $unbundleDir $steveBlockDepot
     $extractedPropsCsv = Join-Path $unbundleDir $propsCsvDepot
@@ -1205,9 +1110,7 @@ public static class EdgerunnersFnv1a64 {
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedMotelBlock, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedH10DeskSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedH10DeskBlock, "-o", $rtDir) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", $extractedAptSandwichEnt, "-o", $rtDir) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", $extractedAptSandSector, "-o", $rtDir) | Out-Null
-    Invoke-Wkit -Arguments @("convert", "serialize", $extractedAptSandBlock, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedBigSandwichEnt, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSteveSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSteveBlock, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedPropsCsv, "-o", $rtDir) | Out-Null
@@ -1411,23 +1314,15 @@ public static class EdgerunnersFnv1a64 {
         throw "Round-trip H10 Desk streamingblock descriptor mismatch (depot='$($rtH10Desc.data.DepotPath.'$value')', category='$($rtH10Desc.category)', oup='$($rtH10Desc.blockIndex.oup)', cell='$($rtH10Desc.blockIndex.rldGridCell)')."
     }
 
-    # Verify cloned edgerunners_ozob_sandwich_apt.ent has sandwich1..3 isEnabled=0
-    $rtAptEntObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners_ozob_sandwich_apt.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($c in @($rtAptEntObj.Data.RootChunk.components)) {
-        if ($null -ne $c.PSObject.Properties["name"] -and [string]$c.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3") -and [int]$c.isEnabled -ne 0) {
-            throw "Round-trip edgerunners_ozob_sandwich_apt.ent component '$($c.name.'$value')' is not disabled by default."
-        }
+    # Verify synthesized gameItemObject edgerunners_ozob_sandwich_big.ent has sandwich1..3 isEnabled=1 & appearances=[]
+    $rtBigEntObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners_ozob_sandwich_big.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (@($rtBigEntObj.Data.RootChunk.appearances).Count -ne 0) {
+        throw "Round-trip edgerunners_ozob_sandwich_big.ent expected appearances=[] (got $(@($rtBigEntObj.Data.RootChunk.appearances).Count))."
     }
-    foreach ($ch in @($rtAptEntObj.Data.RootChunk.compiledData.Data.Chunks)) {
-        if ($null -ne $ch.PSObject.Properties["name"] -and [string]$ch.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3") -and [int]$ch.isEnabled -ne 0) {
-            throw "Round-trip edgerunners_ozob_sandwich_apt.ent chunk '$($ch.name.'$value')' is not disabled by default."
-        }
-    }
-
-    # Verify 5-apartment sandwich streamingsector
-    $rtAptSandObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_apt_sandwiches.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (@($rtAptSandObj.Data.RootChunk.nodes).Count -ne 5 -or @($rtAptSandObj.Data.RootChunk.persistentNodes).Count -ne 5 -or @($rtAptSandObj.Data.RootChunk.variantNodes).Count -ne 0) {
-        throw "Round-trip apt_sandwiches streamingsector count mismatch."
+    $rtBigSandComps = @($rtBigEntObj.Data.RootChunk.components | Where-Object { $null -ne $_.PSObject.Properties["name"] -and [string]$_.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3") -and [int]$_.isEnabled -eq 1 })
+    $rtBigSandChunks = @($rtBigEntObj.Data.RootChunk.compiledData.Data.Chunks | Where-Object { $null -ne $_.PSObject.Properties["name"] -and [string]$_.name.'$value' -in @("sandwich1", "sandwich2", "sandwich3") -and [int]$_.isEnabled -eq 1 })
+    if ($rtBigSandComps.Count -ne 3 -or $rtBigSandChunks.Count -ne 3) {
+        throw "Round-trip edgerunners_ozob_sandwich_big.ent missing enabled sandwich1..3 ($($rtBigSandComps.Count)/3 comps, $($rtBigSandChunks.Count)/3 chunks)."
     }
 
     # Verify Steve stairs streamingsector
@@ -1444,12 +1339,12 @@ public static class EdgerunnersFnv1a64 {
 
     # Verify entity factory CSV
     $rtCsvObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_props.csv.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ([string]$rtCsvObj.Data.RootChunk.'$type' -ne "C2dArray" -or @($rtCsvObj.Data.RootChunk.compiledData).Count -ne 3) {
+    if ([string]$rtCsvObj.Data.RootChunk.'$type' -ne "C2dArray" -or @($rtCsvObj.Data.RootChunk.compiledData).Count -ne 4) {
         throw "Round-trip edgerunners2076_props.csv mismatch."
     }
 
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat, Sunset Motel sandwich+eat_ws, H10 Desk pills, 5 Apt sandwiches, Steve stairs, props CSV)." -ForegroundColor Green
+    Write-Host "SUCCESS: Built & verified '$OutArchivePath' ($archSize bytes, quest='$($rtQuest.id)', $gpsPins static-offset GPS pins, Afterlife seat, Sunset Motel sandwich+eat_ws, H10 Desk pills, Ozob big sandwich item, Steve stairs, props CSV)." -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue

@@ -194,6 +194,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   private let m_groundSnapYaw: Float;
   private let m_groundSnapAttemptsLeft: Int32;
   private let m_groundSnapIndoorOnly: Bool;
+  private let m_lastGroundSnapHitZ: Float;
+  private let m_lastGroundSnapIndoorOnly: Bool;
+  private let m_lastGroundSnapSucceeded: Bool;
   private let m_isKillingPuppet: Bool;
 
   // Smasher, David & Kiwi starting HP scaling & 3-step post-init settle state (transient only).
@@ -231,6 +234,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_groundSnapDelayID = GetInvalidDelayID();
     this.m_groundSnapActive = false;
     this.m_groundSnapIndoorOnly = false;
+    this.m_lastGroundSnapHitZ = 0.0;
+    this.m_lastGroundSnapIndoorOnly = false;
+    this.m_lastGroundSnapSucceeded = false;
     this.m_isKillingPuppet = false;
     this.m_pendingSmasherHealthPercent = 100.0;
     this.m_smasherSettleDelayID = GetInvalidDelayID();
@@ -1292,6 +1298,22 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     return this.m_groundSnapActive;
   }
 
+  public const func GetLastGroundSnapInfo() -> String {
+    return s"succeeded=\(this.m_lastGroundSnapSucceeded) indoorOnly=\(this.m_lastGroundSnapIndoorOnly) hitZ=\(this.m_lastGroundSnapHitZ)";
+  }
+
+  public const func GetLiveOzobPuppet() -> ref<NPCPuppet> {
+    return this.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+  }
+
+  public const func GetLiveRebeccaPuppet() -> ref<NPCPuppet> {
+    return this.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca);
+  }
+
+  public const func GetLucyAnchorPosition() -> Vector4 {
+    return EdgerunnersConfig.LucyApartmentAnchorPosition();
+  }
+
   public func TeleportToCorpoPlaza() -> Void {
     let pos: Vector4 = EdgerunnersConfig.CorpoPlazaCenterPosition();
     this.TeleportToGroundSafe(pos.X, pos.Y, pos.Z, 90.0);
@@ -1366,13 +1388,19 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       let tpX: Float = bestPos.X + normDir.X * 1.5;
       let tpY: Float = bestPos.Y + normDir.Y * 1.5;
       FTLog(s"[Edgerunners2076] TeleportToLucyApproach: dataterm dist2D=\(bestDist2D)m (max=\(maxDatatermDist2D)m) pos=(\(tpX), \(tpY), \(bestPos.Z)) yaw=\(rot.Yaw).");
-      this.TeleportToGroundSafe(tpX, tpY, bestPos.Z, rot.Yaw);
+      this.TeleportToGroundSafeInternal(tpX, tpY, bestPos.Z, rot.Yaw, true);
       return;
     }
 
     let fallbackPos: Vector4 = EdgerunnersConfig.LucyApartmentSafeApproachPosition();
-    FTLog(s"[Edgerunners2076] TeleportToLucyApproach: no discovered non-subway dataterm within 20..\(maxDatatermDist2D)m; using fallback approach.");
-    this.TeleportToGroundSafe(fallbackPos.X, fallbackPos.Y, fallbackPos.Z, EdgerunnersConfig.LucyApartmentSafeApproachYaw());
+    let fDx: Float = lucyAnchor.X - fallbackPos.X;
+    let fDy: Float = lucyAnchor.Y - fallbackPos.Y;
+    let fDir: Vector4;
+    fDir.X = fDx; fDir.Y = fDy; fDir.Z = 0.0; fDir.W = 0.0;
+    let fNorm: Vector4 = Vector4.Length2D(fDir) > 0.01 ? Vector4.Normalize(fDir) : Vector4(0.0, 1.0, 0.0, 0.0);
+    let fRot: EulerAngles = Vector4.ToRotation(fNorm);
+    FTLog(s"[Edgerunners2076] TeleportToLucyApproach: no discovered non-subway dataterm within 20..\(maxDatatermDist2D)m; using indoorOnly fallback pos=(\(fallbackPos.X), \(fallbackPos.Y), \(fallbackPos.Z)) yaw=\(fRot.Yaw).");
+    this.TeleportToGroundSafeInternal(fallbackPos.X, fallbackPos.Y, fallbackPos.Z, fRot.Yaw, true);
   }
 
   public func TeleportToGroundSafe(x: Float, y: Float, approxZ: Float, yaw: Float) -> Void {
@@ -1384,6 +1412,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   }
 
   private func TeleportToGroundSafeInternal(x: Float, y: Float, approxZ: Float, yaw: Float, indoorOnly: Bool) -> Void {
+    this.m_lastGroundSnapSucceeded = false;
+    this.m_lastGroundSnapHitZ = 0.0;
+    this.m_lastGroundSnapIndoorOnly = false;
     let gi: GameInstance = this.GetGameInstance();
     let player: ref<GameObject> = this.GetLocalPlayer();
     let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
@@ -1418,6 +1449,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_groundSnapYaw = yaw;
     this.m_groundSnapAttemptsLeft = 12;
     this.m_groundSnapIndoorOnly = indoorOnly;
+    this.m_lastGroundSnapIndoorOnly = indoorOnly;
+    this.m_lastGroundSnapSucceeded = false;
 
     // Quiet 1.0s initial settle before first PhysX static/terrain raycast probe.
     this.ScheduleGroundSnapTick(1.0);
@@ -1480,6 +1513,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       didHit = EdgerunnersCastSystem.RaycastGround(sqs, top, bottom, trace);
     }
     if didHit {
+      this.m_lastGroundSnapHitZ = trace.position.Z;
+      this.m_lastGroundSnapIndoorOnly = this.m_groundSnapIndoorOnly;
+      this.m_lastGroundSnapSucceeded = true;
       let currentPos: Vector4 = player.GetWorldPosition();
       let currentZ: Float = currentPos.Z;
       if AbsF(trace.position.Z - currentZ) > 1.2 {
@@ -1507,6 +1543,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
 
     this.m_groundSnapAttemptsLeft -= 1;
     if this.m_groundSnapAttemptsLeft <= 0 {
+      this.m_lastGroundSnapIndoorOnly = this.m_groundSnapIndoorOnly;
+      this.m_lastGroundSnapSucceeded = false;
       FTLog(s"[Edgerunners2076] OnGroundSnapTick: exhausted retries at (\(this.m_groundSnapX), \(this.m_groundSnapY)); releasing fall-guard.");
       this.DebugLog("Ground-snap raycast exhausted retries; releasing fall-guard.");
       this.CancelGroundSnap();

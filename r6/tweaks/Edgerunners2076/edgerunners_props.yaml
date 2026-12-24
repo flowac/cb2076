@@ -12,6 +12,15 @@ Items.Edgerunners2076_OzobSandwichHalf:
     - AttachmentSlots.WeaponRight
   tags: []
 
+Items.Edgerunners2076_OzobSandwichBig:
+  $base: Items.PropItem
+  entityName: edgerunners_ozob_sandwich_big
+  canDrop: true
+  placementSlots:
+    - AttachmentSlots.WeaponLeft
+    - AttachmentSlots.WeaponRight
+  tags: []
+
 Items.Edgerunners2076_SteveGuitarDeluze:
   $base: Items.PropItem
   entityName: edgerunners_steve_guitar_deluze

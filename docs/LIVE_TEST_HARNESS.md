@@ -1,0 +1,84 @@
+# Edgerunners 2076 — Live Game-in-the-Loop (GITL) Test Harness
+
+Automated live verification harness for **Cyberpunk 2077 (Patch 2.51)** combining:
+1. **Offline Static Gates** (`tools/verify_phase1.ps1`) — zero game launch required, zero `<GameDir>` mutation. Includes brace-aware Check 0 indoor `TeleportToGroundSafe` / `ProbeGroundZ` guards and Check 3A/3B packed archive round-trips (non-silent skip warning if `.NET 10` is absent).
+2. **Modular CET 1.39 File-RPC & Scenario Engine** (`tools/cet_dev_harness/init.lua` + `tools/cet_dev_harness/scenarios.lua`) — dev-only, preserves all 39 existing manual ImGui overlay controls while isolating automated scenarios in `scenarios.lua` (`require("scenarios")`).
+3. **Hardened PowerShell Live Runner** (`tools/run_live_tests.ps1`) — supports `-Attach`, `-LaunchGame -SaveFixture <name>`, `-AllowDestructive`, `-SelfTest`, `-SyncHarness`, zero-overwrite `ManualSave-9xx` staging with `AutoSave`/`QuickSave`/`EndGameSave` zip backup & crash-recovery journal, DPI-aware `CopyFromScreen` screenshots (with 64-pixel black-frame rejection captured before cleanup), `CreationTimeUtc` + first-line hash log diffing with benign allowlist, and `ReportQueue` crash detection.
+
+> **Runtime Dependency Guardrail**: The mod itself (`r6/scripts/Edgerunners2076/*.reds`, TweakXL, ArchiveXL, RED4ext) has **zero runtime dependency on CET**. The CET harness lives strictly in `tools/cet_dev_harness/` for local testing.
+
+---
+
+## 1. Setup & Prerequisites
+
+1. **Duplicate CET Mod Folder Cleanup**:
+   - Check `<GameDir>\bin\x64\plugins\cyber_engine_tweaks\mods\`. Ensure only **one** copy of the Edgerunners dev harness exists (e.g., `Edgerunners2076Dev\`, removing any older duplicate `Edgerunners2076\`).
+   - `tools/run_live_tests.ps1` automatically detects duplicate harness folders and fails fast with remediation guidance unless `-CetModName <name>` is passed explicitly.
+2. **Syncing the Harness**:
+   - Pass `-SyncHarness` to copy both `tools/cet_dev_harness/init.lua` and `tools/cet_dev_harness/scenarios.lua` into the target CET mod directory before running tests.
+3. **DPI-Aware Borderless Screenshots**:
+   - Run Cyberpunk 2077 in **Windowed Borderless** mode on an unoccluded display. The runner calls `SetProcessDPIAware()` + `SetForegroundWindow()` + `Graphics.CopyFromScreen`, captures **before** scenario teardown/cleanup, and rejects near-black frames via an 8x8 (64-pixel) sample check.
+4. **Save Safety & Recovery Journal**:
+   - `-LaunchGame -SaveFixture <name>` picks the first **unused** `ManualSave-900..ManualSave-999` slot (never overwrites existing user saves), copies fixture files verbatim (no `metadata.9.json` rewriting), zip-backups existing `AutoSave-*`/`QuickSave-*`/`EndGameSave-*` into `tools/test_results/save_backups/<run_id>.zip`, and writes `tools/test_results/active_save_journal.json` before launch.
+   - If a run is killed or crashes mid-way, the next run automatically replays `active_save_journal.json` at startup to remove the staged `ManualSave-9xx` and any newly created volatile autosaves while restoring any rotated-out pre-existing saves from the zip backup.
+
+---
+
+## 2. CLI Examples
+
+Run from the repository root in Windows PowerShell (`powershell -NoProfile -ExecutionPolicy Bypass -File ...`):
+
+### Offline Verification (No Game Required)
+```powershell
+# Full offline REDscript + TweakXL + ArchiveXL + packed Cast/Journal round-trip check
+.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck
+
+# Offline self-test (Resolve-CetHarnessModDir, log truncation/allowlist diff, save staging/journal recovery, destructive gate, black-frame detector)
+.\tools\run_live_tests.ps1 -SelfTest
+```
+
+### Attach Mode (Game Already Running)
+```powershell
+# Read-only scenarios only (safe on any save — default destructive gate protects your playthrough)
+.\tools\run_live_tests.ps1 -Attach -Suite readonly
+
+# Sync init.lua + scenarios.lua and run destructive scenarios explicitly on a disposable save
+.\tools\run_live_tests.ps1 -Attach -SyncHarness -AllowDestructive -Suite smoke
+```
+
+### Cold-Boot Mode (`-LaunchGame` + Disposable `ManualSave-9xx` + Per-Scenario Isolation)
+```powershell
+# Stage gitignored tools/test_saves/S1_Act1_PreAfterlife into an unused ManualSave-9xx slot,
+# boot, reload clean fixture between destructive scenarios, and restore Saved Games on exit
+.\tools\run_live_tests.ps1 -LaunchGame -SaveFixture S1_Act1_PreAfterlife -Suite act1 -ExitAfterRun
+```
+
+---
+
+## 3. Built-In Automated Scenarios (`tools/cet_dev_harness/scenarios.lua`)
+
+| Scenario | Destructive | Suite(s) | What It Verifies |
+| --- | --- | --- | --- |
+| `weapon_lockout_hygiene` | No | `readonly`, `smoke`, `act1`, `post_kiwi`, `reunion`, `endgame`, `all` | `IsModWeaponLockoutActiveNow() == false`, `block_death_menu == 0`, and zero lingering `NoWeapons`/`NoCombat`/`ForceCrouch`/`NoMovement` status effects (fails closed on `pcall` errors). |
+| `lucy_tp_clearance` | No | `readonly`, `smoke`, `act1`, `all` | `TeleportToLucyApproach()` settles within `<= 3.5m` Z of `GetLucyAnchorPosition()`, fresh `GetLastGroundSnapInfo()` (`succeeded=true`, `indoorOnly=true`), upward `SpatialQueriesSystem` headroom clear, and `lucyLive=true` when eligible. |
+| `h10_bot_and_raid` | Yes | `smoke`, `act1`, `all` | H10 interior spawns exactly `trackedCount=1`, `dupCount=0`, `AIA_Friendly` boxing bot (`GetH10BoxingBotDebugState()`), `DevTriggerApartmentMaxTacRaid()` despawns bot + spawns `4` zero-star MaxTac, captures pre-cleanup screenshot, then `CleanupApartmentRaidEncounter()` clears living units. |
+| `ozob_apt_sandwich` | Yes | `post_kiwi`, `all` | Stage-2 Ozob in H10 attaches `Items.Edgerunners2076_OzobSandwichBig` (`slotHasBig=true`), `DevDropOzobApartmentBigSandwich()` drops it (`dropped=true`, `slotHasBig=false`), and `GetLastOzobSandwichDropZ()` is within `<= 0.35m` of Ozob's floor Z. |
+| `rebecca_guts_and_revenge` | Yes | `act1`, `all` | All Foods Rebecca (`GetLiveRebeccaPuppet()`) kill sets dead/done facts, records `GetLastGutsDropEntityID()`, and fires `TriggerReginaLucyWarningSmsNow()` + `StartRevengeAmbushTest()`. |
+| `motel_reunion_and_traps` | Yes | `reunion`, `all` | Post-Corpo-Plaza Sunset Motel reunion spawns crew and matches SUV state against `edgerunners_getaway_suv_destroyed` (`GetMotelReunionDebugState()`). |
+| `config_toggles_and_resurrection` | Yes | `act1`, `all` | Teleports to Vik's Clinic, acquires live tracked vendor (`GetSampleTrackedVendorPuppet()`), flips `edgerunners_cfg_mortal_vendors_off`, asserts real `IsNpcProtectedByMortality(npc)` transitions (`true` -> `false`), then restores original flags. |
+| `epilogue_optout_restore` | Yes | `endgame`, `all` | `RestoreWorldAfterEndingOptOut()` + `DevToggleMikoshiMusic()` round-trip; asserts `edgerunners_epilogue_freeroam_restored == 1`, `SceneTier <= 1`, `q116_cyberspace_active == 0`, `air_traffic_off == 0`. |
+| `badlands_extraction_timers` | Yes | `post_kiwi`, `all` | `StartBadlandsExtraction()` locks saving (`IsSavingLocked() == true`), `CompleteBadlandsExtraction()` sets `edgerunners_ghost_ping_active == 1` with idempotent `edgerunners_extraction_outcome`. |
+
+---
+
+## 4. Frozen Manual Save Checkpoints (`tools/test_saves/`, gitignored)
+
+Copy these 5 frozen manual saves from `%USERPROFILE%\Saved Games\CD Projekt Red\Cyberpunk 2077\` into `tools/test_saves/<CheckpointName>/` (gitignored) to cover the full mod matrix:
+
+| Checkpoint Folder | Source Save | State & Coverage |
+| --- | --- | --- |
+| **`S1_Act1_PreAfterlife`** | `ManualSave-29` | Act 1 free-roam (`q101_done>=1` / `q001_ripperdoc_done>=1`), `edgerunners_* == 0`. Covers: Afterlife Kiwi, All Foods Rebecca Guts drop + Regina SMS/Revenge Chase, Japantown Lucy TP, Maine Arroyo psycho, Construction Site NCPD, H10 Desk pills & Boxing Bot, `2076 CONFIG`, weapon unlock. |
+| **`S2_PostKiwi_PreBadlands`** | `ManualSave-34` | Post-Kiwi shard inspect (3h wait done in apt), `q103` started. Covers: Ozob apt sandwich & raids, Sunset Motel sandwich rig, Badlands 3-wave gauntlet + extraction/Ghost Ping, Save Kiwi gas station. |
+| **`S3_PreCorpoPlaza_PostBadlands`** | `ManualSave-35` | Post-Badlands (`edgerunners_badlands_gauntlet_cleared=1`), pre-Corpo Plaza. Covers: Corpo Plaza Smasher HP scaling, 10s AV triage, David clamp/Mitch bleed-out, getaway SUV -> Sunset Motel crew reunion & romance traps. |
+| **`S4_PreEmbers_q115`** | `PointOfNoReturnSave-9` | `02_meet_hanako` Active (`q115` open), `q110_done>=1`. Covers: Faraday 3s trace -> burnout -> `MenuScenario_FinalBoards`, `EmbersTrapOff` bypass, direct Reaper assault, Smasher Skip -> Mikoshi 1st-run & Repeat Raid, `q203`/`q204` opt-out. |
+| **`S5_Q204_Bus_Or_StevesDad`** | `ManualSave-36` | Inside Johnny's apartment in `q204`. Covers: real CR2W `q204` bail-out without replaying Mikoshi. |

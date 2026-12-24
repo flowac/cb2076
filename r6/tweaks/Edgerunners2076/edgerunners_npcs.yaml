@@ -683,7 +683,7 @@ Vehicle.Edgerunners2076_GetawaySUV:
 Character.Edgerunners2076_H10BoxingBot:
   $base: Character.q001_training_robot
   baseAttitudeGroup: neutral
-  reactionPreset: ReactionPresets.Ganger_Aggressive
+  reactionPreset: ReactionPresets.NoReaction
   dropsWeaponOnDeath: false
   tags:
     - !remove Immortal

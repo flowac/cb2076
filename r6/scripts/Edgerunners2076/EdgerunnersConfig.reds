@@ -850,18 +850,18 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  // Open road/sidewalk 25.6m south facing Lucy's Japantown sighting anchor (clear of stalls/walls).
+  // Verified open Jig-Jig Street walkway POI (wbr_jpn_poor_prostitute_male, 41.41m SW of Lucy's anchor — inside 50m spawn, outside 20m false-alarm).
   public static func LucyApartmentSafeApproachPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -644.0;
-    pos.Y = 862.0;
-    pos.Z = 19.5;
+    pos.X = -660.01;
+    pos.Y = 850.10;
+    pos.Z = 20.55;
     pos.W = 1.0;
     return pos;
   }
 
   public static func LucyApartmentSafeApproachYaw() -> Float {
-    return 0.0;
+    return -25.0;
   }
 
   public static func LucyApartmentSpawnRadius() -> Float {

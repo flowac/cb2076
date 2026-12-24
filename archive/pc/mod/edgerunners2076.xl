@@ -11,7 +11,6 @@ streaming:
     - edgerunners2076\world\edgerunners2076_afterlife.streamingblock
     - edgerunners2076\world\edgerunners2076_sunset_motel.streamingblock
     - edgerunners2076\world\edgerunners2076_h10_desk.streamingblock
-    - edgerunners2076\world\edgerunners2076_apt_sandwiches.streamingblock
     - edgerunners2076\world\edgerunners2076_steve_stairs.streamingblock
   sectors:
     # Guts shotgun (Corpo Plaza Memorial Park) — preserves Items.Preset_Carnage_Edgerunners TweakDB record

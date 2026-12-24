@@ -144,18 +144,16 @@ public class EdgerunnersKiwiBalconyTrapCallback extends DelayCallback {
 
 public class EdgerunnersOzobAptSandwichCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersEncounterSystem>;
-  private let m_aptIdx: Int32;
 
-  public static func Create(system: ref<EdgerunnersEncounterSystem>, aptIdx: Int32) -> ref<EdgerunnersOzobAptSandwichCallback> {
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersOzobAptSandwichCallback> {
     let cb: ref<EdgerunnersOzobAptSandwichCallback> = new EdgerunnersOzobAptSandwichCallback();
     cb.m_system = system;
-    cb.m_aptIdx = aptIdx;
     return cb;
   }
 
   public func Call() -> Void {
     if IsDefined(this.m_system) {
-      this.m_system.TriggerApartmentSandwichFall(this.m_aptIdx);
+      this.m_system.OnOzobAptSandwichAttachTick();
     }
   }
 }
@@ -376,7 +374,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_kiwiBalconyTrapDelayID: DelayID;
   private let m_kiwiBalconyLastPity: Bool;
   private let m_ozobMotelSandwichDropped: Bool;
+  private let m_ozobAptSandwichArmed: Bool;
+  private let m_ozobAptSandwichDropped: Bool;
+  private let m_lastOzobSandwichDropZ: Float;
   private let m_steveStairsSpawned: Bool;
+  private let m_h10BoxingBotNextSpawnSimTime: Float;
+  private let m_h10BoxingBotPendingDespawnID: EntityID;
+  private let m_h10BoxingBotDespawnSimTime: Float;
   private let m_rebeccaAllFoodsHangAroundElapsed: Float;
   private let m_rebeccaAllFoodsMissingTicks: Int32;
   private let m_rebeccaAllFoodsRespawnAttempts: Int32;
@@ -661,7 +665,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
+    this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichDropped = false;
+    this.m_lastOzobSandwichDropZ = -99999.0;
     this.m_steveStairsSpawned = false;
+    this.m_h10BoxingBotNextSpawnSimTime = 0.0;
+    let emptyBoxDespawnID: EntityID;
+    this.m_h10BoxingBotPendingDespawnID = emptyBoxDespawnID;
+    this.m_h10BoxingBotDespawnSimTime = 0.0;
     this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
     this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
@@ -6919,7 +6930,109 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         di += 1;
       }
     }
+    // 8. H10 Boxing Bot & Ozob Sandwich Diagnostics
+    out += "[H10BoxingBot] " + this.GetH10BoxingBotDebugState() + "\n";
+    out += "[OzobSandwich] " + this.GetOzobSandwichDebugState() + "\n";
+    out += "[MotelReunion] " + this.GetMotelReunionDebugState() + "\n";
     return out;
+  }
+
+  public const func GetH10BoxingBotDebugState() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let exists: Bool = IsDefined(this.m_h10BoxingBot) && this.m_h10BoxingBot.IsAttached() && !this.m_h10BoxingBot.IsDead();
+    let attStr: String = "None";
+    let player: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+    if exists && IsDefined(player) {
+      let botAgent: ref<AttitudeAgent> = this.m_h10BoxingBot.GetAttitudeAgent();
+      let playerAgent: ref<AttitudeAgent> = player.GetAttitudeAgent();
+      if IsDefined(botAgent) && IsDefined(playerAgent) {
+        let att: EAIAttitude = botAgent.GetAttitudeTowards(playerAgent);
+        attStr = EnumValueToString("EAIAttitude", Cast<Int64>(EnumInt(att)));
+      }
+    }
+    let trackedCount: Int32 = 0;
+    let dupCount: Int32 = 0;
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    if IsDefined(player) && IsDefined(ts) {
+      let query: TargetSearchQuery = TSQ_ALL();
+      query.testedSet = TargetingSet.Complete;
+      query.maxDistance = 45.0;
+      query.filterObjectByDistance = true;
+      query.includeSecondaryTargets = true;
+      query.ignoreInstigator = true;
+      let parts: array<TS_TargetPartInfo>;
+      ts.GetTargetParts(player, query, parts);
+      let seenIds: array<EntityID>;
+      let i: Int32 = 0;
+      while i < ArraySize(parts) {
+        let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+        if IsDefined(comp) {
+          let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
+          if IsDefined(npc) && !npc.IsDead() && !ArrayContains(seenIds, npc.GetEntityID()) {
+            let isTracked: Bool = EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(gi, npc.GetEntityID());
+            let isBotRec: Bool = (npc.GetRecordID() == t"Character.Edgerunners2076_H10BoxingBot");
+            if isTracked || isBotRec {
+              ArrayPush(seenIds, npc.GetEntityID());
+              if isTracked {
+                trackedCount += 1;
+              } else {
+                dupCount += 1;
+              }
+            }
+          }
+        }
+        i += 1;
+      }
+    }
+    return s"exists=\(exists) reqID=\(this.m_h10BoxingBotRequestID) sparActive=\(this.m_h10BoxingSparActive) attitudeToPlayer=\(attStr) trackedCount=\(trackedCount) dupCount=\(dupCount)";
+  }
+
+  public const func IsModWeaponLockoutActiveNow() -> Bool {
+    return EdgerunnersEncounterSystem.IsModWeaponLockoutActive(this.GetGameInstance());
+  }
+
+  public const func GetLastOzobSandwichDropZ() -> Float {
+    return this.m_lastOzobSandwichDropZ;
+  }
+
+  public func DevDropOzobApartmentBigSandwich() -> Bool {
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if !IsDefined(castSys) {
+      return false;
+    }
+    let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+    if !IsDefined(ozob) || !ozob.IsAttached() || ozob.IsDead() {
+      return false;
+    }
+    this.DropOzobApartmentBigSandwich(gi, ozob, fb);
+    return this.m_ozobAptSandwichDropped;
+  }
+
+  public const func GetOzobSandwichDebugState() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    let ozob: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob) : null;
+    let ozobLive: Bool = IsDefined(ozob) && ozob.IsAttached() && !ozob.IsDead() && !ScriptedPuppet.IsDefeated(ozob);
+    let slotHasBig: Bool = false;
+    if ozobLive && IsDefined(ts) {
+      let heldItem: wref<ItemObject> = ts.GetItemInSlot(ozob, t"AttachmentSlots.WeaponLeft");
+      if IsDefined(heldItem) && ItemID.GetTDBID(heldItem.GetItemID()) == t"Items.Edgerunners2076_OzobSandwichBig" {
+        slotHasBig = true;
+      }
+    }
+    return s"armed=\(this.m_ozobAptSandwichArmed) dropped=\(this.m_ozobAptSandwichDropped) ozobLive=\(ozobLive) slotHasBig=\(slotHasBig)";
+  }
+
+  public const func GetMotelReunionDebugState() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ozob: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob) : null;
+    let ozobLive: Bool = IsDefined(ozob) && ozob.IsAttached() && !ozob.IsDead() && !ScriptedPuppet.IsDefeated(ozob);
+    let suvSpawned: Bool = IsDefined(this.m_reunionSuv) && !this.m_reunionSuv.IsDestroyed();
+    return s"reunionSpawned=\(this.m_reunionSpawned) suvSpawned=\(suvSpawned) ozobLive=\(ozobLive) sandwichDropped=\(this.m_ozobMotelSandwichDropped) motelRigDropped=\(this.m_motelSandwichDropped) kiwiTrapPhase=\(this.m_kiwiBalconyTrapPhase)";
   }
 
   public const func HasActiveCustomDialogHub() -> Bool {
@@ -7743,7 +7856,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
+    this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichDropped = false;
+    this.m_lastOzobSandwichDropZ = -99999.0;
     this.m_steveStairsSpawned = false;
+    this.m_h10BoxingBotNextSpawnSimTime = 0.0;
+    let emptyBoxDespawnID: EntityID;
+    this.m_h10BoxingBotPendingDespawnID = emptyBoxDespawnID;
+    this.m_h10BoxingBotDespawnSimTime = 0.0;
     this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
     this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
@@ -10299,7 +10419,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
+    this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichDropped = false;
+    this.m_lastOzobSandwichDropZ = -99999.0;
     this.m_steveStairsSpawned = false;
+    this.m_h10BoxingBotNextSpawnSimTime = 0.0;
+    let emptyBoxDespawnID: EntityID;
+    this.m_h10BoxingBotPendingDespawnID = emptyBoxDespawnID;
+    this.m_h10BoxingBotDespawnSimTime = 0.0;
     this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
     this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
@@ -10605,7 +10732,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
+    this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichDropped = false;
+    this.m_lastOzobSandwichDropZ = -99999.0;
     this.m_steveStairsSpawned = false;
+    this.m_h10BoxingBotNextSpawnSimTime = 0.0;
+    let emptyBoxDespawnID: EntityID;
+    this.m_h10BoxingBotPendingDespawnID = emptyBoxDespawnID;
+    this.m_h10BoxingBotDespawnSimTime = 0.0;
     this.m_rebeccaAllFoodsHangAroundElapsed = 0.0;
     this.m_rebeccaAllFoodsMissingTicks = 0;
     this.m_allFoodsRebeccaAlertElapsed = 0.0;
@@ -13083,7 +13217,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
 
-    this.TickH10BoxingBot(gi, player, vPos, aptIdx, fb);
+    this.TickH10BoxingBot(gi, player, vPos, aptIdx, strictIdx, fb);
     this.TickH10DeskPills(gi, player, vPos, aptIdx, qsApt, fb);
 
     if this.m_aptRaidActive {
@@ -13124,6 +13258,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         pss.CancelSpawnRequest(this.m_h10BoxingBotRequestID);
       }
       if EntityID.IsDefined(this.m_h10BoxingBotID) {
+        this.m_h10BoxingBotPendingDespawnID = this.m_h10BoxingBotID;
+        this.m_h10BoxingBotDespawnSimTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
         pss.RequestDespawn(this.m_h10BoxingBotID);
       }
     }
@@ -13136,6 +13272,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   public func TryHandleH10BoxingBotDespawn(entityID: EntityID) -> Bool {
+    if EntityID.IsDefined(this.m_h10BoxingBotPendingDespawnID) && Equals(this.m_h10BoxingBotPendingDespawnID, entityID) {
+      let emptyPendID: EntityID;
+      this.m_h10BoxingBotPendingDespawnID = emptyPendID;
+      this.m_h10BoxingBotDespawnSimTime = 0.0;
+      return true;
+    }
     if EntityID.IsDefined(this.m_h10BoxingBotID) && Equals(this.m_h10BoxingBotID, entityID) {
       let emptyID: EntityID;
       this.m_h10BoxingBot = null;
@@ -13241,17 +13383,23 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return false;
     }
     this.m_h10BoxingBotRequestID = 0u;
+    let gi: GameInstance = this.GetGameInstance();
+    let nowSim: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
     if !requestResult.success || ArraySize(requestResult.spawnedObjects) == 0 {
+      this.m_h10BoxingBotNextSpawnSimTime = nowSim + 5.0;
+      FTLog(s"[Edgerunners2076] TryHandleH10BoxingBotSpawnFinished: spawn failed/empty (success=\(requestResult.success), count=\(ArraySize(requestResult.spawnedObjects))); backing off 5.0s.");
       return true;
     }
-    let gi: GameInstance = this.GetGameInstance();
     let bot: ref<NPCPuppet> = requestResult.spawnedObjects[0] as NPCPuppet;
     if !IsDefined(bot) {
+      this.m_h10BoxingBotNextSpawnSimTime = nowSim + 5.0;
       return true;
     }
-    if !this.m_inApartment || this.m_currentApartmentIdx != 0 {
+    if !this.m_inApartment || this.m_currentApartmentIdx != 0 || this.m_aptRaidPending || this.m_aptRaidActive {
       let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
       if IsDefined(pss) {
+        this.m_h10BoxingBotPendingDespawnID = bot.GetEntityID();
+        this.m_h10BoxingBotDespawnSimTime = nowSim;
         pss.RequestDespawn(bot.GetEntityID());
       }
       return true;
@@ -13406,8 +13554,19 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     FTLog(s"[Edgerunners2076] EndH10BoxingSpar: \(bannerMsg).");
   }
 
-  private func TickH10BoxingBot(gi: GameInstance, player: ref<GameObject>, vPos: Vector4, aptIdx: Int32, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
-    if aptIdx != 0 {
+  private func TickH10BoxingBot(gi: GameInstance, player: ref<GameObject>, vPos: Vector4, aptIdx: Int32, strictIdx: Int32, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
+    let nowSim: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    if EntityID.IsDefined(this.m_h10BoxingBotPendingDespawnID) && (nowSim - this.m_h10BoxingBotDespawnSimTime) >= 6.0 {
+      let emptyExpID: EntityID;
+      this.m_h10BoxingBotPendingDespawnID = emptyExpID;
+      this.m_h10BoxingBotDespawnSimTime = 0.0;
+    }
+
+    // Despawn on leaving broad apartment zone OR while a MaxTac raid is pending/active.
+    if aptIdx != 0 || this.m_aptRaidPending || this.m_aptRaidActive {
+      if this.m_h10BoxingSparActive {
+        this.EndH10BoxingSpar(gi, player, fb, "SPARRING ABORTED - MAXTAC BREACH!", false);
+      }
       if IsDefined(this.m_h10BoxingBot) || this.m_h10BoxingBotRequestID != 0u || this.m_h10BoxingSparActive {
         this.DespawnH10BoxingBot();
       }
@@ -13415,7 +13574,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     if !IsDefined(this.m_h10BoxingBot) {
-      if this.m_h10BoxingBotRequestID == 0u && !this.m_aptRaidPending && !this.m_aptRaidActive {
+      // Spawn ONLY when strictly inside H10 interior (strictIdx == 0) matching TryHandleH10BoxingBotSpawnFinished!
+      if strictIdx == 0
+        && this.m_h10BoxingBotRequestID == 0u
+        && !EntityID.IsDefined(this.m_h10BoxingBotPendingDespawnID)
+        && nowSim >= this.m_h10BoxingBotNextSpawnSimTime {
         this.SpawnH10BoxingBot(gi, vPos);
       }
       return;
@@ -13432,22 +13595,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       ozob.GetAttitudeAgent().SetAttitudeTowards(botAgent, EAIAttitude.AIA_Neutral);
     }
 
-    // Abort spar immediately if an apartment MaxTac raid arms or activates.
-    if this.m_aptRaidPending || this.m_aptRaidActive {
-      if this.m_h10BoxingSparActive {
-        this.EndH10BoxingSpar(gi, player, fb, "SPARRING ABORTED - MAXTAC BREACH!", false);
+    // Non-sparring standby pacification: enforce AIA_Friendly + clear player threat + Relaxed every tick.
+    if !this.m_h10BoxingSparActive {
+      if IsDefined(botAgent) && IsDefined(player.GetAttitudeAgent()) {
+        botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Friendly);
+        player.GetAttitudeAgent().SetAttitudeTowards(botAgent, EAIAttitude.AIA_Friendly);
       }
-      this.ClearScrollableDialogHub(207607);
-      let mIdx: Int32 = 0;
-      while mIdx < ArraySize(this.m_aptRaidMaxTac) {
-        let e: ref<EdgerunnersWaveEnemy> = this.m_aptRaidMaxTac[mIdx];
-        if IsDefined(e) && IsDefined(e.puppet) && IsDefined(botAgent) && IsDefined(e.puppet.GetAttitudeAgent()) {
-          botAgent.SetAttitudeTowards(e.puppet.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
-          e.puppet.GetAttitudeAgent().SetAttitudeTowards(botAgent, EAIAttitude.AIA_Neutral);
-        }
-        mIdx += 1;
+      let standbyTtc: ref<TargetTrackerComponent> = bot.GetTargetTrackerComponent();
+      if IsDefined(standbyTtc) {
+        standbyTtc.RemoveThreat(standbyTtc.MapThreat(player));
       }
-      return;
+      NPCPuppet.ChangeHighLevelState(bot, gamedataNPCHighLevelState.Relaxed);
     }
 
     if this.m_h10BoxingSparActive {
@@ -14727,52 +14885,80 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     FTLog("[Edgerunners2076] TriggerSunsetMotelSandwichFall: queued native reset + 'fall' animation on #edgerunners_ozob_sandwich.");
   }
 
-  private func ResolveApartmentSandwichEntity(aptIdx: Int32) -> ref<Entity> {
+  public func OnOzobAptSandwichAttachTick() -> Void {
+    if !this.m_ozobAptSandwichArmed || this.m_ozobAptSandwichDropped {
+      return;
+    }
     let gi: GameInstance = this.GetGameInstance();
-    let emptyNames: array<CName>;
-    let entRef: EntityReference = CreateEntityReference(EdgerunnersConfig.OzobApartmentSandwichNodeRef(aptIdx), emptyNames);
-    let globalRef: GlobalNodeRef = ResolveNodeRef(entRef.reference, Cast<GlobalNodeRef>(GlobalNodeID.GetRoot()));
-    if !GlobalNodeRef.IsDefined(globalRef) {
-      return null;
-    }
-    return GameInstance.FindEntityByID(gi, Cast<EntityID>(globalRef));
-  }
-
-  private func SetApartmentSandwichVisible(aptIdx: Int32, visible: Bool) -> Void {
-    let ent: ref<Entity> = this.ResolveApartmentSandwichEntity(aptIdx);
-    if !IsDefined(ent) {
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(castSys) || !IsDefined(ts) {
       return;
     }
-    let c1: ref<IComponent> = ent.FindComponentByName(n"sandwich1");
-    if IsDefined(c1) { c1.Toggle(visible); }
-    let c2: ref<IComponent> = ent.FindComponentByName(n"sandwich2");
-    if IsDefined(c2) { c2.Toggle(visible); }
-    let c3: ref<IComponent> = ent.FindComponentByName(n"sandwich3");
-    if IsDefined(c3) { c3.Toggle(visible); }
-    if !visible {
-      let resetEvt: ref<gameTransformAnimationResetEvent> = new gameTransformAnimationResetEvent();
-      resetEvt.animationName = n"fall";
-      ent.QueueEvent(resetEvt);
-    }
-  }
-
-  public func TriggerApartmentSandwichFall(aptIdx: Int32) -> Void {
-    let ent: ref<Entity> = this.ResolveApartmentSandwichEntity(aptIdx);
-    if !IsDefined(ent) {
+    let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+    if !IsDefined(ozob) || !ozob.IsAttached() || ozob.IsDead() || ScriptedPuppet.IsDefeated(ozob) {
       return;
     }
-    this.SetApartmentSandwichVisible(aptIdx, true);
-    let resetEvt: ref<gameTransformAnimationResetEvent> = new gameTransformAnimationResetEvent();
-    resetEvt.animationName = n"fall";
-    ent.QueueEvent(resetEvt);
-    let playEvt: ref<gameTransformAnimationPlayEvent> = new gameTransformAnimationPlayEvent();
-    playEvt.animationName = n"fall";
-    playEvt.timeScale = 1.0;
-    playEvt.looping = false;
-    playEvt.timesPlayed = 1u;
-    playEvt.useEntitySetup = false;
-    ent.QueueEvent(playEvt);
-    FTLog(s"[Edgerunners2076] TriggerApartmentSandwichFall: enabled sandwich1..3 & queued reset+'fall' on aptIdx=\(aptIdx).");
+    let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
+    let bigTdbid: TweakDBID = t"Items.Edgerunners2076_OzobSandwichBig";
+    let existingData: wref<gameItemData> = ts.GetItemDataByTDBID(ozob, bigTdbid);
+    let bigID: ItemID;
+    if IsDefined(existingData) {
+      bigID = existingData.GetID();
+    } else {
+      bigID = ItemID.FromTDBID(bigTdbid);
+      ts.GiveItem(ozob, bigID, 1);
+      let createdData: wref<gameItemData> = ts.GetItemDataByTDBID(ozob, bigTdbid);
+      if IsDefined(createdData) {
+        bigID = createdData.GetID();
+      }
+    }
+    ts.AddItemToSlot(ozob, slotLeft, bigID, true);
+    FTLog("[Edgerunners2076] OnOzobAptSandwichAttachTick: attached Items.Edgerunners2076_OzobSandwichBig to Ozob WeaponLeft.");
+  }
+
+  private func DropOzobApartmentBigSandwich(gi: GameInstance, ozob: ref<NPCPuppet>, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
+    if this.m_ozobAptSandwichDropped || !IsDefined(ozob) || ozob.IsDead() {
+      return;
+    }
+    this.m_ozobAptSandwichDropped = true;
+    this.m_ozobAptSandwichArmed = false;
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    let tf: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+    if IsDefined(ts) {
+      let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
+      let heldItem: wref<ItemObject> = ts.GetItemInSlot(ozob, slotLeft);
+      if !IsDefined(heldItem) {
+        // Attach on the fly if Ozob just finished streaming in before the 0.5s callback ran.
+        let bigTdbid: TweakDBID = t"Items.Edgerunners2076_OzobSandwichBig";
+        let bigID: ItemID = ItemID.FromTDBID(bigTdbid);
+        ts.GiveItem(ozob, bigID, 1);
+        let createdData: wref<gameItemData> = ts.GetItemDataByTDBID(ozob, bigTdbid);
+        if IsDefined(createdData) { bigID = createdData.GetID(); }
+        ts.AddItemToSlot(ozob, slotLeft, bigID, true);
+        heldItem = ts.GetItemInSlot(ozob, slotLeft);
+      }
+      ts.DropItemFromSlot(ozob, slotLeft, false, true);
+      if IsDefined(heldItem) && IsDefined(tf) {
+        let oPos: Vector4 = ozob.GetWorldPosition() + ozob.GetWorldForward() * 0.45;
+        let floorZ: Float = this.ProbeIndoorGroundZ(oPos.X, oPos.Y, oPos.Z);
+        let floorPos: Vector4;
+        floorPos.X = oPos.X;
+        floorPos.Y = oPos.Y;
+        floorPos.Z = floorZ;
+        floorPos.W = 1.0;
+        this.m_lastOzobSandwichDropZ = floorPos.Z;
+        let dropRot: EulerAngles;
+        dropRot.Pitch = 0.0;
+        dropRot.Roll = 0.0;
+        dropRot.Yaw = ozob.GetWorldYaw() + 20.0;
+        tf.Teleport(heldItem, floorPos, dropRot);
+      }
+    }
+    if IsDefined(fb) {
+      fb.ShowSubtitle("Ozob", "Whoa! Hey V— damn, my sandwich!", 3.0);
+    }
+    FTLog("[Edgerunners2076] DropOzobApartmentBigSandwich: dropped Items.Edgerunners2076_OzobSandwichBig at Ozob's feet.");
   }
 
   private const func IsCorpoPlazaComplete(qs: ref<QuestsSystem>) -> Bool {
@@ -17553,11 +17739,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private func FinishOzobHangout(gi: GameInstance, qs: ref<QuestsSystem>, castSys: ref<EdgerunnersCastSystem>, fb: ref<EdgerunnersFeedbackSystem>, manualWrapUp: Bool) -> Void {
     this.ClearOzobHangoutPrompt();
     this.UnregisterOzobHangoutMappin();
-
-    let prevAptIdx: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.OzobAptIdx()) : -1;
-    if prevAptIdx >= 0 && prevAptIdx < EdgerunnersConfig.PlayerApartmentCount() {
-      this.SetApartmentSandwichVisible(prevAptIdx, false);
-    }
+    this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichDropped = false;
 
     // Despawn Ozob ONLY if alive & undefeated so a corpse remains in the apartment if V killed him.
     if IsDefined(castSys) {
@@ -17663,9 +17846,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         if IsDefined(spawnedOzob) {
           this.RegisterOzobHangoutMappin(spawnedOzob);
         }
+        this.m_ozobAptSandwichArmed = true;
+        this.m_ozobAptSandwichDropped = false;
         let dsAptSand: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
         if IsDefined(dsAptSand) {
-          dsAptSand.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this, strictAptIdx), 0.6, false);
+          dsAptSand.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this), 0.5, false);
         }
         if IsDefined(fb) {
           fb.ShowOnscreenMessage("Ozob dropped by — go say hi.", 3.5);
@@ -17695,6 +17880,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         return;
       }
       let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
+      if IsDefined(ozob) && ozob.IsAttached() && !ozob.IsDead()
+        && this.m_ozobAptSandwichArmed && !this.m_ozobAptSandwichDropped
+        && Vector4.Distance2D(vPos, ozob.GetWorldPosition()) <= 8.0 {
+        this.DropOzobApartmentBigSandwich(gi, ozob, fb);
+      }
       if !IsDefined(ozob) {
         let nowSim: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
         if (nowSim - this.m_ozobSpawnSimTime) >= 3.5 {

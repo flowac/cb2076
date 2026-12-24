@@ -10,11 +10,18 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $TempRoot = Join-Path $env:TEMP "cb2076_verify"
 $Failures = New-Object System.Collections.Generic.List[string]
+$Warnings = New-Object System.Collections.Generic.List[string]
 
 function Add-Failure {
     param([string]$Message)
     Write-Host "[FAIL] $Message" -ForegroundColor Red
     $script:Failures.Add($Message) | Out-Null
+}
+
+function Add-Warning {
+    param([string]$Message)
+    Write-Host "[WARN] $Message" -ForegroundColor Yellow
+    $script:Warnings.Add($Message) | Out-Null
 }
 
 function Write-Pass {
@@ -86,17 +93,57 @@ Write-Host "GameDir : $GameDir"
 # -----------------------------------------------------------------------------
 Write-Host "`n--- Check 0: REDscript 1.0.5 No-Migration Syntax Check ---"
 $StructNewPattern = '\bnew\s+(Vector[234]|EulerAngles|Quaternion|WorldPosition|WorldTransform|MountingSlotId|AIPositionSpec|MappinData|ListChoiceHubData|ListChoiceData|DialogChoiceHubs|SimpleScreenMessage|EntityID|StatsObjectID|ItemID|DelayID|GameTime|SHitStatusEffect|SItemStack|NodeRef)\s*\('
+$IndoorTeleportFuncPattern = '(?i)(Clinic|Indoor|Apartment|Apt|Room|Lucy|Afterlife)'
+$IndoorProbeFuncPattern = '(?i)(Apt|Apartment|Indoor|Clinic|Room|Afterlife)'
 $MigrationHits = New-Object System.Collections.Generic.List[string]
+$IndoorGuardHits = New-Object System.Collections.Generic.List[string]
 Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -Filter "*.reds" | ForEach-Object {
     $lines = Get-Content -LiteralPath $_.FullName
+    $currentFunc = ""
+    $inFuncBody = $false
+    $funcBraceDepth = 0
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line -match '^\s*//') { continue }
+        # Strip inline // comments and quoted string literals for call-site and brace analysis
+        $codeOnly = [regex]::Replace($line, '"(?:\\.|[^"\\])*"', '""')
+        $commentIdx = $codeOnly.IndexOf('//')
+        if ($commentIdx -ge 0) {
+            $codeOnly = $codeOnly.Substring(0, $commentIdx)
+        }
+        if ($codeOnly -match '\bfunc\s+([A-Za-z0-9_]+)\s*\(') {
+            $currentFunc = $Matches[1]
+            $inFuncBody = $false
+            $funcBraceDepth = 0
+        }
         if ($line -match $StructNewPattern) {
             $MigrationHits.Add("$($_.Name):$($i + 1) struct 'new' triggers REDscript 1.0.5 migration popup -> $($line.Trim())") | Out-Null
         }
         if ($line -match '^\s*(private|protected)?\s*enum\s+\w+') {
             $MigrationHits.Add("$($_.Name):$($i + 1) non-public enum can trigger REDscript 1.0.5 migration popup -> $($line.Trim())") | Out-Null
+        }
+        if (-not [string]::IsNullOrEmpty($currentFunc)) {
+            if ($currentFunc -match $IndoorTeleportFuncPattern) {
+                if (($codeOnly -match '\bTeleportToGroundSafe\s*\(' -and $codeOnly -notmatch '\bfunc\s+TeleportToGroundSafe\s*\(') -or
+                    ($codeOnly -match '\bTeleportToGroundSafeInternal\s*\([^)]*,\s*false\s*\)')) {
+                    $IndoorGuardHits.Add("$($_.Name):$($i + 1) indoor/multi-tier func '$currentFunc' calls outdoor TeleportToGroundSafe/Internal(...,false) -> use TeleportToIndoorSafe or TeleportToGroundSafeInternal(..., true)") | Out-Null
+                }
+            }
+            if ($currentFunc -match $IndoorProbeFuncPattern) {
+                if (($codeOnly -match '(?:^|[^A-Za-z0-9_])(?:this\.|[A-Za-z0-9_]+\.|::)?ProbeGroundZ(?:Hit)?\s*\(') -and
+                    ($codeOnly -notmatch '\bfunc\s+ProbeGroundZ(?:Hit)?\s*\(')) {
+                    $IndoorGuardHits.Add("$($_.Name):$($i + 1) indoor func '$currentFunc' calls outdoor ProbeGroundZ/ProbeGroundZHit -> use ProbeIndoorGroundZ / ProbeIndoorGroundZHit") | Out-Null
+                }
+            }
+            $openCount = ([regex]::Matches($codeOnly, '\{')).Count
+            $closeCount = ([regex]::Matches($codeOnly, '\}')).Count
+            if ($openCount -gt 0) { $inFuncBody = $true }
+            $funcBraceDepth += ($openCount - $closeCount)
+            if ($inFuncBody -and $funcBraceDepth -le 0) {
+                $currentFunc = ""
+                $inFuncBody = $false
+                $funcBraceDepth = 0
+            }
         }
     }
 }
@@ -106,6 +153,11 @@ if ($MigrationHits.Count -gt 0) {
     exit 1
 } else {
     Write-Pass "Zero struct 'new' calls or non-public enums across r6/scripts/Edgerunners2076/*.reds."
+}
+if ($IndoorGuardHits.Count -gt 0) {
+    foreach ($hit in $IndoorGuardHits) { Add-Failure $hit }
+} else {
+    Write-Pass "Zero outdoor TeleportToGroundSafe / ProbeGroundZ calls inside indoor/multi-tier functions."
 }
 
 # -----------------------------------------------------------------------------
@@ -505,7 +557,7 @@ if ($WolvenKitCheck) {
     Write-Host "`n--- Check 3: Opt-In WolvenKit CLI Smoke Check ---"
     $WkitCli = Join-Path $RepoRoot "tools\WolvenKit.Console\WolvenKit.CLI.exe"
     if (-not (Test-Path -LiteralPath $WkitCli)) {
-        Write-Skip "WolvenKit.CLI.exe not found at '$WkitCli'."
+        Add-Warning "Check 3 skipped: WolvenKit.CLI.exe not found at '$WkitCli'."
     } else {
         $localDotnet = Join-Path $env:LOCALAPPDATA "Microsoft\dotnet"
         $prevDotnetRoot = $env:DOTNET_ROOT
@@ -518,9 +570,9 @@ if ($WolvenKitCheck) {
             $probeOut = & $WkitCli --version 2>&1 | Out-String
             $probeExit = $LASTEXITCODE
             if ($probeExit -ne 0 -and ($probeOut -match "You must install \.NET" -or $probeOut -match "Microsoft\.NETCore\.App")) {
-                Write-Skip "WolvenKit.CLI.exe requires .NET 10 x64 runtime (not installed in current environment)."
+                Add-Warning "Check 3 skipped: WolvenKit.CLI.exe requires .NET 10 x64 runtime (not installed in current environment)."
             } elseif ($probeExit -ne 0) {
-                Write-Skip "WolvenKit.CLI.exe probe returned exit $probeExit ($($probeOut.Trim()))."
+                Add-Warning "Check 3 skipped: WolvenKit.CLI.exe probe returned exit $probeExit ($($probeOut.Trim()))."
             } else {
                 $WkitOutDir = Join-Path $TempRoot "wkit_out"
                 if (Test-Path -LiteralPath $WkitOutDir) {
@@ -536,6 +588,239 @@ if ($WolvenKitCheck) {
                 } else {
                     Add-Failure "WolvenKit.CLI.exe CR2W deserialize failed (exit $importExit): $($importOut.Trim())"
                 }
+
+                # Check 3A: Cast Archive round-trip (rebecca.ent, rebecca_woman_small.rig, patched .workspot files)
+                $CastArchivePath = Join-Path $ArchiveModDir "Edgerunners2076.archive"
+                if (-not (Test-Path -LiteralPath $CastArchivePath)) {
+                    Add-Failure "Missing packed cast archive '$CastArchivePath'."
+                } else {
+                    $RtCastDir = Join-Path $TempRoot "rt_cast"
+                    $RtCastExt = Join-Path $RtCastDir "extract"
+                    $RtCastJson = Join-Path $RtCastDir "json"
+                    if (Test-Path -LiteralPath $RtCastDir) { Remove-Item -LiteralPath $RtCastDir -Recurse -Force }
+                    New-Item -ItemType Directory -Path $RtCastExt, $RtCastJson -Force | Out-Null
+
+                    $castUnbOut = & $WkitCli unbundle $CastArchivePath -o $RtCastExt -r "(rebecca\.ent|rebecca_woman_small\.rig|\.workspot)$" 2>&1 | Out-String
+                    if ($LASTEXITCODE -ne 0) {
+                        Add-Failure "Check 3A: WolvenKit unbundle of Edgerunners2076.archive failed (exit $LASTEXITCODE): $($castUnbOut.Trim())"
+                    } else {
+                        $expectedRebRig = "base\characters\appearances\edgerunners2076\rebecca_woman_small.rig"
+                        $womanBaseRig = "base\characters\base_entities\woman_base\woman_base.rig"
+
+                        # 1) rebecca.ent root rig
+                        $rebEntFiles = @(Get-ChildItem -LiteralPath $RtCastExt -Recurse -Filter "rebecca.ent" -File -ErrorAction SilentlyContinue)
+                        if ($rebEntFiles.Count -eq 0) {
+                            Add-Failure "Check 3A: rebecca.ent not found in Edgerunners2076.archive."
+                        } else {
+                            $null = & $WkitCli convert serialize $rebEntFiles[0].FullName -o $RtCastJson 2>&1
+                            $rebEntJsonPath = Join-Path $RtCastJson "rebecca.ent.json"
+                            if (-not (Test-Path -LiteralPath $rebEntJsonPath)) {
+                                Add-Failure "Check 3A: failed to serialize rebecca.ent."
+                            } else {
+                                $rebEntObj = Get-Content -LiteralPath $rebEntJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                                $rootComp = $null
+                                foreach ($c in @($rebEntObj.Data.RootChunk.components)) {
+                                    if ($null -ne $c -and $null -ne $c.PSObject.Properties["name"] -and $null -ne $c.name -and [string]$c.name.'$value' -eq "root") {
+                                        $rootComp = $c
+                                        break
+                                    }
+                                }
+                                $actualRig = if ($null -ne $rootComp -and $null -ne $rootComp.PSObject.Properties["rig"] -and $null -ne $rootComp.rig -and $null -ne $rootComp.rig.DepotPath) { [string]$rootComp.rig.DepotPath.'$value' } else { "" }
+                                if ($actualRig -ne $expectedRebRig) {
+                                    Add-Failure "Check 3A: rebecca.ent root rig mismatch (expected '$expectedRebRig', got '$actualRig')."
+                                } else {
+                                    Write-Pass "Check 3A: rebecca.ent root rig verified ('$actualRig')."
+                                }
+                            }
+                        }
+
+                        # 2) rebecca_woman_small.rig ragdoll / parts / IK / retargets / extraTracks
+                        $rebRigFiles = @(Get-ChildItem -LiteralPath $RtCastExt -Recurse -Filter "rebecca_woman_small.rig" -File -ErrorAction SilentlyContinue)
+                        if ($rebRigFiles.Count -eq 0) {
+                            Add-Failure "Check 3A: rebecca_woman_small.rig not found in Edgerunners2076.archive."
+                        } else {
+                            $null = & $WkitCli convert serialize $rebRigFiles[0].FullName -o $RtCastJson 2>&1
+                            $rebRigJsonPath = Join-Path $RtCastJson "rebecca_woman_small.rig.json"
+                            if (-not (Test-Path -LiteralPath $rebRigJsonPath)) {
+                                Add-Failure "Check 3A: failed to serialize rebecca_woman_small.rig."
+                            } else {
+                                $rigRoot = (Get-Content -LiteralPath $rebRigJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json).Data.RootChunk
+                                $nRagDesc = @($rigRoot.ragdollDesc).Count
+                                $nRagNames = @($rigRoot.ragdollNames).Count
+                                $nParts = @($rigRoot.parts).Count
+                                $nIk = @($rigRoot.ikSetups).Count
+                                $nRetargets = @($rigRoot.retargets).Count
+                                $nExtra = @($rigRoot.rigExtraTracks).Count
+                                if ($nRagDesc -lt 22 -or $nRagNames -lt 22 -or $nParts -lt 37 -or $nIk -lt 3 -or $nRetargets -lt 1 -or $nExtra -lt 24) {
+                                    Add-Failure "Check 3A: rebecca_woman_small.rig incomplete (ragdollDesc=$nRagDesc, ragdollNames=$nRagNames, parts=$nParts, ikSetups=$nIk, retargets=$nRetargets, rigExtraTracks=$nExtra)."
+                                } else {
+                                    Write-Pass "Check 3A: rebecca_woman_small.rig verified (ragdollDesc=$nRagDesc, ragdollNames=$nRagNames, parts=$nParts, ikSetups=$nIk, retargets=$nRetargets, rigExtraTracks=$nExtra)."
+                                }
+                            }
+                        }
+
+                        # 3) Patched .workspot finalAnimsets[]
+                        $wsFiles = @(Get-ChildItem -LiteralPath $RtCastExt -Recurse -Filter "*.workspot" -File -ErrorAction SilentlyContinue)
+                        $requiredWs = @(
+                            "enemy_grapple_workspot.workspot",
+                            "stealth_takedown_target.workspot",
+                            "enemy_kill_choice_workspot.workspot",
+                            "enemy_spare_choice_workspot.workspot",
+                            "enemy_instant_takedown.workspot"
+                        )
+                        $wsNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+                        $wsBad = New-Object System.Collections.Generic.List[string]
+                        foreach ($wsf in $wsFiles) {
+                            $wsNames.Add($wsf.Name) | Out-Null
+                            $relParent = Split-Path -Path $wsf.FullName.Substring($RtCastExt.Length).TrimStart('\') -Parent
+                            $wsOutDir = if ([string]::IsNullOrEmpty($relParent)) { $RtCastJson } else { Join-Path $RtCastJson $relParent }
+                            if (-not (Test-Path -LiteralPath $wsOutDir)) { New-Item -ItemType Directory -Path $wsOutDir -Force | Out-Null }
+                            $wsJsonOut = Join-Path $wsOutDir ($wsf.Name + ".json")
+                            if (Test-Path -LiteralPath $wsJsonOut) { Remove-Item -LiteralPath $wsJsonOut -Force }
+                            $null = & $WkitCli convert serialize $wsf.FullName -o $wsOutDir 2>&1
+                            if (-not (Test-Path -LiteralPath $wsJsonOut)) {
+                                $wsBad.Add("$($wsf.Name)(serialize failed)") | Out-Null
+                                continue
+                            }
+                            $wsObj = Get-Content -LiteralPath $wsJsonOut -Raw -Encoding UTF8 | ConvertFrom-Json
+                            $animsets = @($wsObj.Data.RootChunk.workspotTree.Data.finalAnimsets)
+                            $hasWb = $false
+                            $hasReb = $false
+                            foreach ($as in $animsets) {
+                                if ($null -ne $as -and $null -ne $as.PSObject.Properties["rig"] -and $null -ne $as.rig -and $null -ne $as.rig.DepotPath) {
+                                    $rVal = [string]$as.rig.DepotPath.'$value'
+                                    if ($rVal -eq $womanBaseRig) { $hasWb = $true }
+                                    if ($rVal -eq $expectedRebRig) { $hasReb = $true }
+                                }
+                            }
+                            if (-not ($hasWb -and $hasReb)) {
+                                $wsBad.Add("$($wsf.Name)(woman_base=$hasWb,rebecca_small=$hasReb)") | Out-Null
+                            }
+                        }
+                        foreach ($reqName in $requiredWs) {
+                            if (-not $wsNames.Contains($reqName)) {
+                                $wsBad.Add("MISSING:$reqName") | Out-Null
+                            }
+                        }
+                        if ($wsFiles.Count -eq 0) {
+                            Add-Failure "Check 3A: no .workspot files found in Edgerunners2076.archive."
+                        } elseif ($wsBad.Count -gt 0) {
+                            Add-Failure "Check 3A: .workspot finalAnimsets[] check failed: $($wsBad -join ', ')."
+                        } else {
+                            Write-Pass "Check 3A: all $($wsFiles.Count) bundled .workspot files verified (5 required takedowns present, rebecca_woman_small.rig + woman_base.rig in finalAnimsets[])."
+                        }
+                    }
+                }
+
+                # Check 3B: Journal Archive round-trip (*.streamingsector variantIndices & *.streamingblock rldGridCell)
+                $JournalArchivePath = Join-Path $ArchiveModDir "Edgerunners2076_Journal.archive"
+                if (-not (Test-Path -LiteralPath $JournalArchivePath)) {
+                    Add-Failure "Missing packed journal archive '$JournalArchivePath'."
+                } else {
+                    $RtJournalDir = Join-Path $TempRoot "rt_journal"
+                    $RtJournalExt = Join-Path $RtJournalDir "extract"
+                    $RtJournalJson = Join-Path $RtJournalDir "json"
+                    if (Test-Path -LiteralPath $RtJournalDir) { Remove-Item -LiteralPath $RtJournalDir -Recurse -Force }
+                    New-Item -ItemType Directory -Path $RtJournalExt, $RtJournalJson -Force | Out-Null
+
+                    $jUnbOut = & $WkitCli unbundle $JournalArchivePath -o $RtJournalExt -r "\.streaming(sector|block)$" 2>&1 | Out-String
+                    if ($LASTEXITCODE -ne 0) {
+                        Add-Failure "Check 3B: WolvenKit unbundle of Edgerunners2076_Journal.archive failed (exit $LASTEXITCODE): $($jUnbOut.Trim())"
+                    } else {
+                        $sectorFiles = @(Get-ChildItem -LiteralPath $RtJournalExt -Recurse -Filter "*.streamingsector" -File -ErrorAction SilentlyContinue)
+                        $blockFiles = @(Get-ChildItem -LiteralPath $RtJournalExt -Recurse -Filter "*.streamingblock" -File -ErrorAction SilentlyContinue)
+                        $sectorBad = New-Object System.Collections.Generic.List[string]
+                        foreach ($sf in $sectorFiles) {
+                            $relParent = Split-Path -Path $sf.FullName.Substring($RtJournalExt.Length).TrimStart('\') -Parent
+                            $sfOutDir = if ([string]::IsNullOrEmpty($relParent)) { $RtJournalJson } else { Join-Path $RtJournalJson $relParent }
+                            if (-not (Test-Path -LiteralPath $sfOutDir)) { New-Item -ItemType Directory -Path $sfOutDir -Force | Out-Null }
+                            $null = & $WkitCli convert serialize $sf.FullName -o $sfOutDir 2>&1
+                            $sfJson = Join-Path $sfOutDir ($sf.Name + ".json")
+                            if (-not (Test-Path -LiteralPath $sfJson)) {
+                                $sectorBad.Add("$($sf.Name)(serialize failed)") | Out-Null
+                                continue
+                            }
+                            $sRoot = (Get-Content -LiteralPath $sfJson -Raw -Encoding UTF8 | ConvertFrom-Json).Data.RootChunk
+                            $vIdx = @(if ($null -ne $sRoot.PSObject.Properties["variantIndices"] -and $null -ne $sRoot.variantIndices) { $sRoot.variantIndices })
+                            $vNodes = @(if ($null -ne $sRoot.PSObject.Properties["variantNodes"] -and $null -ne $sRoot.variantNodes) { $sRoot.variantNodes })
+                            $pNodes = @(if ($null -ne $sRoot.PSObject.Properties["persistentNodes"] -and $null -ne $sRoot.persistentNodes) { $sRoot.persistentNodes })
+                            $nData = @(if ($null -ne $sRoot.PSObject.Properties["nodeData"] -and $null -ne $sRoot.nodeData -and $null -ne $sRoot.nodeData.PSObject.Properties["Data"] -and $null -ne $sRoot.nodeData.Data) { $sRoot.nodeData.Data })
+                            $variantsOk = $true
+                            if ($null -ne $sRoot.PSObject.Properties["variants"] -and $null -ne $sRoot.variants -and @($sRoot.variants).Count -ne 0) { $variantsOk = $false }
+                            $vIdxOk = ($vIdx.Count -eq 1 -and [int]$vIdx[0] -eq 0)
+                            if (-not ($variantsOk -and $vIdxOk -and $vNodes.Count -eq 0 -and $pNodes.Count -gt 0 -and $pNodes.Count -eq $nData.Count)) {
+                                $sectorBad.Add("$($sf.Name)(variantIndices=[$($vIdx -join ',')],variantNodes=$($vNodes.Count),persistentNodes=$($pNodes.Count),nodeData=$($nData.Count))") | Out-Null
+                            }
+                        }
+                        if ($sectorFiles.Count -eq 0) {
+                            Add-Failure "Check 3B: no .streamingsector files found in Edgerunners2076_Journal.archive."
+                        } elseif ($sectorBad.Count -gt 0) {
+                            Add-Failure "Check 3B: .streamingsector check failed: $($sectorBad -join ', ')."
+                        } else {
+                            Write-Pass "Check 3B: all $($sectorFiles.Count) .streamingsector files verified (variantIndices=@(0), variantNodes=0, persistentNodes==nodeData)."
+                        }
+
+                        $expectedBlocks = @{
+                            "edgerunners2076_afterlife.streamingblock"    = @{ rldGridCell = 8425321; category = ""; depot = "edgerunners2076\world\edgerunners2076_afterlife.streamingsector" }
+                            "edgerunners2076_sunset_motel.streamingblock" = @{ rldGridCell = 8425322; category = ""; depot = "edgerunners2076\world\edgerunners2076_sunset_motel.streamingsector" }
+                            "edgerunners2076_h10_desk.streamingblock"     = @{ rldGridCell = 8491882; category = "Exterior"; depot = "edgerunners2076\world\edgerunners2076_h10_desk.streamingsector" }
+                            "edgerunners2076_steve_stairs.streamingblock" = @{ rldGridCell = 8491884; category = ""; depot = "edgerunners2076\world\edgerunners2076_steve_stairs.streamingsector" }
+                        }
+                        $seenBlocks = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+                        $blockBad = New-Object System.Collections.Generic.List[string]
+                        foreach ($bf in $blockFiles) {
+                            $seenBlocks.Add($bf.Name) | Out-Null
+                            $relParent = Split-Path -Path $bf.FullName.Substring($RtJournalExt.Length).TrimStart('\') -Parent
+                            $bfOutDir = if ([string]::IsNullOrEmpty($relParent)) { $RtJournalJson } else { Join-Path $RtJournalJson $relParent }
+                            if (-not (Test-Path -LiteralPath $bfOutDir)) { New-Item -ItemType Directory -Path $bfOutDir -Force | Out-Null }
+                            $null = & $WkitCli convert serialize $bf.FullName -o $bfOutDir 2>&1
+                            $bfJson = Join-Path $bfOutDir ($bf.Name + ".json")
+                            if (-not (Test-Path -LiteralPath $bfJson)) {
+                                $blockBad.Add("$($bf.Name)(serialize failed)") | Out-Null
+                                continue
+                            }
+                            $bRoot = (Get-Content -LiteralPath $bfJson -Raw -Encoding UTF8 | ConvertFrom-Json).Data.RootChunk
+                            $descs = @($bRoot.descriptors)
+                            if ($descs.Count -eq 0) {
+                                $blockBad.Add("$($bf.Name)(zero descriptors)") | Out-Null
+                                continue
+                            }
+                            $d0 = $descs[0]
+                            $oup = if ($null -ne $d0.blockIndex) { [string]$d0.blockIndex.oup } else { "" }
+                            $cell = if ($null -ne $d0.blockIndex) { [int]$d0.blockIndex.rldGridCell } else { -1 }
+                            $cat = [string]$d0.category
+                            $dDepot = if ($null -ne $d0.data -and $null -ne $d0.data.DepotPath) { [string]$d0.data.DepotPath.'$value' } else { "" }
+                            $dVars = @($d0.variants).Count
+                            if ($oup -ne "Base" -or $dVars -ne 0) {
+                                $blockBad.Add("$($bf.Name)(oup=$oup,variants=$dVars)") | Out-Null
+                            }
+                            if ($expectedBlocks.ContainsKey($bf.Name)) {
+                                $exp = $expectedBlocks[$bf.Name]
+                                if ($cell -ne $exp.rldGridCell) {
+                                    $blockBad.Add("$($bf.Name)(rldGridCell=$cell,expected=$($exp.rldGridCell))") | Out-Null
+                                }
+                                if (-not [string]::IsNullOrEmpty($exp.category) -and $cat -ne $exp.category) {
+                                    $blockBad.Add("$($bf.Name)(category=$cat,expected=$($exp.category))") | Out-Null
+                                }
+                                if ($dDepot -ne $exp.depot) {
+                                    $blockBad.Add("$($bf.Name)(depot=$dDepot,expected=$($exp.depot))") | Out-Null
+                                }
+                            }
+                        }
+                        foreach ($reqBlock in $expectedBlocks.Keys) {
+                            if (-not $seenBlocks.Contains($reqBlock)) {
+                                $blockBad.Add("MISSING:$reqBlock") | Out-Null
+                            }
+                        }
+                        if ($blockFiles.Count -eq 0) {
+                            Add-Failure "Check 3B: no .streamingblock files found in Edgerunners2076_Journal.archive."
+                        } elseif ($blockBad.Count -gt 0) {
+                            Add-Failure "Check 3B: .streamingblock check failed: $($blockBad -join ', ')."
+                        } else {
+                            Write-Pass "Check 3B: all $($blockFiles.Count) .streamingblock files verified (Base oup, expected rldGridCell/category/depot)."
+                        }
+                    }
+                }
             }
         } finally {
             $ErrorActionPreference = $prevEap
@@ -546,9 +831,14 @@ if ($WolvenKitCheck) {
 
 Write-Host "`n=== Summary ==="
 if ($Failures.Count -gt 0) {
-    Write-Host "Verification FAILED with $($Failures.Count) error(s)." -ForegroundColor Red
+    Write-Host "Verification FAILED with $($Warnings.Count) warning(s) and $($Failures.Count) error(s)." -ForegroundColor Red
     exit 1
 }
 
+if ($Warnings.Count -gt 0) {
+    Write-Host "Completed with $($Warnings.Count) warning(s) and 0 errors." -ForegroundColor Yellow
+} else {
+    Write-Host "Completed with 0 warnings and 0 errors." -ForegroundColor Green
+}
 Write-Host "ALL PHASE 1 CHECKS PASSED." -ForegroundColor Green
 exit 0

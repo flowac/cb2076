@@ -1952,6 +1952,46 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   // Internal Helpers
   // ---------------------------------------------------------------------------
 
+  public const func GetLastGutsDropEntityID() -> EntityID {
+    return this.m_lastGutsDropEntityID;
+  }
+
+  public const func IsNpcProtectedByMortality(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) || !npc.IsAttached() {
+      return false;
+    }
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(this.GetGameInstance());
+    if !IsDefined(gms) {
+      return false;
+    }
+    let entID: EntityID = npc.GetEntityID();
+    return gms.HasGodMode(entID, gameGodModeType.Immortal) || gms.HasGodMode(entID, gameGodModeType.Invulnerable);
+  }
+
+  public const func GetSampleTrackedVendorPuppet() -> ref<NPCPuppet> {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_trackedVendorPuppets) {
+      let npc: ref<NPCPuppet> = this.m_trackedVendorPuppets[i];
+      if IsDefined(npc) && npc.IsAttached() && !npc.IsDead() && !ScriptedPuppet.IsDefeated(npc) {
+        return npc;
+      }
+      i += 1;
+    }
+    return null;
+  }
+
+  public const func GetSampleTrackedRomancePuppet() -> ref<NPCPuppet> {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_trackedRomancePuppets) {
+      let npc: ref<NPCPuppet> = this.m_trackedRomancePuppets[i];
+      if IsDefined(npc) && npc.IsAttached() && !npc.IsDead() && !ScriptedPuppet.IsDefeated(npc) {
+        return npc;
+      }
+      i += 1;
+    }
+    return null;
+  }
+
   // Guarantees Rebecca always drops exactly 1 3D Guts shotgun onto the ground beside her body (zero corpse duplication).
   public func DropRebeccaGutsOnGround(npc: ref<NPCPuppet>) -> Void {
     if !IsDefined(npc) {
@@ -2006,10 +2046,10 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       npcDropOk = lm.SpawnItemDrop(npc, liveGutsID, dropPos, rot);
       // Unconditionally remove all Guts copies from Rebecca's inventory so vanilla corpse loot never duplicates it.
       ts.RemoveItemByTDBID(npc, gutsTdbid, 99, true);
-      if npcDropOk {
-        FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=npc liveFound=true npcDropOk=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
-        return;
-      }
+      // Patch 2.51: LootManager.SpawnItemDrop spawns the world drop even when returning false (no vanilla caller branches on it).
+      // Unconditionally return here so we NEVER fall through to the player-seeded fallback and double-drop Guts!
+      FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=npc liveFound=true npcDropOk=\(npcDropOk) pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+      return;
     }
 
     // Seeded atomic player fallback: snapshot player's existing Guts IDs, GiveItemByTDBID, locate newly seeded ID, drop, rollback on failure.
@@ -2063,10 +2103,8 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
           if ts.HasItem(player, newSeededID) {
             ts.RemoveItem(player, newSeededID, 1);
           }
-          if playerDropOk {
-            FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=player-fallback liveFound=\(liveFound) npcDropOk=\(npcDropOk) playerGiveOk=true playerDropOk=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
-            return;
-          }
+          FTLog(s"[Edgerunners2076] DropRebeccaGutsOnGround: path=player-fallback liveFound=false playerGiveOk=true playerDropOk=\(playerDropOk) pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+          return;
         } else {
           ts.RemoveItemByTDBID(player, gutsTdbid, 1, true);
         }
@@ -2127,13 +2165,12 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if liveFound {
       let npcDropOk: Bool = lm.SpawnItemDrop(npc, liveJacketID, dropPos, rot);
       ts.RemoveItemByTDBID(npc, jacketTdbid, 99, true);
-      if npcDropOk {
-        if IsDefined(qs) {
-          qs.SetFact(EdgerunnersFacts.LucyDavidJacketDropped(), 1);
-        }
-        FTLog(s"[Edgerunners2076] DropLucyDavidJacketOnGround: path=npc dropped=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
-        return;
+      // Patch 2.51: SpawnItemDrop spawns even when returning false — latch dropped fact & return unconditionally!
+      if IsDefined(qs) {
+        qs.SetFact(EdgerunnersFacts.LucyDavidJacketDropped(), 1);
       }
+      FTLog(s"[Edgerunners2076] DropLucyDavidJacketOnGround: path=npc liveFound=true npcDropOk=\(npcDropOk) pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+      return;
     }
 
     // Seeded atomic player fallback if Lucy had not yet received her deferred inventory copy.
@@ -2183,13 +2220,11 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
           if ts.HasItem(player, newSeededID) {
             ts.RemoveItem(player, newSeededID, 1);
           }
-          if playerDropOk {
-            if IsDefined(qs) {
-              qs.SetFact(EdgerunnersFacts.LucyDavidJacketDropped(), 1);
-            }
-            FTLog(s"[Edgerunners2076] DropLucyDavidJacketOnGround: path=player-fallback dropped=true pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
-            return;
+          if IsDefined(qs) {
+            qs.SetFact(EdgerunnersFacts.LucyDavidJacketDropped(), 1);
           }
+          FTLog(s"[Edgerunners2076] DropLucyDavidJacketOnGround: path=player-fallback liveFound=false playerDropOk=\(playerDropOk) pos=(\(dropPos.X), \(dropPos.Y), \(dropPos.Z)).");
+          return;
         } else {
           ts.RemoveItemByTDBID(player, jacketTdbid, 1, true);
         }

@@ -1,8 +1,15 @@
 -- Dev-only Cyber Engine Tweaks (CET 1.39.0) test harness for Edgerunners 2076.
 -- Install ONLY during local playtesting at:
---   <Cyberpunk 2077>\bin\x64\plugins\cyber_engine_tweaks\mods\edgerunners2076_dev\init.lua
+--   <Cyberpunk 2077>\bin\x64\plugins\cyber_engine_tweaks\mods\Edgerunners2076Dev\init.lua
+--   <Cyberpunk 2077>\bin\x64\plugins\cyber_engine_tweaks\mods\Edgerunners2076Dev\scenarios.lua
 -- All engine/REDscript calls are queued out of onDraw (D3D12::Present) and executed
 -- strictly on the main game tick inside onUpdate (CRunningState::OnTick).
+
+local okScenarios, Scenarios = pcall(require, "scenarios")
+if not okScenarios then
+  print("[Edgerunners2076 Dev] Warning: failed to load scenarios.lua: " .. tostring(Scenarios))
+  Scenarios = nil
+end
 
 local EdgerunnersDev = {
   overlayOpen = false,
@@ -13,6 +20,22 @@ local EdgerunnersDev = {
   encounterSystemName = "Edgerunners2076.EdgerunnersEncounterSystem",
   pendingActions = {},
   refreshTimer = 0.0,
+  rpc = {
+    version = "2.0.0",
+    pollTimer = 0.0,
+    pollInterval = 0.15,
+    cmdFile = "gitl_cmd.json",
+    resultFile = "gitl_result.json",
+    readyFile = "gitl_ready.json",
+    shotReqFile = "gitl_screenshot_req.json",
+    shotAckFile = "gitl_screenshot_ack.json",
+    requestsHandler = nil,
+    saveController = nil,
+    savesList = {},
+    saveMetaByName = {},
+    saveMetaByIndex = {},
+    activeTask = nil
+  },
   uiState = {
     ready = false,
     castCount = 0,
@@ -82,6 +105,690 @@ local function getFact(name)
     return -1
   end
   return qs:GetFactStr(name)
+end
+
+local function setFact(name, val)
+  local qs = Game.GetQuestsSystem()
+  if qs then
+    qs:SetFactStr(name, tonumber(val) or 0)
+    return true
+  end
+  return false
+end
+
+-- Recursive JSON sanitizer so CET's rxi/json.lua never throws on NaN, +/-inf, userdata, Vector4, CName, EntityID, or mixed tables.
+local function sanitizeForJson(val, depth)
+  depth = depth or 0
+  if depth > 8 then
+    return tostring(val)
+  end
+  local t = type(val)
+  if t == "nil" or t == "boolean" or t == "string" then
+    return val
+  elseif t == "number" then
+    if val ~= val or val == math.huge or val == -math.huge then
+      return 0
+    end
+    return val
+  elseif t == "table" then
+    local isArray = true
+    local maxIdx = 0
+    local count = 0
+    for k, _ in pairs(val) do
+      count = count + 1
+      if type(k) ~= "number" or k < 1 or math.floor(k) ~= k then
+        isArray = false
+        break
+      end
+      if k > maxIdx then maxIdx = k end
+    end
+    if isArray and maxIdx == count then
+      local arr = {}
+      for i = 1, count do
+        arr[i] = sanitizeForJson(val[i], depth + 1)
+      end
+      return arr
+    else
+      local obj = {}
+      for k, v in pairs(val) do
+        obj[tostring(k)] = sanitizeForJson(v, depth + 1)
+      end
+      return obj
+    end
+  else
+    local okVec, vx, vy, vz = pcall(function() return val.x, val.y, val.z end)
+    if okVec and type(vx) == "number" and type(vy) == "number" and type(vz) == "number" then
+      return {
+        x = sanitizeForJson(vx, depth + 1),
+        y = sanitizeForJson(vy, depth + 1),
+        z = sanitizeForJson(vz, depth + 1)
+      }
+    end
+    return tostring(val)
+  end
+end
+
+-- Strictly atomic temp-write + remove + rename (bounded retry, zero non-atomic direct-overwrite fallback).
+local function writeJsonAtomic(relPath, payload)
+  local safePayload = sanitizeForJson(payload, 0)
+  local okEnc, encoded = pcall(json.encode, safePayload)
+  if not okEnc then
+    encoded = string.format('{"ok":false,"error":"json.encode failed: %s"}', tostring(encoded):gsub('"', "'"))
+  end
+  local tmpPath = relPath .. ".tmp"
+  local f, err = io.open(tmpPath, "w")
+  if not f then
+    print("[Edgerunners2076 GITL] writeJsonAtomic open failed (" .. relPath .. "): " .. tostring(err))
+    return false
+  end
+  f:write(encoded)
+  f:close()
+  for _ = 1, 3 do
+    os.remove(relPath)
+    local okRen = os.rename(tmpPath, relPath)
+    if okRen then
+      return true
+    end
+  end
+  os.remove(tmpPath)
+  print("[Edgerunners2076 GITL] writeJsonAtomic rename failed after retries: " .. relPath)
+  return false
+end
+
+local function readAndConsumeJsonFile(relPath)
+  local f = io.open(relPath, "r")
+  if not f then
+    return nil
+  end
+  local raw = f:read("*a")
+  f:close()
+  os.remove(relPath)
+  if not raw or raw == "" then
+    return nil
+  end
+  local okDec, obj = pcall(json.decode, raw)
+  if not okDec or type(obj) ~= "table" then
+    return { id = "invalid", cmd = "invalid", _parseError = tostring(obj) }
+  end
+  return obj
+end
+
+local function isInMenuNow()
+  local ok, res = pcall(function()
+    local bbs = Game.GetBlackboardSystem()
+    if not bbs then return false end
+    local uiDef = GetAllBlackboardDefs().UI_System
+    if not uiDef then return false end
+    local bb = bbs:Get(uiDef)
+    if not bb then return false end
+    return bb:GetBool(uiDef.IsInMenu)
+  end)
+  return ok and (res == true)
+end
+
+local function isPreGameNow()
+  local h = EdgerunnersDev.rpc.requestsHandler
+  if h then
+    local ok, res = pcall(function() return h:IsPreGame() end)
+    if ok then return res == true end
+  end
+  return Game.GetPlayer() == nil
+end
+
+local function getPlayerEntityIdStr()
+  local p = Game.GetPlayer()
+  if not p then return "" end
+  local ok, idStr = pcall(function() return tostring(p:GetEntityID()) end)
+  return ok and idStr or ""
+end
+
+local function getAllFiveSystems()
+  local st = getSystem(EdgerunnersDev.stateSystemName)
+  local m = getSystem(EdgerunnersDev.mortalitySystemName)
+  local fb = getSystem(EdgerunnersDev.feedbackSystemName)
+  local c = getSystem(EdgerunnersDev.castSystemName)
+  local e = getSystem(EdgerunnersDev.encounterSystemName)
+  if st and m and fb and c and e then
+    return st, m, fb, c, e
+  end
+  return nil, nil, nil, nil, nil
+end
+
+local function isGameplayFullyReady()
+  if isPreGameNow() or isInMenuNow() then
+    return false
+  end
+  local player = Game.GetPlayer()
+  if not player then
+    return false
+  end
+  local st, m, fb, c, e = getAllFiveSystems()
+  if not st then
+    return false
+  end
+  local okSnap, snapActive = pcall(function() return c:IsGroundSnapActive() end)
+  if not okSnap or snapActive then
+    return false
+  end
+  local pos = player:GetWorldPosition()
+  if not pos then return false end
+  if math.abs(pos.x) < 0.01 and math.abs(pos.y) < 0.01 and math.abs(pos.z) < 0.01 then
+    return false
+  end
+  return true
+end
+
+-- Strict exact-name resolution against SingleplayerMenu/LoadGameMenu savesList.
+local function resolveSaveTarget(saveName)
+  local rpc = EdgerunnersDev.rpc
+  if type(saveName) ~= "string" or saveName == "" then
+    return nil, false, nil
+  end
+  for idx, name in ipairs(rpc.savesList) do
+    if name == saveName then
+      local zeroIdx = idx - 1
+      local meta = rpc.saveMetaByName[saveName] or rpc.saveMetaByIndex[zeroIdx]
+      local isModded = (meta and meta.isModded == true) or true -- staged modded fixtures default to LoadModdedSave when metadata not yet fetched
+      return zeroIdx, isModded, name
+    end
+  end
+  return nil, false, nil
+end
+
+local function dispatchLoadSaveIndex(saveIndex, isModded)
+  local rpc = EdgerunnersDev.rpc
+  local ctrl = rpc.saveController
+  local handler = rpc.requestsHandler
+  if ctrl then
+    if isModded then
+      local okM = pcall(function() ctrl:LoadModdedSave(saveIndex) end)
+      if okM then return true, "LoadModdedSave" end
+    end
+    local okIn = pcall(function() ctrl:LoadSaveInGame(saveIndex) end)
+    if okIn then return true, "LoadSaveInGame" end
+  end
+  if handler then
+    if saveIndex == 0 and not isModded then
+      local okLast = pcall(function() handler:LoadLastCheckpoint(false) end)
+      if okLast then return true, "handler:LoadLastCheckpoint" end
+    end
+    local okH = pcall(function() handler:LoadSavedGame(saveIndex) end)
+    if okH then return true, "handler:LoadSavedGame" end
+  end
+  return false, "no_save_controller_or_handler"
+end
+
+local function addCheck(ctx, name, ok, detail)
+  table.insert(ctx.checks, {
+    name = tostring(name),
+    ok = (ok == true),
+    detail = tostring(detail or "")
+  })
+  if not ok then
+    ctx.allOk = false
+  end
+end
+
+local scenarioHelpers = {
+  addCheck = addCheck,
+  getFact = getFact,
+  setFact = setFact,
+  getSystem = getSystem,
+  getStateSystem = function() return getSystem(EdgerunnersDev.stateSystemName) end,
+  getMortalitySystem = function() return getSystem(EdgerunnersDev.mortalitySystemName) end,
+  getFeedbackSystem = function() return getSystem(EdgerunnersDev.feedbackSystemName) end,
+  getCastSystem = function() return getSystem(EdgerunnersDev.castSystemName) end,
+  getEncounterSystem = function() return getSystem(EdgerunnersDev.encounterSystemName) end,
+  requestScreenshot = function(taskId, scenarioName, phase)
+    os.remove(EdgerunnersDev.rpc.shotAckFile)
+    writeJsonAtomic(EdgerunnersDev.rpc.shotReqFile, {
+      id = taskId,
+      scenario = scenarioName,
+      phase = phase
+    })
+  end,
+  consumeScreenshotAck = function(taskId)
+    local ack = readAndConsumeJsonFile(EdgerunnersDev.rpc.shotAckFile)
+    return ack ~= nil and ack.id == taskId
+  end
+}
+
+local function startAsyncTask(id, name, steps)
+  EdgerunnersDev.rpc.activeTask = {
+    id = id,
+    scenario = name,
+    steps = steps,
+    stepIdx = 1,
+    stepElapsed = 0.0,
+    stepTicks = 0,
+    startedAt = os.clock(),
+    ctx = {
+      taskId = id,
+      allOk = true,
+      checks = {},
+      metrics = {},
+      data = {}
+    }
+  }
+end
+
+local function finishActiveTask(task, forceOk, errorMsg)
+  local encSys = getSystem(EdgerunnersDev.encounterSystemName)
+  local snap = ""
+  if encSys then
+    local okS, sVal = pcall(function() return encSys:BuildLiveDebugSnapshot() end)
+    if okS and type(sVal) == "string" then
+      snap = sVal
+    end
+  end
+  local finalOk = task.ctx.allOk
+  if forceOk ~= nil then
+    finalOk = forceOk
+  end
+  local result = {
+    id = task.id,
+    ok = finalOk,
+    scenario = task.scenario,
+    durationSec = os.clock() - task.startedAt,
+    checks = task.ctx.checks,
+    metrics = task.ctx.metrics,
+    snapshot = snap
+  }
+  if errorMsg then
+    result.error = tostring(errorMsg)
+  end
+  writeJsonAtomic(EdgerunnersDev.rpc.resultFile, result)
+  EdgerunnersDev.rpc.activeTask = nil
+end
+
+local function tickActiveTask(dt)
+  local task = EdgerunnersDev.rpc.activeTask
+  if not task then
+    return
+  end
+  local step = task.steps[task.stepIdx]
+  if not step then
+    finishActiveTask(task)
+    return
+  end
+  task.stepElapsed = task.stepElapsed + dt
+  task.stepTicks = task.stepTicks + 1
+  local okCall, status, detail = pcall(step.run, task.ctx, task.stepElapsed, dt, task.stepTicks)
+  if not okCall then
+    addCheck(task.ctx, step.name or ("step_" .. tostring(task.stepIdx)), false, "Lua error: " .. tostring(status))
+    finishActiveTask(task, false, tostring(status))
+    return
+  end
+  if status == "wait" then
+    local timeout = step.timeout or 15.0
+    if task.stepElapsed >= timeout then
+      addCheck(task.ctx, step.name or ("step_" .. tostring(task.stepIdx)), false,
+        "Timeout after " .. string.format("%.1fs", timeout) .. (detail and (" (" .. tostring(detail) .. ")") or ""))
+      if step.abortOnTimeout then
+        finishActiveTask(task, false, "timeout")
+        return
+      end
+      task.stepIdx = task.stepIdx + 1
+      task.stepElapsed = 0.0
+      task.stepTicks = 0
+    end
+  elseif status == "abort" then
+    addCheck(task.ctx, step.name or ("step_" .. tostring(task.stepIdx)), false, tostring(detail or "aborted"))
+    finishActiveTask(task, false, tostring(detail or "aborted"))
+  else
+    task.stepIdx = task.stepIdx + 1
+    task.stepElapsed = 0.0
+    task.stepTicks = 0
+    if task.stepIdx > #task.steps then
+      finishActiveTask(task)
+    end
+  end
+end
+
+local function handleRpcCommand(cmd)
+  local id = cmd.id or "no_id"
+  local action = cmd.cmd or ""
+  if cmd._parseError then
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, error = "JSON parse error: " .. cmd._parseError })
+    return
+  end
+
+  if action == "ping" or action == "status" then
+    local player = Game.GetPlayer()
+    local pos = player and player:GetWorldPosition() or nil
+    local st = getAllFiveSystems()
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, {
+      id = id,
+      ok = true,
+      cmd = action,
+      rpcVersion = EdgerunnersDev.rpc.version,
+      scenariosLoaded = (Scenarios ~= nil),
+      scenarioMeta = Scenarios and Scenarios.metadata() or {},
+      isPreGame = isPreGameNow(),
+      inMenu = isInMenuNow(),
+      playerReady = (player ~= nil),
+      systemsReady = (st ~= nil),
+      gameplayReady = isGameplayFullyReady(),
+      pos = pos and { x = pos.x, y = pos.y, z = pos.z } or nil,
+      knownSavesCount = #EdgerunnersDev.rpc.savesList,
+      hasRequestsHandler = (EdgerunnersDev.rpc.requestsHandler ~= nil),
+      hasSaveController = (EdgerunnersDev.rpc.saveController ~= nil),
+      activeScenario = EdgerunnersDev.rpc.activeTask and EdgerunnersDev.rpc.activeTask.scenario or nil
+    })
+    return
+  end
+
+  if action == "cancel" then
+    local prev = EdgerunnersDev.rpc.activeTask and EdgerunnersDev.rpc.activeTask.scenario or nil
+    EdgerunnersDev.rpc.activeTask = nil
+    os.remove(EdgerunnersDev.rpc.shotReqFile)
+    os.remove(EdgerunnersDev.rpc.shotAckFile)
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, {
+      id = id,
+      ok = true,
+      cmd = "cancel",
+      cancelled = prev
+    })
+    return
+  end
+
+  if action == "list_saves" then
+    local h = EdgerunnersDev.rpc.requestsHandler
+    if h then
+      pcall(function() h:RequestSavesForLoad() end)
+    end
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, {
+      id = id,
+      ok = true,
+      cmd = "list_saves",
+      saves = EdgerunnersDev.rpc.savesList,
+      metadata = EdgerunnersDev.rpc.saveMetaByName
+    })
+    return
+  end
+
+  if action == "set_facts" then
+    local facts = cmd.facts or {}
+    local count = 0
+    for k, v in pairs(facts) do
+      if setFact(k, v) then count = count + 1 end
+    end
+    if cmd.syncWatches ~= false then
+      local e = getSystem(EdgerunnersDev.encounterSystemName)
+      if e then pcall(function() e:SyncWatchesFromFacts() end) end
+    end
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = true, cmd = "set_facts", updated = count })
+    return
+  end
+
+  if action == "dump_live" then
+    local e = getSystem(EdgerunnersDev.encounterSystemName)
+    if not e then
+      writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, cmd = "dump_live", error = "EncounterSystem unavailable" })
+      return
+    end
+    local snap = e:BuildLiveDebugSnapshot()
+    local f = io.open("live_debug.txt", "w")
+    if f then f:write(snap); f:close() end
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = true, cmd = "dump_live", snapshot = snap })
+    return
+  end
+
+  if action == "exit_game" then
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = true, cmd = "exit_game" })
+    local h = EdgerunnersDev.rpc.requestsHandler
+    if h then
+      pcall(function() h:ExitGame() end)
+    end
+    return
+  end
+
+  if EdgerunnersDev.rpc.activeTask then
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, {
+      id = id,
+      ok = false,
+      error = "Busy running active task: " .. tostring(EdgerunnersDev.rpc.activeTask.scenario)
+    })
+    return
+  end
+
+  if action == "teleport" then
+    local x = tonumber(cmd.x) or 0.0
+    local y = tonumber(cmd.y) or 0.0
+    local z = tonumber(cmd.z) or 0.0
+    local yaw = tonumber(cmd.yaw) or 0.0
+    local indoor = (cmd.indoor == true)
+    startAsyncTask(id, "teleport", {
+      {
+        name = "dispatch_teleport",
+        run = function(ctx)
+          local c = getSystem(EdgerunnersDev.castSystemName)
+          if not c then return "abort", "CastSystem unavailable" end
+          if indoor then
+            c:TeleportToIndoorSafe(x, y, z, yaw)
+          else
+            c:TeleportToGroundSafe(x, y, z, yaw)
+          end
+          return "done"
+        end
+      },
+      {
+        name = "wait_ground_snap",
+        timeout = 12.0,
+        run = function(ctx, elapsed, dt, ticks)
+          if elapsed < 0.5 or ticks < 10 then return "wait" end
+          local c = getSystem(EdgerunnersDev.castSystemName)
+          if c and c:IsGroundSnapActive() then return "wait", "ground_snap_active" end
+          return "done"
+        end
+      },
+      {
+        name = "record_position",
+        run = function(ctx)
+          local p = Game.GetPlayer()
+          if p then
+            local pos = p:GetWorldPosition()
+            ctx.metrics.pos = { x = pos.x, y = pos.y, z = pos.z }
+          end
+          addCheck(ctx, "teleport_settled", true, "settled")
+          return "done"
+        end
+      }
+    })
+    return
+  end
+
+  if action == "load_save" then
+    local targetName = tostring(cmd.saveName or "")
+    if targetName == "" then
+      writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, error = "load_save requires saveName" })
+      return
+    end
+    local readyTimeout = tonumber(cmd.timeoutSec) or 90.0
+    local preLoadPlayerId = getPlayerEntityIdStr()
+    startAsyncTask(id, "load_save", {
+      {
+        name = "request_and_dispatch_load",
+        timeout = 45.0,
+        abortOnTimeout = true,
+        run = function(ctx, elapsed)
+          local rpc = EdgerunnersDev.rpc
+          -- If currently in gameplay without a menu saveController, exit to main menu first and reset save list state.
+          if not isPreGameNow() and not rpc.saveController then
+            if not ctx.data.goingToMenu then
+              ctx.data.goingToMenu = true
+              ctx.data.requestedSaves = false
+              rpc.savesList = {}
+              rpc.saveMetaByName = {}
+              rpc.saveMetaByIndex = {}
+              if rpc.requestsHandler then
+                pcall(function() rpc.requestsHandler:GotoMainMenu() end)
+              end
+            end
+            return "wait", "waiting_main_menu_transition"
+          end
+
+          -- Once saveController is available, request saves if not yet requested in this menu session.
+          if rpc.saveController and not ctx.data.requestedSaves then
+            ctx.data.requestedSaves = true
+            if rpc.requestsHandler then
+              pcall(function() rpc.requestsHandler:RequestSavesForLoad() end)
+            end
+          end
+
+          local idx, isModded, resolvedName = resolveSaveTarget(targetName)
+          if idx ~= nil then
+            local okDisp, method = dispatchLoadSaveIndex(idx, isModded)
+            if okDisp then
+              ctx.data.preLoadPlayerId = preLoadPlayerId
+              ctx.data.sawTransition = false
+              ctx.metrics.saveIndex = idx
+              ctx.metrics.saveName = resolvedName
+              ctx.metrics.isModded = isModded
+              ctx.metrics.dispatchMethod = method
+              addCheck(ctx, "load_dispatched", true, string.format("%s idx=%d modded=%s", method, idx, tostring(isModded)))
+              return "done"
+            end
+          end
+          return "wait", "waiting_for_save_list"
+        end
+      },
+      {
+        name = "require_session_transition",
+        timeout = 20.0,
+        abortOnTimeout = true,
+        run = function(ctx, elapsed)
+          local curId = getPlayerEntityIdStr()
+          if isPreGameNow() or isInMenuNow() or Game.GetPlayer() == nil or (ctx.data.preLoadPlayerId ~= "" and curId ~= ctx.data.preLoadPlayerId) then
+            ctx.data.sawTransition = true
+            addCheck(ctx, "session_transition_observed", true, string.format("preGame=%s inMenu=%s", tostring(isPreGameNow()), tostring(isInMenuNow())))
+            return "done"
+          end
+          return "wait", "waiting_session_transition"
+        end
+      },
+      {
+        name = "post_load_readiness_barrier",
+        timeout = readyTimeout,
+        abortOnTimeout = true,
+        run = function(ctx, elapsed, dt)
+          if isGameplayFullyReady() then
+            ctx.data.settleAccum = (ctx.data.settleAccum or 0.0) + dt
+            ctx.data.readyTicks = (ctx.data.readyTicks or 0) + 1
+            if ctx.data.settleAccum >= 1.5 and ctx.data.readyTicks >= 30 then
+              local p = Game.GetPlayer()
+              local pos = p and p:GetWorldPosition() or nil
+              ctx.metrics.pos = pos and { x = pos.x, y = pos.y, z = pos.z } or nil
+              addCheck(ctx, "gameplay_ready_barrier", true, string.format("settled_%.2fs_%dticks", ctx.data.settleAccum, ctx.data.readyTicks))
+              return "done"
+            end
+            return "wait", "settling_coords"
+          else
+            ctx.data.settleAccum = 0.0
+            ctx.data.readyTicks = 0
+            return "wait", "waiting_gameplay_ready"
+          end
+        end
+      }
+    })
+    return
+  end
+
+  if action == "run_scenario" then
+    local scName = tostring(cmd.scenario or "")
+    if not Scenarios then
+      writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, scenario = scName, error = "scenarios.lua failed to load" })
+      return
+    end
+    local steps = Scenarios.build(scName, scenarioHelpers, cmd.params)
+    if not steps then
+      writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, scenario = scName, error = "Unknown scenario: " .. scName })
+      return
+    end
+    startAsyncTask(id, scName, steps)
+    return
+  end
+
+  writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, error = "Unknown RPC cmd: " .. tostring(action) })
+end
+
+-- Observe ONLY SingleplayerMenuGameController and LoadGameMenuGameController for savesList/metadata.
+-- inGameMenuGameController.OnInitialize is observed solely to capture inkISystemRequestsHandler.
+local function registerSaveLoadObservers()
+  local function captureHandler(self)
+    local ok, h = pcall(function() return self:GetSystemRequestsHandler() end)
+    if ok and h then
+      EdgerunnersDev.rpc.requestsHandler = h
+    end
+  end
+
+  local function captureSavesList(saves)
+    local list = {}
+    if saves then
+      for i, s in ipairs(saves) do
+        list[i] = tostring(s)
+      end
+    end
+    EdgerunnersDev.rpc.savesList = list
+  end
+
+  local function captureSaveMeta(info)
+    if not info then return end
+    local ok, meta = pcall(function()
+      return {
+        saveIndex = tonumber(info.saveIndex) or -1,
+        internalName = tostring(info.internalName or ""),
+        isModded = (info.isModded == true),
+        isValid = (info.isValid == true)
+      }
+    end)
+    if ok and meta and meta.saveIndex >= 0 then
+      if meta.internalName ~= "" then
+        EdgerunnersDev.rpc.saveMetaByName[meta.internalName] = meta
+      end
+      EdgerunnersDev.rpc.saveMetaByIndex[meta.saveIndex] = meta
+    end
+  end
+
+  ObserveAfter("SingleplayerMenuGameController", "OnInitialize", function(self)
+    captureHandler(self)
+    EdgerunnersDev.rpc.saveController = self
+  end)
+  Observe("SingleplayerMenuGameController", "OnUninitialize", function(self)
+    if EdgerunnersDev.rpc.saveController == self then
+      EdgerunnersDev.rpc.saveController = nil
+    end
+  end)
+  ObserveAfter("SingleplayerMenuGameController", "OnSavesForLoadReady", function(self, saves)
+    captureHandler(self)
+    EdgerunnersDev.rpc.saveController = self
+    captureSavesList(saves)
+  end)
+  ObserveAfter("SingleplayerMenuGameController", "OnSaveMetadataReady", function(self, info)
+    captureSaveMeta(info)
+  end)
+
+  ObserveAfter("LoadGameMenuGameController", "OnInitialize", function(self)
+    captureHandler(self)
+    EdgerunnersDev.rpc.saveController = self
+  end)
+  Observe("LoadGameMenuGameController", "OnUninitialize", function(self)
+    if EdgerunnersDev.rpc.saveController == self then
+      EdgerunnersDev.rpc.saveController = nil
+    end
+  end)
+  ObserveAfter("LoadGameMenuGameController", "OnSavesForLoadReady", function(self, saves)
+    captureHandler(self)
+    EdgerunnersDev.rpc.saveController = self
+    captureSavesList(saves)
+  end)
+  ObserveAfter("LoadGameMenuGameController", "OnSaveMetadataReady", function(self, info)
+    captureSaveMeta(info)
+  end)
+
+  ObserveAfter("inGameMenuGameController", "OnInitialize", function(self)
+    captureHandler(self)
+  end)
 end
 
 local function teleportPlayer(label, x, y, z, yaw)
@@ -287,7 +994,14 @@ local function refreshUiState()
 end
 
 registerForEvent("onInit", function()
-  print("[Edgerunners2076 Dev] Loaded (main-thread onUpdate queue enabled).")
+  registerSaveLoadObservers()
+  writeJsonAtomic(EdgerunnersDev.rpc.readyFile, {
+    ready = true,
+    rpcVersion = EdgerunnersDev.rpc.version,
+    scenariosLoaded = (Scenarios ~= nil),
+    pidTime = os.time()
+  })
+  print("[Edgerunners2076 Dev] Loaded (main-thread onUpdate queue + GITL File-RPC v2 enabled).")
 end)
 
 registerForEvent("onOverlayOpen", function()
@@ -299,8 +1013,10 @@ registerForEvent("onOverlayClose", function()
   EdgerunnersDev.overlayOpen = false
 end)
 
--- Executes all queued button actions & refreshes cached UI state safely on the main game tick.
+-- Executes all queued button actions, ticks active GITL task, and polls File-RPC on the main game tick.
 registerForEvent("onUpdate", function(dt)
+  local clampedDt = math.min(math.max(dt or 0.0, 0.0), 0.25)
+
   if #EdgerunnersDev.pendingActions > 0 then
     local actions = EdgerunnersDev.pendingActions
     EdgerunnersDev.pendingActions = {}
@@ -314,10 +1030,30 @@ registerForEvent("onUpdate", function(dt)
   end
 
   if EdgerunnersDev.overlayOpen then
-    EdgerunnersDev.refreshTimer = EdgerunnersDev.refreshTimer + dt
+    EdgerunnersDev.refreshTimer = EdgerunnersDev.refreshTimer + clampedDt
     if EdgerunnersDev.refreshTimer >= 0.15 then
       EdgerunnersDev.refreshTimer = 0.0
       refreshUiState()
+    end
+  end
+
+  if EdgerunnersDev.rpc.activeTask then
+    tickActiveTask(clampedDt)
+  end
+
+  EdgerunnersDev.rpc.pollTimer = EdgerunnersDev.rpc.pollTimer + clampedDt
+  if EdgerunnersDev.rpc.pollTimer >= EdgerunnersDev.rpc.pollInterval then
+    EdgerunnersDev.rpc.pollTimer = 0.0
+    local cmd = readAndConsumeJsonFile(EdgerunnersDev.rpc.cmdFile)
+    if cmd then
+      local okRpc, errRpc = pcall(handleRpcCommand, cmd)
+      if not okRpc then
+        writeJsonAtomic(EdgerunnersDev.rpc.resultFile, {
+          id = cmd.id or "error",
+          ok = false,
+          error = "Unhandled RPC error: " .. tostring(errRpc)
+        })
+      end
     end
   end
 end)
