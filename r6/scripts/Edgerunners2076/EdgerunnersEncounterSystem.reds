@@ -1146,6 +1146,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let plazaComplete: Bool = plazaResolved == 1 || (smasherAttempted == 1 && smasherDefeated == 1);
     let kiwiApologySent: Int32 = qs.GetFact(EdgerunnersFacts.PostTestKiwiApologySent());
+    let kiwiGasActive: Int32 = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive());
     let scavTestDone: Int32 = qs.GetFact(EdgerunnersFacts.ScavTestDone());
 
     if plazaComplete || (davidDead == 1 && smasherAttempted == 0) || questFailed == 1 {
@@ -1154,7 +1155,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       desiredKind = 4;
     } else if honeypot == 1 && scavTestDone == 0 && kiwiFailed == 0 && gauntletCleared == 0 && kiwiApologySent == 0 && !plazaComplete && davidDead == 0 && smasherAttempted == 0 {
       desiredKind = 5;
-    } else if (gauntletCleared == 1 || extOutcome == 1 || extOutcome == 2 || kiwiApologySent == 1 || this.m_corpoPlazaNeedsRespawn)
+    } else if (gauntletCleared == 1 || extOutcome == 1 || extOutcome == 2 || kiwiApologySent == 1 || kiwiGasActive == 1 || this.m_corpoPlazaNeedsRespawn)
       && davidDead == 0
       && (smasherAttempted == 0 || this.m_corpoPlazaNeedsRespawn)
       && !this.m_corpoPlazaActive {
@@ -2540,7 +2541,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !IsDefined(player) {
       return false;
     }
-    return Vector4.Distance(player.GetWorldPosition(), EdgerunnersConfig.CorpoPlazaCenterPosition()) <= 65.0;
+    return Vector4.Distance2D(player.GetWorldPosition(), EdgerunnersConfig.CorpoPlazaCenterPosition()) <= 65.0;
   }
 
   public const func GetPendingLaunchName() -> String {
@@ -3812,14 +3813,25 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     // D2. Seamless Zero-CET Act-to-Act World Proximity Auto-Launches
     let distBadlands: Float = Vector4.Distance2D(vPos, EdgerunnersConfig.BadlandsSpawnPosition());
-    if this.m_corpoPlazaNeedsRespawn
+    let plazaCompleteD2: Bool = this.IsCorpoPlazaComplete(qs);
+    if plazaCompleteD2 {
+      this.m_badlandsNeedsRespawn = false;
+      this.m_corpoPlazaNeedsRespawn = false;
+    }
+    let corpoPlazaEligibleD2: Bool = !plazaCompleteD2
       && !this.m_corpoPlazaActive
-      && qs.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) == 0
-      && qs.GetFact(EdgerunnersFacts.SmasherDefeated()) == 0
-      && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
+      && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0
+      && (qs.GetFact(EdgerunnersFacts.SmasherAttempted()) == 0 || this.m_corpoPlazaNeedsRespawn)
+      && (qs.GetFact(EdgerunnersFacts.BadlandsGauntletCleared()) == 1
+        || qs.GetFact(EdgerunnersFacts.ExtractionOutcome()) == 1
+        || qs.GetFact(EdgerunnersFacts.ExtractionOutcome()) == 2
+        || qs.GetFact(EdgerunnersFacts.PostTestKiwiApologySent()) == 1
+        || qs.GetFact(EdgerunnersFacts.KiwiGasStationActive()) == 1
+        || this.m_corpoPlazaNeedsRespawn);
+    if corpoPlazaEligibleD2 {
       keepRunning = true;
       if Equals(this.m_pendingLaunchKind, EdgerunnersPendingLaunchKind.None)
-        && Vector4.Distance(vPos, EdgerunnersConfig.CorpoPlazaCenterPosition()) <= 55.0 {
+        && Vector4.Distance2D(vPos, EdgerunnersConfig.CorpoPlazaCenterPosition()) <= 65.0 {
         this.m_corpoPlazaNeedsRespawn = false;
         this.UnregisterActWaypointMappin();
         if this.IsStaticTerrainStreamedAtPlayer(player) {
@@ -3828,10 +3840,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           this.QueuePendingLaunch(EdgerunnersPendingLaunchKind.CorpoPlaza);
         }
       }
-    }
-    let plazaCompleteD2: Bool = this.IsCorpoPlazaComplete(qs);
-    if plazaCompleteD2 {
-      this.m_badlandsNeedsRespawn = false;
     }
     if this.m_badlandsNeedsRespawn
       && !plazaCompleteD2
@@ -3860,23 +3868,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       && distBadlands <= EdgerunnersConfig.BadlandsArrivalTriggerRadius() {
       this.UnregisterActWaypointMappin();
       this.StartBadlandsDoubleGauntlet();
-    } else if this.m_hasActWaypointMappin {
-      this.SyncAllActiveNativeQuestMappinPositions();
+    }
+    this.SyncAllActiveNativeQuestMappinPositions();
+    if this.m_hasActWaypointMappin {
       if this.HasActiveNativeJournalPinPosition() {
         this.UnregisterActWaypointMappin();
       }
       keepRunning = true;
-      if this.m_actWaypointKind == 1 && !plazaCompleteD2 && this.m_badlandsWave == 0 && Equals(this.m_pendingLaunchKind, EdgerunnersPendingLaunchKind.None) {
-        if distBadlands <= EdgerunnersConfig.BadlandsArrivalTriggerRadius() {
-          this.UnregisterActWaypointMappin();
-          this.StartBadlandsDoubleGauntlet();
-        }
-      } else if this.m_actWaypointKind == 2 && !this.m_corpoPlazaActive && Equals(this.m_pendingLaunchKind, EdgerunnersPendingLaunchKind.None) {
-        if qs.GetFact(EdgerunnersFacts.SmasherAttempted()) == 0 && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 && Vector4.Distance(vPos, EdgerunnersConfig.CorpoPlazaCenterPosition()) <= 55.0 {
-          this.UnregisterActWaypointMappin();
-          this.StartCorpoPlazaEncounter();
-        }
-      }
     }
 
     // E. Endgame Choice Monitors: Embers Elevator Trap (backup Z >= 13.5 inside lift) & Arasaka Tower Front Entrance/Vestibule Solo Trigger
@@ -5201,9 +5199,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(stormObj) {
       jm.ChangeEntryState("quests/meta/02_sickness/q115/02b_storm_arasaka_tower", "gameJournalQuestObjective", gameJournalEntryState.Active, notifyOpt);
     }
-    let stormPin: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMapPin");
+    let stormPin: wref<JournalEntry> = jm.GetEntryByString("quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMultiMapPin");
     if IsDefined(stormPin) {
-      jm.ChangeEntryState("quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState("quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMultiMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
     }
     FTLog(s"[Edgerunners2076] RespawnNocturneOp55N1AfterRepeatRaid: 09_solo=Succeeded, Nocturne Op55N1 (02_sickness + 02b_storm_arasaka_tower) respawned (notify=\(notify)).");
   }
@@ -5859,9 +5857,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(objEntry) && !Equals(jm.GetEntryState(objEntry), gameJournalEntryState.Active) {
       jm.ChangeEntryState(objPath, "gameJournalQuestObjective", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
     }
-    let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
+    let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMultiMapPin");
     if IsDefined(pinEntry) && !Equals(jm.GetEntryState(pinEntry), gameJournalEntryState.Active) {
-      jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState(pinPath, "gameJournalQuestMultiMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
     }
   }
 
@@ -6035,9 +6033,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if IsDefined(objEntry) && Equals(jm.GetEntryState(objEntry), gameJournalEntryState.Active) {
         jm.ChangeEntryState(objPath, "gameJournalQuestObjective", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       }
-      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
+      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMultiMapPin");
       if IsDefined(pinEntry) && Equals(jm.GetEntryState(pinEntry), gameJournalEntryState.Active) {
-        jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
+        jm.ChangeEntryState(pinPath, "gameJournalQuestMultiMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       }
       let distractPath: String = "quests/side_quest/edgerunners_2076/phase_main/04c_arasaka_distraction";
       let distractEntry: wref<JournalEntry> = jm.GetEntryByString(distractPath, "gameJournalQuestObjective");
@@ -6090,9 +6088,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         jm.ChangeEntryState(objPath, "gameJournalQuestObjective", gameJournalEntryState.Failed, JournalNotifyOption.Notify);
       }
       let pinPath: String = s"\(objPath)/pin_corpo_plaza";
-      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
+      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMultiMapPin");
       if IsDefined(pinEntry) {
-        jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+        jm.ChangeEntryState(pinPath, "gameJournalQuestMultiMapPin", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
       }
     }
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
@@ -6431,9 +6429,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         jm.ChangeEntryState(objPath, "gameJournalQuestObjective", gameJournalEntryState.Failed, JournalNotifyOption.Notify);
       }
       let pinPath: String = s"\(objPath)/pin_save_kiwi";
-      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
+      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMultiMapPin");
       if IsDefined(pinEntry) {
-        jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+        jm.ChangeEntryState(pinPath, "gameJournalQuestMultiMapPin", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
       }
     }
     this.SyncEdgerunnersJournalStage();
@@ -6870,6 +6868,61 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return IsDefined(jm.GetEntryByString("quests/side_quest/edgerunners_2076", "gameJournalQuest"));
   }
 
+  private const func TryGetExpectedObjectiveAnchor(objId: String, out expectedPos: Vector4) -> Bool {
+    if Equals(objId, "01_talk_kiwi") {
+      expectedPos = EdgerunnersConfig.AfterlifeFrontEntrancePosition();
+      return true;
+    }
+    if Equals(objId, "01b_scav_test") {
+      expectedPos = EdgerunnersConfig.WatsonScavAmbushAnchorPosition();
+      return true;
+    }
+    if Equals(objId, "02_badlands_honeypot") {
+      expectedPos = EdgerunnersConfig.BadlandsSpawnPosition();
+      return true;
+    }
+    if Equals(objId, "03_badlands_extract") {
+      expectedPos = EdgerunnersConfig.BadlandsContainerPosition();
+      return true;
+    }
+    if Equals(objId, "03b_save_kiwi") {
+      expectedPos = EdgerunnersConfig.BadlandsGasStationDumpsterPosition();
+      return true;
+    }
+    if Equals(objId, "04_corpo_plaza") {
+      expectedPos = EdgerunnersConfig.CorpoPlazaCenterPosition();
+      return true;
+    }
+    if Equals(objId, "04b_meet_hanako_embers") {
+      expectedPos.X = -1790.16; expectedPos.Y = -481.79; expectedPos.Z = 12.23; expectedPos.W = 1.0;
+      return true;
+    }
+    if Equals(objId, "04c_arasaka_distraction") || Equals(objId, "02b_storm_arasaka_tower") {
+      expectedPos.X = -1445.65; expectedPos.Y = 105.50; expectedPos.Z = 15.35; expectedPos.W = 1.0;
+      return true;
+    }
+    if Equals(objId, "04d_finish_faraday") {
+      expectedPos = EdgerunnersConfig.CorpoPlazaFaradaySpawnPosition();
+      return true;
+    }
+    if Equals(objId, "01_head_to_apartment") || Equals(objId, "02_hangout_ozob") {
+      expectedPos = EdgerunnersConfig.PlayerApartmentAnchorPosition(0);
+      return true;
+    }
+    return false;
+  }
+
+  private const func IsResolvedPinPosValid(objId: String, pos: Vector4) -> Bool {
+    if AbsF(pos.X) <= 50.0 && AbsF(pos.Y) <= 50.0 {
+      return false;
+    }
+    let expectedPos: Vector4;
+    if this.TryGetExpectedObjectiveAnchor(objId, expectedPos) {
+      return Vector4.Distance2D(pos, expectedPos) <= 50.0;
+    }
+    return true;
+  }
+
   private func TryPinObjectiveToExactPosition(jm: ref<JournalManager>, ms: ref<MappinSystem>, phasePath: String, objPath: String, targetPos: Vector4) -> Bool {
     if !IsDefined(jm) || !IsDefined(ms) {
       return false;
@@ -6887,16 +6940,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return false;
     }
     let curPos: Vector4 = pinObj.GetWorldPosition();
-    if AbsF(curPos.X) <= 50.0 && AbsF(curPos.Y) <= 50.0 {
+    if Vector4.Distance2D(curPos, targetPos) > 15.0 {
       let pinId: NewMappinID = pinObj.GetNewMappinID();
       ms.SetMappinPosition(pinId, targetPos);
       curPos = pinObj.GetWorldPosition();
-      if AbsF(curPos.X) <= 50.0 && AbsF(curPos.Y) <= 50.0 {
+      if Vector4.Distance2D(curPos, targetPos) > 50.0 || (AbsF(curPos.X) <= 50.0 && AbsF(curPos.Y) <= 50.0) {
         ms.SetMappinActive(pinId, false);
         return false;
       }
     }
-    return AbsF(curPos.X) > 50.0 || AbsF(curPos.Y) > 50.0;
+    return Vector4.Distance2D(curPos, targetPos) <= 50.0 && (AbsF(curPos.X) > 50.0 || AbsF(curPos.Y) > 50.0);
   }
 
   public func SyncAllActiveNativeQuestMappinPositions() -> Void {
@@ -6915,7 +6968,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/01_talk_kiwi", EdgerunnersConfig.AfterlifeFrontEntrancePosition());
     this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/01b_scav_test", EdgerunnersConfig.WatsonScavAmbushAnchorPosition());
     this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/02_badlands_honeypot", EdgerunnersConfig.BadlandsSpawnPosition());
-    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/03_badlands_extract", EdgerunnersConfig.BadlandsExitRoadPosition());
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/03_badlands_extract", EdgerunnersConfig.BadlandsContainerPosition());
     this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/03b_save_kiwi", EdgerunnersConfig.BadlandsGasStationDumpsterPosition());
     this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/04_corpo_plaza", EdgerunnersConfig.CorpoPlazaCenterPosition());
     this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/04b_meet_hanako_embers", embersPos);
@@ -6948,7 +7001,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let pinObj: wref<IMappin> = ms.GetMappinFromObjective(phaseEntry, objEntry);
       if IsDefined(pinObj) {
         let lp: Vector4 = pinObj.GetWorldPosition();
-        if AbsF(lp.X) > 50.0 || AbsF(lp.Y) > 50.0 {
+        if this.IsResolvedPinPosValid(objId, lp) {
           return true;
         }
       }
@@ -6957,7 +7010,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let positions: array<Vector3>;
     if ms.GetQuestMappinPositionsByObjective(objHash, positions) && ArraySize(positions) > 0 {
       let p0: Vector3 = positions[0];
-      if AbsF(p0.X) > 50.0 || AbsF(p0.Y) > 50.0 {
+      let p0v: Vector4;
+      p0v.X = p0.X; p0v.Y = p0.Y; p0v.Z = p0.Z; p0v.W = 1.0;
+      if this.IsResolvedPinPosValid(objId, p0v) {
         return true;
       }
     }
@@ -6973,12 +7028,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let tracked: wref<JournalEntry> = jm.GetTrackedEntry();
     if IsDefined(tracked) && this.IsEdgerunnersJournalEntry(jm, tracked) {
+      let trackedId: String = tracked.GetId();
       let parentPhase: wref<JournalEntry> = jm.GetParentEntry(tracked);
       if IsDefined(parentPhase) {
         let pinObj: wref<IMappin> = ms.GetMappinFromObjective(parentPhase, tracked);
         if IsDefined(pinObj) {
           let lp: Vector4 = pinObj.GetWorldPosition();
-          if AbsF(lp.X) > 50.0 || AbsF(lp.Y) > 50.0 {
+          if this.IsResolvedPinPosValid(trackedId, lp) {
             return true;
           }
         }
@@ -6987,7 +7043,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let positions: array<Vector3>;
       if ms.GetQuestMappinPositionsByObjective(trackedHash, positions) && ArraySize(positions) > 0 {
         let p0: Vector3 = positions[0];
-        if AbsF(p0.X) > 50.0 || AbsF(p0.Y) > 50.0 {
+        let p0v: Vector4;
+        p0v.X = p0.X; p0v.Y = p0.Y; p0v.Z = p0.Z; p0v.W = 1.0;
+        if this.IsResolvedPinPosValid(trackedId, p0v) {
           return true;
         }
       }
@@ -7051,7 +7109,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let pinActivatedNow: Bool = false;
     if NotEquals(pinId, "") {
       let pinPath: String = s"\(path)/\(pinId)";
-      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
+      let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMultiMapPin");
       if IsDefined(pinEntry) {
         let pinTargetState: gameJournalEntryState = targetState;
         if Equals(targetState, gameJournalEntryState.Active) && pinActiveOverride == -1 {
@@ -7059,7 +7117,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         }
         let prevPinState: gameJournalEntryState = jm.GetEntryState(pinEntry);
         if !Equals(prevPinState, pinTargetState) {
-          jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", pinTargetState, JournalNotifyOption.DoNotNotify);
+          jm.ChangeEntryState(pinPath, "gameJournalQuestMultiMapPin", pinTargetState, JournalNotifyOption.DoNotNotify);
           if Equals(pinTargetState, gameJournalEntryState.Active) {
             pinActivatedNow = true;
           }
@@ -7069,8 +7127,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           let tmpPos: Vector3;
           if IsDefined(msPin) && !msPin.GetQuestMappinPosition(pinHash, tmpPos) && !ArrayContains(this.m_bouncedJournalPinHashes, pinHash) {
             ArrayPush(this.m_bouncedJournalPinHashes, pinHash);
-            jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
-            jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+            jm.ChangeEntryState(pinPath, "gameJournalQuestMultiMapPin", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+            jm.ChangeEntryState(pinPath, "gameJournalQuestMultiMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
             pinActivatedNow = true;
             let afterPos: Bool = msPin.GetQuestMappinPosition(pinHash, tmpPos);
             FTLog(s"[Edgerunners2076] Bounced journal pin \(pinPath) (hash=\(pinHash)) -> GetQuestMappinPosition=\(afterPos)");
@@ -7431,7 +7489,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_room102_pity", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread", "gameJournalPhoneConversation");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi", "gameJournalContact");
-    this.ResetJournalEntryInactive(jm, "quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMapPin");
+    this.ResetJournalEntryInactive(jm, "quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMultiMapPin");
     this.ResetJournalEntryInactive(jm, "quests/meta/02_sickness/q115/02b_storm_arasaka_tower", "gameJournalQuestObjective");
     this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_maine_psycho/msg_regina_maine_brief", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_maine_psycho/msg_regina_maine_peaceful", "gameJournalPhoneMessage");
@@ -7458,9 +7516,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_construction_ncpd", "gameJournalPhoneConversation");
     this.ResetJournalEntryInactive(jm, "contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/panam/edgerunners_panam_badlands", "gameJournalPhoneConversation");
-    this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin");
+    this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMultiMapPin");
     this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective");
-    this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMapPin");
+    this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMultiMapPin");
     this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective");
     this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout", "gameJournalQuestPhase");
     this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest");
@@ -7598,7 +7656,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let oEnt: wref<JournalEntry> = jm.GetEntryByString(oPath, "gameJournalQuestObjective");
         let oSt: String = IsDefined(oEnt) ? s"\(jm.GetEntryState(oEnt))" : "Missing";
         let pid: String = this.GetMapPinIdForObjective(oid);
-        let pEnt: wref<JournalEntry> = jm.GetEntryByString(s"\(oPath)/\(pid)", "gameJournalQuestMapPin");
+        let pEnt: wref<JournalEntry> = jm.GetEntryByString(s"\(oPath)/\(pid)", "gameJournalQuestMultiMapPin");
         let pSt: String = IsDefined(pEnt) ? s"\(jm.GetEntryState(pEnt))" : "Missing";
         out += s"  \(oid)=\(oSt) \(pid)=\(pSt)\n";
         oi += 1;
@@ -20032,16 +20090,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         jm.ChangeEntryState("contacts/ozob/edgerunners_ozob_romance/msg_ozob_on_my_way", "gameJournalPhoneMessage", gameJournalEntryState.Active, JournalNotifyOption.Notify);
 
         // Reset quest entries first so repeat visits activate cleanly.
-        this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin");
+        this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMultiMapPin");
         this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective");
-        this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMapPin");
+        this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMultiMapPin");
         this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective");
         this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout", "gameJournalQuestPhase");
         this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest");
         jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.Notify);
         jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout", "gameJournalQuestPhase", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
         jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective", gameJournalEntryState.Active, JournalNotifyOption.Notify);
-        jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+        jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMultiMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
         let ozObj1: wref<JournalEntry> = jm.GetEntryByString("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective");
         if IsDefined(ozObj1) {
           jm.TrackEntry(ozObj1);
@@ -20264,9 +20322,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
     if IsDefined(jm) {
-      jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMultiMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
-      jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMultiMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest", gameJournalEntryState.Succeeded, JournalNotifyOption.Notify);
 
@@ -20353,10 +20411,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
         let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
         if IsDefined(jm) {
-          jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
+          jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMultiMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
           jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
           jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective", gameJournalEntryState.Active, JournalNotifyOption.Notify);
-          jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+          jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMultiMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
           let ozObj2: wref<JournalEntry> = jm.GetEntryByString("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective");
           if IsDefined(ozObj2) {
             jm.TrackEntry(ozObj2);

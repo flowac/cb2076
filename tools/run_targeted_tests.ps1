@@ -89,7 +89,7 @@ foreach ($f in $changedFiles) {
     if ($fl -match "edgerunnersencountersystem\.reds$|edgerunnersconfig\.reds$|edgerunners2076_h10_desk") {
         Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "johnny_pill_vanilla_spotcheck")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("ozob_apt_sandwich", "badlands_extraction_timers")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_organic_arrival", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps")
     }
     if ($fl -match "edgerunnerscastsystem\.reds$|build_cast_archive\.ps1$|edgerunners_npcs\.yaml$") {
         Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge")
@@ -107,12 +107,12 @@ foreach ($f in $changedFiles) {
     }
     if ($fl -match "build_journal_archive\.ps1$|edgerunners2076\.journal\.json$|onscreens\.json$|build_loc_archive\.ps1$|edgerunners2076\.xl$") {
         Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("lucy_tp_clearance", "johnny_pill_vanilla_spotcheck")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_organic_arrival")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("post_ending_playability_spotcheck")
     }
     if ($fl -match "cet_dev_harness/scenarios\.lua$|cet_dev_harness/init\.lua$") {
         Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "johnny_pill_vanilla_spotcheck")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "corpo_plaza_crowd_throttle")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "corpo_plaza_organic_arrival", "corpo_plaza_crowd_throttle")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("post_ending_playability_spotcheck")
     }
 }

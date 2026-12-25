@@ -375,9 +375,15 @@ local scenarioHelpers = {
       phase = phase
     })
   end,
-  consumeScreenshotAck = function(taskId)
+  consumeScreenshotAck = function(taskId, phase)
     local ack = readAndConsumeJsonFile(EdgerunnersDev.rpc.shotAckFile)
-    return ack ~= nil and ack.id == taskId
+    if ack == nil or ack.id ~= taskId then
+      return false
+    end
+    if phase ~= nil and ack.phase ~= nil and ack.phase ~= phase then
+      return false
+    end
+    return true
   end
 }
 

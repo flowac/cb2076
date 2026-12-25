@@ -1319,15 +1319,16 @@ public static class EdgerunnersFnv1a64 {
     if ($null -eq $rtMetaStormObj -or $rtMetaStormObj.Data.optional -ne 1 -or $null -eq $rtMetaStormPin -or $rtMetaStormPin.Data.enableGPS -ne 1) {
         throw "Round-trip journal missing optional objective 'quests/meta/02_sickness/q115/02b_storm_arasaka_tower' or GPS pin."
     }
-    if ($null -eq $rtMetaStormPin.Data.reference -or $rtMetaStormPin.Data.reference.reference.'$value' -notmatch '^#.+') {
-        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin reference NodeRef must be a non-zero '#...' NodeRef (found '$($rtMetaStormPin.Data.reference.reference.'$value')')."
+    if ($rtMetaStormPin.Data.'$type' -ne "gameJournalQuestMultiMapPin") {
+        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin type must be 'gameJournalQuestMultiMapPin' (found '$($rtMetaStormPin.Data.'$type')')."
     }
-    if ($rtMetaStormPin.Data.slotName.'$value' -ne "UI_Interaction") {
-        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin slotName must be 'UI_Interaction' (found '$($rtMetaStormPin.Data.slotName.'$value')')."
+    $rtStormRefs = @($rtMetaStormPin.Data.references)
+    if ($rtStormRefs.Count -ne 1 -or [string]$rtStormRefs[0].'$value' -ne "#mq033_the_star") {
+        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin references must contain exactly 1 '#mq033_the_star' NodeRef (found count=$($rtStormRefs.Count))."
     }
     $rtStormOff = $rtMetaStormPin.Data.offset
-    if ([math]::Abs([double]$rtStormOff.X + 84.77) -gt 0.25 -or [math]::Abs([double]$rtStormOff.Y + 52.44) -gt 0.25) {
-        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin offset mismatch ($($rtStormOff.X), $($rtStormOff.Y), $($rtStormOff.Z))."
+    if ([math]::Abs([double]$rtStormOff.X + 1445.65) -gt 0.25 -or [math]::Abs([double]$rtStormOff.Y - 105.50) -gt 0.25 -or [math]::Abs([double]$rtStormOff.Z - 15.35) -gt 0.25) {
+        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin world-coord offset mismatch ($($rtStormOff.X), $($rtStormOff.Y), $($rtStormOff.Z))."
     }
     $rtContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_faraday" } | Select-Object -First 1
     $rtConv = if ($null -ne $rtContact) { $rtContact.Data.entries | Where-Object { $_.Data.id -eq "faraday_blackmail" } | Select-Object -First 1 } else { $null }
@@ -1396,14 +1397,16 @@ public static class EdgerunnersFnv1a64 {
     }
     foreach ($ozObj in @($rtOzobObj1, $rtOzobObj2)) {
         $ozPins = @($ozObj.Data.entries)
-        if ($ozPins.Count -lt 1 -or $ozPins[0].Data.'$type' -ne "gameJournalQuestMapPin" -or $ozPins[0].Data.enableGPS -ne 1) {
-            throw "Round-trip Ozob objective '$($ozObj.Data.id)' missing gameJournalQuestMapPin with enableGPS=1."
+        if ($ozPins.Count -lt 1 -or $ozPins[0].Data.'$type' -ne "gameJournalQuestMultiMapPin" -or $ozPins[0].Data.enableGPS -ne 1) {
+            throw "Round-trip Ozob objective '$($ozObj.Data.id)' missing gameJournalQuestMultiMapPin with enableGPS=1."
         }
-        if ($ozPins[0].Data.slotName.'$value' -ne "UI_Interaction") {
-            throw "Round-trip Ozob objective '$($ozObj.Data.id)' GPS mappin slotName must be 'UI_Interaction' (found '$($ozPins[0].Data.slotName.'$value')')."
+        $ozRefs = @($ozPins[0].Data.references)
+        if ($ozRefs.Count -ne 1 -or [string]$ozRefs[0].'$value' -ne "#mq033_the_star") {
+            throw "Round-trip Ozob objective '$($ozObj.Data.id)' GPS mappin references must contain exactly 1 '#mq033_the_star' NodeRef (found count=$($ozRefs.Count))."
         }
-        if ($null -eq $ozPins[0].Data.reference -or $ozPins[0].Data.reference.reference.'$value' -notmatch '^#.+') {
-            throw "Round-trip Ozob objective '$($ozObj.Data.id)' GPS mappin reference NodeRef must be a non-zero '#...' NodeRef (found '$($ozPins[0].Data.reference.reference.'$value')')."
+        $ozOff = $ozPins[0].Data.offset
+        if ([math]::Abs([double]$ozOff.X) -le 100.0 -and [math]::Abs([double]$ozOff.Y) -le 100.0) {
+            throw "Round-trip Ozob objective '$($ozObj.Data.id)' GPS mappin world-coord offset must be non-origin (found ($($ozOff.X), $($ozOff.Y), $($ozOff.Z)))."
         }
     }
     $rtOzobContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "ozob" } | Select-Object -First 1
@@ -1428,14 +1431,16 @@ public static class EdgerunnersFnv1a64 {
     $gpsPins = 0
     foreach ($objEntry in $rtObjectives) {
         $pins = @($objEntry.Data.entries)
-        if ($pins.Count -lt 1 -or $pins[0].Data.'$type' -ne "gameJournalQuestMapPin" -or $pins[0].Data.enableGPS -ne 1) {
-            throw "Round-trip objective '$($objEntry.Data.id)' missing gameJournalQuestMapPin with enableGPS=1."
+        if ($pins.Count -lt 1 -or $pins[0].Data.'$type' -ne "gameJournalQuestMultiMapPin" -or $pins[0].Data.enableGPS -ne 1) {
+            throw "Round-trip objective '$($objEntry.Data.id)' missing gameJournalQuestMultiMapPin with enableGPS=1."
         }
-        if ($null -eq $pins[0].Data.reference -or $pins[0].Data.reference.reference.'$value' -notmatch '^#.+') {
-            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin reference NodeRef must be a non-zero '#...' NodeRef (found '$($pins[0].Data.reference.reference.'$value')')."
+        $objRefs = @($pins[0].Data.references)
+        if ($objRefs.Count -ne 1 -or [string]$objRefs[0].'$value' -ne "#mq033_the_star") {
+            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin references must contain exactly 1 '#mq033_the_star' NodeRef (found count=$($objRefs.Count))."
         }
-        if ($pins[0].Data.slotName.'$value' -ne "UI_Interaction") {
-            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin slotName must be 'UI_Interaction' (found '$($pins[0].Data.slotName.'$value')')."
+        $objOff = $pins[0].Data.offset
+        if ([math]::Abs([double]$objOff.X) -le 100.0 -and [math]::Abs([double]$objOff.Y) -le 100.0) {
+            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin world-coord offset must be non-origin (found ($($objOff.X), $($objOff.Y), $($objOff.Z)))."
         }
         $gpsPins++
     }

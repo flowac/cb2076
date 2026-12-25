@@ -1636,8 +1636,66 @@ function New-MetalBaseMaterialInstance {
     param(
         [double]$R, [double]$G, [double]$B,
         [double]$MetalnessScale = 0.75,
-        [double]$RoughnessScale = 0.32
+        [double]$RoughnessScale = 0.32,
+        [string]$BaseColorDepotPath = "engine\textures\small_white.xbm",
+        [int[]]$EmissiveColor = $null,
+        [double]$EmissiveEV = 0.0
     )
+    $values = New-Object System.Collections.ArrayList
+    $values.Add([ordered]@{
+        '$type' = "rRef:ITexture"
+        BaseColor = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $BaseColorDepotPath }
+            Flags = "Default"
+        }
+    }) | Out-Null
+    $values.Add([ordered]@{
+        '$type' = "Vector4"
+        BaseColorScale = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = $R; Y = $G; Z = $B }
+    }) | Out-Null
+    $values.Add([ordered]@{
+        '$type' = "rRef:ITexture"
+        Metalness = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "engine\textures\small_white.xbm" }
+            Flags = "Default"
+        }
+    }) | Out-Null
+    $values.Add([ordered]@{ '$type' = "Float"; MetalnessScale = $MetalnessScale }) | Out-Null
+    $values.Add([ordered]@{
+        '$type' = "rRef:ITexture"
+        Roughness = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "engine\textures\small_white.xbm" }
+            Flags = "Default"
+        }
+    }) | Out-Null
+    $values.Add([ordered]@{ '$type' = "Float"; RoughnessScale = $RoughnessScale }) | Out-Null
+    $values.Add([ordered]@{
+        '$type' = "rRef:ITexture"
+        Normal = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "engine\textures\small_flat_normal.xbm" }
+            Flags = "Default"
+        }
+    }) | Out-Null
+    if ($null -ne $EmissiveColor -and $EmissiveColor.Count -ge 3 -and $EmissiveEV -gt 0.0) {
+        $values.Add([ordered]@{
+            '$type' = "rRef:ITexture"
+            Emissive = [ordered]@{
+                DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "engine\textures\small_white.xbm" }
+                Flags = "Default"
+            }
+        }) | Out-Null
+        $values.Add([ordered]@{
+            '$type' = "Color"
+            EmissiveColor = [ordered]@{
+                '$type' = "Color"
+                Alpha = 255
+                Blue  = [int]$EmissiveColor[2]
+                Green = [int]$EmissiveColor[1]
+                Red   = [int]$EmissiveColor[0]
+            }
+        }) | Out-Null
+        $values.Add([ordered]@{ '$type' = "Float"; EmissiveEV = $EmissiveEV }) | Out-Null
+    }
     return [ordered]@{
         '$type' = "CMaterialInstance"
         audioTag = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "None" }
@@ -1649,42 +1707,7 @@ function New-MetalBaseMaterialInstance {
         enableMask = 0
         metadata = $null
         resourceVersion = 4
-        values = @(
-            [ordered]@{
-                '$type' = "rRef:ITexture"
-                BaseColor = [ordered]@{
-                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "engine\textures\small_white.xbm" }
-                    Flags = "Default"
-                }
-            },
-            [ordered]@{
-                '$type' = "Vector4"
-                BaseColorScale = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = $R; Y = $G; Z = $B }
-            },
-            [ordered]@{
-                '$type' = "rRef:ITexture"
-                Metalness = [ordered]@{
-                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "engine\textures\small_white.xbm" }
-                    Flags = "Default"
-                }
-            },
-            [ordered]@{ '$type' = "Float"; MetalnessScale = $MetalnessScale },
-            [ordered]@{
-                '$type' = "rRef:ITexture"
-                Roughness = [ordered]@{
-                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "engine\textures\small_white.xbm" }
-                    Flags = "Default"
-                }
-            },
-            [ordered]@{ '$type' = "Float"; RoughnessScale = $RoughnessScale },
-            [ordered]@{
-                '$type' = "rRef:ITexture"
-                Normal = [ordered]@{
-                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = "engine\textures\small_flat_normal.xbm" }
-                    Flags = "Default"
-                }
-            }
-        )
+        values = @($values)
     }
 }
 
@@ -1822,19 +1845,20 @@ function Build-CybskelPartMeshJson {
     param(
         [string]$SourceMeshJsonPath,
         [string]$OutMeshJsonPath,
-        [int]$SlotCount = 4
+        [int]$SlotCount = 5
     )
     $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $rc = $meshObj.Data.RootChunk
 
-    # Militech Cyberskeleton 4-slot armor/emitter material palette (slot 3 neon-green vials omitted on 3-slot lower thrusters)
-    $matDark  = New-MetalBaseMaterialInstance -R 0.042 -G 0.046 -B 0.056 -MetalnessScale 0.84 -RoughnessScale 0.30
-    $matTi    = New-MetalBaseMaterialInstance -R 0.300 -G 0.330 -B 0.380 -MetalnessScale 0.92 -RoughnessScale 0.24
-    $matRed   = New-MetalBaseMaterialInstance -R 0.980 -G 0.038 -B 0.055 -MetalnessScale 0.06 -RoughnessScale 0.16
-    $matGreen = New-MetalBaseMaterialInstance -R 0.140 -G 0.980 -B 0.320 -MetalnessScale 0.06 -RoughnessScale 0.18
+    # Militech Cyberskeleton v7 5-slot armor/emitter material palette (3-slot thrusters use slots 0..2; core & exo use all 5 slots)
+    $matDark   = New-MetalBaseMaterialInstance -R 0.048 -G 0.052 -B 0.062 -MetalnessScale 0.84 -RoughnessScale 0.27
+    $matTi     = New-MetalBaseMaterialInstance -R 0.240 -G 0.270 -B 0.320 -MetalnessScale 0.92 -RoughnessScale 0.25
+    $matRed    = New-MetalBaseMaterialInstance -R 0.950 -G 0.040 -B 0.020 -MetalnessScale 0.10 -RoughnessScale 0.20 -EmissiveColor @(255, 13, 5) -EmissiveEV 2.6
+    $matGreen  = New-MetalBaseMaterialInstance -R 0.120 -G 0.960 -B 0.220 -MetalnessScale 0.08 -RoughnessScale 0.18 -EmissiveColor @(36, 255, 66) -EmissiveEV 3.6
+    $matOrange = New-MetalBaseMaterialInstance -R 0.860 -G 0.160 -B 0.025 -MetalnessScale 0.38 -RoughnessScale 0.30
 
-    $allMats = @($matDark, $matTi, $matRed, $matGreen)
-    $allNames = @("cybskel_dark_armor", "cybskel_titanium", "cybskel_glow_red", "cybskel_glow_green")
+    $allMats = @($matDark, $matTi, $matRed, $matGreen, $matOrange)
+    $allNames = @("cybskel_dark_armor", "cybskel_titanium", "cybskel_glow_red", "cybskel_glow_green", "cybskel_orange_metal")
     $useMats = @()
     $useEntries = @()
     $useChunks = @()
@@ -1849,6 +1873,59 @@ function Build-CybskelPartMeshJson {
     $app0.Data.name.'$value' = "default"
     $app0.Data.chunkMaterials = $useChunks
     $rc.appearances = @($app0)
+
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-LucyNightrunHoodieMeshJson {
+    param(
+        [string]$SourceMeshJsonPath,
+        [string]$OutMeshJsonPath,
+        [string]$AlbedoDepotPath = "base\characters\appearances\edgerunners2076\lucy_hoodie_d01.xbm"
+    )
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
+
+    # Lucy Nightrun v3 hoodie (already inflated in Blender; 3 submeshes: [0] cloth, [1] garment_decals masked out, [2] zippers/trim)
+    $matCloth  = New-MetalBaseMaterialInstance -R 1.000 -G 1.000 -B 1.000 -MetalnessScale 0.02 -RoughnessScale 0.74 -BaseColorDepotPath $AlbedoDepotPath
+    $matDecals = New-MetalBaseMaterialInstance -R 0.200 -G 0.200 -B 0.240 -MetalnessScale 0.02 -RoughnessScale 0.80
+    $matTrim   = New-MetalBaseMaterialInstance -R 0.360 -G 0.300 -B 0.620 -MetalnessScale 0.04 -RoughnessScale 0.65
+
+    $rc.localMaterialBuffer.materials = @($matCloth, $matDecals, $matTrim)
+    $rc.materialEntries = @(
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_hoodie_cloth" } },
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_hoodie_decals" } },
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 2; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_hoodie_trim" } }
+    )
+    $app0 = $rc.appearances[0]
+    $app0.Data.name.'$value' = "purple"
+    $app0.Data.chunkMaterials = @(
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_hoodie_cloth" },
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_hoodie_decals" },
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_hoodie_trim" }
+    )
+    $rc.appearances = @($app0)
+
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-LucyNightrunTrackpantsMeshJson {
+    param(
+        [string]$SourceMeshJsonPath,
+        [string]$OutMeshJsonPath,
+        [int]$MaterialIndex = 2,
+        [string]$AlbedoDepotPath = "base\characters\appearances\edgerunners2076\lucy_trackpants_d01.xbm"
+    )
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
+    $mats = @($rc.localMaterialBuffer.materials)
+    if ($MaterialIndex -ge $mats.Count) {
+        throw "MaterialIndex $MaterialIndex out of range ($($mats.Count)) in '$SourceMeshJsonPath'."
+    }
+    $mats[$MaterialIndex] = New-MetalBaseMaterialInstance -R 1.000 -G 1.000 -B 1.000 -MetalnessScale 0.02 -RoughnessScale 0.76 -BaseColorDepotPath $AlbedoDepotPath
+    $rc.localMaterialBuffer.materials = $mats
 
     $jsonOut = $meshObj | ConvertTo-Json -Depth 100
     [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
@@ -2196,6 +2273,28 @@ function Build-RebeccaBodyTextureXbm {
     Invoke-Wkit -Arguments @("import", $workPng, "-o", $TexWorkDir, "-k") | Out-Null
     Copy-Item -LiteralPath $workXbm -Destination $OutXbmPath -Force
     Write-Host "  - Built rebecca_body_d01.xbm (1024x1024 neon-pink RGB(235,20,125) minimalist cyber-circuit accents)"
+}
+
+function Build-CustomPngTextureXbm {
+    param(
+        [string]$DonorXbmPath,
+        [string]$SourcePngPath,
+        [string]$TexWorkDir,
+        [string]$OutXbmPath,
+        [string]$BaseName
+    )
+    if (-not (Test-Path -LiteralPath $SourcePngPath)) { throw "Missing custom PNG texture '$SourcePngPath'." }
+    if (-not (Test-Path -LiteralPath $TexWorkDir)) { New-Item -ItemType Directory -Path $TexWorkDir -Force | Out-Null }
+    $workXbm = Join-Path $TexWorkDir ($BaseName + ".xbm")
+    $workPng = Join-Path $TexWorkDir ($BaseName + ".png")
+    Copy-Item -LiteralPath $DonorXbmPath -Destination $workXbm -Force
+
+    Invoke-Wkit -Arguments @("export", $workXbm, "-o", $TexWorkDir, "--uext", "png", "--gamepath", $GameDir) | Out-Null
+    if (-not (Test-Path -LiteralPath $workPng)) { throw "Failed to export donor '$workXbm' to PNG." }
+    Copy-Item -LiteralPath $SourcePngPath -Destination $workPng -Force
+    Invoke-Wkit -Arguments @("import", $workPng, "-o", $TexWorkDir, "-k") | Out-Null
+    Copy-Item -LiteralPath $workXbm -Destination $OutXbmPath -Force
+    Write-Host "  - Built $($BaseName).xbm from '$SourcePngPath'"
 }
 
 function Build-PaleSeamfixMeshJson {
@@ -2677,6 +2776,10 @@ function Build-LucyAppJson {
     foreach ($g in $garments) {
         $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
             -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
+        if ($g.Name -eq "lucy_hoodie") {
+            # lucy_hoodie_nightrun.glb has LOD0 chunks only (lodMask=1); force AlwaysVisible / LOD0 so it never vanishes at distance.
+            Set-MeshVisibilityProps -Comp $pair[0] -Chunk $pair[1] -AutoHideDistance 80 -LODMode "AlwaysVisible" -ForceLODLevel 0
+        }
         $keptComponents.Add($pair[0]) | Out-Null
         $keptChunks.Add($pair[1]) | Out-Null
     }
@@ -2981,6 +3084,10 @@ function Build-KiwiAppJson {
     foreach ($g in $garments) {
         $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
             -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
+        if ($g.Name -eq "lucy_hoodie") {
+            # lucy_hoodie_nightrun.glb has LOD0 chunks only (lodMask=1); force AlwaysVisible / LOD0 so it never vanishes at distance.
+            Set-MeshVisibilityProps -Comp $pair[0] -Chunk $pair[1] -AutoHideDistance 80 -LODMode "AlwaysVisible" -ForceLODLevel 0
+        }
         $keptComponents.Add($pair[0]) | Out-Null
         $keptChunks.Add($pair[1]) | Out-Null
     }
@@ -3083,6 +3190,10 @@ function Build-MaineAppJson {
     foreach ($g in $garments) {
         $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
             -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
+        if ($g.Name -eq "lucy_hoodie") {
+            # lucy_hoodie_nightrun.glb has LOD0 chunks only (lodMask=1); force AlwaysVisible / LOD0 so it never vanishes at distance.
+            Set-MeshVisibilityProps -Comp $pair[0] -Chunk $pair[1] -AutoHideDistance 80 -LODMode "AlwaysVisible" -ForceLODLevel 0
+        }
         $keptComponents.Add($pair[0]) | Out-Null
         $keptChunks.Add($pair[1]) | Out-Null
     }
@@ -3378,6 +3489,7 @@ try {
     $requiredCustomMeshes = @(
         "kiwi_head.mesh", "kiwi_cyberjaw.mesh",
         "lucy_head.mesh", "lucy_brows.mesh", "lucy_makeup_eyes.mesh", "lucy_makeup_lips.mesh", "lucy_hair.mesh", "lucy_hair_open.mesh",
+        "lucy_hoodie_nightrun.mesh",
         "lucy_netrun_suit.mesh", "lucy_netrun_tights.mesh", "lucy_netrun_bolero.mesh", "lucy_netrun_acc.mesh",
         "rebecca_head.mesh", "rebecca_eyes.mesh", "rebecca_brows.mesh", "rebecca_teeth.mesh", "rebecca_makeup_eyes.mesh", "rebecca_makeup_lips.mesh", "rebecca_hair.mesh", "rebecca_hair_bands.mesh",
         "faraday_head.mesh", "faraday_eyes.mesh", "faraday_brows.mesh", "faraday_triple_eye.mesh",
@@ -3721,13 +3833,13 @@ try {
         -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_bolero_white.mlsetup"
     Build-LucyNetrunAccMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_netrun_acc.mesh.json") -OutMeshJsonPath $LucyNetrunAccMeshJson
 
-    # David Cyberskeleton (Option 3 Core + 4 Independently Destructible Anti-Grav Thrusters + Option 1 Wearable Exo!)
-    Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_core.mesh.json")        -OutMeshJsonPath $DavidCybskelCoreMeshJson        -SlotCount 4
-    Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_thruster_ul.mesh.json") -OutMeshJsonPath $DavidCybskelThrusterULMeshJson -SlotCount 4
-    Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_thruster_ur.mesh.json") -OutMeshJsonPath $DavidCybskelThrusterURMeshJson -SlotCount 4
+    # David Cyberskeleton v7 (5-slot Core & Exo + 4 Independently Destructible 3-slot Anti-Grav Thrusters!)
+    Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_core.mesh.json")        -OutMeshJsonPath $DavidCybskelCoreMeshJson        -SlotCount 5
+    Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_thruster_ul.mesh.json") -OutMeshJsonPath $DavidCybskelThrusterULMeshJson -SlotCount 3
+    Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_thruster_ur.mesh.json") -OutMeshJsonPath $DavidCybskelThrusterURMeshJson -SlotCount 3
     Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_thruster_ll.mesh.json") -OutMeshJsonPath $DavidCybskelThrusterLLMeshJson -SlotCount 3
     Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_thruster_lr.mesh.json") -OutMeshJsonPath $DavidCybskelThrusterLRMeshJson -SlotCount 3
-    Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_exo.mesh.json")         -OutMeshJsonPath $DavidCybskelExoMeshJson         -SlotCount 4
+    Build-CybskelPartMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "david_cybskel_exo.mesh.json")         -OutMeshJsonPath $DavidCybskelExoMeshJson         -SlotCount 5
 
     Build-SolidWhiteMlsetupJson -SourceMlsetupJsonPath (Join-Path $JsonDir "ml_t1_082_wa_tank__casual.mlsetup.json") `
         -OutMlsetupJsonPath $LucyTopMlJson
@@ -3735,18 +3847,14 @@ try {
         -OutMeshJsonPath $LucyTopMeshJson -MaterialIndex 0 `
         -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_top_white.mlsetup"
 
-    Build-SolidWhiteMlsetupJson -SourceMlsetupJsonPath (Join-Path $JsonDir "purple.mlsetup.json") `
-        -OutMlsetupJsonPath $LucyHoodieMlJson -ColorScale "f9cb05_69039f"
-    Build-PatchedMlsetupMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t2_006_wa_hood__loose.mesh.json") `
-        -OutMeshJsonPath $LucyHoodieMeshJson -MaterialIndex 9 `
-        -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_hoodie_lavender.mlsetup"
-    Inflate-LucyHoodieCapMeshJson -HoodieMeshJsonPath $LucyHoodieMeshJson
+    # Lucy Nightrun v3 hoodie (pre-inflated custom Blender mesh + custom color-block albedo) & trackpants (vanilla 4-LOD mesh + custom albedo)
+    Build-LucyNightrunHoodieMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_hoodie_nightrun.mesh.json") `
+        -OutMeshJsonPath $LucyHoodieMeshJson `
+        -AlbedoDepotPath "base\characters\appearances\edgerunners2076\lucy_hoodie_d01.xbm"
 
-    Build-SolidWhiteMlsetupJson -SourceMlsetupJsonPath (Join-Path $JsonDir "ml_l1_004_ma_pants__sweatpants_white.mlsetup.json") `
-        -OutMlsetupJsonPath $LucyTrackpantsMlJson -ColorScale "f9cb05_69039f"
-    Build-PatchedMlsetupMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "l1_004_wa_pants__sweatpants.mesh.json") `
+    Build-LucyNightrunTrackpantsMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "l1_004_wa_pants__sweatpants.mesh.json") `
         -OutMeshJsonPath $LucyTrackpantsMeshJson -MaterialIndex 2 `
-        -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_trackpants_lavender.mlsetup"
+        -AlbedoDepotPath "base\characters\appearances\edgerunners2076\lucy_trackpants_d01.xbm"
 
     Build-PaleBodyMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t0_000_wa_base__full.mesh.json") -OutMeshJsonPath $PaleBodyMeshJson
     Build-PaleSeamfixMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t0_000_pwa_base__full_seamfix.mesh.json") -OutMeshJsonPath $PaleSeamfixMeshJson
@@ -3809,6 +3917,8 @@ try {
     Build-RebeccaBodyTextureXbm -SourceXbmPath $BaseWaBodyXbmPath -TexWorkDir (Join-Path $TexWorkRoot "rebecca_body") -OutXbmPath (Join-Path $StageAppDir "rebecca_body_d01.xbm")
     Build-KiwiAnimeEyesTextureXbm -SourceXbmPath $BaseEyeXbmPath -TexWorkDir (Join-Path $TexWorkRoot "kiwi_eyes") -OutXbmPath (Join-Path $StageAppDir "kiwi_eyes_d01.xbm")
     Build-FaradayEyesTextureXbm -SourceXbmPath $BaseEyeXbmPath -TexWorkDir (Join-Path $TexWorkRoot "faraday_eyes") -OutXbmPath (Join-Path $StageAppDir "faraday_eyes_d01.xbm")
+    Build-CustomPngTextureXbm -DonorXbmPath $BaseWaBodyXbmPath -SourcePngPath (Join-Path $CastCustomDir "lucy_hoodie_d01.png") -TexWorkDir (Join-Path $TexWorkRoot "lucy_hoodie_tex") -OutXbmPath (Join-Path $StageAppDir "lucy_hoodie_d01.xbm") -BaseName "lucy_hoodie_d01"
+    Build-CustomPngTextureXbm -DonorXbmPath $BaseWaBodyXbmPath -SourcePngPath (Join-Path $CastCustomDir "lucy_trackpants_d01.png") -TexWorkDir (Join-Path $TexWorkRoot "lucy_trackpants_tex") -OutXbmPath (Join-Path $StageAppDir "lucy_trackpants_d01.xbm") -BaseName "lucy_trackpants_d01"
 
     Write-Host "[5/6] Deserializing all CR2W files & packing 54 files into archive/pc/mod/Edgerunners2076.archive..."
     foreach ($spec in $entSpecs) {
@@ -3840,8 +3950,8 @@ try {
         $MaineJacketMlJson, $MaineJacketMeshJson,
         $LucyBoleroMlJson, $LucyBoleroMeshJson,
         $LucyTopMlJson, $LucyTopMeshJson,
-        $LucyHoodieMlJson, $LucyHoodieMeshJson,
-        $LucyTrackpantsMlJson, $LucyTrackpantsMeshJson
+        $LucyHoodieMeshJson,
+        $LucyTrackpantsMeshJson
     )
     foreach ($assetJson in $customAssetJsons) {
         Invoke-Wkit -Arguments @("convert", "deserialize", $assetJson, "-o", $StageAppDir) | Out-Null
@@ -3998,9 +4108,9 @@ try {
         "base\characters\appearances\edgerunners2076\lucy_top.mesh",
         "base\characters\appearances\edgerunners2076\lucy_top_white.mlsetup",
         "base\characters\appearances\edgerunners2076\lucy_hoodie.mesh",
-        "base\characters\appearances\edgerunners2076\lucy_hoodie_lavender.mlsetup",
+        "base\characters\appearances\edgerunners2076\lucy_hoodie_d01.xbm",
         "base\characters\appearances\edgerunners2076\lucy_trackpants.mesh",
-        "base\characters\appearances\edgerunners2076\lucy_trackpants_lavender.mlsetup"
+        "base\characters\appearances\edgerunners2076\lucy_trackpants_d01.xbm"
     ) + @($patchedWorkspotDepotPaths)
     foreach ($dp in $expectedDepotPaths) {
         if ($archiveListOut -notmatch [regex]::Escape($dp)) {
@@ -4155,8 +4265,15 @@ try {
             if ($ef.Name -eq "faraday_triple_eye.mesh" -and ($rtRaw -notmatch [regex]::Escape("faraday_optic_plate") -or $rtRaw -notmatch [regex]::Escape("faraday_optic_iris_amber") -or $rtRaw -notmatch [regex]::Escape("metal_base.remt"))) {
                 throw "Round-trip faraday_triple_eye.mesh missing 4-slot metal_base.remt corporate triple-eye materials."
             }
-            if ($ef.Name -in @("david_cybskel_core.mesh", "david_cybskel_thruster_ul.mesh", "david_cybskel_thruster_ur.mesh", "david_cybskel_thruster_ll.mesh", "david_cybskel_thruster_lr.mesh", "david_cybskel_exo.mesh") -and ($rtRaw -notmatch [regex]::Escape("cybskel_dark_armor") -or $rtRaw -notmatch [regex]::Escape("cybskel_glow_red") -or $rtRaw -notmatch [regex]::Escape("metal_base.remt"))) {
-                throw "Round-trip $($ef.Name) missing Cyberskeleton metal_base.remt materials."
+            if ($ef.Name -in @("david_cybskel_core.mesh", "david_cybskel_thruster_ul.mesh", "david_cybskel_thruster_ur.mesh", "david_cybskel_thruster_ll.mesh", "david_cybskel_thruster_lr.mesh", "david_cybskel_exo.mesh")) {
+                $expSlots = if ($ef.Name -in @("david_cybskel_core.mesh", "david_cybskel_exo.mesh")) { 5 } else { 3 }
+                $actualSlots = @($rtObj.Data.RootChunk.localMaterialBuffer.materials).Count
+                if ($actualSlots -ne $expSlots -or $rtRaw -notmatch [regex]::Escape("cybskel_dark_armor") -or $rtRaw -notmatch [regex]::Escape("cybskel_glow_red") -or $rtRaw -notmatch [regex]::Escape("metal_base.remt")) {
+                    throw "Round-trip $($ef.Name) failed Cyberskeleton v7 material check (expected $expSlots slots, got $actualSlots)."
+                }
+                if ($expSlots -eq 5 -and $rtRaw -notmatch [regex]::Escape("cybskel_orange_metal")) {
+                    throw "Round-trip $($ef.Name) missing v7 slot 4 cybskel_orange_metal."
+                }
             }
             if ($ef.Name -eq "lucy_netrun_tights.mesh" -and $rtRaw -notmatch [regex]::Escape("lucy_tights_purple")) {
                 throw "Round-trip lucy_netrun_tights.mesh missing lucy_tights_purple material."
@@ -4206,11 +4323,11 @@ try {
             if ($ef.Name -eq "lucy_top.mesh" -and $rtRaw -notmatch [regex]::Escape("lucy_top_white.mlsetup")) {
                 throw "Round-trip lucy_top.mesh missing lucy_top_white.mlsetup."
             }
-            if ($ef.Name -eq "lucy_hoodie.mesh" -and $rtRaw -notmatch [regex]::Escape("lucy_hoodie_lavender.mlsetup")) {
-                throw "Round-trip lucy_hoodie.mesh missing lucy_hoodie_lavender.mlsetup."
+            if ($ef.Name -eq "lucy_hoodie.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_hoodie_d01.xbm") -or $rtRaw -notmatch [regex]::Escape("metal_base.remt"))) {
+                throw "Round-trip lucy_hoodie.mesh missing lucy_hoodie_d01.xbm or metal_base.remt."
             }
-            if ($ef.Name -eq "lucy_trackpants.mesh" -and $rtRaw -notmatch [regex]::Escape("lucy_trackpants_lavender.mlsetup")) {
-                throw "Round-trip lucy_trackpants.mesh missing lucy_trackpants_lavender.mlsetup."
+            if ($ef.Name -eq "lucy_trackpants.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_trackpants_d01.xbm") -or $rtRaw -notmatch [regex]::Escape("metal_base.remt"))) {
+                throw "Round-trip lucy_trackpants.mesh missing lucy_trackpants_d01.xbm or metal_base.remt."
             }
         } elseif ($ef.Extension -eq ".mlsetup") {
             $rtRaw = Get-Content -LiteralPath $rtJsonPath -Raw -Encoding UTF8

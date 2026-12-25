@@ -1352,6 +1352,212 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     return this.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca);
   }
 
+  public const func GetLiveKiwiPuppet() -> ref<NPCPuppet> {
+    return this.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
+  }
+
+  public const func GetLiveLucyPuppet() -> ref<NPCPuppet> {
+    return this.GetLivePuppetForRole(EdgerunnersCastRole.Lucy);
+  }
+
+  public const func GetLiveDavidPuppet() -> ref<NPCPuppet> {
+    return this.GetLivePuppetForRole(EdgerunnersCastRole.David);
+  }
+
+  public const func GetLiveSmasherPuppet() -> ref<NPCPuppet> {
+    return this.GetLivePuppetForRole(EdgerunnersCastRole.Smasher);
+  }
+
+  // CET-safe zero-enum visual inspection readout:
+  // roleIdx: 0=David, 1=Lucy, 2=Kiwi, 3=Rebecca, 4=Smasher
+  public const func GetCastVisualDebugState(roleIdx: Int32) -> String {
+    let npc: ref<NPCPuppet> = null;
+    if roleIdx == 0 {
+      npc = this.GetLivePuppetForRole(EdgerunnersCastRole.David);
+    } else if roleIdx == 1 {
+      npc = this.GetLivePuppetForRole(EdgerunnersCastRole.Lucy);
+    } else if roleIdx == 2 {
+      npc = this.GetLivePuppetForRole(EdgerunnersCastRole.Kiwi);
+    } else if roleIdx == 3 {
+      npc = this.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca);
+    } else if roleIdx == 4 {
+      npc = this.GetLivePuppetForRole(EdgerunnersCastRole.Smasher);
+    }
+    if !IsDefined(npc) {
+      return "live=false app=None";
+    }
+    let appName: String = NameToString(npc.GetCurrentAppearanceName());
+    if roleIdx == 0 {
+      let thrusters: Int32 = 0;
+      let cUL: ref<IComponent> = npc.FindComponentByName(n"cybskel_thruster_ul");
+      let cUR: ref<IComponent> = npc.FindComponentByName(n"cybskel_thruster_ur");
+      let cLL: ref<IComponent> = npc.FindComponentByName(n"cybskel_thruster_ll");
+      let cLR: ref<IComponent> = npc.FindComponentByName(n"cybskel_thruster_lr");
+      if IsDefined(cUL) && cUL.IsEnabled() { thrusters += 1; }
+      if IsDefined(cUR) && cUR.IsEnabled() { thrusters += 1; }
+      if IsDefined(cLL) && cLL.IsEnabled() { thrusters += 1; }
+      if IsDefined(cLR) && cLR.IsEnabled() { thrusters += 1; }
+      return s"live=true app=\(appName) thrusters=\(thrusters)/4";
+    }
+    return s"live=true app=\(appName)";
+  }
+
+  // Dev-only GITL locomotion helper: sends vanilla AIMoveToCommand (Run/Sprint) to a live cast NPC.
+  public func DevCommandCastMove(npc: ref<NPCPuppet>, destX: Float, destY: Float, destZ: Float, sprint: Bool) -> Bool {
+    if !IsDefined(npc) || npc.IsDead() {
+      return false;
+    }
+    let groundZ: Float = this.ProbeGroundZ(destX, destY, destZ);
+    let targetPos: Vector4;
+    targetPos.X = destX;
+    targetPos.Y = destY;
+    targetPos.Z = groundZ;
+    targetPos.W = 1.0;
+
+    let worldPos: WorldPosition;
+    WorldPosition.SetVector4(worldPos, targetPos);
+    let spec: AIPositionSpec;
+    AIPositionSpec.SetWorldPosition(spec, worldPos);
+
+    let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
+    moveCmd.movementTarget = spec;
+    moveCmd.movementType = sprint ? moveMovementType.Sprint : moveMovementType.Run;
+    moveCmd.ignoreNavigation = false;
+    moveCmd.useStart = true;
+    moveCmd.useStop = true;
+    moveCmd.desiredDistanceFromTarget = 1.0;
+    moveCmd.finishWhenDestinationReached = true;
+    moveCmd.ignoreInCombat = true;
+    moveCmd.removeAfterCombat = false;
+    AIComponent.SendCommand(npc, moveCmd);
+    return true;
+  }
+
+  // Dev-only GITL helper: cancels active move commands and pacifies reaction preset before stealth grapple.
+  public func DevCancelCastMove(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) || npc.IsDead() {
+      return;
+    }
+    let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
+    if IsDefined(aiComp) {
+      aiComp.CancelCommandById(0u);
+    }
+    let reactComp: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
+    if IsDefined(reactComp) {
+      reactComp.EdgerunnersForceNoReactionPreset();
+    }
+  }
+
+  private func StripAllGodModesForDev(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let entID: EntityID = npc.GetEntityID();
+    let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(gms) {
+      let invSources: array<CName> = gms.GetGodModeSources(entID, gameGodModeType.Invulnerable);
+      let i: Int32 = 0;
+      while i < ArraySize(invSources) {
+        gms.RemoveGodMode(entID, gameGodModeType.Invulnerable, invSources[i]);
+        i += 1;
+      }
+      let immSources: array<CName> = gms.GetGodModeSources(entID, gameGodModeType.Immortal);
+      let j: Int32 = 0;
+      while j < ArraySize(immSources) {
+        gms.RemoveGodMode(entID, gameGodModeType.Immortal, immSources[j]);
+        j += 1;
+      }
+      gms.RemoveGodMode(entID, gameGodModeType.Invulnerable, n"Default");
+      gms.RemoveGodMode(entID, gameGodModeType.Immortal, n"Default");
+      gms.ClearGodMode(entID, n"Default");
+    }
+  }
+
+  // Dev-only GITL real stealth takedown driver: queues vanilla StartTakedownEvent
+  // (Phase 1: n"GrappleTarget" -> enemy_grapple_workspot / stealth_takedown_target;
+  //  Phase 2: n"Takedown" -> enemy_kill_choice_workspot / enemy_instant_takedown -> real ragdoll).
+  public func DevTriggerStealthTakedown(npc: ref<NPCPuppet>, isLethalFinish: Bool) -> Bool {
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if !IsDefined(npc) || npc.IsDead() || !IsDefined(player) {
+      return false;
+    }
+    if !isLethalFinish {
+      this.StripAllGodModesForDev(npc);
+      npc.SetIsDefeatMechanicActive(false);
+      AISquadHelper.LeaveAllSquads(npc);
+      let reactComp: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
+      if IsDefined(reactComp) {
+        reactComp.EdgerunnersForceNoReactionPreset();
+      }
+      let att: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+      let playerAtt: ref<AttitudeAgent> = player.GetAttitudeAgent();
+      if IsDefined(att) && IsDefined(playerAtt) {
+        att.SetAttitudeGroupUnsavable(n"er2076_dev_takedown");
+        att.SetAttitudeTowards(playerAtt, EAIAttitude.AIA_Hostile);
+      }
+    }
+    let evt: ref<StartTakedownEvent> = new StartTakedownEvent();
+    evt.slideTime = 0.8;
+    evt.target = npc;
+    evt.actionName = isLethalFinish ? n"Takedown" : n"GrappleTarget";
+    player.QueueEvent(evt);
+    return true;
+  }
+
+  // Dev-only GITL ragdoll death trigger: strips GodMode/defeat mechanics and kills puppet cleanly.
+  public func DevKillCastForRagdoll(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) {
+      return false;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    this.StripAllGodModesForDev(npc);
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) {
+      ses.RemoveStatusEffect(npc.GetEntityID(), t"BaseStatusEffect.DefeatedWithRecover");
+      ses.RemoveStatusEffect(npc.GetEntityID(), t"BaseStatusEffect.InvulnerableAfterDefeated");
+    }
+    npc.SetIsDefeatMechanicActive(false);
+    if !npc.IsDead() {
+      npc.Kill(player, false, false);
+    }
+    return true;
+  }
+
+  // CET-safe animation/workspot/takedown/ragdoll inspection readout (works on alive AND dead puppets).
+  public const func GetCastAnimDebugState(npc: ref<NPCPuppet>) -> String {
+    if !IsDefined(npc) {
+      return "valid=false dead=false inWorkspot=false psmTakedown=0 app=None";
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let isDead: Bool = npc.IsDead();
+    let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
+    let inWs: Bool = IsDefined(ws) && ws.IsActorInWorkspot(npc);
+    let psmTakedown: Int32 = 0;
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if IsDefined(player) {
+      let psmBB: ref<IBlackboard> = GameInstance.GetBlackboardSystem(gi).GetLocalInstanced(player.GetEntityID(), GetAllBlackboardDefs().PlayerStateMachine);
+      if IsDefined(psmBB) {
+        psmTakedown = psmBB.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Takedown);
+      }
+    }
+    let appName: String = NameToString(npc.GetCurrentAppearanceName());
+    let cUL: ref<IComponent> = npc.FindComponentByName(n"cybskel_thruster_ul");
+    let cUR: ref<IComponent> = npc.FindComponentByName(n"cybskel_thruster_ur");
+    let cLL: ref<IComponent> = npc.FindComponentByName(n"cybskel_thruster_ll");
+    let cLR: ref<IComponent> = npc.FindComponentByName(n"cybskel_thruster_lr");
+    if IsDefined(cUL) || IsDefined(cUR) || IsDefined(cLL) || IsDefined(cLR) {
+      let thrusters: Int32 = 0;
+      if IsDefined(cUL) && cUL.IsEnabled() { thrusters += 1; }
+      if IsDefined(cUR) && cUR.IsEnabled() { thrusters += 1; }
+      if IsDefined(cLL) && cLL.IsEnabled() { thrusters += 1; }
+      if IsDefined(cLR) && cLR.IsEnabled() { thrusters += 1; }
+      return s"valid=true dead=\(isDead) inWorkspot=\(inWs) psmTakedown=\(psmTakedown) app=\(appName) thrusters=\(thrusters)/4";
+    }
+    return s"valid=true dead=\(isDead) inWorkspot=\(inWs) psmTakedown=\(psmTakedown) app=\(appName)";
+  }
+
   public const func GetLucyAnchorPosition() -> Vector4 {
     return EdgerunnersConfig.LucyApartmentAnchorPosition();
   }

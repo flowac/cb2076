@@ -3267,15 +3267,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public const func ShouldLucyWearNetrunnerSuit() -> Bool {
-    if this.ShouldLucyWearDavidJacket() {
-      return false;
-    }
-    return this.GetFact(EdgerunnersFacts.TriageActive()) >= 1
-      || this.GetFact(EdgerunnersFacts.SmasherAttempted()) >= 1
-      || this.GetFact(EdgerunnersFacts.BadlandsGauntletCleared()) >= 1
-      || this.GetFact(EdgerunnersFacts.PostTestKiwiApologySent()) >= 1
-      || this.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1
-      || this.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) >= 1;
+    // Lucy Netrunner suit is WIP — disabled until the custom mesh/textures are finalized.
+    return false;
   }
 
   public const func ShouldDavidWearFullCyberskeleton() -> Bool {
@@ -3289,14 +3282,9 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public const func ShouldDavidWearExoCyberskeleton() -> Bool {
-    if this.GetFact(EdgerunnersFacts.DavidDead()) >= 1
-      || this.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) >= 1
-      || this.GetFact(EdgerunnersFacts.CrewArrivedMotel()) >= 1
-      || this.ShouldDavidWearFullCyberskeleton() {
-      return false;
-    }
-    return this.GetFact(EdgerunnersFacts.BadlandsGauntletCleared()) >= 1
-      && this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 0;
+    // Cyberskeleton is restricted exclusively to the City Center / Corpo Plaza fight
+    // (via ShouldDavidWearFullCyberskeleton); David wears david_martinez everywhere else.
+    return false;
   }
 
   public const func CanCallPanamOnRooftop() -> Bool {

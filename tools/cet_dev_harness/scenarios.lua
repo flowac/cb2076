@@ -16,10 +16,19 @@ Scenarios.catalog = {
   badlands_extraction_timers      = { destructive = true  },
   s3_timer_bars                   = { destructive = false },
   faraday_trauma_av               = { destructive = true  },
+  corpo_plaza_organic_arrival     = { destructive = true  },
   corpo_plaza_crowd_throttle      = { destructive = true  },
   johnny_pill_vanilla_spotcheck   = { destructive = true  },
   post_ending_playability_spotcheck = { destructive = true },
-  voice_pack_parity               = { destructive = false }
+  voice_pack_parity               = { destructive = false },
+  char_visual_rebecca             = { destructive = true  },
+  char_visual_kiwi                = { destructive = true  },
+  char_visual_lucy                = { destructive = true  },
+  char_visual_david_cybskel       = { destructive = true  },
+  char_anim_rebecca               = { destructive = true  },
+  char_anim_kiwi                  = { destructive = true  },
+  char_anim_lucy                  = { destructive = true  },
+  char_anim_david_cybskel         = { destructive = true  }
 }
 
 function Scenarios.isDestructive(name)
@@ -53,7 +62,7 @@ local function waitTeleportArrivalStep(helpers, getTargetFn, maxDist2D, timeoutS
     name = "wait_teleport_arrival",
     timeout = timeoutSec or 25.0,
     run = function(ctx, elapsed, dt, ticks)
-      if elapsed < 0.5 or ticks < 10 then
+      if elapsed < 0.5 or ticks < 15 then
         return "wait", "tp_grace"
       end
       local player = Game.GetPlayer()
@@ -71,6 +80,17 @@ local function waitTeleportArrivalStep(helpers, getTargetFn, maxDist2D, timeoutS
       if not okSnap then return "abort", "IsGroundSnapActive error: " .. tostring(snapActive) end
       if snapActive then
         return "wait", "ground_snap_active"
+      end
+      local okMenu, inMenu = pcall(function()
+        local bb = Game.GetBlackboardSystem()
+        local defs = GetAllBlackboardDefs()
+        if not bb or not defs or not defs.UI_System then return false end
+        local uiBb = bb:Get(defs.UI_System)
+        if not uiBb then return false end
+        return uiBb:GetBool(defs.UI_System.IsInMenu) == true
+      end)
+      if okMenu and inMenu then
+        return "wait", "loading_screen_active"
       end
       return "done"
     end
@@ -91,26 +111,31 @@ local function waitDelayStep(name, seconds, minTicks)
   }
 end
 
-local function preCleanupScreenshotStep(helpers, scenarioName)
+local function capturePhaseScreenshotStep(helpers, scenarioName, phase)
+  local shotRequested = false
   return {
-    name = "pre_cleanup_screenshot",
-    timeout = 5.0,
+    name = "screenshot_" .. tostring(phase or "pre_cleanup"),
+    timeout = 8.0,
     run = function(ctx, elapsed)
-      if not ctx.data.shotRequested then
-        ctx.data.shotRequested = true
-        helpers.requestScreenshot(ctx.taskId, scenarioName, "pre_cleanup")
-        return "wait", "waiting_screenshot_ack"
+      if not shotRequested then
+        shotRequested = true
+        helpers.requestScreenshot(ctx.taskId, scenarioName, phase)
+        return "wait", "waiting_screenshot_ack_" .. tostring(phase)
       end
-      if helpers.consumeScreenshotAck(ctx.taskId) then
+      if helpers.consumeScreenshotAck(ctx.taskId, phase) then
         return "done"
       end
-      if elapsed >= 4.0 then
-        -- Non-fatal if no runner is listening for pre-cleanup screenshot
+      if elapsed >= 7.0 then
+        -- Non-fatal if no runner is listening for phase screenshot
         return "done"
       end
-      return "wait", "waiting_screenshot_ack"
+      return "wait", "waiting_screenshot_ack_" .. tostring(phase)
     end
   }
+end
+
+local function preCleanupScreenshotStep(helpers, scenarioName)
+  return capturePhaseScreenshotStep(helpers, scenarioName, "pre_cleanup")
 end
 
 function Scenarios.build(name, helpers, params)
@@ -182,33 +207,40 @@ function Scenarios.build(name, helpers, params)
               return true, "phase_main_" .. phaseState
             end
             local objs = {
-              { id = "01_talk_kiwi", pin = "pin_talk_kiwi" },
-              { id = "01b_scav_test", pin = "pin_scav_test" },
-              { id = "02_badlands_honeypot", pin = "pin_badlands_honeypot" },
-              { id = "03_badlands_extract", pin = "pin_badlands_extract" },
-              { id = "03b_save_kiwi", pin = "pin_save_kiwi" },
-              { id = "04_corpo_plaza", pin = "pin_corpo_plaza" },
-              { id = "04b_meet_hanako_embers", pin = "pin_meet_hanako_embers" },
-              { id = "04c_arasaka_distraction", pin = "pin_arasaka_distraction" }
+              { id = "01_talk_kiwi",            pin = "pin_talk_kiwi",           x = -1479.00, y = 1048.00,  z = 23.66 },
+              { id = "01b_scav_test",           pin = "pin_scav_test",           x = -1542.10, y = 993.00,   z = 23.80 },
+              { id = "02_badlands_honeypot",    pin = "pin_badlands_honeypot",   x = 1628.26,  y = -775.43,  z = 49.98 },
+              { id = "03_badlands_extract",     pin = "pin_badlands_extract",    x = 1661.30,  y = -788.40,  z = 49.82 },
+              { id = "03b_save_kiwi",           pin = "pin_save_kiwi",           x = 1480.91,  y = -1392.51, z = 51.21 },
+              { id = "04_corpo_plaza",          pin = "pin_corpo_plaza",         x = -1564.00, y = 280.40,   z = 9.80  },
+              { id = "04b_meet_hanako_embers",  pin = "pin_meet_hanako_embers",  x = -1790.16, y = -481.79,  z = 12.23 },
+              { id = "04c_arasaka_distraction", pin = "pin_arasaka_distraction", x = -1445.65, y = 105.50,   z = 15.35 },
+              { id = "04d_finish_faraday",      pin = "pin_finish_faraday",      x = -1543.00, y = 249.00,   z = 10.20 }
             }
             local okActWp, hasActWp = pcall(function() return e:HasActWaypointMappinNow() end)
             local actWpStr = okActWp and tostring(hasActWp) or "err"
+            local activeCount = 0
+            local allOk = true
+            local details = {}
             for _, o in ipairs(objs) do
               local objPath = "quests/side_quest/edgerunners_2076/phase_main/" .. o.id
               local ent = jm:GetEntryByString(objPath, "gameJournalQuestObjective")
               if ent and string.find(tostring(jm:GetEntryState(ent)), "Active", 1, true) then
+                activeCount = activeCount + 1
                 local hash = jm:GetEntryHash(ent)
                 local okPos, hasPos, positions = pcall(function()
                   return ms:GetQuestMappinPositionsByObjective(hash)
                 end)
                 local cnt = (okPos and hasPos and type(positions) == "table") and #positions or 0
                 local px, py, pz = 0, 0, 0
+                local hasCooked = false
                 if cnt > 0 and positions[1] then
                   px = positions[1].x or 0
                   py = positions[1].y or 0
                   pz = positions[1].z or 0
+                  hasCooked = true
                 end
-                local pinEnt = jm:GetEntryByString(objPath .. "/" .. o.pin, "gameJournalQuestMapPin")
+                local pinEnt = jm:GetEntryByString(objPath .. "/" .. o.pin, "gameJournalQuestMultiMapPin")
                 local pinHash = pinEnt and jm:GetEntryHash(pinEnt) or 0
                 local okPinPos, hasPinPos, pinVec = false, false, nil
                 if pinEnt then
@@ -216,12 +248,12 @@ function Scenarios.build(name, helpers, params)
                     return ms:GetQuestMappinPosition(pinHash)
                   end)
                 end
-                if cnt == 0 and okPinPos and hasPinPos and pinVec then
+                if (not hasCooked) and okPinPos and hasPinPos and pinVec then
                   px = pinVec.x or 0
                   py = pinVec.y or 0
                   pz = pinVec.z or 0
+                  hasCooked = true
                 end
-                local pinPosStr = okPinPos and tostring(hasPinPos) or "err"
                 local lx, ly, lz = 0, 0, 0
                 local hasLivePin = false
                 local livePinActive = false
@@ -237,13 +269,24 @@ function Scenarios.build(name, helpers, params)
                   local okLa, la = pcall(function() return liveObj:IsActive() end)
                   if okLa and la == true then livePinActive = true end
                 end
+                local cookedNonZero = hasCooked and (math.abs(px) > 50.0 or math.abs(py) > 50.0)
+                local cookedDist = hasCooked and math.sqrt((px - o.x) * (px - o.x) + (py - o.y) * (py - o.y)) or 99999.0
                 local liveNonZero = hasLivePin and (math.abs(lx) > 50.0 or math.abs(ly) > 50.0)
-                local bogusZeroActive = hasLivePin and livePinActive and (math.abs(lx) <= 50.0 and math.abs(ly) <= 50.0)
-                local resolved = liveNonZero or ((not bogusZeroActive) and okActWp and hasActWp == true)
-                return resolved, string.format("obj=%s hash=%s positions=%d pinHash=%s pinPos=%s cookedPos=(%.1f,%.1f,%.1f) livePinPos=(%.1f,%.1f,%.1f) liveActive=%s actWaypoint=%s", o.id, tostring(hash), cnt, tostring(pinHash), pinPosStr, px, py, pz, lx, ly, lz, tostring(livePinActive), actWpStr)
+                local liveDist = hasLivePin and math.sqrt((lx - o.x) * (lx - o.x) + (ly - o.y) * (ly - o.y)) or 99999.0
+                local liveOk = (not livePinActive) or (liveNonZero and liveDist <= 10.0)
+                local objOk = cookedNonZero and cookedDist <= 10.0 and liveOk
+                if not objOk then
+                  allOk = false
+                end
+                table.insert(details, string.format(
+                  "%s[ok=%s cd=%.1fm ld=%.1fm live=(%.1f,%.1f) cooked=(%.1f,%.1f) act=%s]",
+                  o.id, tostring(objOk), cookedDist, liveDist, lx, ly, px, py, tostring(livePinActive)))
               end
             end
-            return true, "phase_main_active_no_routed_obj_yet actWaypoint=" .. actWpStr
+            if activeCount == 0 then
+              return true, "phase_main_active_no_routed_obj_yet actWaypoint=" .. actWpStr
+            end
+            return allOk, string.format("active=%d actWaypoint=%s %s", activeCount, actWpStr, table.concat(details, "; "))
           end)
           if not okGps then
             addCheck(ctx, "native_journal_gps_pin", false, "pcall error: " .. tostring(gpsPassed))
@@ -1639,6 +1682,923 @@ function Scenarios.build(name, helpers, params)
             pcall(function() fb:StopActiveVoiceLine() end)
             pcall(function() fb:ClearSubtitle() end)
           end
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- Shared helper for single-character outdoor sunlit visual spot checks (Rebecca, Kiwi, Lucy)
+  local function framePlayerFacingNpc(npc, dist)
+    local player = Game.GetPlayer()
+    local tp = Game.GetTeleportationFacility()
+    if not player or not tp or not npc then return false end
+    local nPos = npc:GetWorldPosition()
+    local nFwd = npc:GetWorldForward()
+    local fx = nFwd.x
+    local fy = nFwd.y
+    local flen = math.sqrt(fx * fx + fy * fy)
+    if flen < 0.001 then
+      fx, fy = 0.0, 1.0
+    else
+      fx, fy = fx / flen, fy / flen
+    end
+    local camX = nPos.x + fx * dist
+    local camY = nPos.y + fy * dist
+    local dx = nPos.x - camX
+    local dy = nPos.y - camY
+    local atan2 = math.atan2 or math.atan
+    local yawDeg = math.deg(atan2(-dx, dy))
+    tp:Teleport(player, Vector4.new(camX, camY, nPos.z, 1.0), EulerAngles.new(0.0, 0.0, yawDeg))
+    pcall(function()
+      local cam = player:GetFPPCameraComponent()
+      if cam then
+        cam:SetLocalOrientation(Quaternion.new(0.0, 0.0, 0.0, 1.0))
+      end
+    end)
+    return true
+  end
+
+  local function framePlayerLookingDownAtNpc(npc, dist, pitchDeg)
+    local player = Game.GetPlayer()
+    local tp = Game.GetTeleportationFacility()
+    if not player or not tp or not npc then return false end
+    local nPos = npc:GetWorldPosition()
+    local pPos = player:GetWorldPosition()
+    local vx = pPos.x - nPos.x
+    local vy = pPos.y - nPos.y
+    local vlen = math.sqrt(vx * vx + vy * vy)
+    if vlen < 0.05 then
+      vx, vy = 0.0, 1.0
+    else
+      vx, vy = vx / vlen, vy / vlen
+    end
+    local camX = nPos.x + vx * dist
+    local camY = nPos.y + vy * dist
+    local dx = nPos.x - camX
+    local dy = nPos.y - camY
+    local atan2 = math.atan2 or math.atan
+    local yawDeg = math.deg(atan2(-dx, dy))
+    tp:Teleport(player, Vector4.new(camX, camY, nPos.z, 1.0), EulerAngles.new(0.0, 0.0, yawDeg))
+    pcall(function()
+      local cam = player:GetFPPCameraComponent()
+      if cam then
+        local q = EulerAngles.new(0.0, pitchDeg or -26.0, 0.0):ToQuat()
+        cam:SetLocalOrientation(q)
+      end
+    end)
+    return true
+  end
+
+  local function framePlayerBehindNpc(npc, dist)
+    local player = Game.GetPlayer()
+    local tp = Game.GetTeleportationFacility()
+    if not player or not tp or not npc then return false end
+    local nPos = npc:GetWorldPosition()
+    local nFwd = npc:GetWorldForward()
+    local fx = nFwd.x
+    local fy = nFwd.y
+    local flen = math.sqrt(fx * fx + fy * fy)
+    if flen < 0.001 then
+      fx, fy = 0.0, 1.0
+    else
+      fx, fy = fx / flen, fy / flen
+    end
+    local behindX = nPos.x - fx * dist
+    local behindY = nPos.y - fy * dist
+    local atan2 = math.atan2 or math.atan
+    local yawDeg = math.deg(atan2(-fx, fy))
+    tp:Teleport(player, Vector4.new(behindX, behindY, nPos.z, 1.0), EulerAngles.new(0.0, 0.0, yawDeg))
+    pcall(function()
+      local cam = player:GetFPPCameraComponent()
+      if cam then
+        cam:SetLocalOrientation(Quaternion.new(0.0, 0.0, 0.0, 1.0))
+      end
+    end)
+    return true
+  end
+
+  local function buildCastVisualScenario(scenarioName, roleIdx, expectedApp, spawnMethodName, puppetGetterName, frameDist, extraCheckFn)
+    -- Open sunlit Sunset Motel courtyard (flat ground, clean backdrop, zero indoor ceiling clutter)
+    local stageX, stageY, stageZ = 1628.26, -775.43, 49.98
+    return {
+      {
+        name = "prepare_sunlit_stage",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not c or not player or not tp then
+            return "abort", "EncounterSystem/CastSystem/Player/TeleportationFacility unavailable"
+          end
+          pcall(function() e:CleanupAllEncounters() end)
+          pcall(function() c:DespawnAllCast() end)
+          pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(13, 0, 0) end)
+          if extraCheckFn then
+            extraCheckFn(ctx)
+          end
+          tp:Teleport(player, Vector4.new(stageX, stageY, stageZ, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return stageX, stageY end, 25.0, 25.0),
+      waitDelayStep("settle_sunlit_stream", 1.5, 15),
+      {
+        name = "spawn_visual_target",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          if not c then return "abort", "CastSystem unavailable" end
+          local okSp, spErr = pcall(function() c[spawnMethodName](c) end)
+          if not okSp then return "abort", spawnMethodName .. " error: " .. tostring(spErr) end
+          return "done"
+        end
+      },
+      {
+        name = "wait_visual_target_appearance",
+        timeout = 15.0,
+        run = function(ctx, elapsed)
+          local c = helpers.getCastSystem()
+          if not c then return "abort", "CastSystem unavailable" end
+          local okDbg, dbg = pcall(function() return c:GetCastVisualDebugState(roleIdx) end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          ctx.data.lastDbg = dbgStr
+          if okDbg and elapsed >= 1.5
+            and hasAnchoredToken(dbgStr, "live=true")
+            and hasAnchoredToken(dbgStr, "app=" .. expectedApp) then
+            addCheck(ctx, scenarioName .. "_appearance", true, dbgStr)
+            return "done"
+          end
+          if elapsed >= 14.0 then
+            addCheck(ctx, scenarioName .. "_appearance", false, dbgStr)
+            return "done"
+          end
+          return "wait", dbgStr
+        end
+      },
+      {
+        name = "frame_visual_target",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          if not c then return "abort", "CastSystem unavailable" end
+          local okNpc, npc = pcall(function() return c[puppetGetterName](c) end)
+          if okNpc and npc then
+            framePlayerFacingNpc(npc, frameDist)
+          end
+          return "done"
+        end
+      },
+      waitDelayStep("settle_visual_frame", 1.2, 12),
+      preCleanupScreenshotStep(helpers, scenarioName),
+      {
+        name = "cleanup_visual_target",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          if c then pcall(function() c:DespawnAllCast() end) end
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- 16. char_visual_rebecca (destructive: sunlit outdoor visual check on S1)
+  if name == "char_visual_rebecca" then
+    return buildCastVisualScenario("char_visual_rebecca", 3, "rebecca_edgerunner", "SpawnRebecca", "GetLiveRebeccaPuppet", 1.95, nil)
+  end
+
+  -- 17. char_visual_kiwi (destructive: sunlit outdoor visual check on S1)
+  if name == "char_visual_kiwi" then
+    return buildCastVisualScenario("char_visual_kiwi", 2, "kiwi_edgerunner", "SpawnKiwi", "GetLiveKiwiPuppet", 2.05, nil)
+  end
+
+  -- 18. char_visual_lucy (destructive: sunlit outdoor visual check on S1 + Netrunner gate assertion)
+  if name == "char_visual_lucy" then
+    return buildCastVisualScenario("char_visual_lucy", 1, "lucy_edgerunner", "SpawnLucy", "GetLiveLucyPuppet", 2.15, function(ctx)
+      local st = helpers.getStateSystem()
+      if not st then
+        addCheck(ctx, "lucy_netrunner_disabled", false, "StateSystem unavailable")
+        return
+      end
+      local okNr, nrVal = pcall(function() return st:ShouldLucyWearNetrunnerSuit() end)
+      addCheck(ctx, "lucy_netrunner_disabled", okNr and nrVal == false, "ShouldLucyWearNetrunnerSuit=" .. tostring(nrVal))
+    end)
+  end
+
+  -- 19. char_visual_david_cybskel (destructive: pre-fight gate + Corpo Plaza Cyberskeleton v7 visual check on S3)
+  if name == "char_visual_david_cybskel" then
+    return {
+      {
+        name = "check_david_pre_fight_gating",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          local st = helpers.getStateSystem()
+          if not e or not c or not st then
+            return "abort", "EncounterSystem/CastSystem/StateSystem unavailable"
+          end
+          pcall(function() e:CleanupAllEncounters() end)
+          pcall(function() c:DespawnAllCast() end)
+          pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(13, 0, 0) end)
+
+          local okExo, exoVal = pcall(function() return st:ShouldDavidWearExoCyberskeleton() end)
+          local okFull, fullVal = pcall(function() return st:ShouldDavidWearFullCyberskeleton() end)
+          addCheck(ctx, "david_cybskel_disabled_outside_corpo_plaza",
+            okExo and exoVal == false and okFull and fullVal == false,
+            string.format("exo=%s full=%s", tostring(exoVal), tostring(fullVal)))
+
+          c:SpawnDavid()
+          return "done"
+        end
+      },
+      {
+        name = "wait_pre_fight_david_martinez",
+        timeout = 15.0,
+        run = function(ctx, elapsed)
+          local c = helpers.getCastSystem()
+          if not c then return "abort", "CastSystem unavailable" end
+          local okDbg, dbg = pcall(function() return c:GetCastVisualDebugState(0) end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          if okDbg and elapsed >= 1.5
+            and hasAnchoredToken(dbgStr, "live=true")
+            and hasAnchoredToken(dbgStr, "app=david_martinez") then
+            addCheck(ctx, "david_pre_fight_wears_martinez_jacket", true, dbgStr)
+            pcall(function() c:DespawnAllCast() end)
+            return "done"
+          end
+          if elapsed >= 14.0 then
+            addCheck(ctx, "david_pre_fight_wears_martinez_jacket", false, dbgStr)
+            pcall(function() c:DespawnAllCast() end)
+            return "done"
+          end
+          return "wait", dbgStr
+        end
+      },
+      {
+        name = "teleport_corpo_plaza_for_cybskel",
+        run = function(ctx)
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not player or not tp then return "abort", "Player/TeleportationFacility unavailable" end
+          setFact("edgerunners_badlands_gauntlet_cleared", 1)
+          setFact("edgerunners_corpo_plaza_resolved", 0)
+          setFact("edgerunners_smasher_defeated", 0)
+          setFact("edgerunners_david_dead", 0)
+          pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(13, 0, 0) end)
+          tp:Teleport(player, Vector4.new(-1564.0, 280.4, 10.0, 1.0), EulerAngles.new(0.0, 0.0, -145.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1564.0, 280.4 end, 25.0, 25.0),
+      waitDelayStep("settle_corpo_plaza_cybskel_stream", 2.0, 20),
+      {
+        name = "launch_corpo_plaza_cybskel",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          e:StartCorpoPlazaEncounter()
+          return "done"
+        end
+      },
+      {
+        name = "wait_david_cybskel_full_and_frame",
+        timeout = 20.0,
+        run = function(ctx, elapsed)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          local st = helpers.getStateSystem()
+          if not e or not c or not st then return "abort", "Missing systems" end
+          local okAct, active = pcall(function() return e:IsCorpoPlazaActive() end)
+          local okDbg, dbg = pcall(function() return c:GetCastVisualDebugState(0) end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+
+          if okAct and active == true and okDbg
+            and hasAnchoredToken(dbgStr, "live=true")
+            and hasAnchoredToken(dbgStr, "app=david_cyberskeleton_full")
+            and hasAnchoredToken(dbgStr, "thrusters=4/4") then
+            local okFull, fullVal = pcall(function() return st:ShouldDavidWearFullCyberskeleton() end)
+            addCheck(ctx, "david_corpo_plaza_cybskel_full_active",
+              okFull and fullVal == true,
+              string.format("active=%s full=%s %s", tostring(active), tostring(fullVal), dbgStr))
+
+            -- Keep Smasher alive (so m_corpoPlazaActive stays true) but move him 55m away & pacify him for an unobstructed David close-up
+            local okSm, smasher = pcall(function() return c:GetLiveSmasherPuppet() end)
+            if okSm and smasher then
+              pcall(function()
+                local sp = smasher:GetWorldPosition()
+                Game.GetTeleportationFacility():Teleport(smasher, Vector4.new(sp.x + 55.0, sp.y + 55.0, sp.z, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
+                local ses = Game.GetStatusEffectSystem()
+                if ses then
+                  ses:ApplyStatusEffect(smasher:GetEntityID(), TweakDBID.new("GameplayRestriction.NoCombat"))
+                  ses:ApplyStatusEffect(smasher:GetEntityID(), TweakDBID.new("GameplayRestriction.NoMovement"))
+                end
+              end)
+            end
+
+            local okDav, david = pcall(function() return c:GetLiveDavidPuppet() end)
+            if okDav and david then
+              framePlayerFacingNpc(david, 3.8)
+            end
+            return "done"
+          end
+          if elapsed >= 19.0 then
+            addCheck(ctx, "david_corpo_plaza_cybskel_full_active", false, string.format("active=%s %s", tostring(active), dbgStr))
+            return "done"
+          end
+          return "wait", string.format("active=%s %s", tostring(active), dbgStr)
+        end
+      },
+      waitDelayStep("settle_david_cybskel_frame", 0.9, 9),
+      preCleanupScreenshotStep(helpers, "char_visual_david_cybskel"),
+      {
+        name = "cleanup_corpo_plaza_cybskel",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          if e then pcall(function() e:CleanupAllEncounters() end) end
+          if c then pcall(function() c:DespawnAllCast() end) end
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- Shared helper for Move -> Real Stealth Takedown -> Ragdoll scenarios (Rebecca, Kiwi, Lucy)
+  local function buildCastAnimScenario(scenarioName, roleIdx, expectedApp, spawnMethodName, puppetGetterName)
+    local stageX, stageY, stageZ = 1628.26, -775.43, 49.98
+    return {
+      {
+        name = "prepare_anim_sunlit_stage",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not c or not player or not tp then
+            return "abort", "EncounterSystem/CastSystem/Player/TeleportationFacility unavailable"
+          end
+          pcall(function() e:CleanupAllEncounters() end)
+          pcall(function() c:DespawnAllCast() end)
+          pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(13, 0, 0) end)
+          tp:Teleport(player, Vector4.new(stageX, stageY, stageZ, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return stageX, stageY end, 25.0, 25.0),
+      waitDelayStep("settle_anim_stream", 1.5, 15),
+      {
+        name = "spawn_anim_target",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          if not c then return "abort", "CastSystem unavailable" end
+          local okSp, spErr = pcall(function() c[spawnMethodName](c) end)
+          if not okSp then return "abort", spawnMethodName .. " error: " .. tostring(spErr) end
+          return "done"
+        end
+      },
+      {
+        name = "wait_anim_target_ready",
+        timeout = 15.0,
+        run = function(ctx, elapsed)
+          local c = helpers.getCastSystem()
+          if not c then return "abort", "CastSystem unavailable" end
+          local okDbg, dbg = pcall(function() return c:GetCastVisualDebugState(roleIdx) end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          if okDbg and elapsed >= 1.5
+            and hasAnchoredToken(dbgStr, "live=true")
+            and hasAnchoredToken(dbgStr, "app=" .. expectedApp) then
+            local okNpc, npc = pcall(function() return c[puppetGetterName](c) end)
+            if okNpc and npc then
+              ctx.data.targetNpc = npc
+              local p = npc:GetWorldPosition()
+              ctx.data.moveStartX = p.x
+              ctx.data.moveStartY = p.y
+              ctx.data.moveStartZ = p.z
+              addCheck(ctx, scenarioName .. "_spawn_app", true, dbgStr)
+              return "done"
+            end
+          end
+          if elapsed >= 14.0 then
+            addCheck(ctx, scenarioName .. "_spawn_app", false, dbgStr)
+            return "abort", "Target failed to spawn with expected appearance: " .. dbgStr
+          end
+          return "wait", dbgStr
+        end
+      },
+      {
+        name = "command_target_move",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          local npc = ctx.data.targetNpc
+          if not c or not npc then return "abort", "Missing CastSystem/targetNpc" end
+          local destX = ctx.data.moveStartX + 9.0
+          local destY = ctx.data.moveStartY + 4.0
+          local destZ = ctx.data.moveStartZ
+          local okCmd, sent = pcall(function() return c:DevCommandCastMove(npc, destX, destY, destZ, false) end)
+          if not okCmd or not sent then
+            addCheck(ctx, scenarioName .. "_move_command", false, "DevCommandCastMove=" .. tostring(sent))
+            return "abort", "DevCommandCastMove failed"
+          end
+          return "done"
+        end
+      },
+      {
+        name = "wait_mid_stride_and_frame",
+        timeout = 6.0,
+        run = function(ctx, elapsed)
+          local npc = ctx.data.targetNpc
+          if not npc then return "abort", "Missing targetNpc" end
+          local p = npc:GetWorldPosition()
+          local dx = p.x - ctx.data.moveStartX
+          local dy = p.y - ctx.data.moveStartY
+          local dist = math.sqrt(dx * dx + dy * dy)
+          ctx.data.lastMoveDist = dist
+          if (elapsed >= 1.1 and dist >= 2.0) or elapsed >= 4.5 then
+            addCheck(ctx, scenarioName .. "_moved_locomotion", dist >= 2.0, string.format("distMoved=%.2fm elapsed=%.2fs", dist, elapsed))
+            framePlayerFacingNpc(npc, 2.5)
+            return "done"
+          end
+          return "wait", string.format("moving dist=%.2fm", dist)
+        end
+      },
+      waitDelayStep("settle_move_frame", 0.35, 4),
+      capturePhaseScreenshotStep(helpers, scenarioName, "move"),
+      {
+        name = "position_behind_and_calm_for_takedown",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          local npc = ctx.data.targetNpc
+          if not c or not npc then return "abort", "Missing CastSystem/targetNpc" end
+          pcall(function() c:DevCancelCastMove(npc) end)
+          framePlayerBehindNpc(npc, 1.05)
+          return "done"
+        end
+      },
+      waitDelayStep("settle_behind_target", 0.45, 5),
+      {
+        name = "trigger_stealth_grapple",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          local npc = ctx.data.targetNpc
+          if not c or not npc then return "abort", "Missing CastSystem/targetNpc" end
+          framePlayerBehindNpc(npc, 1.05)
+          local okT, started = pcall(function() return c:DevTriggerStealthTakedown(npc, false) end)
+          if not okT or not started then
+            addCheck(ctx, scenarioName .. "_grapple_engaged", false, "DevTriggerStealthTakedown(grapple)=" .. tostring(started))
+            return "abort", "DevTriggerStealthTakedown(grapple) failed"
+          end
+          return "done"
+        end
+      },
+      {
+        name = "wait_grapple_workspot_active",
+        timeout = 7.0,
+        run = function(ctx, elapsed)
+          local c = helpers.getCastSystem()
+          local npc = ctx.data.targetNpc
+          if not c or not npc then return "abort", "Missing CastSystem/targetNpc" end
+          local okSt, dbg = pcall(function() return c:GetCastAnimDebugState(npc) end)
+          local dbgStr = okSt and tostring(dbg) or ("err:" .. tostring(dbg))
+          if okSt
+            and hasAnchoredToken(dbgStr, "inWorkspot=true")
+            and hasAnchoredToken(dbgStr, "psmTakedown=2") then
+            addCheck(ctx, scenarioName .. "_grapple_engaged", true, dbgStr)
+            return "done"
+          end
+          if elapsed >= 6.0 then
+            addCheck(ctx, scenarioName .. "_grapple_engaged", false, dbgStr)
+            return "abort", "Stealth grapple did not engage workspot/PSM: " .. dbgStr
+          end
+          return "wait", dbgStr
+        end
+      },
+      waitDelayStep("settle_grapple_frame", 0.35, 4),
+      capturePhaseScreenshotStep(helpers, scenarioName, "takedown"),
+      {
+        name = "trigger_lethal_takedown_finish",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          local npc = ctx.data.targetNpc
+          if not c or not npc then return "abort", "Missing CastSystem/targetNpc" end
+          local okF, finished = pcall(function() return c:DevTriggerStealthTakedown(npc, true) end)
+          if not okF or not finished then
+            addCheck(ctx, scenarioName .. "_takedown_lethal_kill", false, "DevTriggerStealthTakedown(kill)=" .. tostring(finished))
+            return "abort", "DevTriggerStealthTakedown(kill) failed"
+          end
+          return "done"
+        end
+      },
+      {
+        name = "wait_takedown_kill_and_exit",
+        timeout = 10.0,
+        run = function(ctx, elapsed)
+          local c = helpers.getCastSystem()
+          local npc = ctx.data.targetNpc
+          if not c or not npc then return "abort", "Missing CastSystem/targetNpc" end
+          local okSt, dbg = pcall(function() return c:GetCastAnimDebugState(npc) end)
+          local dbgStr = okSt and tostring(dbg) or ("err:" .. tostring(dbg))
+          if okSt
+            and hasAnchoredToken(dbgStr, "dead=true")
+            and hasAnchoredToken(dbgStr, "psmTakedown=0") then
+            addCheck(ctx, scenarioName .. "_takedown_lethal_kill", true, dbgStr)
+            return "done"
+          end
+          if elapsed >= 9.0 then
+            addCheck(ctx, scenarioName .. "_takedown_lethal_kill", false, dbgStr)
+            return "abort", "Lethal takedown did not complete kill: " .. dbgStr
+          end
+          return "wait", dbgStr
+        end
+      },
+      waitDelayStep("settle_post_takedown_ragdoll", 1.5, 15),
+      {
+        name = "frame_ground_ragdoll",
+        run = function(ctx)
+          local npc = ctx.data.targetNpc
+          if npc then
+            framePlayerLookingDownAtNpc(npc, 2.1, -26.0)
+          end
+          return "done"
+        end
+      },
+      waitDelayStep("settle_ragdoll_camera", 0.7, 7),
+      capturePhaseScreenshotStep(helpers, scenarioName, "ragdoll"),
+      {
+        name = "cleanup_anim_target",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          if c then pcall(function() c:DespawnAllCast() end) end
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- 20. char_anim_rebecca (destructive: Move -> Real Stealth Takedown -> Ground Ragdoll on S1)
+  if name == "char_anim_rebecca" then
+    return buildCastAnimScenario("char_anim_rebecca", 3, "rebecca_edgerunner", "SpawnRebecca", "GetLiveRebeccaPuppet")
+  end
+
+  -- 21. char_anim_kiwi (destructive: Move -> Real Stealth Takedown -> Ground Ragdoll on S1)
+  if name == "char_anim_kiwi" then
+    return buildCastAnimScenario("char_anim_kiwi", 2, "kiwi_edgerunner", "SpawnKiwi", "GetLiveKiwiPuppet")
+  end
+
+  -- 22. char_anim_lucy (destructive: Move -> Real Stealth Takedown -> Ground Ragdoll on S1)
+  if name == "char_anim_lucy" then
+    return buildCastAnimScenario("char_anim_lucy", 1, "lucy_edgerunner", "SpawnLucy", "GetLiveLucyPuppet")
+  end
+
+  -- 23. char_anim_david_cybskel (destructive: Corpo Plaza combat move + thruster-strip -> Cyberskeleton ragdoll on S3)
+  if name == "char_anim_david_cybskel" then
+    return {
+      {
+        name = "prepare_corpo_plaza_anim",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not c or not player or not tp then
+            return "abort", "EncounterSystem/CastSystem/Player/TeleportationFacility unavailable"
+          end
+          pcall(function() e:CleanupAllEncounters() end)
+          pcall(function() c:DespawnAllCast() end)
+          setFact("edgerunners_badlands_gauntlet_cleared", 1)
+          setFact("edgerunners_corpo_plaza_resolved", 0)
+          setFact("edgerunners_smasher_defeated", 0)
+          setFact("edgerunners_david_dead", 0)
+          pcall(function() Game.GetTimeSystem():SetGameTimeByHMS(13, 0, 0) end)
+          tp:Teleport(player, Vector4.new(-1564.0, 280.4, 10.0, 1.0), EulerAngles.new(0.0, 0.0, -145.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1564.0, 280.4 end, 25.0, 25.0),
+      waitDelayStep("settle_corpo_plaza_anim_stream", 2.0, 20),
+      {
+        name = "launch_corpo_plaza_anim",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          e:StartCorpoPlazaEncounter()
+          return "done"
+        end
+      },
+      {
+        name = "wait_david_cybskel_initial_4_thrusters",
+        timeout = 20.0,
+        run = function(ctx, elapsed)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          if not e or not c then return "abort", "Missing systems" end
+          local okAct, active = pcall(function() return e:IsCorpoPlazaActive() end)
+          local okDbg, dbg = pcall(function() return c:GetCastVisualDebugState(0) end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          if okAct and active == true and okDbg
+            and hasAnchoredToken(dbgStr, "live=true")
+            and hasAnchoredToken(dbgStr, "app=david_cyberskeleton_full")
+            and hasAnchoredToken(dbgStr, "thrusters=4/4") then
+            local okDav, david = pcall(function() return c:GetLiveDavidPuppet() end)
+            if okDav and david then
+              ctx.data.davidNpc = david
+              local p = david:GetWorldPosition()
+              ctx.data.davidStartX = p.x
+              ctx.data.davidStartY = p.y
+              ctx.data.davidStartZ = p.z
+              addCheck(ctx, "david_cybskel_initial_4_thrusters", true, dbgStr)
+              pcall(function() c:DevCommandCastMove(david, p.x + 8.0, p.y - 6.0, p.z, false) end)
+              return "done"
+            end
+          end
+          if elapsed >= 19.0 then
+            addCheck(ctx, "david_cybskel_initial_4_thrusters", false, string.format("active=%s %s", tostring(active), dbgStr))
+            return "abort", "David Cyberskeleton failed to start with 4/4 thrusters"
+          end
+          return "wait", string.format("active=%s %s", tostring(active), dbgStr)
+        end
+      },
+      {
+        name = "wait_david_move_and_thruster_strip",
+        timeout = 12.0,
+        run = function(ctx, elapsed)
+          local c = helpers.getCastSystem()
+          local david = ctx.data.davidNpc
+          if not c or not david then return "abort", "Missing CastSystem/davidNpc" end
+          local okSt, dbg = pcall(function() return c:GetCastAnimDebugState(david) end)
+          local dbgStr = okSt and tostring(dbg) or ("err:" .. tostring(dbg))
+          local thrCount = tonumber(string.match(dbgStr, "thrusters=(%d+)/4")) or 4
+          local p = david:GetWorldPosition()
+          local dx = p.x - ctx.data.davidStartX
+          local dy = p.y - ctx.data.davidStartY
+          local dist = math.sqrt(dx * dx + dy * dy)
+          if elapsed >= 2.5 and dist < 1.5 and not ctx.data.nudgedMove then
+            ctx.data.nudgedMove = true
+            pcall(function() c:DevCommandCastMove(david, p.x + 8.0, p.y + 5.0, p.z, false) end)
+          end
+          if (thrCount < 4 and dist >= 1.5) or elapsed >= 10.0 then
+            addCheck(ctx, "david_cybskel_move_and_thruster_strip",
+              thrCount < 4 and dist >= 1.0,
+              string.format("thrusters=%d/4 distMoved=%.2fm %s", thrCount, dist, dbgStr))
+            framePlayerFacingNpc(david, 3.8)
+            return "done"
+          end
+          return "wait", string.format("thrusters=%d/4 dist=%.2fm", thrCount, dist)
+        end
+      },
+      waitDelayStep("settle_david_move_frame", 0.4, 4),
+      capturePhaseScreenshotStep(helpers, "char_anim_david_cybskel", "move"),
+      {
+        name = "relocate_smasher_and_kill_david_for_ragdoll",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          local david = ctx.data.davidNpc
+          if not c or not david then return "abort", "Missing CastSystem/davidNpc" end
+          local okSm, smasher = pcall(function() return c:GetLiveSmasherPuppet() end)
+          if okSm and smasher then
+            pcall(function()
+              local sp = smasher:GetWorldPosition()
+              Game.GetTeleportationFacility():Teleport(smasher, Vector4.new(sp.x + 55.0, sp.y + 55.0, sp.z, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
+              local ses = Game.GetStatusEffectSystem()
+              if ses then
+                ses:ApplyStatusEffect(smasher:GetEntityID(), TweakDBID.new("GameplayRestriction.NoCombat"))
+                ses:ApplyStatusEffect(smasher:GetEntityID(), TweakDBID.new("GameplayRestriction.NoMovement"))
+              end
+            end)
+          end
+          local okK, killed = pcall(function() return c:DevKillCastForRagdoll(david) end)
+          if not okK or not killed then
+            addCheck(ctx, "david_cybskel_ragdoll_death", false, "DevKillCastForRagdoll=" .. tostring(killed))
+            return "abort", "DevKillCastForRagdoll failed"
+          end
+          return "done"
+        end
+      },
+      {
+        name = "wait_david_dead",
+        timeout = 6.0,
+        run = function(ctx, elapsed)
+          local c = helpers.getCastSystem()
+          local david = ctx.data.davidNpc
+          if not c or not david then return "abort", "Missing CastSystem/davidNpc" end
+          local okSt, dbg = pcall(function() return c:GetCastAnimDebugState(david) end)
+          local dbgStr = okSt and tostring(dbg) or ("err:" .. tostring(dbg))
+          if okSt and hasAnchoredToken(dbgStr, "dead=true") then
+            addCheck(ctx, "david_cybskel_ragdoll_death", true, dbgStr)
+            return "done"
+          end
+          if elapsed >= 5.0 then
+            addCheck(ctx, "david_cybskel_ragdoll_death", false, dbgStr)
+            return "abort", "David did not enter dead state: " .. dbgStr
+          end
+          return "wait", dbgStr
+        end
+      },
+      waitDelayStep("settle_david_ragdoll", 1.6, 16),
+      {
+        name = "frame_david_ragdoll",
+        run = function(ctx)
+          local david = ctx.data.davidNpc
+          if david then
+            framePlayerLookingDownAtNpc(david, 3.2, -26.0)
+          end
+          return "done"
+        end
+      },
+      waitDelayStep("settle_david_ragdoll_camera", 0.7, 7),
+      capturePhaseScreenshotStep(helpers, "char_anim_david_cybskel", "ragdoll"),
+      {
+        name = "cleanup_corpo_plaza_anim",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          if e then pcall(function() e:CleanupAllEncounters() end) end
+          if c then pcall(function() c:DespawnAllCast() end) end
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- 16. corpo_plaza_organic_arrival (destructive: verifies all 5 S3 pin cookedPos <= 5m, Save David <-> Finish Faraday <= 50m,
+  --     and organic Corpo Plaza proximity auto-launch from ring road WITHOUT calling StartCorpoPlazaEncounter())
+  if name == "corpo_plaza_organic_arrival" then
+    return {
+      {
+        name = "verify_s3_journal_pins_and_separation",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local jm = Game.GetJournalManager()
+          local ms = Game.GetMappinSystem()
+          if not e or not jm or not ms then
+            return "abort", "EncounterSystem/JournalManager/MappinSystem unavailable"
+          end
+          pcall(function() e:SyncEdgerunnersJournalStage() end)
+
+          local phase = jm:GetEntryByString("quests/side_quest/edgerunners_2076/phase_main", "gameJournalQuestPhase")
+          if not phase then
+            addCheck(ctx, "all_5_s3_pins_within_5m", false, "phase_main_missing")
+            return "abort", "phase_main missing"
+          end
+
+          local expected = {
+            { id = "03b_save_kiwi",           pin = "pin_save_kiwi",           x = 1480.91,  y = -1392.51, z = 51.21 },
+            { id = "04_corpo_plaza",          pin = "pin_corpo_plaza",         x = -1564.00, y = 280.40,   z = 9.80  },
+            { id = "04b_meet_hanako_embers",  pin = "pin_meet_hanako_embers",  x = -1790.16, y = -481.79,  z = 12.23 },
+            { id = "04c_arasaka_distraction", pin = "pin_arasaka_distraction", x = -1445.65, y = 105.50,   z = 15.35 },
+            { id = "04d_finish_faraday",      pin = "pin_finish_faraday",      x = -1543.00, y = 249.00,   z = 10.20 }
+          }
+
+          local allWithin5m = true
+          local details = {}
+          local resolvedCoords = {}
+          for _, o in ipairs(expected) do
+            local objPath = "quests/side_quest/edgerunners_2076/phase_main/" .. o.id
+            local ent = jm:GetEntryByString(objPath, "gameJournalQuestObjective")
+            local stateStr = ent and tostring(jm:GetEntryState(ent)) or "missing"
+            local isActive = ent ~= nil and string.find(stateStr, "Active", 1, true) ~= nil
+            local px, py, pz = 0, 0, 0
+            local hasCooked = false
+            if ent then
+              local hash = jm:GetEntryHash(ent)
+              local okPos, hasPos, positions = pcall(function() return ms:GetQuestMappinPositionsByObjective(hash) end)
+              if okPos and hasPos and type(positions) == "table" and #positions > 0 and positions[1] then
+                px = positions[1].x or 0
+                py = positions[1].y or 0
+                pz = positions[1].z or 0
+                hasCooked = true
+              end
+              if not hasCooked then
+                local pinEnt = jm:GetEntryByString(objPath .. "/" .. o.pin, "gameJournalQuestMultiMapPin")
+                if pinEnt then
+                  local okP, hasP, vecP = pcall(function() return ms:GetQuestMappinPosition(jm:GetEntryHash(pinEnt)) end)
+                  if okP and hasP and vecP then
+                    px = vecP.x or 0
+                    py = vecP.y or 0
+                    pz = vecP.z or 0
+                    hasCooked = true
+                  end
+                end
+              end
+            end
+            local lx, ly = 0, 0
+            local hasLive = false
+            local livePinActive = false
+            if ent then
+              local okL, liveObj = pcall(function() return ms:GetMappinFromObjective(phase, ent) end)
+              if okL and liveObj then
+                local okLp, lp = pcall(function() return liveObj:GetWorldPosition() end)
+                if okLp and lp then
+                  lx = lp.x or 0
+                  ly = lp.y or 0
+                  hasLive = true
+                end
+                local okLa, la = pcall(function() return liveObj:IsActive() end)
+                if okLa and la == true then livePinActive = true end
+              end
+            end
+            local cookedNonZero = hasCooked and (math.abs(px) > 50.0 or math.abs(py) > 50.0)
+            local cookedDist = hasCooked and math.sqrt((px - o.x) * (px - o.x) + (py - o.y) * (py - o.y)) or 99999.0
+            local liveNonZero = hasLive and (math.abs(lx) > 50.0 or math.abs(ly) > 50.0)
+            local liveDist = hasLive and math.sqrt((lx - o.x) * (lx - o.x) + (ly - o.y) * (ly - o.y)) or 99999.0
+            local liveOk = (not livePinActive) or (liveNonZero and liveDist <= 5.0)
+            local pinOk = isActive and cookedNonZero and cookedDist <= 5.0 and liveOk
+            if not pinOk then
+              allWithin5m = false
+            end
+            resolvedCoords[o.id] = { x = px, y = py, ok = cookedNonZero }
+            table.insert(details, string.format(
+              "%s[act=%s cd=%.2fm ld=%.2fm live=(%.1f,%.1f) liveAct=%s cooked=(%.1f,%.1f,%.1f)]",
+              o.id, tostring(isActive), cookedDist, liveDist, lx, ly, tostring(livePinActive), px, py, pz))
+          end
+
+          addCheck(ctx, "all_5_s3_pins_within_5m", allWithin5m, table.concat(details, "; "))
+
+          local davidPin = resolvedCoords["04_corpo_plaza"]
+          local faradayPin = resolvedCoords["04d_finish_faraday"]
+          local sepDist = 99999.0
+          if davidPin and faradayPin and davidPin.ok and faradayPin.ok then
+            sepDist = math.sqrt((davidPin.x - faradayPin.x) * (davidPin.x - faradayPin.x) + (davidPin.y - faradayPin.y) * (davidPin.y - faradayPin.y))
+          end
+          addCheck(ctx, "corpo_plaza_faraday_pin_separation", sepDist <= 50.0,
+            string.format("dist2D=%.2fm (expected ~37.8m, max 50.0m)", sepDist))
+
+          return "done"
+        end
+      },
+      {
+        name = "teleport_corpo_plaza_ring_road_approach",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not player or not tp then
+            return "abort", "EncounterSystem/Player/TeleportationFacility unavailable"
+          end
+          -- Approach SE ring road (~49.6m from 04_corpo_plaza, ~33.0m from Faraday, ~39.4m from Trauma AV)
+          -- WITHOUT calling StartCorpoPlazaEncounter() so OnEncounterMonitorTick() triggers organically.
+          tp:Teleport(player, Vector4.new(-1516.0, 268.0, 10.0, 1.0), EulerAngles.new(0.0, 0.0, 105.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1516.0, 268.0 end, 25.0, 25.0),
+      waitDelayStep("settle_corpo_plaza_organic_stream", 2.0, 20),
+      {
+        name = "wait_organic_corpo_plaza_activation",
+        timeout = 20.0,
+        run = function(ctx, elapsed)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okAct, active = pcall(function() return e:IsCorpoPlazaActive() end)
+          if okAct and active == true then
+            addCheck(ctx, "organic_corpo_plaza_activation", true, string.format("activated_in=%.2fs", elapsed))
+            return "done"
+          end
+          if elapsed >= 19.0 then
+            addCheck(ctx, "organic_corpo_plaza_activation", false, string.format("IsCorpoPlazaActive=%s after %.2fs", tostring(active), elapsed))
+            return "abort", "Corpo Plaza did not activate organically within 20s"
+          end
+          return "wait", string.format("active=%s elapsed=%.2fs", tostring(active), elapsed)
+        end
+      },
+      {
+        name = "wait_organic_cast_and_faraday_spawn",
+        timeout = 18.0,
+        run = function(ctx, elapsed)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          if not e or not c then return "abort", "EncounterSystem/CastSystem unavailable" end
+          local okD, david = pcall(function() return c:GetLiveDavidPuppet() end)
+          local okS, smasher = pcall(function() return c:GetLiveSmasherPuppet() end)
+          local okF, dbg = pcall(function() return e:GetFaradayEvacDebugState() end)
+          local dbgStr = okF and tostring(dbg) or ("err:" .. tostring(dbg))
+          local davidLive = okD and david ~= nil
+          local smasherLive = okS and smasher ~= nil
+          local faradayOk = okF and string.find(dbgStr, "fLive=true", 1, true) ~= nil and string.find(dbgStr, "fCrippled=true", 1, true) ~= nil
+          local avLive = okF and string.find(dbgStr, "avLive=true", 1, true) ~= nil
+          if davidLive and smasherLive and faradayOk and avLive then
+            addCheck(ctx, "organic_david_live", true, "GetLiveDavidPuppet=live")
+            addCheck(ctx, "organic_smasher_live", true, "GetLiveSmasherPuppet=live")
+            addCheck(ctx, "organic_faraday_wounded_crippled", true, dbgStr)
+            addCheck(ctx, "organic_trauma_av_live", true, dbgStr)
+            return "done"
+          end
+          if elapsed >= 17.0 then
+            addCheck(ctx, "organic_david_live", davidLive, "davidLive=" .. tostring(davidLive))
+            addCheck(ctx, "organic_smasher_live", smasherLive, "smasherLive=" .. tostring(smasherLive))
+            addCheck(ctx, "organic_faraday_wounded_crippled", faradayOk, dbgStr)
+            addCheck(ctx, "organic_trauma_av_live", avLive, dbgStr)
+            return "abort", string.format("incomplete organic spawn david=%s smasher=%s faraday=%s av=%s", tostring(davidLive), tostring(smasherLive), tostring(faradayOk), tostring(avLive))
+          end
+          return "wait", string.format("david=%s smasher=%s faraday=%s av=%s", tostring(davidLive), tostring(smasherLive), tostring(faradayOk), tostring(avLive))
+        end
+      },
+      preCleanupScreenshotStep(helpers, "corpo_plaza_organic_arrival"),
+      {
+        name = "cleanup_corpo_plaza_organic_arrival",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          if e then pcall(function() e:CleanupAllEncounters() end) end
+          if c then pcall(function() c:DespawnAllCast() end) end
           return "done"
         end
       }

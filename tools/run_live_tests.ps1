@@ -48,10 +48,19 @@ $ScenarioDestructiveMap = @{
     "badlands_extraction_timers"      = $true
     "s3_timer_bars"                   = $false
     "faraday_trauma_av"               = $true
+    "corpo_plaza_organic_arrival"     = $true
     "corpo_plaza_crowd_throttle"      = $true
     "johnny_pill_vanilla_spotcheck"   = $true
     "post_ending_playability_spotcheck" = $true
     "voice_pack_parity"               = $false
+    "char_visual_rebecca"             = $true
+    "char_visual_kiwi"                = $true
+    "char_visual_lucy"                = $true
+    "char_visual_david_cybskel"       = $true
+    "char_anim_rebecca"               = $true
+    "char_anim_kiwi"                  = $true
+    "char_anim_lucy"                  = $true
+    "char_anim_david_cybskel"         = $true
 }
 
 # -----------------------------------------------------------------------------
@@ -74,7 +83,7 @@ function Get-SuiteScenarios {
             return @("weapon_lockout_hygiene", "ozob_apt_sandwich", "badlands_extraction_timers")
         }
         "reunion" {
-            return @("weapon_lockout_hygiene", "s3_timer_bars", "faraday_trauma_av", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps")
+            return @("weapon_lockout_hygiene", "s3_timer_bars", "faraday_trauma_av", "corpo_plaza_organic_arrival", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps")
         }
         "endgame" {
             return @("weapon_lockout_hygiene", "epilogue_optout_restore")
@@ -95,6 +104,7 @@ function Get-SuiteScenarios {
                 "epilogue_optout_restore",
                 "badlands_extraction_timers",
                 "faraday_trauma_av",
+                "corpo_plaza_organic_arrival",
                 "corpo_plaza_crowd_throttle"
             )
         }
@@ -601,6 +611,9 @@ public static class $typeName {
     public static extern bool SetProcessDPIAware();
 
     [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
@@ -687,26 +700,45 @@ public static class $typeName {
         }
     }
 
+    public static void FocusGameWindow(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return;
+        SetProcessDPIAware();
+        if (IsIconic(hWnd)) {
+            ShowWindow(hWnd, 9); // SW_RESTORE
+        }
+        SetForegroundWindow(hWnd);
+    }
+
     public static bool CaptureHwndNonBlack(IntPtr hWnd, string outPath) {
         if (hWnd == IntPtr.Zero) return false;
         SetProcessDPIAware();
-        SetForegroundWindow(hWnd);
-        System.Threading.Thread.Sleep(120);
-        RECT r;
-        if (!GetWindowRect(hWnd, out r)) return false;
-        int w = r.Right - r.Left;
-        int h = r.Bottom - r.Top;
-        if (w <= 0 || h <= 0) return false;
-        using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
-            using (Graphics g = Graphics.FromImage(bmp)) {
-                g.CopyFromScreen(r.Left, r.Top, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
-            }
-            if (IsBitmapNearBlack(bmp)) {
-                return false;
-            }
-            bmp.Save(outPath, ImageFormat.Png);
-            return true;
+        if (IsIconic(hWnd)) {
+            ShowWindow(hWnd, 9); // SW_RESTORE
         }
+        SetForegroundWindow(hWnd);
+        System.Threading.Thread.Sleep(250);
+        for (int attempt = 0; attempt < 6; attempt++) {
+            RECT r;
+            if (!GetWindowRect(hWnd, out r)) return false;
+            int w = r.Right - r.Left;
+            int h = r.Bottom - r.Top;
+            if (w <= 0 || h <= 0) return false;
+            using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+                using (Graphics g = Graphics.FromImage(bmp)) {
+                    g.CopyFromScreen(r.Left, r.Top, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
+                }
+                if (!IsBitmapNearBlack(bmp)) {
+                    bmp.Save(outPath, ImageFormat.Png);
+                    return true;
+                }
+            }
+            if (attempt < 5) {
+                if (IsIconic(hWnd)) { ShowWindow(hWnd, 9); }
+                SetForegroundWindow(hWnd);
+                System.Threading.Thread.Sleep(250);
+            }
+        }
+        return false;
     }
 }
 "@
@@ -862,6 +894,7 @@ function Invoke-CetRpc {
     Write-JsonAtomicHost -Path $cmdPath -Obj $CommandObj
 
     $capturedPreCleanupShot = $null
+    $capturedScreenshots = New-Object System.Collections.ArrayList
     $deadline = (Get-Date).AddSeconds($WaitTimeoutSec)
     $unresponsiveSinceUtc = [datetime]::MinValue
     $lastHeartbeatUtc = (Get-Date).ToUniversalTime()
@@ -908,7 +941,7 @@ function Invoke-CetRpc {
         # Hands-free Space skip ONLY while start/loading screen is active and simAdvancing is false
         Invoke-AutoSkipSpaceIfNeeded -ModDir $ModDir -AllowLoadingSkipPulse $AllowLoadingSkipPulse
 
-        # Service pre-cleanup screenshot request from Lua before teardown runs
+        # Service phase / pre-cleanup screenshot request from Lua
         if (-not [string]::IsNullOrWhiteSpace($ScreenshotOutDir) -and (Test-Path -LiteralPath $shotReqPath)) {
             try {
                 $reqRaw = Get-Content -LiteralPath $shotReqPath -Raw -Encoding UTF8 -ErrorAction Stop
@@ -918,10 +951,12 @@ function Invoke-CetRpc {
                     $phase = if ($null -ne $reqObj.PSObject.Properties["phase"]) { [string]$reqObj.phase } else { "pre_cleanup" }
                     $scName = if ($null -ne $reqObj.PSObject.Properties["scenario"]) { [string]$reqObj.scenario } else { "scenario" }
                     $shotPath = Join-Path $ScreenshotOutDir ("${scName}_${phase}.png")
-                    if (Capture-GameScreenshot -OutPngPath $shotPath) {
+                    $shotOk = Capture-GameScreenshot -OutPngPath $shotPath
+                    if ($shotOk) {
                         $capturedPreCleanupShot = $shotPath
+                        $capturedScreenshots.Add([ordered]@{ phase = $phase; path = $shotPath }) | Out-Null
                     }
-                    Write-JsonAtomicHost -Path $shotAckPath -Obj @{ id = $reqId; ok = ($null -ne $capturedPreCleanupShot) }
+                    Write-JsonAtomicHost -Path $shotAckPath -Obj @{ id = $reqId; phase = $phase; ok = $shotOk }
                 }
             } catch {
                 # Retry next poll if still renaming
@@ -937,6 +972,7 @@ function Invoke-CetRpc {
                     if ($null -ne $parsed -and $null -ne $parsed.PSObject.Properties["id"] -and [string]$parsed.id -eq $reqId) {
                         Remove-Item -LiteralPath $resPath -Force -ErrorAction SilentlyContinue
                         $parsed | Add-Member -NotePropertyName "_preCleanupScreenshot" -NotePropertyValue $capturedPreCleanupShot -Force
+                        $parsed | Add-Member -NotePropertyName "_screenshots" -NotePropertyValue @($capturedScreenshots) -Force
                         return $parsed
                     }
                 }
@@ -1267,6 +1303,16 @@ try {
         Write-Host "[PASS] Staged save loaded and passed session-transition + readiness barrier." -ForegroundColor Green
     }
 
+    # Pre-focus Cyberpunk2077 window once right after gameplay-ready so DWM/DX12 swapchain is already warm before first screenshot
+    try {
+        Ensure-WindowCaptureType
+        $focusProc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+        if ($null -ne $focusProc) {
+            [Cb2076WindowCaptureV2]::FocusGameWindow($focusProc.MainWindowHandle)
+            Start-Sleep -Milliseconds 250
+        }
+    } catch {}
+
     $ranDestructive = $false
     foreach ($sc in $scenarioList) {
         if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
@@ -1315,13 +1361,14 @@ try {
                 }
             }
             $scenarioResults.Add([ordered]@{
-                scenario   = $sc
-                ok         = [bool]$res.ok
-                duration   = $res.durationSec
-                checks     = $res.checks
-                metrics    = $res.metrics
-                screenshot = $shotPath
-                error      = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
+                scenario    = $sc
+                ok          = [bool]$res.ok
+                duration    = $res.durationSec
+                checks      = $res.checks
+                metrics     = $res.metrics
+                screenshot  = $shotPath
+                screenshots = if ($null -ne $res.PSObject.Properties["_screenshots"]) { @($res._screenshots) } else { @() }
+                error       = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
             }) | Out-Null
             if ($res.ok) {
                 Write-Host "[PASS] $sc ($([math]::Round([double]$res.durationSec, 2))s)" -ForegroundColor Green

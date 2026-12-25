@@ -70,7 +70,7 @@
                                           {
                                             "HandleId": "12",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_talk_kiwi",
@@ -94,45 +94,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -15.90,
-                                                "Y": -0.24,
-                                                "Z": 3.96
+                                                "X": -1479.00,
+                                                "Y": 1048.00,
+                                                "Z": 23.66
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#mq033_the_empress"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -165,7 +137,7 @@
                                           {
                                             "HandleId": "97",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_scav_test",
@@ -189,45 +161,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -93.44,
-                                                "Y": -17.64,
-                                                "Z": 7.15
+                                                "X": -1542.10,
+                                                "Y": 993.00,
+                                                "Z": 23.80
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#wat_lch_food_01_mp"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -260,7 +204,7 @@
                                           {
                                             "HandleId": "13",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_badlands_honeypot",
@@ -284,45 +228,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -7.97,
-                                                "Y": 23.53,
-                                                "Z": -4.93
+                                                "X": 1628.26,
+                                                "Y": -775.43,
+                                                "Z": 49.98
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#bls_ina_se1_foodshop_01_mp"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -355,7 +271,7 @@
                                           {
                                             "HandleId": "14",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_badlands_extract",
@@ -379,45 +295,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 10.80,
-                                                "Y": 8.07,
-                                                "Z": -1.48
+                                                "X": 1661.30,
+                                                "Y": -788.40,
+                                                "Z": 49.82
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#mq033_the_wheel_of_fortune"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -450,7 +338,7 @@
                                           {
                                             "HandleId": "15",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_save_kiwi",
@@ -474,45 +362,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 2.14,
-                                                "Y": 2.40,
-                                                "Z": -1.47
+                                                "X": 1480.91,
+                                                "Y": -1392.51,
+                                                "Z": 51.21
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#autofixer_spot_04_poi"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -545,7 +405,7 @@
                                           {
                                             "HandleId": "16",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_corpo_plaza",
@@ -569,45 +429,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 45.20,
-                                                "Y": -71.92,
-                                                "Z": 1.25
+                                                "X": -1564.00,
+                                                "Y": 280.40,
+                                                "Z": 9.80
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#vehicles_metaquest_quadra_type66_avenger_mp"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -640,7 +472,7 @@
                                           {
                                             "HandleId": "56",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_meet_hanako_embers",
@@ -664,45 +496,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 17.97,
-                                                "Y": 57.44,
-                                                "Z": -2.05
+                                                "X": -1790.16,
+                                                "Y": -481.79,
+                                                "Z": 12.23
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#mq033_death"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -735,7 +539,7 @@
                                           {
                                             "HandleId": "99",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_arasaka_distraction",
@@ -759,45 +563,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -84.77,
-                                                "Y": -52.44,
-                                                "Z": 39.53
+                                                "X": -1445.65,
+                                                "Y": 105.50,
+                                                "Z": 15.35
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#mq033_judgement"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -830,7 +606,7 @@
                                           {
                                             "HandleId": "120",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_finish_faraday",
@@ -854,45 +630,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -182.12,
-                                                "Y": 91.06,
-                                                "Z": 34.38
+                                                "X": -1543.00,
+                                                "Y": 249.00,
+                                                "Z": 10.20
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#mq033_judgement"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -973,7 +721,7 @@
                                           {
                                             "HandleId": "117",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_ozob_head_to_apt",
@@ -997,45 +745,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 0.0,
-                                                "Y": 0.0,
-                                                "Z": 0.5
+                                                "X": -1382.20,
+                                                "Y": 1270.59,
+                                                "Z": 123.06
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#v_room_safehouse_poi"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -1068,7 +788,7 @@
                                           {
                                             "HandleId": "118",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_ozob_hangout",
@@ -1092,45 +812,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 0.0,
-                                                "Y": 0.0,
-                                                "Z": 0.5
+                                                "X": -1382.20,
+                                                "Y": 1270.59,
+                                                "Z": 123.06
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#v_room_safehouse_poi"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
@@ -1209,7 +901,7 @@
                                           {
                                             "HandleId": "44",
                                             "Data": {
-                                              "$type": "gameJournalQuestMapPin",
+                                              "$type": "gameJournalQuestMultiMapPin",
                                               "enableGPS": 1,
                                               "entries": [],
                                               "id": "pin_storm_arasaka_tower",
@@ -1233,45 +925,17 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -84.77,
-                                                "Y": -52.44,
-                                                "Z": 39.53
+                                                "X": -1445.65,
+                                                "Y": 105.50,
+                                                "Z": 15.35
                                               },
-                                              "reference": {
-                                                "$type": "gameEntityReference",
-                                                "dynamicEntityUniqueName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "names": [],
-                                                "reference": {
+                                              "references": [
+                                                {
                                                   "$type": "NodeRef",
                                                   "$storage": "string",
-                                                  "$value": "#mq033_judgement"
-                                                },
-                                                "sceneActorContextName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "slotName": {
-                                                  "$type": "CName",
-                                                  "$storage": "string",
-                                                  "$value": "None"
-                                                },
-                                                "type": "EntityRef"
-                                              },
-                                              "slotName": {
-                                                "$type": "CName",
-                                                "$storage": "string",
-                                                "$value": "UI_Interaction"
-                                              },
-                                              "uiAnimation": {
-                                                "$type": "TweakDBID",
-                                                "$storage": "uint64",
-                                                "$value": "0"
-                                              }
+                                                  "$value": "#mq033_the_star"
+                                                }
+                                              ]
                                             }
                                           }
                                         ],
