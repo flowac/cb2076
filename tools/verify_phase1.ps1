@@ -440,22 +440,60 @@ if (Test-Path -LiteralPath $FeedbackRedsPath) {
     Add-Failure "Missing '$FeedbackRedsPath'."
 }
 
+# Scan ALL REDscript files for Edgerunners2076_VO_* keys; ensure zero leak into onscreens.json
+$scriptVoiceKeys = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+$leakedVoKeys = New-Object System.Collections.Generic.List[string]
+$voScriptsDir = Join-Path $RepoRoot "r6\scripts\Edgerunners2076"
+foreach ($rf in @(Get-ChildItem -LiteralPath $voScriptsDir -Filter "*.reds" -File -ErrorAction SilentlyContinue)) {
+    $rfText = Get-Content -LiteralPath $rf.FullName -Raw
+    foreach ($m in [regex]::Matches($rfText, 'n"(Edgerunners2076_VO_[A-Za-z0-9_]+)"')) {
+        $vk = $m.Groups[1].Value
+        $scriptVoiceKeys.Add($vk) | Out-Null
+    }
+}
+foreach ($sk in $secondaryKeys) {
+    if ($sk.StartsWith("Edgerunners2076_VO_")) {
+        $leakedVoKeys.Add($sk) | Out-Null
+    }
+}
+if ($scriptVoiceKeys.Count -lt 26) {
+    Add-Failure "Expected at least 26 distinct Edgerunners2076_VO_* keys across r6/scripts/Edgerunners2076/*.reds, found $($scriptVoiceKeys.Count)."
+} elseif ($leakedVoKeys.Count -gt 0) {
+    Add-Failure "Edgerunners2076_VO_* keys must NOT live in onscreens.json (prevents Edgerunners2076_Loc.archive shadowing voice packs): $($leakedVoKeys -join ', ')."
+} else {
+    Write-Pass "Found $($scriptVoiceKeys.Count) distinct Edgerunners2076_VO_* keys in REDscript with zero leaks in onscreens.json."
+}
+
 # ArchiveXL .xl path check & no loose JSON in archive/pc/mod
 if (-not (Test-Path -LiteralPath $XlPath)) {
     Add-Failure "Missing '$XlPath'."
 } else {
     $xlText = Get-Content -LiteralPath $XlPath -Raw
     $expectedRel = "edgerunners2076\localization\en-us\onscreens.json"
+    $expectedVoiceRel = "edgerunners2076\localization\en-us\onscreens_voice.json"
     $expectedJournalRel = "edgerunners2076\journal\edgerunners2076.journal"
     if ($xlText -notmatch [regex]::Escape($expectedRel)) {
         Add-Failure "edgerunners2076.xl does not reference '$expectedRel'."
     } else {
         Write-Pass "archive/pc/mod/edgerunners2076.xl matches source/archive/$expectedRel."
     }
+    if ($xlText -notmatch [regex]::Escape($expectedVoiceRel)) {
+        Add-Failure "edgerunners2076.xl does not reference '$expectedVoiceRel'."
+    } else {
+        Write-Pass "archive/pc/mod/edgerunners2076.xl registers voice localization '$expectedVoiceRel'."
+    }
     if ($xlText -notmatch [regex]::Escape($expectedJournalRel)) {
         Add-Failure "edgerunners2076.xl does not reference '$expectedJournalRel'."
     } else {
         Write-Pass "archive/pc/mod/edgerunners2076.xl registers journal '$expectedJournalRel'."
+    }
+    $fvVoiceArchivePath = Join-Path $ArchiveModDir "Edgerunners2076_Voices_FrenchVanilla.archive"
+    if (-not (Test-Path -LiteralPath $fvVoiceArchivePath)) {
+        Add-Failure "Missing default voice pack archive '$fvVoiceArchivePath'."
+    } elseif ((Get-Item -LiteralPath $fvVoiceArchivePath).Length -le 0) {
+        Add-Failure "Default voice pack archive '$fvVoiceArchivePath' is empty."
+    } else {
+        Write-Pass "archive/pc/mod/Edgerunners2076_Voices_FrenchVanilla.archive present ($((Get-Item -LiteralPath $fvVoiceArchivePath).Length) bytes)."
     }
     $journalArchivePath = Join-Path $ArchiveModDir "Edgerunners2076_Journal.archive"
     if (-not (Test-Path -LiteralPath $journalArchivePath)) {
@@ -820,6 +858,106 @@ if ($WolvenKitCheck) {
                         } else {
                             Write-Pass "Check 3B: all $($blockFiles.Count) .streamingblock files verified (Base oup, expected rldGridCell/category/depot)."
                         }
+                    }
+
+                    # Check 3C: Audio bank size (70,840,356 B) + Voice pack archive round-trip (24 WEMs @ 0x60 + 26 LocKeys)
+                    $audioArch = Join-Path $ArchiveModDir "Edgerunners2076_Audio.archive"
+                    if (-not (Test-Path -LiteralPath $audioArch)) {
+                        Add-Failure "Check 3C: missing '$audioArch'."
+                    } else {
+                        $rtAudioExt = Join-Path $env:TEMP "cb2076_verify_audio_ext"
+                        if (Test-Path -LiteralPath $rtAudioExt) { Remove-Item -LiteralPath $rtAudioExt -Recurse -Force }
+                        New-Item -ItemType Directory -Path $rtAudioExt -Force | Out-Null
+                        $null = & $WkitCli unbundle $audioArch -o $rtAudioExt -r "cp_music\.bnk$" 2>&1
+                        $extBnk = Join-Path $rtAudioExt "base\sound\soundbanks\cp_music.bnk"
+                        if (-not (Test-Path -LiteralPath $extBnk)) {
+                            Add-Failure "Check 3C: failed to extract cp_music.bnk from Edgerunners2076_Audio.archive."
+                        } else {
+                            $bnkLen = (Get-Item -LiteralPath $extBnk).Length
+                            if ($bnkLen -ne 70840356L) {
+                                Add-Failure "Check 3C: cp_music.bnk size mismatch ($bnkLen B != 70840356 B)."
+                            } else {
+                                Write-Pass "Check 3C: Edgerunners2076_Audio.archive cp_music.bnk exact size verified (70,840,356 B)."
+                            }
+                        }
+                        if (Test-Path -LiteralPath $rtAudioExt) { Remove-Item -LiteralPath $rtAudioExt -Recurse -Force -ErrorAction SilentlyContinue }
+                    }
+
+                    $voicePackTargets = @(
+                        @{ Name = "FrenchVanilla"; Path = (Join-Path $ArchiveModDir "Edgerunners2076_Voices_FrenchVanilla.archive"); Required = $true },
+                        @{ Name = "Chatterbox";    Path = (Join-Path $RepoRoot "optional_voice_packs\Edgerunners2076_Voices_Chatterbox.archive"); Required = $false }
+                    )
+                    foreach ($vp in $voicePackTargets) {
+                        if (-not (Test-Path -LiteralPath $vp.Path)) {
+                            if ($vp.Required) {
+                                Add-Failure "Check 3C: missing required voice pack archive '$($vp.Path)'."
+                            }
+                            continue
+                        }
+                        $rtVpExt = Join-Path $env:TEMP ("cb2076_verify_vp_" + $vp.Name)
+                        $rtVpJson = Join-Path $env:TEMP ("cb2076_verify_vp_json_" + $vp.Name)
+                        if (Test-Path -LiteralPath $rtVpExt) { Remove-Item -LiteralPath $rtVpExt -Recurse -Force }
+                        if (Test-Path -LiteralPath $rtVpJson) { Remove-Item -LiteralPath $rtVpJson -Recurse -Force }
+                        New-Item -ItemType Directory -Path $rtVpExt, $rtVpJson -Force | Out-Null
+                        $null = & $WkitCli unbundle $vp.Path -o $rtVpExt 2>&1
+
+                        $vpBad = New-Object System.Collections.Generic.List[string]
+                        for ($slotId = 207600001; $slotId -le 207600024; $slotId++) {
+                            $wPath = Join-Path $rtVpExt "base\sound\soundbanks\media\${slotId}.wem"
+                            if (-not (Test-Path -LiteralPath $wPath)) {
+                                $vpBad.Add("MISSING:${slotId}.wem") | Out-Null
+                                continue
+                            }
+                            $bytes = [System.IO.File]::ReadAllBytes($wPath)
+                            if ($bytes.Length -lt 0x64) {
+                                $vpBad.Add("${slotId}.wem(tooSmall)") | Out-Null
+                                continue
+                            }
+                            $riffStr = [System.Text.Encoding]::ASCII.GetString($bytes, 0, 4)
+                            $waveStr = [System.Text.Encoding]::ASCII.GetString($bytes, 8, 4)
+                            $dataStr = [System.Text.Encoding]::ASCII.GetString($bytes, 0x58, 4)
+                            $dataSz = [System.BitConverter]::ToUInt32($bytes, 0x5C)
+                            if ($riffStr -ne "RIFF" -or $waveStr -ne "WAVE" -or $dataStr -ne "data" -or $dataSz -eq 0 -or ($dataSz % 4) -ne 0 -or (0x60L + $dataSz) -ne $bytes.Length) {
+                                $vpBad.Add("${slotId}.wem(badHeader)") | Out-Null
+                            }
+                        }
+
+                        $extVoLoc = Join-Path $rtVpExt "edgerunners2076\localization\en-us\onscreens_voice.json"
+                        if (-not (Test-Path -LiteralPath $extVoLoc)) {
+                            $vpBad.Add("MISSING:onscreens_voice.json") | Out-Null
+                        } else {
+                            $null = & $WkitCli convert serialize $extVoLoc -o $rtVpJson 2>&1
+                            $voJsonFile = Join-Path $rtVpJson "onscreens_voice.json.json"
+                            if (-not (Test-Path -LiteralPath $voJsonFile)) {
+                                $vpBad.Add("onscreens_voice.json(serializeFailed)") | Out-Null
+                            } else {
+                                $voObj = Get-Content -LiteralPath $voJsonFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                                $voEntries = @($voObj.Data.RootChunk.root.Data.entries)
+                                if ($voEntries.Count -ne 26) {
+                                    $vpBad.Add("onscreens_voice.json(count=$($voEntries.Count)!=26)") | Out-Null
+                                }
+                                $voKeySet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+                                foreach ($ve in $voEntries) {
+                                    if ([string]$ve.primaryKey -ne "0" -or [string]::IsNullOrWhiteSpace([string]$ve.femaleVariant)) {
+                                        $vpBad.Add("badEntry:$($ve.secondaryKey)") | Out-Null
+                                    }
+                                    $voKeySet.Add([string]$ve.secondaryKey) | Out-Null
+                                }
+                                foreach ($reqVk in $scriptVoiceKeys) {
+                                    if (-not $voKeySet.Contains($reqVk)) {
+                                        $vpBad.Add("missingScriptKey:$reqVk") | Out-Null
+                                    }
+                                }
+                            }
+                        }
+
+                        if ($vpBad.Count -gt 0) {
+                            Add-Failure "Check 3C ($($vp.Name)): $($vpBad -join ', ')."
+                        } else {
+                            Write-Pass "Check 3C ($($vp.Name)): 24 RIFF/WAVE 0x60-aligned AkPCM .wem files + 26 onscreens_voice.json entries (100% script key parity) verified."
+                        }
+                        if (Test-Path -LiteralPath $rtVpExt) { Remove-Item -LiteralPath $rtVpExt -Recurse -Force -ErrorAction SilentlyContinue }
+                        if (Test-Path -LiteralPath $rtVpJson) { Remove-Item -LiteralPath $rtVpJson -Recurse -Force -ErrorAction SilentlyContinue }
                     }
                 }
             }

@@ -1,7 +1,7 @@
 # Edgerunners 2076 — Live Game-in-the-Loop (GITL) Test Harness
 
 Automated live verification harness for **Cyberpunk 2077 (Patch 2.51)** combining:
-1. **Offline Static Gates** (`tools/verify_phase1.ps1`) — zero game launch required, zero `<GameDir>` mutation. Includes brace-aware Check 0 indoor `TeleportToGroundSafe` / `ProbeGroundZ` guards and Check 3A/3B packed archive round-trips (non-silent skip warning if `.NET 10` is absent).
+1. **Offline Static Gates** (`tools/verify_phase1.ps1`) — zero game launch required, zero `<GameDir>` mutation. Includes brace-aware Check 0 indoor `TeleportToGroundSafe` / `ProbeGroundZ` guards and Check 3A/3B/3C packed Cast, Journal, and Voice-Pack archive round-trips (non-silent skip warning if `.NET 10` is absent).
 2. **Modular CET 1.39 File-RPC & Scenario Engine** (`tools/cet_dev_harness/init.lua` + `tools/cet_dev_harness/scenarios.lua`) — dev-only, preserves all 39 existing manual ImGui overlay controls while isolating automated scenarios in `scenarios.lua` (`require("scenarios")`).
 3. **Hardened PowerShell Live Runner & Targeted Dispatcher** (`tools/run_live_tests.ps1` + `tools/run_targeted_tests.ps1`, see `docs/TEST_MATRIX.md`) — supports `-Attach`, `-LaunchGame -SaveFixture <name>`, `-AllowDestructive`, `-SelfTest`, `-SyncHarness`, `-HangThresholdSec` (default `25`s during scenarios, automatically raised to `Max(25, 60)`s during slow save loads/boot), `-MaxRunSeconds` (default `0` = auto-scaled `Max(360, 240 + N*(TimeoutSec+60))`), zero-overwrite `ManualSave-9xx` staging with `AutoSave`/`QuickSave`/`EndGameSave` zip backup & crash-recovery journal, `$launchedByRunner` safety guard (never force-kills a pre-existing user game unless `-ExitAfterRun`), `REDEngineErrorReporter`/`CrashReporter` cleanup, DPI-aware `CopyFromScreen` screenshots (with 64-pixel black-frame rejection captured before cleanup), `CreationTimeUtc` + first-line hash log diffing with benign allowlist, and `ReportQueue` crash detection. `init.lua`'s post-load readiness barrier tracks `EngineTime.ToFloat(Game.GetSimTime())` (instead of `GetGameTimeStamp()`) so time-of-day-frozen epilogue saves (`S5_Q204_Bus_Or_StevesDad`) load cleanly.
 
@@ -30,7 +30,7 @@ Automated live verification harness for **Cyberpunk 2077 (Patch 2.51)** combinin
 
 ## 2. CLI Examples
 
-Run from the repository root in Windows PowerShell (`powershell -NoProfile -ExecutionPolicy Bypass -File ...`):
+Run from the repository root in Windows PowerShell. *(Note: when passing multiple comma-separated names to `-Scenarios a,b`, invoke `.\tools\run_live_tests.ps1 ... -Scenarios a,b` directly inside PowerShell—not via `powershell.exe -File ... -Scenarios a,b`, which coerces `a,b` into a single string instead of a `string[]`.)*
 
 ### Offline Verification (No Game Required)
 ```powershell
@@ -81,6 +81,7 @@ Run from the repository root in Windows PowerShell (`powershell -NoProfile -Exec
 | `badlands_extraction_timers` | Yes | `post_kiwi`, `all` | `StartBadlandsExtraction()` locks saving (`IsSavingLocked() == true`), `CompleteBadlandsExtraction()` latches idempotent `edgerunners_extraction_outcome == 2`, and `RequestDavidStabilization()` activates `edgerunners_ghost_ping_active == 1`. |
 | `johnny_pill_vanilla_spotcheck` | Yes | `act1`, `all` | On `S1_Act1_PreAfterlife`, verifies both 3D H10 desk pill bottles (`omegaEnt/pseudoEnt/omegaVis/pseudoVis=true`) and `hub 207609` live, triggers Pseudoendotrizine (`poss=1`, `Character.Player_Puppet_Base`, `postSup=false`), asserts zero hardlocks & all vanilla quests intact, persists `poss=1` across teleport to Viktor's Clinic (`vendor=true`, `vehRestr=false`), and restores `poss=0` via Omega Blocker. |
 | `post_ending_playability_spotcheck` | Yes | `q204` | On `S5_Q204_Bus_Or_StevesDad` (`ManualSave-36`), snapshots real vanilla `q204` restrictions, runs `RestoreWorldAfterEndingOptOut()` + `0.45s` deferred weapon restore, asserts all 9 epilogue restrictions cleared, `poss=1` preserved, full vanilla ammo caps (`999/999/200/175`), Slot-0 weapon equipped (`eqSlot0=true`, Malorian fallback), Tier-A Johnny quests cleaned (`activeTierAJohnny=0`), Steve live on Pacifica stairs, Viktor accessible, and H10 desk pill bottles hidden (`omegaVis=false`, `pseudoVis=false`, `hubLive=false`). |
+| `voice_pack_parity` | No | `readonly` | Detects active voice pack (`FrenchVanilla` or `Chatterbox`) via `GetActiveVoicePackId()`, verifies `GetMotelFlirtChoiceText()` (`Edgerunners2076_VO_v_001`), plays representative slots across all 5 voices (`kiwi_001`, `lucy_003`/`004`, `rebecca_003`, `ozob_001`/`013`, `v_f_001`/`v_m_001`), and asserts exact pack-specific subtitle text, sound event name, incrementing `count`, and mounted `EdgerunnersSubtitleRoot` (`subMounted=true`). |
 
 ---
 

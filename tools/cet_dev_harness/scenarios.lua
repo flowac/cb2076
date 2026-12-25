@@ -18,7 +18,8 @@ Scenarios.catalog = {
   faraday_trauma_av               = { destructive = true  },
   corpo_plaza_crowd_throttle      = { destructive = true  },
   johnny_pill_vanilla_spotcheck   = { destructive = true  },
-  post_ending_playability_spotcheck = { destructive = true }
+  post_ending_playability_spotcheck = { destructive = true },
+  voice_pack_parity               = { destructive = false }
 }
 
 function Scenarios.isDestructive(name)
@@ -38,6 +39,12 @@ end
 local function hasAnchoredToken(str, token)
   if type(str) ~= "string" then return false end
   return string.find(str, token .. "%f[%s%z]") ~= nil
+end
+
+local function parseIntField(str, key)
+  if type(str) ~= "string" then return nil end
+  local m = string.match(str, key .. "=(-?%d+)")
+  return m and tonumber(m) or nil
 end
 
 local function waitTeleportArrivalStep(helpers, getTargetFn, maxDist2D, timeoutSec)
@@ -1508,6 +1515,130 @@ function Scenarios.build(name, helpers, params)
 
           -- Always restore the user's true original CrowdDensity indices in teardown.
           pcall(function() st:SetCrowdDensityForTest(ctx.data.origGfx, ctx.data.origGmpl) end)
+          return "done"
+        end
+      }
+    }
+  end
+
+  if name == "voice_pack_parity" then
+    local expectedByPack = {
+      FrenchVanilla = {
+        choice = "Maybe we rent just one room?",
+        slots = {
+          { idx = 1,  key = "Edgerunners2076_VO_kiwi_001",    evt = "cp_bumpers_temp_sfx_music_start",    text = "Got somethin' for ya. Should help you plan." },
+          { idx = 5,  key = "Edgerunners2076_VO_lucy_003",    evt = "mus_e3_gomorrah_club_01",            text = "Seriously, V?! You gotta do this now?" },
+          { idx = 6,  key = "Edgerunners2076_VO_lucy_004",    evt = "mus_e3_gomorrah_club_01_inside_cut", text = "Just go already, OK?" },
+          { idx = 9,  key = "Edgerunners2076_VO_rebecca_003", evt = "mus_custom_radio_ratatata",          text = "Get fucked!" },
+          { idx = 10, key = "Edgerunners2076_VO_ozob_001",    evt = "mus_custom_radio_user_friendly",     text = "Oh shit, oh shit, ohhh shit!" },
+          { idx = 22, key = "Edgerunners2076_VO_ozob_013",    evt = "mus_Miles_Davis_Generique_1",        text = "Take care, V. And hey... Keep your nose to the ground!" },
+          { idx = 23, key = "Edgerunners2076_VO_v_f_001",     evt = "mus_radio_init",                     text = "Maybe we rent just one room?" },
+          { idx = 24, key = "Edgerunners2076_VO_v_m_001",     evt = "mus_radio_mute",                     text = "Maybe we rent just one room?" }
+        }
+      },
+      Chatterbox = {
+        choice = "Wanna head to Room 102 with me?",
+        slots = {
+          { idx = 1,  key = "Edgerunners2076_VO_kiwi_001",    evt = "cp_bumpers_temp_sfx_music_start",    text = "Need a Plan B for a job coming up. Shard's got the drop details\xE2\x80\x94gear for the prep." },
+          { idx = 5,  key = "Edgerunners2076_VO_lucy_003",    evt = "mus_e3_gomorrah_club_01",            text = "Really? David's standing right there." },
+          { idx = 6,  key = "Edgerunners2076_VO_lucy_004",    evt = "mus_e3_gomorrah_club_01_inside_cut", text = "Don't. Just... leave me alone, V." },
+          { idx = 9,  key = "Edgerunners2076_VO_rebecca_003", evt = "mus_custom_radio_ratatata",          text = "...Are you fucking kidding me?" },
+          { idx = 10, key = "Edgerunners2076_VO_ozob_001",    evt = "mus_custom_radio_user_friendly",     text = "Whoa! Hey, V\xE2\x80\x94aw, damn it, my sandwich!" },
+          { idx = 22, key = "Edgerunners2076_VO_ozob_013",    evt = "mus_Miles_Davis_Generique_1",        text = "Catch ya later, V. Don't go gettin' blown up without me." },
+          { idx = 23, key = "Edgerunners2076_VO_v_f_001",     evt = "mus_radio_init",                     text = "Wanna head to Room 102 with me?" },
+          { idx = 24, key = "Edgerunners2076_VO_v_m_001",     evt = "mus_radio_mute",                     text = "Wanna head to Room 102 with me?" }
+        }
+      }
+    }
+
+    return {
+      {
+        name = "detect_active_voice_pack",
+        run = function(ctx)
+          local fb = helpers.getFeedbackSystem()
+          if not fb then return "abort", "EdgerunnersFeedbackSystem unavailable" end
+          local okId, packId = pcall(function() return fb:GetActiveVoicePackId() end)
+          local pid = okId and tostring(packId) or ""
+          local spec = expectedByPack[pid]
+          ctx.data.packId = pid
+          ctx.data.spec = spec
+          ctx.data.slotCursor = 1
+          ctx.data.slotFired = false
+          ctx.data.slotStartTime = 0.0
+          ctx.data.lastCount = 0
+
+          addCheck(ctx, "active_voice_pack_detected",
+            okId and spec ~= nil,
+            "pack_id=" .. pid)
+
+          local okCh, chTxt = pcall(function() return fb:GetMotelFlirtChoiceText() end)
+          local chStr = okCh and tostring(chTxt) or ""
+          addCheck(ctx, "motel_flirt_choice_loc_parity",
+            okCh and spec ~= nil and chStr == spec.choice,
+            string.format("actual=%q expected=%q", chStr, spec and spec.choice or ""))
+          return "done"
+        end
+      },
+      {
+        name = "play_and_verify_representative_voice_slots",
+        timeout = 20.0,
+        run = function(ctx, elapsed)
+          local fb = helpers.getFeedbackSystem()
+          if not fb then return "abort", "EdgerunnersFeedbackSystem unavailable" end
+          local spec = ctx.data.spec
+          if not spec then return "done" end
+
+          local cursor = ctx.data.slotCursor
+          if cursor > #spec.slots then
+            return "done"
+          end
+
+          local item = spec.slots[cursor]
+          if not ctx.data.slotFired then
+            local okDbg0, dbg0 = pcall(function() return fb:GetLastVoiceDebugState() end)
+            ctx.data.prevCount = (okDbg0 and parseIntField(tostring(dbg0), "count")) or 0
+            pcall(function() fb:DevPlayVoiceSlot(item.idx) end)
+            ctx.data.slotFired = true
+            ctx.data.slotStartTime = elapsed
+            return "wait", "voice_slot_" .. tostring(item.idx)
+          end
+
+          if (elapsed - ctx.data.slotStartTime) < 0.35 then
+            return "wait", "voice_slot_settle_" .. tostring(item.idx)
+          end
+
+          local okDbg, dbg = pcall(function() return fb:GetLastVoiceDebugState() end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          local curCount = parseIntField(dbgStr, "count") or 0
+          local expectedTextToken = "text=" .. item.text
+          local textOk = string.find(dbgStr, expectedTextToken, 1, true) ~= nil
+
+          addCheck(ctx, "voice_slot_" .. tostring(item.idx) .. "_parity",
+            okDbg
+            and curCount == (ctx.data.prevCount + 1)
+            and hasAnchoredToken(dbgStr, "key=" .. item.key)
+            and hasAnchoredToken(dbgStr, "evt=" .. item.evt)
+            and hasAnchoredToken(dbgStr, "subMounted=true")
+            and textOk,
+            dbgStr)
+
+          ctx.data.slotCursor = cursor + 1
+          ctx.data.slotFired = false
+          if ctx.data.slotCursor > #spec.slots then
+            return "done"
+          end
+          return "wait", "voice_slot_next"
+        end
+      },
+      preCleanupScreenshotStep(helpers, "voice_pack_parity"),
+      {
+        name = "cleanup_voice_pack_parity",
+        run = function(ctx)
+          local fb = helpers.getFeedbackSystem()
+          if fb then
+            pcall(function() fb:StopActiveVoiceLine() end)
+            pcall(function() fb:ClearSubtitle() end)
+          end
           return "done"
         end
       }

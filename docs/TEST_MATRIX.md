@@ -29,7 +29,8 @@ Authoritative map of which offline gates, archive rebuilds, and live Game-in-the
 | `source/archive/edgerunners2076/journal/edgerunners2076.journal.json` or `tools/build_journal_archive.ps1` | `.\tools\build_journal_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (enforces Check 3B) |
 | `tools/build_cast_archive.ps1` | `.\tools\build_cast_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (enforces Check 3A) |
 | `tools/build_endgame_archive.ps1` | `.\tools\build_endgame_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` |
-| `tools/build_audio_archive.ps1` | `.\tools\build_audio_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` |
+| `tools/build_audio_archive.ps1` | `.\tools\build_audio_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (enforces Check 3C `70,840,356 B` `cp_music.bnk`) |
+| `tools/build_voice_pack.ps1`, `french-vanilla/`, `voice_mp3/`, `voice_txt/` | `.\tools\build_voice_pack.ps1` (FrenchVanilla -> `archive/pc/mod`, Chatterbox -> `optional_voice_packs`) | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (enforces Check 2 & Check 3C voice pack parity) |
 | `docs/ARCHITECTURE.md` (fact registry) | *(none)* | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (100% fact parity) |
 | `tools/run_live_tests.ps1`, `tools/run_targeted_tests.ps1`, `tools/cet_dev_harness/{init,scenarios}.lua` | *(none)* | `.\tools\run_live_tests.ps1 -SelfTest` + PS AST / Lua balance + `run_targeted_tests.ps1 -DryRun` |
 
@@ -50,6 +51,7 @@ Every live run uses `.\tools\run_live_tests.ps1 -LaunchGame -SaveFixture <Fixtur
 | **H10 Apartment Boxing Bot, MaxTac Raids & Ozob Apartment Sandwich** (`EdgerunnersEncounterSystem.reds`, `EdgerunnersCastSystem.reds`, `build_journal_archive.ps1`) | `S1_Act1_PreAfterlife`, `S2_PostKiwi_PreBadlands` | `h10_bot_and_raid`, `ozob_apt_sandwich` | Single friendly H10 boxing bot (`dupCount=0`), despawns cleanly on MaxTac raid; Ozob attaches & drops `Items.Edgerunners2076_OzobSandwichBig` flush on apartment floor. |
 | **Badlands Extraction Timers & Ghost Ping** (`EdgerunnersStateSystem.reds`, `EdgerunnersEncounterSystem.reds`) | `S2_PostKiwi_PreBadlands` | `badlands_extraction_timers` | Saving locked during extraction, idempotent outcome latch, Ghost Ping activation. |
 | **Mortal Vendors / Romances / `2076 CONFIG` Toggles & Safe-Zone Weapons** (`EdgerunnersMortalitySystem.reds`, `EdgerunnersTerminalConfigUI.reds`) | `S1_Act1_PreAfterlife` | `config_toggles_and_resurrection`, `weapon_lockout_hygiene` | Real vendor protection flips live on toggle and restores cleanly; zero lingering weapon/combat/movement restrictions. |
+| **Voice Pack Audio & Subtitle Parity** (`EdgerunnersFeedbackSystem.reds`, `EdgerunnersEncounterSystem.reds`, `build_audio_archive.ps1`, `build_voice_pack.ps1`, `Edgerunners2076_Voices_*.archive`) | `S1_Act1_PreAfterlife` | `voice_pack_parity`, `weapon_lockout_hygiene` | Detects active pack (`FrenchVanilla` or `Chatterbox`), fires representative voice lines across all 5 voices (`kiwi_001`, `lucy_003`/`004`, `rebecca_003`, `ozob_001`/`013`, `v_f_001`/`v_m_001`), verifies exact pack-specific subtitle text + `Edgerunners2076_VO_v_001` motel flirt choice + mounted `EdgerunnersSubtitleRoot` + incrementing `playCount` + zero new log/crash errors. |
 
 ---
 
@@ -57,7 +59,7 @@ Every live run uses `.\tools\run_live_tests.ps1 -LaunchGame -SaveFixture <Fixtur
 
 | Suite | Target Fixture | Scenarios Included |
 | --- | --- | --- |
-| `readonly` | Any live save (`-Attach`) | `weapon_lockout_hygiene` |
+| `readonly` | Any live save (`-Attach`) | `weapon_lockout_hygiene`, `voice_pack_parity` |
 | `smoke` | `S1_Act1_PreAfterlife` | `weapon_lockout_hygiene`, `lucy_tp_clearance`, `h10_bot_and_raid` |
 | `act1` | `S1_Act1_PreAfterlife` | `weapon_lockout_hygiene`, `lucy_tp_clearance`, `h10_bot_and_raid`, `rebecca_guts_and_revenge`, `config_toggles_and_resurrection`, `johnny_pill_vanilla_spotcheck` |
 | `post_kiwi` | `S2_PostKiwi_PreBadlands` | `weapon_lockout_hygiene`, `ozob_apt_sandwich`, `badlands_extraction_timers` |

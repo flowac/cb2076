@@ -172,6 +172,38 @@ public class EdgerunnersRebeccaMotelShootCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersRebeccaMotelReplyCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersRebeccaMotelReplyCallback> {
+    let cb: ref<EdgerunnersRebeccaMotelReplyCallback> = new EdgerunnersRebeccaMotelReplyCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnRebeccaMotelReplyTick();
+    }
+  }
+}
+
+public class EdgerunnersLucyMotelReplyCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersLucyMotelReplyCallback> {
+    let cb: ref<EdgerunnersLucyMotelReplyCallback> = new EdgerunnersLucyMotelReplyCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnLucyMotelReplyTick();
+    }
+  }
+}
+
 public class EdgerunnersKiwiBalconyTrapCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersEncounterSystem>;
   private let m_step: Int32;
@@ -476,9 +508,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_allFoodsRebeccaKillHandled: Bool;
   private let m_rebeccaAllFoodsWalkingAway: Bool;
   private let m_rebeccaMotelShootActive: Bool;
+  private let m_rebeccaMotelReplyDelayID: DelayID;
   private let m_rebeccaMotelShootDelayID: DelayID;
   private let m_kiwiBalconyTrapPhase: Int32;
   private let m_kiwiBalconyTrapDelayID: DelayID;
+  private let m_lucyMotelTrapActive: Bool;
+  private let m_lucyMotelReplyDelayID: DelayID;
   private let m_kiwiBalconyLastPity: Bool;
   private let m_ozobMotelSandwichDropped: Bool;
   private let m_ozobAptSandwichArmed: Bool;
@@ -792,9 +827,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_allFoodsRebeccaKillHandled = false;
     this.m_rebeccaAllFoodsWalkingAway = false;
     this.m_rebeccaMotelShootActive = false;
+    this.m_rebeccaMotelReplyDelayID = GetInvalidDelayID();
     this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyTrapPhase = 0;
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_lucyMotelTrapActive = false;
+    this.m_lucyMotelReplyDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
     this.m_ozobAptSandwichArmed = false;
@@ -8031,7 +8069,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_kiwiPreShardLineShown = true;
         let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(this.GetGameInstance());
         if IsDefined(fb) {
-          fb.ShowSubtitle("Kiwi", "Need a Plan B for an upcoming job. Shard's got details on an equipment pickup for the prep.", 5.5);
+          fb.PlayVoiceLine("Kiwi", n"Edgerunners2076_VO_kiwi_001", "Need a Plan B for a job coming up. Shard's got the drop details—gear for the prep.", n"cp_bumpers_temp_sfx_music_start", 5.5);
         }
       }
     }
@@ -8730,9 +8768,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_allFoodsRebeccaKillHandled = false;
     this.m_rebeccaAllFoodsWalkingAway = false;
     this.m_rebeccaMotelShootActive = false;
+    this.m_rebeccaMotelReplyDelayID = GetInvalidDelayID();
     this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyTrapPhase = 0;
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_lucyMotelTrapActive = false;
+    this.m_lucyMotelReplyDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
     this.m_ozobAptSandwichArmed = false;
@@ -9398,7 +9439,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_rebeccaAggroed = true;
     this.EngageSingleConstructionMember(rebecca, EdgerunnersCastRole.Rebecca, player, castSys);
     if IsDefined(fb) {
-      fb.ShowSubtitle("Rebecca", "Hey! This salvage is ours, choom - back off!", 3.5);
+      fb.PlayVoiceLine("Rebecca", n"Edgerunners2076_VO_rebecca_001", "Hey! This salvage is ours, gonk—back the fuck off!", n"mus_e3_spa_place", 4.0);
     }
     this.DebugLog("Construction Site Phase 1: Rebecca aggroed solo on proximity.");
   }
@@ -10811,7 +10852,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.UnregisterLucyApartmentMappin();
 
     if IsDefined(fb) {
-      fb.ShowSubtitle("Lucy", "Stay back. This has nothing to do with you.", 5.5);
+      fb.PlayVoiceLine("Lucy", n"Edgerunners2076_VO_lucy_001", "Stay back. This has nothing to do with you.", n"mus_e3_asian_market_01", 4.0);
       fb.ShowWarningBanner("CYBERPSYCHO SIGHTING: FAILED — False Alarm", 5.5, SimpleMessageType.Negative, true);
     }
 
@@ -11298,9 +11339,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_allFoodsRebeccaKillHandled = false;
     this.m_rebeccaAllFoodsWalkingAway = false;
     this.m_rebeccaMotelShootActive = false;
+    this.m_rebeccaMotelReplyDelayID = GetInvalidDelayID();
     this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyTrapPhase = 0;
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_lucyMotelTrapActive = false;
+    this.m_lucyMotelReplyDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
     this.m_ozobAptSandwichArmed = false;
@@ -11615,9 +11659,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_allFoodsRebeccaKillHandled = false;
     this.m_rebeccaAllFoodsWalkingAway = false;
     this.m_rebeccaMotelShootActive = false;
+    this.m_rebeccaMotelReplyDelayID = GetInvalidDelayID();
     this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyTrapPhase = 0;
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
+    this.m_lucyMotelTrapActive = false;
+    this.m_lucyMotelReplyDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
     this.m_ozobAptSandwichArmed = false;
@@ -11704,7 +11751,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.UnregisterRebeccaAllFoodsMappin();
 
     if IsDefined(fb) {
-      fb.ShowSubtitle("Rebecca", "Who the hell are you? Do you want to get shot too?", 6.0);
+      fb.PlayVoiceLine("Rebecca", n"Edgerunners2076_VO_rebecca_002", "Who the hell are you?! You wanna catch some lead too?!", n"mus_custom_radio_off_the_leash", 5.5);
       fb.ShowWarningBanner("CYBERPSYCHO SIGHTING: FAILED — False Alarm", 5.5, SimpleMessageType.Negative, true);
     }
 
@@ -15957,7 +16004,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     ts.RemoveItem(ozob, dropItemID, 1);
     FTLog(s"[Edgerunners2076] DropOzobApartmentBigSandwich: SpawnItemDrop at (\(floorPos.X), \(floorPos.Y), \(floorPos.Z)).");
     if IsDefined(fb) {
-      fb.ShowSubtitle("Ozob", "Whoa! Hey V— damn, my sandwich!", 3.0);
+      fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_001", "Whoa! Hey, V—aw, damn it, my sandwich!", n"mus_custom_radio_user_friendly", 4.0);
     }
   }
 
@@ -19054,17 +19101,26 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private func CancelMotelRomanceTrapTimers() -> Void {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if IsDefined(ds) {
+      if this.m_rebeccaMotelReplyDelayID != GetInvalidDelayID() {
+        ds.CancelCallback(this.m_rebeccaMotelReplyDelayID);
+      }
       if this.m_rebeccaMotelShootDelayID != GetInvalidDelayID() {
         ds.CancelCallback(this.m_rebeccaMotelShootDelayID);
       }
       if this.m_kiwiBalconyTrapDelayID != GetInvalidDelayID() {
         ds.CancelCallback(this.m_kiwiBalconyTrapDelayID);
       }
+      if this.m_lucyMotelReplyDelayID != GetInvalidDelayID() {
+        ds.CancelCallback(this.m_lucyMotelReplyDelayID);
+      }
     }
+    this.m_rebeccaMotelReplyDelayID = GetInvalidDelayID();
     this.m_rebeccaMotelShootDelayID = GetInvalidDelayID();
     this.m_rebeccaMotelShootActive = false;
     this.m_kiwiBalconyTrapDelayID = GetInvalidDelayID();
     this.m_kiwiBalconyTrapPhase = 0;
+    this.m_lucyMotelReplyDelayID = GetInvalidDelayID();
+    this.m_lucyMotelTrapActive = false;
   }
 
   private func TickSunsetMotelRomanceTraps(
@@ -19081,7 +19137,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
     let inCombat: Bool = IsDefined(playerPuppet) && playerPuppet.IsInCombat();
     let inHighTier: Bool = IsDefined(playerPuppet) && PlayerPuppet.GetSceneTier(playerPuppet) >= 3;
-    let busy: Bool = inCombat || inHighTier || this.m_rebeccaMotelShootActive || this.m_kiwiBalconyTrapPhase != 0;
+    let busy: Bool = inCombat || inHighTier || this.m_rebeccaMotelShootActive || this.m_kiwiBalconyTrapPhase != 0 || this.m_lucyMotelTrapActive;
     if busy {
       this.ClearScrollableDialogHub(207610);
       this.ClearScrollableDialogHub(207611);
@@ -19127,24 +19183,25 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if bestHub != 207611 { this.ClearScrollableDialogHub(207611); }
     if bestHub != 207612 { this.ClearScrollableDialogHub(207612); }
 
+    let flirtPrompt: String = IsDefined(fb) ? fb.GetMotelFlirtChoiceText() : "Wanna head to Room 102 with me?";
     if bestHub == 207610 && !this.IsCustomDialogLiveOnBlackboard(207610) {
       let cR: ListChoiceData;
       cR.inputActionName = n"None";
-      cR.localizedName = "Wanna head to Room 102 with me?";
+      cR.localizedName = flirtPrompt;
       let choicesR: array<ListChoiceData>;
       ArrayPush(choicesR, cR);
       this.ShowScrollableDialogHub(207610, "Rebecca", choicesR, 0);
     } else if bestHub == 207611 && !this.IsCustomDialogLiveOnBlackboard(207611) {
       let cK: ListChoiceData;
       cK.inputActionName = n"None";
-      cK.localizedName = "Wanna head to Room 102 with me?";
+      cK.localizedName = flirtPrompt;
       let choicesK: array<ListChoiceData>;
       ArrayPush(choicesK, cK);
       this.ShowScrollableDialogHub(207611, "Kiwi", choicesK, 0);
     } else if bestHub == 207612 && !this.IsCustomDialogLiveOnBlackboard(207612) {
       let cL: ListChoiceData;
       cL.inputActionName = n"None";
-      cL.localizedName = "Wanna head to Room 102 with me?";
+      cL.localizedName = flirtPrompt;
       let choicesL: array<ListChoiceData>;
       ArrayPush(choicesL, cL);
       this.ShowScrollableDialogHub(207612, "Lucy", choicesL, 0);
@@ -19166,7 +19223,34 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.m_rebeccaMotelShootActive = true;
     if IsDefined(fb) {
-      fb.ShowSubtitle("Rebecca", "...Are you fucking kidding me?", 2.0);
+      fb.PlayVFlirtLine();
+    }
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if IsDefined(ds) {
+      this.m_rebeccaMotelReplyDelayID = ds.DelayCallback(
+        EdgerunnersRebeccaMotelReplyCallback.Create(this),
+        2.1,
+        false
+      );
+    }
+  }
+
+  public func OnRebeccaMotelReplyTick() -> Void {
+    this.m_rebeccaMotelReplyDelayID = GetInvalidDelayID();
+    if !this.m_rebeccaMotelShootActive {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let reb: ref<NPCPuppet> = IsDefined(castSys) ? castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca) : null;
+    if !IsDefined(reb) || reb.IsDead() || !IsDefined(player) {
+      this.m_rebeccaMotelShootActive = false;
+      return;
+    }
+    if IsDefined(fb) {
+      fb.PlayVoiceLine("Rebecca", n"Edgerunners2076_VO_rebecca_003", "...Are you fucking kidding me?", n"mus_custom_radio_ratatata", 2.5);
     }
 
     // Force Guts draw + Alerted stance + aim directly at V.
@@ -19183,7 +19267,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let emptyNames: array<CName>;
       let aimCmd: ref<AIAimAtTargetCommand> = new AIAimAtTargetCommand();
       aimCmd.targetOverridePuppetRef = CreateEntityReference("#player", emptyNames);
-      aimCmd.duration = 1.5;
+      aimCmd.duration = 2.0;
       aiComp.SendCommand(aimCmd);
     }
 
@@ -19191,7 +19275,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(ds) {
       this.m_rebeccaMotelShootDelayID = ds.DelayCallback(
         EdgerunnersRebeccaMotelShootCallback.Create(this),
-        0.55,
+        1.6,
         false
       );
     }
@@ -19229,11 +19313,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.ClearScrollableDialogHub(207611);
     this.m_kiwiBalconyTrapPhase = 1;
-    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    let gi: GameInstance = this.GetGameInstance();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) {
+      fb.PlayVFlirtLine();
+    }
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
         EdgerunnersKiwiBalconyTrapCallback.Create(this, 1),
-        2.0,
+        2.1,
         false
       );
     }
@@ -19261,7 +19350,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_kiwiBalconyTrapPhase = 0;
         return;
       }
-      fb.ShowSubtitle("Kiwi", "Sure, room 102.", 3.5);
+      fb.PlayVoiceLine("Kiwi", n"Edgerunners2076_VO_kiwi_002", "Sure, room 102.", n"cp_intro_temp_sfx_music_start", 4.0);
       this.m_kiwiBalconyTrapPhase = 2;
       if IsDefined(ds) {
         this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
@@ -19518,10 +19607,38 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func HandleLucyMotelRomanceChoice(selIdx: Int32) -> Void {
-    if selIdx != 0 {
+    if selIdx != 0 || this.m_lucyMotelTrapActive {
       return;
     }
     this.ClearScrollableDialogHub(207612);
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    if !IsDefined(qs) || !IsDefined(stateSys) || !IsDefined(player) {
+      return;
+    }
+    this.m_lucyMotelTrapActive = true;
+    if IsDefined(fb) {
+      fb.PlayVFlirtLine();
+    }
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if IsDefined(ds) {
+      this.m_lucyMotelReplyDelayID = ds.DelayCallback(
+        EdgerunnersLucyMotelReplyCallback.Create(this),
+        2.1,
+        false
+      );
+    }
+  }
+
+  public func OnLucyMotelReplyTick() -> Void {
+    this.m_lucyMotelReplyDelayID = GetInvalidDelayID();
+    if !this.m_lucyMotelTrapActive {
+      return;
+    }
+    this.m_lucyMotelTrapActive = false;
     let gi: GameInstance = this.GetGameInstance();
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
@@ -19539,7 +19656,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if hasJacket {
       this.ApplyDirectShortCircuitZap(gi, player, 55.0, 15.0);
       if IsDefined(fb) {
-        fb.ShowSubtitle("Lucy", "Take his jacket off. You don't get to wear that.", 3.5);
+        fb.PlayVoiceLine("Lucy", n"Edgerunners2076_VO_lucy_002", "Take his jacket off. You don't get to wear that.", n"mus_e3_asian_market_02", 4.0);
         fb.TriggerRelicSeizure(6.5, "RELIC MALFUNCTION — NEURAL OVERLOAD DETECTED");
       }
       this.StripDavidJacketFromPlayer(gi, player);
@@ -19554,10 +19671,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     } else {
       this.ApplyDirectShortCircuitZap(gi, player, 25.0, 20.0);
       if IsDefined(fb) {
-        let line: String = !davidDead
-          ? "Seriously? David's standing right there."
-          : "Don't touch me, V.";
-        fb.ShowSubtitle("Lucy", line, 3.0);
+        if !davidDead {
+          fb.PlayVoiceLine("Lucy", n"Edgerunners2076_VO_lucy_003", "Really? David's standing right there.", n"mus_e3_gomorrah_club_01", 3.5);
+        } else {
+          fb.PlayVoiceLine("Lucy", n"Edgerunners2076_VO_lucy_004", "Don't. Just... leave me alone, V.", n"mus_e3_gomorrah_club_01_inside_cut", 3.5);
+        }
       }
       FTLog(s"[Edgerunners2076] Lucy motel romance trap: normal Short Circuit zap (davidDead=\(davidDead)).");
     }
@@ -19712,7 +19830,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     if IsDefined(fb) {
-      fb.ShowSubtitle("Ozob", "Aw, come on — right in the dirt!", 3.0);
+      fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_002", "Aw, come on—right in the dirt!", n"mus_custom_radio_when_its_war", 4.0);
     }
     FTLog("[Edgerunners2076] OnOzobMotelBumped: exited wall-lean workspot, dropped OzobSandwichHalf & grounded at feet.");
   }
@@ -20032,13 +20150,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_ozobChatIdx += 1;
       if IsDefined(fb) {
         if chatIdx == 0 {
-          fb.ShowSubtitle("Ozob", "Nice digs, V. Way less shrapnel in the drywall than my last place.", 4.5);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_003", "Nice digs, V. Way less shrapnel in the drywall than my last place.", n"q014_sc_02a_drift", 5.0);
         } else if chatIdx == 1 {
-          fb.ShowSubtitle("Ozob", "You ever notice nobody tries to mug you when your nose is live ordnance?", 4.5);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_004", "You ever notice nobody tries to mug ya when your nose is live ordnance?", n"amb_ext_street_busy_quad_test_I", 5.5);
         } else if chatIdx == 2 {
-          fb.ShowSubtitle("Ozob", "Back in Rio, we called nights like this a miracle. In Night City? Just Tuesday.", 4.5);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_005", "Back in Rio, we called nights like this a miracle. In Night City? Just Tuesday.", n"mq049_braindance_start", 6.5);
         } else {
-          fb.ShowSubtitle("Ozob", "If Arasaka kicks down that door, I'm headbutting the first one through.", 4.5);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_006", "If Arasaka kicks down that door, I'm headbutting the first one through.", n"q014_sc_02a_destroy_gate", 6.8);
         }
       }
       return;
@@ -20050,11 +20168,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_ozobFlirtIdx += 1;
       if IsDefined(fb) {
         if flirtIdx == 0 {
-          fb.ShowSubtitle("Ozob", "Careful leaning in like that, V... pull the pin and we're both going out with a bang.", 4.5);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_007", "Careful leaning in like that, V... pull the pin and we're both going out with a bang.", n"dev_drone_q302_sc_01_octant_arrival", 6.5);
         } else if flirtIdx == 1 {
-          fb.ShowSubtitle("Ozob", "You've got a thing for high explosives, huh? Good thing I'm all yours tonight.", 4.5);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_008", "You've got a thing for high explosives, huh? Good thing I'm all yours tonight.", n"mus_e3demo_end_long_START", 5.0);
         } else {
-          fb.ShowSubtitle("Ozob", "Best face in Night City, and you're looking right past the grenade. I like your style.", 4.5);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_009", "Best face in Night City, and you're looking right past the grenade. I like your style.", n"mus_e3demo_end_START", 7.5);
         }
       }
       return;
@@ -20066,11 +20184,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_ozobCuddleIdx += 1;
       if IsDefined(fb) {
         if cuddleIdx == 0 {
-          fb.ShowSubtitle("Ozob", "Careful of the nose, V... heh, alright, come here.", 5.0);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_010", "Careful of the nose, V... heh, alright, come here.", n"mus_q305_planning_START_TEMP", 4.5);
         } else if cuddleIdx == 1 {
-          fb.ShowSubtitle("Ozob", "Easy, V... best kind of quiet in the whole damn city.", 5.0);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_011", "Easy, V... best kind of quiet in the whole damn city.", n"mus_radio_track1", 6.8);
         } else {
-          fb.ShowSubtitle("Ozob", "Forget Night City for a minute. Just stay right here.", 5.0);
+          fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_012", "Forget Night City for a minute. Just stay right here.", n"mus_radio_track2", 4.5);
         }
       }
       return;
@@ -20168,7 +20286,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ArmOzobRomanceCooldown(gi);
 
     if manualWrapUp && IsDefined(fb) {
-      fb.ShowSubtitle("Ozob", "Catch you later, V. Don't get blown up without me.", 4.0);
+      fb.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_013", "Catch ya later, V. Don't go gettin' blown up without me.", n"mus_Miles_Davis_Generique_1", 6.2);
     }
     FTLog(s"[Edgerunners2076] FinishOzobHangout: completed (manual=\(manualWrapUp), visits=\(visits + 1), 2-day cooldown armed).");
   }

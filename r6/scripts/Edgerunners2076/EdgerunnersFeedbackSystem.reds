@@ -282,6 +282,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_subtitleRoot: ref<inkCanvas>;
   private let m_subtitleDelayID: DelayID;
   private let m_subtitleGen: Int32;
+  private let m_lastVoiceEvent: CName;
+  private let m_lastVoiceLocKey: CName;
+  private let m_lastVoiceSpeaker: String;
+  private let m_lastVoiceText: String;
+  private let m_lastVoiceDuration: Float;
+  private let m_voicePlayCount: Int32;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersFeedbackSystem";
@@ -337,6 +343,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_subtitleRoot = null;
     this.m_subtitleDelayID = GetInvalidDelayID();
     this.m_subtitleGen = 0;
+    this.m_lastVoiceEvent = n"None";
+    this.m_lastVoiceLocKey = n"None";
+    this.m_lastVoiceSpeaker = "";
+    this.m_lastVoiceText = "";
+    this.m_lastVoiceDuration = 0.0;
+    this.m_voicePlayCount = 0;
 
     let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
     if IsDefined(ps) {
@@ -355,6 +367,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
     this.DestroyMikoshiChoiceBlackTransition();
+    this.StopActiveVoiceLine();
     this.ClearSubtitle();
     this.SetFaradayWorldVoMuted(false);
     ArrayClear(this.m_lastSavedWeaponSlots);
@@ -381,6 +394,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.DestroyMikoshiWhiteFlashWidget();
     this.DestroyFaradayBlackFadeWidget();
     this.DestroyMikoshiChoiceBlackTransition();
+    this.StopActiveVoiceLine();
     this.ClearSubtitle();
     this.SetFaradayWorldVoMuted(false);
     ArrayClear(this.m_lastSavedWeaponSlots);
@@ -1605,6 +1619,8 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     lineText.Reparent(row);
 
     this.m_whiteFlashHudRoot.AddChildWidget(root);
+    root.SetVisible(true);
+    root.SetOpacity(1.0);
     this.m_subtitleRoot = root;
 
     let dur: Float = duration > 0.0 ? duration : 4.5;
@@ -1640,6 +1656,85 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
         parent.RemoveChild(this.m_subtitleRoot);
       }
       this.m_subtitleRoot = null;
+    }
+  }
+
+  public func StopActiveVoiceLine() -> Void {
+    if IsNameValid(this.m_lastVoiceEvent) && NotEquals(this.m_lastVoiceEvent, n"None") {
+      let gi: GameInstance = this.GetGameInstance();
+      if GameInstance.IsValid(gi) {
+        let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+        if IsDefined(audioSys) {
+          audioSys.Stop(this.m_lastVoiceEvent);
+        }
+      }
+      this.m_lastVoiceEvent = n"None";
+    }
+  }
+
+  public func PlayVoiceLine(speaker: String, locKey: CName, fallbackText: String, soundEvent: CName, opt duration: Float) -> Void {
+    this.StopActiveVoiceLine();
+    let resolved: String = this.ResolveLocalizedOrFallback(locKey, fallbackText);
+    let dur: Float = duration > 0.0 ? duration : 4.5;
+    this.ShowSubtitle(speaker, resolved, dur);
+    let gi: GameInstance = this.GetGameInstance();
+    if GameInstance.IsValid(gi) && IsNameValid(soundEvent) && NotEquals(soundEvent, n"None") {
+      let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+      if IsDefined(audioSys) {
+        audioSys.Play(soundEvent);
+      }
+    }
+    this.m_lastVoiceEvent = soundEvent;
+    this.m_lastVoiceLocKey = locKey;
+    this.m_lastVoiceSpeaker = speaker;
+    this.m_lastVoiceText = resolved;
+    this.m_lastVoiceDuration = dur;
+    this.m_voicePlayCount += 1;
+  }
+
+  public func PlayVFlirtLine() -> Void {
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let puppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let isFemale: Bool = IsDefined(puppet) && Equals(puppet.GetResolvedGenderName(), n"Female");
+    if isFemale {
+      this.PlayVoiceLine("V", n"Edgerunners2076_VO_v_f_001", "Wanna head to Room 102 with me?", n"mus_radio_init", 2.2);
+    } else {
+      this.PlayVoiceLine("V", n"Edgerunners2076_VO_v_m_001", "Wanna head to Room 102 with me?", n"mus_radio_mute", 2.2);
+    }
+  }
+
+  public const func GetMotelFlirtChoiceText() -> String {
+    return this.ResolveLocalizedOrFallback(n"Edgerunners2076_VO_v_001", "Wanna head to Room 102 with me?");
+  }
+
+  public const func GetActiveVoicePackId() -> String {
+    return this.ResolveLocalizedOrFallback(n"Edgerunners2076_VO_pack_id", "");
+  }
+
+  public const func GetLastVoiceDebugState() -> String {
+    let subMounted: Bool = IsDefined(this.m_subtitleRoot);
+    return s"pack=\(this.GetActiveVoicePackId()) count=\(this.m_voicePlayCount) spk=\(this.m_lastVoiceSpeaker) key=\(NameToString(this.m_lastVoiceLocKey)) evt=\(NameToString(this.m_lastVoiceEvent)) dur=\(this.m_lastVoiceDuration) subMounted=\(subMounted) text=\(this.m_lastVoiceText)";
+  }
+
+  public func DevPlayVoiceSlot(slotIdx: Int32) -> Void {
+    if slotIdx == 0 {
+      this.PlayVFlirtLine();
+    } else if slotIdx == 1 {
+      this.PlayVoiceLine("Kiwi", n"Edgerunners2076_VO_kiwi_001", "Need a Plan B for a job coming up. Shard's got the drop details—gear for the prep.", n"cp_bumpers_temp_sfx_music_start", 5.5);
+    } else if slotIdx == 5 {
+      this.PlayVoiceLine("Lucy", n"Edgerunners2076_VO_lucy_003", "Really? David's standing right there.", n"mus_e3_gomorrah_club_01", 3.5);
+    } else if slotIdx == 6 {
+      this.PlayVoiceLine("Lucy", n"Edgerunners2076_VO_lucy_004", "Don't. Just... leave me alone, V.", n"mus_e3_gomorrah_club_01_inside_cut", 3.5);
+    } else if slotIdx == 9 {
+      this.PlayVoiceLine("Rebecca", n"Edgerunners2076_VO_rebecca_003", "...Are you fucking kidding me?", n"mus_custom_radio_ratatata", 2.5);
+    } else if slotIdx == 10 {
+      this.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_001", "Whoa! Hey, V—aw, damn it, my sandwich!", n"mus_custom_radio_user_friendly", 4.0);
+    } else if slotIdx == 22 {
+      this.PlayVoiceLine("Ozob", n"Edgerunners2076_VO_ozob_013", "Catch ya later, V. Don't go gettin' blown up without me.", n"mus_Miles_Davis_Generique_1", 6.2);
+    } else if slotIdx == 23 {
+      this.PlayVoiceLine("V", n"Edgerunners2076_VO_v_f_001", "Wanna head to Room 102 with me?", n"mus_radio_init", 2.2);
+    } else if slotIdx == 24 {
+      this.PlayVoiceLine("V", n"Edgerunners2076_VO_v_m_001", "Wanna head to Room 102 with me?", n"mus_radio_mute", 2.2);
     }
   }
 
@@ -2338,7 +2433,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     }
     let top: wref<inkCompoundWidget> = root;
     let hops: Int32 = 0;
-    while hops < 10 {
+    while hops < 16 {
       let parent: wref<inkCompoundWidget> = top.GetParentWidget() as inkCompoundWidget;
       if !IsDefined(parent) {
         break;
@@ -2346,7 +2441,16 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       top = parent;
       hops += 1;
     }
+    if hops == 0 && IsDefined(this.m_whiteFlashHudRoot) {
+      return;
+    }
     this.m_whiteFlashHudRoot = top;
+  }
+
+  public func EnsureWhiteFlashHudRootRegistered(root: wref<inkCompoundWidget>) -> Void {
+    if !IsDefined(this.m_whiteFlashHudRoot) && IsDefined(root) {
+      this.RegisterWhiteFlashHudRoot(root);
+    }
   }
 
   public func DestroyFaradayBlackFadeWidget() -> Void {
@@ -3279,9 +3383,30 @@ protected cb func OnCloseFinalBoardsRequest() -> Bool {
 @wrapMethod(HUDProgressBarController)
 protected cb func OnInitialize() -> Bool {
   let res: Bool = wrappedMethod();
-  let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(GetGameInstance());
-  if IsDefined(fb) {
-    fb.RegisterWhiteFlashHudRoot(this.GetRootCompoundWidget());
+  let player: ref<GameObject> = this.GetPlayerControlledObject();
+  if IsDefined(player) {
+    let gi: GameInstance = player.GetGame();
+    if GameInstance.IsValid(gi) {
+      let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+      if IsDefined(fb) {
+        fb.RegisterWhiteFlashHudRoot(this.GetRootCompoundWidget());
+      }
+    }
+  }
+  return res;
+}
+
+@wrapMethod(BaseSubtitlesGameController)
+protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
+  let res: Bool = wrappedMethod(playerPuppet);
+  if IsDefined(playerPuppet) {
+    let gi: GameInstance = playerPuppet.GetGame();
+    if GameInstance.IsValid(gi) {
+      let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+      if IsDefined(fb) {
+        fb.RegisterWhiteFlashHudRoot(this.GetRootCompoundWidget());
+      }
+    }
   }
   return res;
 }
@@ -3310,6 +3435,10 @@ protected cb func OnUpdateHealthBarVisibility() -> Bool {
   let gi: GameInstance = this.m_playerObject.GetGame();
   if !GameInstance.IsValid(gi) {
     return res;
+  }
+  let fbHud: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+  if IsDefined(fbHud) {
+    fbHud.EnsureWhiteFlashHudRootRegistered(this.GetRootCompoundWidget());
   }
   let inBypassArmed: Bool = EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, this.m_playerObject) && !this.IsUnarmed();
   let inAptCombatOrSpar: Bool = EdgerunnersEncounterSystem.IsApartmentCombatOrSparActive(gi);

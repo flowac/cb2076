@@ -79,7 +79,7 @@ if ($changedFiles.Count -eq 0) {
 foreach ($f in $changedFiles) {
     $fl = $f.ToLowerInvariant()
 
-    if ($fl -match "\.reds$|\.yaml$|\.xl$|\.archive$|onscreens\.json$|edgerunners2076\.journal\.json$|build_.*archive\.ps1$|verify_phase1\.ps1$|docs/architecture\.md$") {
+    if ($fl -match "\.reds$|\.yaml$|\.xl$|\.archive$|onscreens\.json$|edgerunners2076\.journal\.json$|build_.*archive\.ps1$|build_voice_pack\.ps1$|verify_phase1\.ps1$|docs/architecture\.md$") {
         $needPhase1 = $true
     }
     if ($fl -match "run_live_tests\.ps1$|run_targeted_tests\.ps1$|cet_dev_harness/") {
@@ -96,11 +96,14 @@ foreach ($f in $changedFiles) {
         Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "motel_reunion_and_traps")
     }
     if ($fl -match "edgerunnersfeedbacksystem\.reds$|edgerunnersstatesystem\.reds$|edgerunnersmortalitysystem\.reds$|edgerunnersmortalityrequests\.reds$|build_endgame_archive\.ps1$") {
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "config_toggles_and_resurrection", "johnny_pill_vanilla_spotcheck")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "voice_pack_parity", "config_toggles_and_resurrection", "johnny_pill_vanilla_spotcheck")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("badlands_extraction_timers")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_crowd_throttle")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S4_PreEmbers_q115" -Scenarios @("weapon_lockout_hygiene", "epilogue_optout_restore")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("weapon_lockout_hygiene", "post_ending_playability_spotcheck")
+    }
+    if ($fl -match "build_audio_archive\.ps1$|build_voice_pack\.ps1$|edgerunners2076_voices_.*\.archive$|french-vanilla/|voice_mp3/|voice_txt/") {
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "voice_pack_parity")
     }
     if ($fl -match "build_journal_archive\.ps1$|edgerunners2076\.journal\.json$|onscreens\.json$|build_loc_archive\.ps1$|edgerunners2076\.xl$") {
         Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("lucy_tp_clearance", "johnny_pill_vanilla_spotcheck")

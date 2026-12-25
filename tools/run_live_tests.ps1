@@ -51,6 +51,7 @@ $ScenarioDestructiveMap = @{
     "corpo_plaza_crowd_throttle"      = $true
     "johnny_pill_vanilla_spotcheck"   = $true
     "post_ending_playability_spotcheck" = $true
+    "voice_pack_parity"               = $false
 }
 
 # -----------------------------------------------------------------------------
@@ -64,7 +65,7 @@ function Get-SuiteScenarios {
             return @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid")
         }
         "readonly" {
-            return @("weapon_lockout_hygiene")
+            return @("weapon_lockout_hygiene", "voice_pack_parity")
         }
         "act1" {
             return @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "config_toggles_and_resurrection", "johnny_pill_vanilla_spotcheck")

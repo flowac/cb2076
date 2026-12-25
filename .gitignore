@@ -3,6 +3,31 @@ tools/WolvenKit/
 tools/WolvenKit.Console/
 tools/refs/
 
+# Dev-only live test saves, outputs, and CET runtime IPC scratch
+tools/test_saves/
+tools/test_results/
+tools/cet_dev_harness/gitl_*.json
+tools/cet_dev_harness/live_debug.txt
+tools/cet_dev_harness/edgerunners2076_v_preset_dump.txt
+
+# Large generated or off-Nexus optional voice/art working directories
+archive/pc/mod/Edgerunners2076_Audio.archive
+archive/pc/mod/Edgerunners2076_Voices_Chatterbox.archive
+optional_voice_packs/
+voice_mp3/
+french-vanilla/
+char_upgrade/
+
+# Secrets, credentials, and environment files
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.secret
+*.cred
+
 # Downloaded archives, logs, and temp files
 *.zip
 *.log

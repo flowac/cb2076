@@ -9,7 +9,13 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $WkitCli = Join-Path $RepoRoot "tools\WolvenKit.Console\WolvenKit.CLI.exe"
-$SourceMp3 = Join-Path $RepoRoot "nocop55n1_b5.mp3"
+$SourceMp3 = Join-Path $RepoRoot "assets\nocop55n1_b5.mp3"
+if (-not (Test-Path -LiteralPath $SourceMp3 -PathType Leaf)) {
+    $legacyMp3 = Join-Path $RepoRoot "nocop55n1_b5.mp3"
+    if (Test-Path -LiteralPath $legacyMp3 -PathType Leaf) {
+        $SourceMp3 = $legacyMp3
+    }
+}
 if ([string]::IsNullOrWhiteSpace($OutArchiveDir)) {
     $OutArchiveDir = Join-Path $RepoRoot "archive\pc\mod"
 }
@@ -178,6 +184,7 @@ function Invoke-Wkit {
 
 $csharpSource = @"
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -245,6 +252,10 @@ public sealed class BnkPatchResult
     public uint PatchedSlotBMemSize;
     public uint PatchedSlotBOverrideBusId;
     public uint PatchedSlotBDirectParentId;
+    public int PatchedVoicePlayCount;
+    public int NeuteredVoiceExtraActionCount;
+    public int AppendedVoiceSoundCount;
+    public uint PatchedHircObjectCount;
 }
 
 public static class Cb2076AudioBuilder
@@ -254,6 +265,7 @@ public static class Cb2076AudioBuilder
     private const int ExpectedBitsPerSample = 16;
     private const int ExpectedBlockAlign = 4;
     private const long ExpectedVanillaBnkSize = 70839060L;
+    private const long ExpectedPatchedBnkSize = 70840356L; // 70839060 + 24 * 54B appended pure-2D CAkSound objects
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool SetDllDirectory(string lpPathName);
@@ -962,12 +974,72 @@ public static class Cb2076AudioBuilder
         const uint SlotAVanillaParentId = 696815865u;
 
         // Dead/E3 Slot B: Report #2 n54_news_7 -> mus_e3demo_end_short_01_START / 02_STOP -> SND 470267292 -> media\4407377.wem
+        // NOTE: Do NOT reuse q000_nomad_sc_06_chase_galena_pavement_skid_01, quad_interleaved_test, or q202_sc_06__ending_cutscene
+        // (they share vanilla Sound targets 94701693 / 52671480 / 470267292).
         const uint SlotBPlayActionId = 917245688u;
         const uint SlotBStopActionId = 126166600u;
         const uint SlotBVanillaTargetId = 929851853u;
         const uint SlotBTargetSoundId = 470267292u;
         const uint SlotBSourceId = 4407377u;
         const uint SlotBVanillaParentId = 131901288u;
+
+        // 24 Verified 100%-Dead Voice Pack Slots (HIRC tail-append pure-2D CAkSound 207600001..207600024 on root `vo` bus 0x5B770C24)
+        const uint VoBusId = 0x5B770C24u;
+        const uint VoiceSlotBaseId = 207600001u;
+        const int VoiceSlotCount = 24;
+        const uint NeuterSentinelId = 207699999u;
+
+        var voicePlayActions = new Dictionary<uint, uint>
+        {
+            // 14 pure 1-action Play-only events (slots 207600001..207600014)
+            { 552414895u,  207600001u }, // kiwi_001    -> cp_bumpers_temp_sfx_music_start
+            { 113384784u,  207600002u }, // kiwi_002    -> cp_intro_temp_sfx_music_start
+            { 210904815u,  207600003u }, // lucy_001    -> mus_e3_asian_market_01
+            { 75786417u,   207600004u }, // lucy_002    -> mus_e3_asian_market_02
+            { 735087298u,  207600005u }, // lucy_003    -> mus_e3_gomorrah_club_01
+            { 906969970u,  207600006u }, // lucy_004    -> mus_e3_gomorrah_club_01_inside_cut
+            { 592377918u,  207600007u }, // rebecca_001 -> mus_e3_spa_place
+            { 464890197u,  207600008u }, // rebecca_002 -> mus_custom_radio_off_the_leash
+            { 352170665u,  207600009u }, // rebecca_003 -> mus_custom_radio_ratatata
+            { 297315400u,  207600010u }, // ozob_001    -> mus_custom_radio_user_friendly
+            { 375296457u,  207600011u }, // ozob_002    -> mus_custom_radio_when_its_war
+            { 1049167719u, 207600012u }, // ozob_003    -> q014_sc_02a_drift
+            { 652140657u,  207600013u }, // ozob_004    -> amb_ext_street_busy_quad_test_I (zero 0x3A 500ms fade-in)
+            { 755218302u,  207600014u }, // ozob_005    -> mq049_braindance_start (zero 0x39 400ms delay)
+            // 10 dead/cut/E3/dev multi-action events with unshared extra actions neutered (slots 207600015..207600024)
+            { 893242403u,  207600015u }, // ozob_006    -> q014_sc_02a_destroy_gate
+            { 590607913u,  207600016u }, // ozob_007    -> dev_drone_q302_sc_01_octant_arrival
+            { 990567843u,  207600017u }, // ozob_008    -> mus_e3demo_end_long_START
+            { 367466350u,  207600018u }, // ozob_009    -> mus_e3demo_end_START
+            { 509621574u,  207600019u }, // ozob_010    -> mus_q305_planning_START_TEMP
+            { 861581566u,  207600020u }, // ozob_011    -> mus_radio_track1
+            { 317346824u,  207600021u }, // ozob_012    -> mus_radio_track2
+            { 23207564u,   207600022u }, // ozob_013    -> mus_Miles_Davis_Generique_1
+            { 149229960u,  207600023u }, // v_f_001     -> mus_radio_init
+            { 732482098u,  207600024u }  // v_m_001     -> mus_radio_mute
+        };
+
+        var neuterObjectActions = new HashSet<uint>
+        {
+            1006291813u, // q014_sc_02a_destroy_gate 2nd Play
+            265822456u,  // dev_drone_q302_sc_01_octant_arrival Pause (global -> GameObject sentinel)
+            1043568628u, // dev_drone_q302_sc_01_octant_arrival Resume (global -> GameObject sentinel)
+            484821340u,  // mus_e3demo_end_long_START Stop
+            544304085u,  // mus_e3demo_end_START Pause #1
+            944757769u,  // mus_e3demo_end_START Pause #2
+            628338341u,  // mus_Miles_Davis_Generique_1 0x13 action
+            591102110u,  // mus_radio_init Pause
+            997218145u   // mus_radio_mute Pause
+        };
+
+        var neuterSetStateActions = new HashSet<uint>
+        {
+            131784u,    // mus_e3demo_end_long_START SetState
+            379284850u, // mus_e3demo_end_START SetState
+            759451981u, // mus_q305_planning_START_TEMP SetState
+            356001199u, // mus_radio_track1 SetState
+            37442282u   // mus_radio_track2 SetState
+        };
 
         long playActionObjOff = -1;
         long stopActionObjOff = -1;
@@ -978,8 +1050,17 @@ public static class Cb2076AudioBuilder
         long slotBPlayActionObjOff = -1;
         long slotBStopActionObjOff = -1;
         long slotBSoundObjOff = -1;
+        long hircChunkSizeOff = -1;
+        long hircCountOff = -1;
+        uint origHircChunkSize = 0;
+        uint origHircCount = 0;
+        long hircEndPos = -1;
+        byte[] vanillaPure2DSoundTemplate = null;
+        var voicePlayOffsets = new Dictionary<uint, long>();
+        var neuterObjectOffsets = new Dictionary<uint, long>();
+        var neuterSetStateOffsets = new Dictionary<uint, long>();
 
-        // Pass 1: Dynamically walk top-level chunks and HIRC entries, assert vanilla values, and patch in-place
+        // Pass 1: Dynamically walk top-level chunks and HIRC entries, assert vanilla values, patch in-place, and tail-append 24 voice CAkSounds
         using (var fs = new FileStream(bnkPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         using (var br = new BinaryReader(fs, Encoding.ASCII, true))
         using (var bw = new BinaryWriter(fs, Encoding.ASCII, true))
@@ -994,7 +1075,16 @@ public static class Cb2076AudioBuilder
                 if (tag == "HIRC")
                 {
                     foundHirc = true;
+                    hircChunkSizeOff = chunkStart - 4;
+                    hircCountOff = chunkStart;
+                    origHircChunkSize = chunkSize;
+                    hircEndPos = chunkStart + chunkSize;
+                    if (hircEndPos != fs.Length)
+                    {
+                        throw new InvalidDataException("Expected HIRC chunk at EOF (end=0x" + hircEndPos.ToString("X") + ", len=0x" + fs.Length.ToString("X") + ").");
+                    }
                     uint hircCount = br.ReadUInt32();
+                    origHircCount = hircCount;
                     for (uint i = 0; i < hircCount; i++)
                     {
                         long objStart = fs.Position;
@@ -1003,6 +1093,11 @@ public static class Cb2076AudioBuilder
                         uint objId = br.ReadUInt32();
                         long payloadStart = fs.Position;
                         int payloadLen = (int)(objSize - 4);
+
+                        if (objId >= VoiceSlotBaseId && objId < VoiceSlotBaseId + (uint)VoiceSlotCount)
+                        {
+                            throw new InvalidDataException("Collision in cp_music.bnk HIRC: voice slot ID " + objId + " already exists.");
+                        }
 
                         if (objId == PlayActionId && objType == 3)
                         {
@@ -1048,10 +1143,11 @@ public static class Cb2076AudioBuilder
                         {
                             soundObjOff = objStart;
                             byte[] p = br.ReadBytes(payloadLen);
-                            if (p.Length < 26)
+                            if (p.Length != 45)
                             {
-                                throw new InvalidDataException("Sound 94701693 payload too short: " + p.Length);
+                                throw new InvalidDataException("Sound 94701693 payload length mismatch: " + p.Length + " (expected 45).");
                             }
+                            vanillaPure2DSoundTemplate = (byte[])p.Clone();
                             uint pluginId = BitConverter.ToUInt32(p, 0);
                             byte streamType = p[4];
                             uint sourceId = BitConverter.ToUInt32(p, 5);
@@ -1193,8 +1289,99 @@ public static class Cb2076AudioBuilder
                             bw.Write(FinalBoardsBusId); // BUS_Music_FinalBoards
                             bw.Write(0u);               // directParentId = 0
                         }
+                        else if (objType == 3 && voicePlayActions.ContainsKey(objId))
+                        {
+                            uint targetVoiceSoundId = voicePlayActions[objId];
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length < 6 || p[0] != 0x03 || p[1] != 0x04)
+                            {
+                                throw new InvalidDataException(string.Format(
+                                    "Voice Play Action {0} vanilla assertion failed (len={1}, scope=0x{2:X2}, type=0x{3:X2}).",
+                                    objId, p.Length, p.Length > 0 ? p[0] : 0, p.Length > 1 ? p[1] : 0));
+                            }
+                            fs.Position = payloadStart + 2;
+                            bw.Write(targetVoiceSoundId);
+                            if (objId == 652140657u)
+                            {
+                                if (p.Length < 13 || p[7] != 1 || p[8] != 0x3A)
+                                {
+                                    throw new InvalidDataException("Voice Play Action 652140657 missing expected 0x3A fade-in prop.");
+                                }
+                                fs.Position = payloadStart + 9;
+                                bw.Write(0u); // Zero 500ms fade-in
+                            }
+                            else if (objId == 755218302u)
+                            {
+                                if (p.Length < 13 || p[7] != 1 || p[8] != 0x39)
+                                {
+                                    throw new InvalidDataException("Voice Play Action 755218302 missing expected 0x39 delay prop.");
+                                }
+                                fs.Position = payloadStart + 9;
+                                bw.Write(0u); // Zero 400ms initial delay
+                            }
+                            voicePlayOffsets[objId] = objStart;
+                        }
+                        else if (objType == 3 && neuterObjectActions.Contains(objId))
+                        {
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length < 6)
+                            {
+                                throw new InvalidDataException("Neuter object action " + objId + " payload too short: " + p.Length);
+                            }
+                            fs.Position = payloadStart + 0;
+                            bw.Write((byte)0x03);        // Force GameObject scope (never global)
+                            fs.Position = payloadStart + 2;
+                            bw.Write(NeuterSentinelId);  // Nonexistent target sentinel
+                            neuterObjectOffsets[objId] = objStart;
+                        }
+                        else if (objType == 3 && neuterSetStateActions.Contains(objId))
+                        {
+                            byte[] p = br.ReadBytes(payloadLen);
+                            if (p.Length != 17 || p[0] != 0x01 || p[1] != 0x19)
+                            {
+                                throw new InvalidDataException("Neuter SetState action " + objId + " vanilla assertion failed.");
+                            }
+                            fs.Position = payloadStart + 2;
+                            bw.Write(NeuterSentinelId);  // targetId
+                            fs.Position = payloadStart + 9;
+                            bw.Write(NeuterSentinelId);  // ulStateGroupID
+                            bw.Write(NeuterSentinelId);  // ulTargetStateID
+                            neuterSetStateOffsets[objId] = objStart;
+                        }
 
                         fs.Position = payloadStart + payloadLen;
+                    }
+
+                    if (vanillaPure2DSoundTemplate == null)
+                    {
+                        throw new InvalidDataException("Failed to clone vanilla pure-2D Sound 94701693 template.");
+                    }
+
+                    // Tail-append 24 identical 54-byte pure-2D CAkSound objects (207600001..207600024) on root `vo` bus
+                    uint addedBytes = (uint)(VoiceSlotCount * 54);
+                    fs.Position = hircChunkSizeOff;
+                    bw.Write(origHircChunkSize + addedBytes);
+                    fs.Position = hircCountOff;
+                    bw.Write(origHircCount + (uint)VoiceSlotCount);
+
+                    fs.Position = hircEndPos;
+                    for (uint v = 0; v < (uint)VoiceSlotCount; v++)
+                    {
+                        uint vId = VoiceSlotBaseId + v;
+                        byte[] vPl = (byte[])vanillaPure2DSoundTemplate.Clone();
+                        Array.Copy(BitConverter.GetBytes(0x00010001u), 0, vPl, 0, 4); // AkPCM
+                        vPl[4] = 2;                                                    // streaming external .wem
+                        Array.Copy(BitConverter.GetBytes(vId), 0, vPl, 5, 4);          // sourceId = 207600001..207600024
+                        Array.Copy(BitConverter.GetBytes(38496u), 0, vPl, 9, 4);       // frame-aligned inMemMediaSize
+                        vPl[13] = 0x00;                                                // srcBits
+                        vPl[15] = 0;                                                   // numFx
+                        Array.Copy(BitConverter.GetBytes(VoBusId), 0, vPl, 18, 4);     // overrideBusId = `vo` (0x5B770C24)
+                        Array.Copy(BitConverter.GetBytes(0u), 0, vPl, 22, 4);          // directParentId = 0
+
+                        bw.Write((byte)2);  // HIRC type = CAkSound
+                        bw.Write(49u);      // objSize = 4 (objId) + 45 (payload)
+                        bw.Write(vId);      // objId = 207600001..207600024
+                        bw.Write(vPl);
                     }
                     break;
                 }
@@ -1204,20 +1391,26 @@ public static class Cb2076AudioBuilder
 
             if (!foundHirc || playActionObjOff < 0 || stopActionObjOff < 0 || soundObjOff < 0 ||
                 slotAPlayActionObjOff < 0 || slotAStopActionObjOff < 0 || slotASoundObjOff < 0 ||
-                slotBPlayActionObjOff < 0 || slotBStopActionObjOff < 0 || slotBSoundObjOff < 0)
+                slotBPlayActionObjOff < 0 || slotBStopActionObjOff < 0 || slotBSoundObjOff < 0 ||
+                voicePlayOffsets.Count != VoiceSlotCount ||
+                neuterObjectOffsets.Count != neuterObjectActions.Count ||
+                neuterSetStateOffsets.Count != neuterSetStateActions.Count)
             {
                 throw new InvalidDataException(string.Format(
-                    "Missing target HIRC objects in cp_music.bnk (HIRC={0}, mik={1}/{2}/{3}, slotA={4}/{5}/{6}, slotB={7}/{8}/{9}).",
+                    "Missing target HIRC objects in cp_music.bnk (HIRC={0}, mik={1}/{2}/{3}, slotA={4}/{5}/{6}, slotB={7}/{8}/{9}, voicePlay={10}/{11}, neuterObj={12}/{13}, neuterState={14}/{15}).",
                     foundHirc, playActionObjOff, stopActionObjOff, soundObjOff,
-                    slotAPlayActionObjOff, slotAStopActionObjOff, slotASoundObjOff, slotBPlayActionObjOff, slotBStopActionObjOff, slotBSoundObjOff));
+                    slotAPlayActionObjOff, slotAStopActionObjOff, slotASoundObjOff, slotBPlayActionObjOff, slotBStopActionObjOff, slotBSoundObjOff,
+                    voicePlayOffsets.Count, VoiceSlotCount,
+                    neuterObjectOffsets.Count, neuterObjectActions.Count,
+                    neuterSetStateOffsets.Count, neuterSetStateActions.Count));
             }
         }
 
-        // Pass 2: Assert zero byte-size shift and re-read all patched bytes to verify
+        // Pass 2: Assert exact deterministic post-patch size (70,840,356 B) and re-read all patched & appended bytes to verify
         long newSize = new FileInfo(bnkPath).Length;
-        if (newSize != ExpectedVanillaBnkSize)
+        if (newSize != ExpectedPatchedBnkSize)
         {
-            throw new InvalidDataException("cp_music.bnk size changed after in-place patch: " + newSize + " != " + ExpectedVanillaBnkSize);
+            throw new InvalidDataException("cp_music.bnk size mismatch after HIRC tail-append patch: " + newSize + " != " + ExpectedPatchedBnkSize);
         }
 
         var result = new BnkPatchResult
@@ -1231,7 +1424,11 @@ public static class Cb2076AudioBuilder
             SlotASoundOffset = slotASoundObjOff,
             SlotBPlayActionOffset = slotBPlayActionObjOff,
             SlotBStopActionOffset = slotBStopActionObjOff,
-            SlotBSoundOffset = slotBSoundObjOff
+            SlotBSoundOffset = slotBSoundObjOff,
+            PatchedVoicePlayCount = voicePlayOffsets.Count,
+            NeuteredVoiceExtraActionCount = neuterObjectOffsets.Count + neuterSetStateOffsets.Count,
+            AppendedVoiceSoundCount = VoiceSlotCount,
+            PatchedHircObjectCount = origHircCount + (uint)VoiceSlotCount
         };
 
         using (var fs = File.OpenRead(bnkPath))
@@ -1302,7 +1499,79 @@ public static class Cb2076AudioBuilder
                 result.PatchedSlotBOverrideBusId != FinalBoardsBusId ||
                 result.PatchedSlotBDirectParentId != 0u)
             {
-                throw new InvalidDataException("Post-patch verification of cp_music.bnk failed across one or more slots.");
+                throw new InvalidDataException("Post-patch verification of cp_music.bnk failed across one or more base slots.");
+            }
+
+            // Verify HIRC header counts
+            fs.Position = hircChunkSizeOff;
+            if (br.ReadUInt32() != origHircChunkSize + (uint)(VoiceSlotCount * 54) ||
+                br.ReadUInt32() != origHircCount + (uint)VoiceSlotCount)
+            {
+                throw new InvalidDataException("Post-patch HIRC header size/count verification failed.");
+            }
+
+            // Verify all 24 voice Play actions
+            foreach (var kvp in voicePlayOffsets)
+            {
+                fs.Position = kvp.Value + 9 + 2;
+                uint actualTarget = br.ReadUInt32();
+                if (actualTarget != voicePlayActions[kvp.Key])
+                {
+                    throw new InvalidDataException("Post-patch voice Play action " + kvp.Key + " target mismatch: " + actualTarget);
+                }
+                if (kvp.Key == 652140657u || kvp.Key == 755218302u)
+                {
+                    fs.Position = kvp.Value + 9 + 9;
+                    if (br.ReadUInt32() != 0u)
+                    {
+                        throw new InvalidDataException("Post-patch voice Play action " + kvp.Key + " delay/fade not zeroed.");
+                    }
+                }
+            }
+
+            // Verify all neutered extra actions
+            foreach (var kvp in neuterObjectOffsets)
+            {
+                fs.Position = kvp.Value + 9;
+                byte sc = br.ReadByte();
+                br.ReadByte();
+                uint tgt = br.ReadUInt32();
+                if (sc != 0x03 || tgt != NeuterSentinelId)
+                {
+                    throw new InvalidDataException("Post-patch neuter object action " + kvp.Key + " verification failed.");
+                }
+            }
+            foreach (var kvp in neuterSetStateOffsets)
+            {
+                fs.Position = kvp.Value + 9 + 2;
+                uint t1 = br.ReadUInt32();
+                fs.Position = kvp.Value + 9 + 9;
+                uint sg = br.ReadUInt32();
+                uint ts = br.ReadUInt32();
+                if (t1 != NeuterSentinelId || sg != NeuterSentinelId || ts != NeuterSentinelId)
+                {
+                    throw new InvalidDataException("Post-patch neuter SetState action " + kvp.Key + " verification failed.");
+                }
+            }
+
+            // Verify all 24 tail-appended CAkSound objects
+            fs.Position = hircEndPos;
+            for (uint v = 0; v < (uint)VoiceSlotCount; v++)
+            {
+                uint expectedId = VoiceSlotBaseId + v;
+                byte t = br.ReadByte();
+                uint osz = br.ReadUInt32();
+                uint oid = br.ReadUInt32();
+                byte[] pl = br.ReadBytes(45);
+                if (t != 2 || osz != 49u || oid != expectedId ||
+                    BitConverter.ToUInt32(pl, 0) != 0x00010001u || pl[4] != 2 ||
+                    BitConverter.ToUInt32(pl, 5) != expectedId ||
+                    BitConverter.ToUInt32(pl, 9) != 38496u ||
+                    BitConverter.ToUInt32(pl, 18) != VoBusId ||
+                    BitConverter.ToUInt32(pl, 22) != 0u)
+                {
+                    throw new InvalidDataException("Post-patch appended CAkSound verification failed for slot " + expectedId + ".");
+                }
             }
         }
 
@@ -1331,7 +1600,7 @@ try {
     $StageMediaDir = Join-Path $StageSoundbanksDir "media"
     New-Item -ItemType Directory -Path $UnbDir, $StageSoundbanksDir, $StageMediaDir -Force | Out-Null
 
-    # Step 2: Decode nocop55n1_b5.mp3 via VLC -> 48kHz stereo S16LE WAV
+    # Step 2: Decode assets\nocop55n1_b5.mp3 via VLC -> 48kHz stereo S16LE WAV
     $RawWavPath = Join-Path $WorkDir "raw.wav"
     Write-Host "[2/5] Decoding '$SourceMp3' via VLC -> '$RawWavPath' (48kHz, stereo, S16LE)..."
     $soutDst = if ($RawWavPath -match '\s') { "`"$RawWavPath`"" } else { $RawWavPath }
@@ -1463,9 +1732,9 @@ try {
     [int[]]$N54News7Ms = @(696, 6286, 13170, 27949, 36539, 49335, 61183, 68715, 75228, 83681)
     Build-NewsBroadcastWem -ReportName "n54_news_7" -VoPrefix "gillean_jordan_n54_news_7_f_" -HexIds $N54News7Ids -StartMs $N54News7Ms -BedWavPath "" -MinDurationSec 89.067 -OutWemFileName "4407377.wem"
 
-    # Step 4: Unbundle cp_music.bnk and patch Mikoshi + 2 dead/non-boot BUS_Music_FinalBoards N54 news slots in-place
+    # Step 4: Unbundle cp_music.bnk and patch Mikoshi + 2 N54 news slots + 24 voice pack slots (HIRC tail-append)
     $BnkDepotRel = "base\sound\soundbanks\cp_music.bnk"
-    Write-Host "[4/5] Unbundling & patching '$BnkDepotRel' in-place (Mikoshi + 2 dead/non-boot BUS_Music_FinalBoards N54 news slots, zero byte-size shift)..."
+    Write-Host "[4/5] Unbundling & patching '$BnkDepotRel' (Mikoshi + 2 N54 news slots + 24 voice CAkSound tail-append -> 70,840,356 B)..."
     Invoke-Wkit -Arguments @("unbundle", $SoundbanksArchive, "-o", $UnbDir, "-r", "cp_music\.bnk$") | Out-Null
     $UnbBnkPath = Join-Path $UnbDir $BnkDepotRel
     if (-not (Test-Path -LiteralPath $UnbBnkPath -PathType Leaf)) {
@@ -1475,9 +1744,10 @@ try {
     Copy-Item -LiteralPath $UnbBnkPath -Destination $StagedBnkPath -Force
 
     $bnkRes = [Cb2076AudioBuilder]::PatchCpMusicBnk($StagedBnkPath)
-    Write-Host ("      cp_music.bnk={0} B (exact parity) | Mikoshi: Sound@0x{1:X}->94701693 | SlotA(n54_5): Sound@0x{2:X}->52671480 (fade={4}ms) | SlotB(n54_7): Sound@0x{3:X}->470267292 (delay={5}ms, fade={6}ms)" -f `
+    Write-Host ("      cp_music.bnk={0} B (HIRC={7} objs) | Mikoshi: Sound@0x{1:X}->94701693 | SlotA(n54_5): Sound@0x{2:X}->52671480 (fade={4}ms) | SlotB(n54_7): Sound@0x{3:X}->470267292 (delay={5}ms, fade={6}ms) | Voices: {8} Play, {9} neutered, {10} appended CAkSound (vo bus)" -f `
         $bnkRes.FileSize, $bnkRes.SoundOffset, $bnkRes.SlotASoundOffset, $bnkRes.SlotBSoundOffset, `
-        $bnkRes.PatchedSlotAStopFadeMs, $bnkRes.PatchedSlotBStopDelayMs, $bnkRes.PatchedSlotBStopFadeMs)
+        $bnkRes.PatchedSlotAStopFadeMs, $bnkRes.PatchedSlotBStopDelayMs, $bnkRes.PatchedSlotBStopFadeMs, `
+        $bnkRes.PatchedHircObjectCount, $bnkRes.PatchedVoicePlayCount, $bnkRes.NeuteredVoiceExtraActionCount, $bnkRes.AppendedVoiceSoundCount)
 
     # Step 5: Pack into archive/pc/mod/Edgerunners2076_Audio.archive & verify via archiveinfo
     Write-Host "[5/5] Packing '$OutArchivePath' & verifying via WolvenKit.CLI archiveinfo..."
