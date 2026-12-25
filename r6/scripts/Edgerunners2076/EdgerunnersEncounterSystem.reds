@@ -108,6 +108,54 @@ public class EdgerunnersPostTestKiwiDelayCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersFaradayFlightTickCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersFaradayFlightTickCallback> {
+    let cb: ref<EdgerunnersFaradayFlightTickCallback> = new EdgerunnersFaradayFlightTickCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnFaradayFlightTick();
+    }
+  }
+}
+
+public class EdgerunnersFaradaySettleCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersFaradaySettleCallback> {
+    let cb: ref<EdgerunnersFaradaySettleCallback> = new EdgerunnersFaradaySettleCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnFaradaySettleTick();
+    }
+  }
+}
+
+public class EdgerunnersTraumaAvWreckDespawnCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersEncounterSystem>;
+
+  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersTraumaAvWreckDespawnCallback> {
+    let cb: ref<EdgerunnersTraumaAvWreckDespawnCallback> = new EdgerunnersTraumaAvWreckDespawnCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnTraumaAvWreckDespawnTick();
+    }
+  }
+}
+
 public class EdgerunnersRebeccaMotelShootCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersEncounterSystem>;
 
@@ -257,6 +305,57 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_hasActWaypointMappin: Bool;
   private let m_actWaypointMappinID: NewMappinID;
   private let m_actWaypointKind: Int32;
+  private let m_bouncedJournalPinHashes: array<Uint32>;
+  private let m_lastDavidBarVisible: Bool;
+  private let m_lastKiwiBarVisible: Bool;
+  private let m_lastDavidBarText: String;
+  private let m_lastKiwiBarText: String;
+  private let m_lastFaradayBarVisible: Bool;
+  private let m_lastFaradayBarText: String;
+
+  // Corpo Plaza Faraday + Trauma Team AV Extraction (transient only; zero persistent let).
+  // States: 0=Idle, 1=Descending, 2=LandedPerimeter, 3=MedicPickup, 4=LiftoffEscape, 5=AbortedEmptyLiftoff, 6=StrandedOnFoot
+  private let m_faradayEvacState: Int32;
+  private let m_faradayRequestID: Uint32;
+  private let m_faradayPuppet: wref<NPCPuppet>;
+  private let m_faradayID: EntityID;
+  private let m_faradayBoarded: Bool;
+  private let m_faradayLimpDispatched: Bool;
+  private let m_faradayLastPos: Vector4;
+  private let m_faradayLastHpPct: Float;
+  private let m_faradayFlightNoAvTicks: Int32;
+  private let m_faradaySuppressFootBanner: Bool;
+  private let m_traumaMedicReqID: Uint32;
+  private let m_traumaMedicPuppet: wref<NPCPuppet>;
+  private let m_traumaAvRequestID: Uint32;
+  private let m_traumaAvFallbackTried: Bool;
+  private let m_attachedTraumaAv: wref<VehicleObject>;
+  private let m_h10OmegaBottleObj: wref<GameObject>;
+  private let m_h10PseudoBottleObj: wref<GameObject>;
+  private let m_questTrackerCtrl: wref<QuestTrackerGameController>;
+  private let m_traumaAv: wref<VehicleObject>;
+  private let m_traumaAvID: EntityID;
+  private let m_traumaAvHp: Float;
+  private let m_traumaAvDestroyed: Bool;
+  private let m_traumaAvBrakeStalls: Int32;
+  private let m_traumaAvBrakePauseUntil: Float;
+  private let m_traumaEscortReqIDs: array<Uint32>;
+  private let m_traumaEscortPuppets: array<wref<NPCPuppet>>;
+  private let m_traumaEscortIDs: array<EntityID>;
+  private let m_traumaEscortSpawned: Bool;
+  private let m_traumaMedicPickupSent: Bool;
+  private let m_traumaAvFlightStartPos: Vector4;
+  private let m_traumaAvFlightEndPos: Vector4;
+  private let m_traumaAvFlightStartTime: Float;
+  private let m_traumaAvFlightDuration: Float;
+  private let m_traumaAvYaw: Float;
+  private let m_traumaAvAbortedLiftoffAt: Float;
+  private let m_faradayFlightDelayID: DelayID;
+  private let m_faradaySettleDelayID: DelayID;
+  private let m_traumaAvWreckDelayID: DelayID;
+  private let m_hasFaradayLiveMappin: Bool;
+  private let m_faradayLiveMappinID: NewMappinID;
+  private let m_faradayLiveMappinOnAv: Bool;
   private let m_afterlifeKiwiSpawned: Bool;
   private let m_hasAfterlifeKiwiMappin: Bool;
   private let m_afterlifeKiwiMappinID: NewMappinID;
@@ -285,12 +384,20 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_smasherSeenInPlaza: Bool;
   private let m_corpoPlazaNeedsRespawn: Bool;
   private let m_corpoPlazaCenter: Vector4;
+  private let m_corpoPlazaNextTrafficSweepTime: Float;
+  private let m_corpoPlazaTrafficSweeps: Int32;
+  private let m_corpoPlazaClearedVehicles: Int32;
+  private let m_corpoPlazaClearedPeds: Int32;
+  private let m_corpoPlazaPanickedPeds: Int32;
   private let m_engageRefreshTicks: Int32;
   private let m_overridePlayerMods: array<ref<gameStatModifierData>>;
   private let m_overrideDavidMods: array<ref<gameStatModifierData>>;
   private let m_overrideDavidEntityID: EntityID;
   private let m_overrideBuffActive: Bool;
   private let m_davidStabilizeAttempted: Bool;
+  private let m_davidCybskelStruggleStage: Int32;
+  private let m_davidCybskelNextStageTime: Float;
+  private let m_davidCybskelLastHpPct: Float;
 
   // Streaming-safe pending-launch poll state (transient only; never persistent).
   private let m_pendingLaunchKind: EdgerunnersPendingLaunchKind;
@@ -375,8 +482,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_kiwiBalconyLastPity: Bool;
   private let m_ozobMotelSandwichDropped: Bool;
   private let m_ozobAptSandwichArmed: Bool;
+  private let m_ozobAptSandwichAttached: Bool;
+  private let m_ozobAptSandwichAttachRetries: Int32;
   private let m_ozobAptSandwichDropped: Bool;
   private let m_lastOzobSandwichDropZ: Float;
+  private let m_lastOzobSandwichDropID: EntityID;
+  private let m_lastOzobSandwichDropPos: Vector4;
   private let m_steveStairsSpawned: Bool;
   private let m_h10BoxingBotNextSpawnSimTime: Float;
   private let m_h10BoxingBotPendingDespawnID: EntityID;
@@ -536,6 +647,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_getawayHardUnmountDone: Bool;
   private let m_getawayWalkDispatched: Bool;
   private let m_getawayStallTicks: Int32;
+  private let m_getawayStallCount: Int32;
   private let m_getawaySeatsReleased: Bool;
   private let m_getawayPssArmedByMod: Bool;
   private let m_getawayJogDispatched: Bool;
@@ -566,6 +678,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   public func OnAttach() -> Void {
+    this.m_questTrackerCtrl = null;
     this.m_monitorDelayID = GetInvalidDelayID();
     this.m_monitorRunning = false;
     this.m_badlandsWave = 0;
@@ -578,6 +691,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_hasGhostPingMappin = false;
     this.m_hasActWaypointMappin = false;
     this.m_actWaypointKind = 0;
+    ArrayClear(this.m_bouncedJournalPinHashes);
+    this.m_lastDavidBarVisible = false;
+    this.m_lastKiwiBarVisible = false;
+    this.m_lastDavidBarText = "";
+    this.m_lastKiwiBarText = "";
+    this.m_lastFaradayBarVisible = false;
+    this.m_lastFaradayBarText = "";
+    this.m_attachedTraumaAv = null;
+    this.m_h10OmegaBottleObj = null;
+    this.m_h10PseudoBottleObj = null;
+    this.ClearFaradayEvacTrackingOnly();
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
@@ -602,9 +726,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_corpoPlazaActive = false;
     this.m_smasherSeenInPlaza = false;
     this.m_corpoPlazaNeedsRespawn = false;
+    this.m_corpoPlazaNextTrafficSweepTime = 0.0;
+    this.m_corpoPlazaTrafficSweeps = 0;
+    this.m_corpoPlazaClearedVehicles = 0;
+    this.m_corpoPlazaClearedPeds = 0;
+    this.m_corpoPlazaPanickedPeds = 0;
     this.m_engageRefreshTicks = 0;
     this.m_overrideBuffActive = false;
     this.m_davidStabilizeAttempted = false;
+    this.m_davidCybskelStruggleStage = 0;
+    this.m_davidCybskelNextStageTime = 0.0;
+    this.m_davidCybskelLastHpPct = 100.0;
     this.m_hasTrackedLoot = false;
     this.m_pendingLaunchKind = EdgerunnersPendingLaunchKind.None;
     this.m_pendingLaunchDelayID = GetInvalidDelayID();
@@ -666,8 +798,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
     this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichAttached = false;
+    this.m_ozobAptSandwichAttachRetries = 0;
     this.m_ozobAptSandwichDropped = false;
     this.m_lastOzobSandwichDropZ = -99999.0;
+    let emptyOzobDropID: EntityID;
+    this.m_lastOzobSandwichDropID = emptyOzobDropID;
     this.m_steveStairsSpawned = false;
     this.m_h10BoxingBotNextSpawnSimTime = 0.0;
     let emptyBoxDespawnID: EntityID;
@@ -778,6 +914,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_getawayHardUnmountDone = false;
     this.m_getawayWalkDispatched = false;
     this.m_getawayStallTicks = 0;
+    this.m_getawayStallCount = 0;
     this.m_getawaySeatsReleased = false;
     this.m_getawayPssArmedByMod = false;
     this.m_getawayJogDispatched = false;
@@ -807,46 +944,38 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   public func OnDetach() -> Void {
-    this.m_inVendorShop = false;
-    this.m_hasLastVendorShopPos = false;
-    this.m_lastVendorShopPos = Vector4(0.0, 0.0, 0.0, 1.0);
-    this.ClearMikoshiObjectivePin();
-    let emptyVanIDOnDetach: EntityID;
-    this.m_mikoshiVanRequestID = 0u;
-    this.m_mikoshiVan = null;
-    this.m_mikoshiVanID = emptyVanIDOnDetach;
-    this.m_mikoshiVanEscapePending = false;
-    this.m_mikoshiVanIsFirstRun = false;
-    this.m_mikoshiVanMounted = false;
-    this.m_mikoshiVanWaitStartSimTime = 0.0;
-    this.m_mikoshiVanMountedStartSimTime = 0.0;
-    this.m_ozobAptRaidPromoted = false;
-    this.m_ozobAptRaidTriggeredThisVisit = false;
-    this.m_aptRaidIsOzobTriggered = false;
-    this.m_partnerRaidRolledThisVisit = false;
-    this.m_repeatRaidOp55n1SettlePending = false;
-    this.DespawnH10BoxingBot();
-    this.ClearScrollableDialogHub(207607);
-    this.ClearScrollableDialogHub(207608);
-    this.ClearScrollableDialogHub(207609);
-    this.ClearScrollableDialogHub(207610);
-    this.ClearScrollableDialogHub(207611);
-    this.ClearScrollableDialogHub(207612);
+    let gi: GameInstance = this.GetGameInstance();
+    this.m_monitorRunning = false;
     this.CancelMotelRomanceTrapTimers();
-    this.m_allFoodsRebeccaKillHandled = false;
-    this.m_h10DeskPillsLastUseSimTime = -999.0;
-    this.StopMikoshiMusicIfPlaying(this.GetGameInstance());
-    this.CleanupAllEncounters();
-    let qsDetach: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if IsDefined(ds) {
+      if this.m_monitorDelayID != GetInvalidDelayID() { ds.CancelDelay(this.m_monitorDelayID); }
+      if this.m_pendingLaunchDelayID != GetInvalidDelayID() { ds.CancelDelay(this.m_pendingLaunchDelayID); }
+      if this.m_spikedBdKnockoutDelayID != GetInvalidDelayID() { ds.CancelDelay(this.m_spikedBdKnockoutDelayID); }
+      if this.m_kiwiSosSmsDelayID != GetInvalidDelayID() { ds.CancelDelay(this.m_kiwiSosSmsDelayID); }
+      if this.m_falcoLooseEndsSmsDelayID != GetInvalidDelayID() { ds.CancelDelay(this.m_falcoLooseEndsSmsDelayID); }
+      if this.m_postTestKiwiDelayID != GetInvalidDelayID() { ds.CancelDelay(this.m_postTestKiwiDelayID); }
+      if this.m_motelWave1DelayID != GetInvalidDelayID() { ds.CancelDelay(this.m_motelWave1DelayID); }
+    }
+    this.m_monitorDelayID = GetInvalidDelayID();
+    this.ClearScrollableDialogHub(0);
+    this.StopMikoshiMusicIfPlaying(gi);
+    let qsDetach: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     if IsDefined(qsDetach) && this.m_firstEscapePhaseListenerID != 0u {
       qsDetach.UnregisterListener(EdgerunnersFacts.FirstEscapePhase(), this.m_firstEscapePhaseListenerID);
     }
     this.m_firstEscapePhaseListenerID = 0u;
-    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(this.GetGameInstance());
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
     if IsDefined(ps) && this.m_playerAttachedCallbackID != 0u {
       ps.UnregisterPlayerPuppetAttachedCallback(this.m_playerAttachedCallbackID);
     }
     this.m_playerAttachedCallbackID = 0u;
+    // Patch 2.51 teardown safety: NEVER call PreventionSpawnSystem.RequestDespawn* / TogglePreventionActive /
+    // VehicleSystem.ResetChaseManager / CastSystem.DespawnAllCast inside OnDetach() — native subsystems are
+    // already tearing down (NULL+0x60 spinlock AV). Only UserSettings + QuestsSystem restore and tracking clear.
+    this.RestoreCorpoPlazaCrowdDensityIfNeeded();
+    this.m_questTrackerCtrl = null;
+    this.ClearAllTrackingWithoutDespawn();
   }
 
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
@@ -905,6 +1034,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.CancelMonitorTimer();
     this.DisarmRevengePreventionSpawnIfOwned();
     this.StopMikoshiMusicIfPlaying(this.GetGameInstance());
+    this.RestoreCorpoPlazaCrowdDensityIfNeeded();
     this.ClearAllTrackingWithoutDespawn();
     this.SyncWatchesFromFacts();
   }
@@ -1390,6 +1520,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(stateSys) {
       stateSys.RecordHoneypotExposed(true);
       stateSys.RecordKiwiGasStationActive();
+      stateSys.EnsurePreEncounterCountdownsArmed();
     }
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
@@ -1595,6 +1726,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
     this.RegisterActWaypointMappin(2, "Corpo Plaza", EdgerunnersConfig.CorpoPlazaCenterPosition());
+    if IsDefined(stateSys) {
+      stateSys.EnsurePreEncounterCountdownsArmed();
+    }
     this.SyncEdgerunnersJournalStage();
     this.SyncHudTrackerIfChanged();
 
@@ -1934,6 +2068,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       && (qs.GetFact(EdgerunnersFacts.SmasherDefeated()) == 1 || qs.GetFact(n"q116_smasher_defeated") >= 1);
     this.CleanupCorpoPlazaNinjas();
     this.m_corpoPlazaUsesNinjas = smasherAlreadyDead;
+    this.m_davidCybskelStruggleStage = smasherAlreadyDead ? 0 : 1;
+    this.m_davidCybskelNextStageTime = 0.0;
+    this.m_davidCybskelLastHpPct = davidStartPct;
 
     if smasherAlreadyDead {
       this.SpawnCorpoPlazaEliteNinjas(vPos, vForward, vRight, davidPos);
@@ -1945,6 +2082,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     // Park Falco + 4-seat Getaway SUV curbside facing the Corpo Plaza exit road.
     this.SpawnCorpoPlazaGetawaySuv();
+    // Spawn wounded Faraday + Trauma Team AV extraction on the Arasaka-side plaza.
+    this.StartCorpoPlazaFaradayEvac();
+
+    // Reversible ambient traffic & crowd throttle during active Corpo Plaza combat.
+    stateSys.ApplyCorpoPlazaCrowdThrottle();
+    this.m_corpoPlazaNextTrafficSweepTime = 0.0;
+    this.m_corpoPlazaTrafficSweeps = 0;
+    this.m_corpoPlazaClearedVehicles = 0;
+    this.m_corpoPlazaClearedPeds = 0;
+    this.m_corpoPlazaPanickedPeds = 0;
+    this.SweepCorpoPlazaTrafficAndCrowds(gi, player, castSys, EngineTime.ToFloat(GameInstance.GetSimTime(gi)));
 
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
     let pctInt: Int32 = RoundF(smasherPct);
@@ -1957,6 +2105,346 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.EnsureMonitorRunning();
     this.DebugLog(s"Started Corpo Plaza encounter (usesNinjas=\(smasherAlreadyDead), smasherHP=\(pctInt)%, davidHP=\(RoundF(davidStartPct))%).");
+  }
+
+  private func RestoreCorpoPlazaCrowdDensityIfNeeded() -> Void {
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(stateSys) {
+      stateSys.RestoreCorpoPlazaCrowdDensity();
+    }
+  }
+
+  private const func IsProtectedCorpoPlazaActor(npc: ref<NPCPuppet>, castSys: ref<EdgerunnersCastSystem>) -> Bool {
+    if !IsDefined(npc) {
+      return true;
+    }
+    if npc.IsPlayer() || npc.IsQuest() || npc.IsVendor() || npc.IsPrevention() {
+      return true;
+    }
+    let id: EntityID = npc.GetEntityID();
+    if IsDefined(castSys) && castSys.IsCastMappinEntity(id) {
+      return true;
+    }
+    if this.IsTrackedFaradayEntity(id) {
+      return true;
+    }
+    if IsDefined(this.m_traumaMedicPuppet) && Equals(this.m_traumaMedicPuppet.GetEntityID(), id) {
+      return true;
+    }
+    if (EntityID.IsDefined(this.m_getawayFalcoID) && Equals(this.m_getawayFalcoID, id))
+      || (EntityID.IsDefined(this.m_getawayLucyID) && Equals(this.m_getawayLucyID, id)) {
+      return true;
+    }
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_traumaEscortIDs) {
+      if Equals(this.m_traumaEscortIDs[i], id) {
+        return true;
+      }
+      i += 1;
+    }
+    i = 0;
+    while i < ArraySize(this.m_corpoPlazaNinjas) {
+      if IsDefined(this.m_corpoPlazaNinjas[i]) && Equals(this.m_corpoPlazaNinjas[i].entityID, id) {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  private const func IsProtectedCorpoPlazaVehicle(
+    veh: ref<VehicleObject>,
+    vPos: Vector4,
+    pss: ref<PreventionSpawnSystem>
+  ) -> Bool {
+    if !IsDefined(veh) || !veh.IsCrowdVehicle() {
+      return true;
+    }
+    if veh.IsPlayerVehicle() || veh.IsPlayerMounted() || veh.IsPrevention() || veh.IsQuest() {
+      return true;
+    }
+    if IsDefined(veh as AVObject) || this.IsTrackedTraumaAvObject(veh) {
+      return true;
+    }
+    let vehID: EntityID = veh.GetEntityID();
+    if IsDefined(this.m_attachedTraumaAv) && Equals(this.m_attachedTraumaAv.GetEntityID(), vehID) {
+      return true;
+    }
+    if this.IsTrackedGetawaySuv(vehID) || this.IsTrackedReunionSuv(vehID) {
+      return true;
+    }
+    if IsDefined(pss) && pss.IsEntityRegistered(vehID) {
+      return true;
+    }
+    if Vector4.Distance(vPos, veh.GetWorldPosition()) < EdgerunnersConfig.CorpoPlazaTrafficMinPlayerClearance() {
+      return true;
+    }
+    // Preserve empty non-traffic/parked ambient cars for Falco-dead hijack fallback (TryHijackNearbyAmbientCar).
+    if !veh.HasTrafficSlot() && !veh.HasPassengers() {
+      return true;
+    }
+    return false;
+  }
+
+  private func TickCorpoPlazaTrafficSweep(
+    gi: GameInstance,
+    player: ref<GameObject>,
+    castSys: ref<EdgerunnersCastSystem>
+  ) -> Void {
+    if !this.m_corpoPlazaActive || !IsDefined(player) {
+      return;
+    }
+    let nowSim: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    if nowSim < this.m_corpoPlazaNextTrafficSweepTime {
+      return;
+    }
+    this.SweepCorpoPlazaTrafficAndCrowds(gi, player, castSys, nowSim);
+  }
+
+  private func SweepCorpoPlazaTrafficAndCrowds(
+    gi: GameInstance,
+    player: ref<GameObject>,
+    castSys: ref<EdgerunnersCastSystem>,
+    nowSim: Float
+  ) -> Void {
+    this.m_corpoPlazaNextTrafficSweepTime = nowSim + EdgerunnersConfig.CorpoPlazaTrafficSweepIntervalSeconds();
+    this.m_corpoPlazaTrafficSweeps += 1;
+
+    if !IsDefined(player) {
+      return;
+    }
+    let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    if !IsDefined(ts) {
+      return;
+    }
+
+    let sweepRadius: Float = EdgerunnersConfig.CorpoPlazaTrafficSweepRadius();
+    let panicRadius: Float = EdgerunnersConfig.CorpoPlazaCrowdPanicRadius();
+    let vPos: Vector4 = player.GetWorldPosition();
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
+    let mf: ref<IMountingFacility> = GameInstance.GetMountingFacility(gi);
+
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.maxDistance = sweepRadius;
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = true;
+    query.ignoreInstigator = true;
+    let parts: array<TS_TargetPartInfo>;
+    ts.GetTargetParts(player, query, parts);
+
+    let seenIds: array<EntityID>;
+    let i: Int32 = 0;
+    while i < ArraySize(parts) {
+      let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+      if IsDefined(comp) {
+        let ent: ref<Entity> = comp.GetEntity();
+        let go: ref<GameObject> = ent as GameObject;
+        if IsDefined(go) {
+          let entID: EntityID = go.GetEntityID();
+          if !ArrayContains(seenIds, entID) {
+            ArrayPush(seenIds, entID);
+            if Vector4.Distance(this.m_corpoPlazaCenter, go.GetWorldPosition()) <= sweepRadius {
+              let veh: ref<VehicleObject> = go as VehicleObject;
+              if IsDefined(veh) {
+                if !this.IsProtectedCorpoPlazaVehicle(veh, vPos, pss) {
+                  let occs: array<wref<GameObject>>;
+                  VehicleComponent.GetAllPassengers(gi, entID, true, occs);
+                  let drv: wref<GameObject> = VehicleComponent.GetDriverMounted(gi, entID);
+                  if IsDefined(drv) && !ArrayContains(occs, drv) {
+                    ArrayPush(occs, drv);
+                  }
+                  let crowdOccs: array<ref<NPCPuppet>>;
+                  let safeToClear: Bool = true;
+                  let j: Int32 = 0;
+                  while j < ArraySize(occs) {
+                    let occ: ref<GameObject> = occs[j];
+                    if IsDefined(occ) {
+                      let occNpc: ref<NPCPuppet> = occ as NPCPuppet;
+                      if !IsDefined(occNpc) || !occNpc.IsCrowd() || this.IsProtectedCorpoPlazaActor(occNpc, castSys) {
+                        safeToClear = false;
+                        break;
+                      }
+                      ArrayPush(crowdOccs, occNpc);
+                    }
+                    j += 1;
+                  }
+                  if safeToClear {
+                    let k: Int32 = 0;
+                    while k < ArraySize(crowdOccs) {
+                      let cNpc: ref<NPCPuppet> = crowdOccs[k];
+                      if IsDefined(cNpc) {
+                        if IsDefined(ws) {
+                          ws.UnmountFromVehicle(veh, cNpc, true);
+                          ws.StopNpcInWorkspot(cNpc);
+                        }
+                        if IsDefined(mf) {
+                          let info: MountingInfo = mf.GetMountingInfoSingleWithObjects(cNpc);
+                          if IMountingFacility.InfoIsComplete(info) {
+                            let req: ref<UnmountingRequest> = new UnmountingRequest();
+                            req.lowLevelMountingInfo = info;
+                            let md: ref<MountEventData> = new MountEventData();
+                            md.isInstant = true;
+                            md.ignoreHLS = true;
+                            req.mountData = md;
+                            mf.Unmount(req);
+                          }
+                        }
+                        EntityGameInterface.Destroy(cNpc.GetEntity());
+                      }
+                      k += 1;
+                    }
+                    EntityGameInterface.Destroy(veh.GetEntity());
+                    this.m_corpoPlazaClearedVehicles += 1;
+                  }
+                }
+              } else {
+                let npc: ref<NPCPuppet> = go as NPCPuppet;
+                if IsDefined(npc)
+                  && npc.IsCrowd()
+                  && !npc.IsDead()
+                  && !this.IsProtectedCorpoPlazaActor(npc, castSys)
+                  && !VehicleComponent.IsMountedToVehicle(gi, npc) {
+                  let distToV: Float = Vector4.Distance(vPos, npc.GetWorldPosition());
+                  if distToV <= panicRadius {
+                    let cmc: ref<CrowdMemberComponent> = npc.GetCrowdMemberComponent();
+                    if IsDefined(cmc) {
+                      cmc.ChangeFearStage(gameFearStage.Panic, false);
+                      cmc.OnCrowdReaction(gamedataStimType.Gunshot);
+                      this.m_corpoPlazaPanickedPeds += 1;
+                    }
+                  } else {
+                    EntityGameInterface.Destroy(npc.GetEntity());
+                    this.m_corpoPlazaClearedPeds += 1;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      i += 1;
+    }
+  }
+
+  public const func GetCorpoPlazaTrafficDebugState() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let throttled: Bool = IsDefined(stateSys) && stateSys.IsCorpoPlazaCrowdThrottled();
+    let gfxIdx: Int32 = IsDefined(stateSys) ? stateSys.GetCrowdDensityIndex(n"/graphics/performance") : -1;
+    let gmplIdx: Int32 = IsDefined(stateSys) ? stateSys.GetCrowdDensityIndex(n"/gameplay/performance") : -1;
+    let snapGfx: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.SnapCrowdGfx()) : 0;
+    let snapGmpl: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.SnapCrowdGmpl()) : 0;
+    let suvLive: Bool = IsDefined(this.m_getawaySuv) && !this.m_getawaySuv.IsDestroyed();
+    let avLive: Bool = IsDefined(this.m_traumaAv) && !this.m_traumaAv.IsDestroyed() && !this.m_traumaAvDestroyed;
+    let faradayLive: Bool = IsDefined(this.m_faradayPuppet) && !this.m_faradayPuppet.IsDead();
+    return s"active=\(this.m_corpoPlazaActive) throttled=\(throttled) gfxIdx=\(gfxIdx) gmplIdx=\(gmplIdx) snapGfx=\(snapGfx) snapGmpl=\(snapGmpl) sweeps=\(this.m_corpoPlazaTrafficSweeps) clrVeh=\(this.m_corpoPlazaClearedVehicles) clrPed=\(this.m_corpoPlazaClearedPeds) panicPed=\(this.m_corpoPlazaPanickedPeds) suvLive=\(suvLive) avLive=\(avLive) faradayLive=\(faradayLive)";
+  }
+
+  private func DisableCybskelThrusterComponent(david: ref<NPCPuppet>, compName: CName) -> Void {
+    if !IsDefined(david) {
+      return;
+    }
+    let comp: ref<IComponent> = david.FindComponentByName(compName);
+    if IsDefined(comp) {
+      comp.Toggle(false);
+    }
+    GameObjectEffectHelper.StartEffectEvent(david, n"explosion", false, null);
+    GameObjectEffectHelper.StartEffectEvent(david, n"damage_sparks", false, null);
+  }
+
+  private func TickCorpoPlazaDavidCybskelStruggle(
+    gi: GameInstance,
+    david: ref<NPCPuppet>,
+    smasher: ref<NPCPuppet>,
+    fb: ref<EdgerunnersFeedbackSystem>
+  ) -> Void {
+    if this.m_davidCybskelStruggleStage <= 0 || this.m_davidCybskelStruggleStage >= 5 {
+      return;
+    }
+    if !IsDefined(david) || david.IsDead() || !IsDefined(smasher) || smasher.IsDead() {
+      return;
+    }
+
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    let curHpPct: Float = 100.0;
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+    if IsDefined(sps) {
+      curHpPct = sps.GetStatPoolValue(Cast<StatsObjectID>(david.GetEntityID()), gamedataStatPoolType.Health, true);
+    }
+
+    if this.m_davidCybskelNextStageTime <= 0.0 {
+      this.m_davidCybskelNextStageTime = now + 2.0;
+      this.m_davidCybskelLastHpPct = curHpPct;
+      return;
+    }
+
+    let tookHeavyHit: Bool = (this.m_davidCybskelLastHpPct - curHpPct) >= 10.0;
+    if now < this.m_davidCybskelNextStageTime && !tookHeavyHit {
+      return;
+    }
+
+    this.m_davidCybskelLastHpPct = curHpPct;
+    if this.m_davidCybskelStruggleStage == 1 {
+      this.DisableCybskelThrusterComponent(david, n"cybskel_thruster_ul");
+      this.m_davidCybskelStruggleStage = 2;
+      this.m_davidCybskelNextStageTime = now + 2.0;
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("SMASHER: That Militech hardware is wasted on you! [Thruster 1/4 Disabled]", 2.5);
+      }
+      this.DebugLog("Corpo Plaza Cyberskeleton: Smasher destroyed cybskel_thruster_ul (1/4).");
+    } else if this.m_davidCybskelStruggleStage == 2 {
+      this.DisableCybskelThrusterComponent(david, n"cybskel_thruster_ur");
+      this.m_davidCybskelStruggleStage = 3;
+      this.m_davidCybskelNextStageTime = now + 2.0;
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("DAVID: Gah—! Dorsal anti-grav thrusters are blown! [2/4 Disabled]", 2.5);
+      }
+      this.DebugLog("Corpo Plaza Cyberskeleton: Smasher destroyed cybskel_thruster_ur (2/4).");
+    } else if this.m_davidCybskelStruggleStage == 3 {
+      this.DisableCybskelThrusterComponent(david, n"cybskel_thruster_ll");
+      this.m_davidCybskelStruggleStage = 4;
+      this.m_davidCybskelNextStageTime = now + 2.2;
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("DAVID: Lower stabilizers failing—can't hold altitude! [3/4 Disabled]", 2.5);
+      }
+      this.DebugLog("Corpo Plaza Cyberskeleton: Smasher destroyed cybskel_thruster_ll (3/4).");
+    } else if this.m_davidCybskelStruggleStage == 4 {
+      this.DisableCybskelThrusterComponent(david, n"cybskel_thruster_lr");
+      this.m_davidCybskelStruggleStage = 5;
+      this.m_davidCybskelNextStageTime = 0.0;
+      // Smasher blows off David's final anti-grav thruster and shoots him in the gut -> grounded wounded struggle while V fights Smasher!
+      let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+      if IsDefined(ses) {
+        if !ses.ApplyStatusEffect(david.GetEntityID(), EdgerunnersRecords.AllyBleedoutEffect()) {
+          ses.ApplyStatusEffect(david.GetEntityID(), EdgerunnersRecords.AllyBleedoutFallback());
+        }
+      }
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("DAVID: Agh—! Gut shot... thrusters gone, can't move the chassis... V—take him down!", 4.5);
+      }
+      this.DebugLog("Corpo Plaza Cyberskeleton: Smasher destroyed cybskel_thruster_lr (4/4) & grounded David.");
+    }
+  }
+
+  private func RecoverDavidFromCybskelStruggle(
+    gi: GameInstance,
+    david: ref<NPCPuppet>,
+    castSys: ref<EdgerunnersCastSystem>
+  ) -> Void {
+    if !IsDefined(david) || david.IsDead() {
+      return;
+    }
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) {
+      ses.RemoveStatusEffect(david.GetEntityID(), EdgerunnersRecords.AllyBleedoutEffect());
+      ses.RemoveStatusEffect(david.GetEntityID(), EdgerunnersRecords.AllyBleedoutFallback());
+    }
+    if IsDefined(castSys) {
+      castSys.SetDavidAppearanceOverride(n"david_martinez");
+    }
   }
 
   public func ApplyTacticalCoverPreset(npc: ref<NPCPuppet>, role: EdgerunnersCastRole) -> Void {
@@ -2214,6 +2702,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.CleanupWatsonScavAmbush();
     this.CleanupCorpoPlazaNinjas();
     this.CleanupCorpoPlazaGetawaySuv();
+    this.CleanupFaradayEvacEncounter();
     this.CleanupSunsetMotelReunion();
     this.CancelPostTestKiwiDelay();
     this.CancelSunsetMotelWave1Delay();
@@ -2238,7 +2727,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
     if IsDefined(stateSys) {
-      stateSys.CancelActiveStageCountdowns();
+      stateSys.CancelTransientEncounterTimers();
     }
     let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
     if IsDefined(mortSys) {
@@ -2255,12 +2744,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_corpoPlazaActive = false;
     this.m_smasherSeenInPlaza = false;
     this.m_corpoPlazaNeedsRespawn = false;
+    this.RestoreCorpoPlazaCrowdDensityIfNeeded();
     this.m_afterlifeKiwiSpawned = false;
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
     this.m_gasStationWraithsSpawned = 0;
     this.m_engageRefreshTicks = 0;
     this.m_davidStabilizeAttempted = false;
+    this.m_davidCybskelStruggleStage = 0;
+    this.m_davidCybskelNextStageTime = 0.0;
+    this.m_davidCybskelLastHpPct = 100.0;
     this.m_kiroshiDetected = false;
     this.m_kiroshiNotified = false;
     this.m_hasTrackedLoot = false;
@@ -2292,6 +2785,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.CleanupWatsonScavAmbush();
     this.CleanupCorpoPlazaNinjas();
     this.CleanupCorpoPlazaGetawaySuv();
+    this.CleanupFaradayEvacEncounter();
     this.CleanupSunsetMotelReunion();
     this.CancelPostTestKiwiDelay();
     this.CancelSunsetMotelWave1Delay();
@@ -2327,12 +2821,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_corpoPlazaActive = false;
     this.m_smasherSeenInPlaza = false;
     this.m_corpoPlazaNeedsRespawn = false;
+    this.RestoreCorpoPlazaCrowdDensityIfNeeded();
     this.m_afterlifeKiwiSpawned = false;
     this.m_gasStationAmbushSpawned = false;
     this.m_gasStationAmbushActive = false;
     this.m_gasStationWraithsSpawned = 0;
     this.m_engageRefreshTicks = 0;
     this.m_davidStabilizeAttempted = false;
+    this.m_davidCybskelStruggleStage = 0;
+    this.m_davidCybskelNextStageTime = 0.0;
+    this.m_davidCybskelLastHpPct = 100.0;
     this.m_afterlifeKiwiSpawned = false;
     this.m_kiroshiDetected = false;
     this.m_kiroshiNotified = false;
@@ -2614,7 +3112,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         if IsDefined(cand)
           && !cand.IsDead()
           && !ScriptedPuppet.IsDefeated(cand)
-          && !this.IsPuppetMountedInGetawaySuv(gi, cand) {
+          && !this.IsPuppetMountedInGetawaySuv(gi, cand)
+          && !this.IsPuppetReservedInGetawaySuv(cand) {
           ArrayPush(allies, cand);
         }
         ra += 1;
@@ -2938,6 +3437,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.ApplyLimiterOverrideBuffs(player, liveDavid);
       }
 
+      if !this.m_corpoPlazaUsesNinjas && this.m_davidCybskelStruggleStage >= 1 {
+        this.TickCorpoPlazaDavidCybskelStruggle(gi, liveDavid, smasher, fb);
+      }
+
       if qs.GetFact(EdgerunnersFacts.DavidStabilized()) == 0
         && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0
         && !this.m_davidStabilizeAttempted {
@@ -2980,12 +3483,16 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         || (IsDefined(liveDavid) && liveDavid.IsDead());
 
       if smasherDown {
+        this.RecoverDavidFromCybskelStruggle(gi, liveDavid, castSys);
         this.RemoveLimiterOverrideBuffs();
         this.ReleaseActiveMissionLock();
         this.m_corpoPlazaActive = false;
         this.m_smasherSeenInPlaza = false;
         this.m_corpoPlazaNeedsRespawn = false;
         this.m_corpoPlazaUsesNinjas = false;
+        this.m_davidCybskelStruggleStage = 0;
+        this.m_davidCybskelNextStageTime = 0.0;
+        this.RestoreCorpoPlazaCrowdDensityIfNeeded();
         this.CleanupCorpoPlazaNinjas();
         stateSys.RecordSmasherDefeated();
         this.SyncEdgerunnersJournalStage();
@@ -3008,6 +3515,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           qs.SetFact(EdgerunnersFacts.CrewArrivedMotel(), 1);
         }
       } else if davidDeadNow {
+        this.m_davidCybskelStruggleStage = 0;
+        this.m_davidCybskelNextStageTime = 0.0;
         if qs.GetFact(EdgerunnersFacts.DavidDead()) == 0 {
           stateSys.RecordDavidDeath();
         }
@@ -3019,6 +3528,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_smasherSeenInPlaza = false;
         this.m_corpoPlazaNeedsRespawn = false;
         this.m_corpoPlazaUsesNinjas = false;
+        this.RestoreCorpoPlazaCrowdDensityIfNeeded();
         stateSys.RecordCorpoPlazaResolved();
         this.SyncEdgerunnersJournalStage();
         if this.m_getawaySuvState == 5 {
@@ -3046,7 +3556,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_smasherSeenInPlaza = false;
         this.m_corpoPlazaNeedsRespawn = true;
         this.m_corpoPlazaUsesNinjas = false;
+        this.m_davidCybskelStruggleStage = 0;
+        this.m_davidCybskelNextStageTime = 0.0;
+        this.RestoreCorpoPlazaCrowdDensityIfNeeded();
         this.RefreshWorldProgressionWatches();
+      } else {
+        this.TickCorpoPlazaTrafficSweep(gi, player, castSys);
       }
     }
 
@@ -3065,6 +3580,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       keepRunning = true;
     }
     if this.TickCorpoPlazaGetawaySuv(vPos, player, qs, castSys) {
+      keepRunning = true;
+    }
+    if this.TickFaradayEvacEncounter(vPos, player, qs, stateSys) {
       keepRunning = true;
     }
     if this.TickSunsetMotelReunion(vPos, player, qs, stateSys, castSys) {
@@ -3305,6 +3823,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.UnregisterActWaypointMappin();
       this.StartBadlandsDoubleGauntlet();
     } else if this.m_hasActWaypointMappin {
+      this.SyncAllActiveNativeQuestMappinPositions();
+      if this.HasActiveNativeJournalPinPosition() {
+        this.UnregisterActWaypointMappin();
+      }
       keepRunning = true;
       if this.m_actWaypointKind == 1 && !plazaCompleteD2 && this.m_badlandsWave == 0 && Equals(this.m_pendingLaunchKind, EdgerunnersPendingLaunchKind.None) {
         if distBadlands <= EdgerunnersConfig.BadlandsArrivalTriggerRadius() {
@@ -5789,6 +6311,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
     stateSys.RecordKiwiGasStationActive();
+    stateSys.EnsurePreEncounterCountdownsArmed();
     this.RegisterGasStationDumpsterMappin();
     this.SendNativePhoneSms(
       "contacts/edgerunners_kiwi",
@@ -5901,6 +6424,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   private func RegisterGasStationDumpsterMappin() -> Void {
     this.UnregisterGasStationKiwiMappin();
+    if this.HasNativeJournalPinPositionForObjective("03b_save_kiwi") {
+      return;
+    }
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
     if !IsDefined(ms) {
       return;
@@ -6141,7 +6667,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   // TEMP_IMMUNOBLOCKER_PIN — temporary Room 101 Prototype Immunoblocker marker.
   private func RegisterOptionalLootMappin() -> Void {
     this.UnregisterOptionalLootMappin();
-    if !this.m_hasContainerPos || !EdgerunnersConfig.ShowTempImmunoblockerMarker() {
+    if !this.m_hasContainerPos || !EdgerunnersConfig.ShowTempImmunoblockerMarker() || this.HasNativeJournalPinPositionForObjective("03_badlands_extract") {
       return;
     }
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
@@ -6172,6 +6698,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   private func RegisterActWaypointMappin(kind: Int32, caption: String, pos: Vector4) -> Void {
     this.UnregisterActWaypointMappin();
+    if this.HasActiveNativeJournalPinPosition() {
+      return;
+    }
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
     if !IsDefined(ms) {
       return;
@@ -6303,6 +6832,135 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return IsDefined(jm.GetEntryByString("quests/side_quest/edgerunners_2076", "gameJournalQuest"));
   }
 
+  private func TryPinObjectiveToExactPosition(jm: ref<JournalManager>, ms: ref<MappinSystem>, phasePath: String, objPath: String, targetPos: Vector4) -> Bool {
+    if !IsDefined(jm) || !IsDefined(ms) {
+      return false;
+    }
+    let phaseEntry: wref<JournalEntry> = jm.GetEntryByString(phasePath, "gameJournalQuestPhase");
+    let objEntry: wref<JournalEntry> = jm.GetEntryByString(objPath, "gameJournalQuestObjective");
+    if !IsDefined(phaseEntry) || !IsDefined(objEntry) {
+      return false;
+    }
+    if !Equals(jm.GetEntryState(objEntry), gameJournalEntryState.Active) {
+      return false;
+    }
+    let pinObj: wref<IMappin> = ms.GetMappinFromObjective(phaseEntry, objEntry);
+    if !IsDefined(pinObj) {
+      return false;
+    }
+    let curPos: Vector4 = pinObj.GetWorldPosition();
+    if AbsF(curPos.X) <= 50.0 && AbsF(curPos.Y) <= 50.0 {
+      let pinId: NewMappinID = pinObj.GetNewMappinID();
+      ms.SetMappinPosition(pinId, targetPos);
+      curPos = pinObj.GetWorldPosition();
+      if AbsF(curPos.X) <= 50.0 && AbsF(curPos.Y) <= 50.0 {
+        ms.SetMappinActive(pinId, false);
+        return false;
+      }
+    }
+    return AbsF(curPos.X) > 50.0 || AbsF(curPos.Y) > 50.0;
+  }
+
+  public func SyncAllActiveNativeQuestMappinPositions() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+    if !IsDefined(jm) || !IsDefined(ms) {
+      return;
+    }
+    let mainPhase: String = "quests/side_quest/edgerunners_2076/phase_main";
+    let embersPos: Vector4;
+    embersPos.X = -1790.16; embersPos.Y = -481.79; embersPos.Z = 12.23; embersPos.W = 1.0;
+    let arasakaPos: Vector4;
+    arasakaPos.X = -1445.65; arasakaPos.Y = 105.50; arasakaPos.Z = 15.35; arasakaPos.W = 1.0;
+
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/01_talk_kiwi", EdgerunnersConfig.AfterlifeFrontEntrancePosition());
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/01b_scav_test", EdgerunnersConfig.WatsonScavAmbushAnchorPosition());
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/02_badlands_honeypot", EdgerunnersConfig.BadlandsSpawnPosition());
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/03_badlands_extract", EdgerunnersConfig.BadlandsExitRoadPosition());
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/03b_save_kiwi", EdgerunnersConfig.BadlandsGasStationDumpsterPosition());
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/04_corpo_plaza", EdgerunnersConfig.CorpoPlazaCenterPosition());
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/04b_meet_hanako_embers", embersPos);
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/04c_arasaka_distraction", arasakaPos);
+    this.TryPinObjectiveToExactPosition(jm, ms, mainPhase, s"\(mainPhase)/04d_finish_faraday", EdgerunnersConfig.CorpoPlazaFaradaySpawnPosition());
+
+    let ozPhase: String = "quests/side_quest/edgerunners_ozob_hangout/phase_hangout";
+    let h10Pos: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(0);
+    this.TryPinObjectiveToExactPosition(jm, ms, ozPhase, s"\(ozPhase)/01_head_to_apartment", h10Pos);
+    this.TryPinObjectiveToExactPosition(jm, ms, ozPhase, s"\(ozPhase)/02_hangout_ozob", h10Pos);
+
+    let q115Phase: String = "quests/meta/02_sickness/q115";
+    this.TryPinObjectiveToExactPosition(jm, ms, q115Phase, s"\(q115Phase)/02b_storm_arasaka_tower", arasakaPos);
+  }
+
+  public const func HasNativeJournalPinPositionForObjective(objId: String) -> Bool {
+    let gi: GameInstance = this.GetGameInstance();
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+    if !IsDefined(jm) || !IsDefined(ms) {
+      return false;
+    }
+    let phaseEntry: wref<JournalEntry> = jm.GetEntryByString("quests/side_quest/edgerunners_2076/phase_main", "gameJournalQuestPhase");
+    let objPath: String = s"quests/side_quest/edgerunners_2076/phase_main/\(objId)";
+    let objEntry: wref<JournalEntry> = jm.GetEntryByString(objPath, "gameJournalQuestObjective");
+    if !IsDefined(objEntry) {
+      return false;
+    }
+    if IsDefined(phaseEntry) {
+      let pinObj: wref<IMappin> = ms.GetMappinFromObjective(phaseEntry, objEntry);
+      if IsDefined(pinObj) {
+        let lp: Vector4 = pinObj.GetWorldPosition();
+        if AbsF(lp.X) > 50.0 || AbsF(lp.Y) > 50.0 {
+          return true;
+        }
+      }
+    }
+    let objHash: Uint32 = Cast<Uint32>(jm.GetEntryHash(objEntry));
+    let positions: array<Vector3>;
+    if ms.GetQuestMappinPositionsByObjective(objHash, positions) && ArraySize(positions) > 0 {
+      let p0: Vector3 = positions[0];
+      if AbsF(p0.X) > 50.0 || AbsF(p0.Y) > 50.0 {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public const func HasActiveNativeJournalPinPosition() -> Bool {
+    let gi: GameInstance = this.GetGameInstance();
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+    if !IsDefined(jm) || !IsDefined(ms) {
+      return false;
+    }
+    let tracked: wref<JournalEntry> = jm.GetTrackedEntry();
+    if IsDefined(tracked) && this.IsEdgerunnersJournalEntry(jm, tracked) {
+      let parentPhase: wref<JournalEntry> = jm.GetParentEntry(tracked);
+      if IsDefined(parentPhase) {
+        let pinObj: wref<IMappin> = ms.GetMappinFromObjective(parentPhase, tracked);
+        if IsDefined(pinObj) {
+          let lp: Vector4 = pinObj.GetWorldPosition();
+          if AbsF(lp.X) > 50.0 || AbsF(lp.Y) > 50.0 {
+            return true;
+          }
+        }
+      }
+      let trackedHash: Uint32 = Cast<Uint32>(jm.GetEntryHash(tracked));
+      let positions: array<Vector3>;
+      if ms.GetQuestMappinPositionsByObjective(trackedHash, positions) && ArraySize(positions) > 0 {
+        let p0: Vector3 = positions[0];
+        if AbsF(p0.X) > 50.0 || AbsF(p0.Y) > 50.0 {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  public const func HasActWaypointMappinNow() -> Bool {
+    return this.m_hasActWaypointMappin;
+  }
+
   public func ActivateEdgerunnersJournalQuest() -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
@@ -6323,6 +6981,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       && !Equals(curState, gameJournalEntryState.Failed) {
       jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.Notify);
     }
+    let phase: wref<JournalEntry> = jm.GetEntryByString("quests/side_quest/edgerunners_2076/phase_main", "gameJournalQuestPhase");
+    if IsDefined(phase) && !Equals(jm.GetEntryState(phase), gameJournalEntryState.Active) {
+      jm.ChangeEntryState("quests/side_quest/edgerunners_2076/phase_main", "gameJournalQuestPhase", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    }
   }
 
   private const func GetMapPinIdForObjective(objId: String) -> String {
@@ -6334,6 +6996,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if Equals(objId, "04_corpo_plaza") { return "pin_corpo_plaza"; }
     if Equals(objId, "04b_meet_hanako_embers") { return "pin_meet_hanako_embers"; }
     if Equals(objId, "04c_arasaka_distraction") { return "pin_arasaka_distraction"; }
+    if Equals(objId, "04d_finish_faraday") { return "pin_finish_faraday"; }
     return "";
   }
 
@@ -6347,6 +7010,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       jm.ChangeEntryState(path, "gameJournalQuestObjective", targetState, JournalNotifyOption.DoNotNotify);
     }
     let pinId: String = this.GetMapPinIdForObjective(objId);
+    let pinActivatedNow: Bool = false;
     if NotEquals(pinId, "") {
       let pinPath: String = s"\(path)/\(pinId)";
       let pinEntry: wref<JournalEntry> = jm.GetEntryByString(pinPath, "gameJournalQuestMapPin");
@@ -6355,12 +7019,28 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         if Equals(targetState, gameJournalEntryState.Active) && pinActiveOverride == -1 {
           pinTargetState = gameJournalEntryState.Inactive;
         }
-        if !Equals(jm.GetEntryState(pinEntry), pinTargetState) {
+        let prevPinState: gameJournalEntryState = jm.GetEntryState(pinEntry);
+        if !Equals(prevPinState, pinTargetState) {
           jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", pinTargetState, JournalNotifyOption.DoNotNotify);
+          if Equals(pinTargetState, gameJournalEntryState.Active) {
+            pinActivatedNow = true;
+          }
+        } else if Equals(pinTargetState, gameJournalEntryState.Active) {
+          let msPin: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+          let pinHash: Uint32 = Cast<Uint32>(jm.GetEntryHash(pinEntry));
+          let tmpPos: Vector3;
+          if IsDefined(msPin) && !msPin.GetQuestMappinPosition(pinHash, tmpPos) && !ArrayContains(this.m_bouncedJournalPinHashes, pinHash) {
+            ArrayPush(this.m_bouncedJournalPinHashes, pinHash);
+            jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
+            jm.ChangeEntryState(pinPath, "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+            pinActivatedNow = true;
+            let afterPos: Bool = msPin.GetQuestMappinPosition(pinHash, tmpPos);
+            FTLog(s"[Edgerunners2076] Bounced journal pin \(pinPath) (hash=\(pinHash)) -> GetQuestMappinPosition=\(afterPos)");
+          }
         }
       }
     }
-    if trackIfActive && Equals(targetState, gameJournalEntryState.Active) && !jm.IsEntryTracked(entry) {
+    if trackIfActive && Equals(targetState, gameJournalEntryState.Active) && (!jm.IsEntryTracked(entry) || pinActivatedNow) {
       jm.TrackEntry(entry);
     }
   }
@@ -6417,6 +7097,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
 
+    let phaseMain: wref<JournalEntry> = jm.GetEntryByString("quests/side_quest/edgerunners_2076/phase_main", "gameJournalQuestPhase");
+    if IsDefined(phaseMain) && !Equals(jm.GetEntryState(phaseMain), gameJournalEntryState.Active) {
+      jm.ChangeEntryState("quests/side_quest/edgerunners_2076/phase_main", "gameJournalQuestPhase", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+    }
+    if IsDefined(stateSys) {
+      stateSys.EnsurePreEncounterCountdownsArmed();
+    }
+
     let badlandsDone: Bool = extOutcome == 1 || extOutcome == 2;
     let shouldTrack: Bool = true;
 
@@ -6424,6 +7112,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let kiwiGasActive: Int32 = qs.GetFact(EdgerunnersFacts.KiwiGasStationActive());
     let kiwiSaved: Int32 = qs.GetFact(EdgerunnersFacts.KiwiSaved());
     let kiwiDead: Int32 = qs.GetFact(EdgerunnersFacts.KiwiDead());
+    let faradayKilled: Int32 = qs.GetFact(EdgerunnersFacts.FaradayKilled());
+    let faradayEscaped: Int32 = qs.GetFact(EdgerunnersFacts.FaradayEscaped());
     let kiwiDecided: Bool = qs.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 1 || qs.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 1;
     let kiwiOpen: Bool = kiwiGasActive == 1 && kiwiSaved == 0 && kiwiDead == 0;
     let overridePickedUp: Int32 = qs.GetFact(EdgerunnersFacts.OverridePickedUp());
@@ -6447,6 +7137,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "03_badlands_extract", gameJournalEntryState.Failed, false);
       this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04c_arasaka_distraction", gameJournalEntryState.Inactive, false);
+      this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Inactive, false);
       if !Equals(jm.GetEntryState(quest), gameJournalEntryState.Failed) {
         jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Failed, JournalNotifyOption.Notify);
       }
@@ -6475,6 +7166,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04c_arasaka_distraction", gameJournalEntryState.Inactive, false);
+      if faradayKilled == 1 {
+        this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Succeeded, false, -1);
+      } else if faradayEscaped == 1 {
+        this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Failed, false, -1);
+      } else if this.m_faradayEvacState > 0 {
+        this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Active, false, -1);
+      } else {
+        this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Inactive, false);
+      }
       if kiwiOpen {
         this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
         this.UnregisterGasStationKiwiMappin();
@@ -6569,6 +7269,18 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack, plazaPinMode);
       this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Active, false);
       this.SetJournalObjectiveState(jm, "04c_arasaka_distraction", gameJournalEntryState.Active, false);
+      let faradayPinMode: Int32 = this.m_faradayEvacState > 0 ? -1 : 0;
+      if faradayKilled == 1 {
+        this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Succeeded, false, -1);
+      } else if faradayEscaped == 1 {
+        this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Failed, false, -1);
+      } else {
+        this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Active, false, faradayPinMode);
+      }
+      this.SyncAllActiveNativeQuestMappinPositions();
+      if this.m_hasActWaypointMappin && this.HasActiveNativeJournalPinPosition() {
+        this.UnregisterActWaypointMappin();
+      }
       return;
     }
 
@@ -6584,6 +7296,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04c_arasaka_distraction", gameJournalEntryState.Inactive, false);
+      this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Inactive, false);
       return;
     }
 
@@ -6599,6 +7312,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Active, shouldTrack, plazaPinMode2);
       this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Active, false);
+      this.SyncAllActiveNativeQuestMappinPositions();
+      if this.m_hasActWaypointMappin && this.HasActiveNativeJournalPinPosition() {
+        this.UnregisterActWaypointMappin();
+      }
       return;
     }
 
@@ -6610,6 +7327,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04c_arasaka_distraction", gameJournalEntryState.Inactive, false);
+      this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Inactive, false);
+      this.SyncAllActiveNativeQuestMappinPositions();
+      if this.m_hasActWaypointMappin && this.HasActiveNativeJournalPinPosition() {
+        this.UnregisterActWaypointMappin();
+      }
       return;
     }
 
@@ -6620,6 +7342,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.SetJournalObjectiveState(jm, "03b_save_kiwi", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
     this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
+    this.SyncAllActiveNativeQuestMappinPositions();
+    if this.m_hasActWaypointMappin && this.HasActiveNativeJournalPinPosition() {
+      this.UnregisterActWaypointMappin();
+    }
   }
 
   private func ResetJournalEntryInactive(jm: ref<JournalManager>, path: String, typeName: String) -> Void {
@@ -6645,6 +7371,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.SetJournalObjectiveState(jm, "04_corpo_plaza", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04b_meet_hanako_embers", gameJournalEntryState.Inactive, false);
       this.SetJournalObjectiveState(jm, "04c_arasaka_distraction", gameJournalEntryState.Inactive, false);
+      this.SetJournalObjectiveState(jm, "04d_finish_faraday", gameJournalEntryState.Inactive, false);
+      jm.ChangeEntryState("quests/side_quest/edgerunners_2076/phase_main", "gameJournalQuestPhase", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
       jm.ChangeEntryState("quests/side_quest/edgerunners_2076", "gameJournalQuest", gameJournalEntryState.Inactive, JournalNotifyOption.DoNotNotify);
     }
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_faraday/faraday_blackmail/ch_faraday_reply/reply_think", "gameJournalPhoneChoiceEntry");
@@ -6661,6 +7389,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_gas_sos", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_saved_thanks", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_apology_sos", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_room102_charged", "gameJournalPhoneMessage");
+    this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread/msg_kiwi_room102_pity", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi/kiwi_thread", "gameJournalPhoneConversation");
     this.ResetJournalEntryInactive(jm, "contacts/edgerunners_kiwi", "gameJournalContact");
     this.ResetJournalEntryInactive(jm, "quests/meta/02_sickness/q115/02b_storm_arasaka_tower/pin_storm_arasaka_tower", "gameJournalQuestMapPin");
@@ -6690,8 +7420,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ResetJournalEntryInactive(jm, "contacts/regina_jones/edgerunners_construction_ncpd", "gameJournalPhoneConversation");
     this.ResetJournalEntryInactive(jm, "contacts/panam/edgerunners_panam_badlands/msg_panam_badlands_drinks", "gameJournalPhoneMessage");
     this.ResetJournalEntryInactive(jm, "contacts/panam/edgerunners_panam_badlands", "gameJournalPhoneConversation");
+    this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin");
     this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective");
+    this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMapPin");
     this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective");
+    this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout", "gameJournalQuestPhase");
     this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest");
     this.ResetJournalEntryInactive(jm, "contacts/ozob/edgerunners_ozob_romance/ch_ozob_invite_reply/reply_ozob_come_over", "gameJournalPhoneChoiceEntry");
     this.ResetJournalEntryInactive(jm, "contacts/ozob/edgerunners_ozob_romance/ch_ozob_invite_reply/reply_ozob_not_now", "gameJournalPhoneChoiceEntry");
@@ -6930,11 +7663,38 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         di += 1;
       }
     }
-    // 8. H10 Boxing Bot & Ozob Sandwich Diagnostics
+    // 8. H10 Boxing Bot, Ozob Sandwich, Motel Reunion & Countdown Timer Diagnostics
     out += "[H10BoxingBot] " + this.GetH10BoxingBotDebugState() + "\n";
     out += "[OzobSandwich] " + this.GetOzobSandwichDebugState() + "\n";
     out += "[MotelReunion] " + this.GetMotelReunionDebugState() + "\n";
+    out += "[Timers] " + this.GetCountdownTimerDebugState() + "\n";
     return out;
+  }
+
+  public func RecordTrackerBarState(label: String, visible: Bool, text: String) -> Void {
+    if Equals(label, "David") {
+      this.m_lastDavidBarVisible = visible;
+      this.m_lastDavidBarText = visible ? text : "";
+    } else if Equals(label, "Kiwi") {
+      this.m_lastKiwiBarVisible = visible;
+      this.m_lastKiwiBarText = visible ? text : "";
+    } else if Equals(label, "Faraday") {
+      this.m_lastFaradayBarVisible = visible;
+      this.m_lastFaradayBarText = visible ? text : "";
+    }
+  }
+
+  public const func GetCountdownTimerDebugState() -> String {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    let dStarted: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.DavidCountdownStarted()) : 0;
+    let dActive: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.DavidCountdownActive()) : 0;
+    let dSec: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.DavidSecondsLeft()) : 0;
+    let dPct: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.DavidStartingHpPct()) : 0;
+    let kStarted: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.KiwiCountdownStarted()) : 0;
+    let kActive: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.KiwiCountdownActive()) : 0;
+    let kSec: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.KiwiSecondsLeft()) : 0;
+    let kPct: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.KiwiStartingHpPct()) : 0;
+    return s"david(started=\(dStarted),active=\(dActive),sec=\(dSec),pct=\(dPct)) kiwi(started=\(kStarted),active=\(kActive),sec=\(kSec),pct=\(kPct)) davidBarVis=\(this.m_lastDavidBarVisible) kiwiBarVis=\(this.m_lastKiwiBarVisible) faradayBarVis=\(this.m_lastFaradayBarVisible) davidBarText='\(this.m_lastDavidBarText)' kiwiBarText='\(this.m_lastKiwiBarText)' faradayBarText='\(this.m_lastFaradayBarText)'";
   }
 
   public const func GetH10BoxingBotDebugState() -> String {
@@ -6952,9 +7712,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let trackedCount: Int32 = 0;
     let dupCount: Int32 = 0;
+    let sawTrackedBot: Bool = false;
     let ts: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
     if IsDefined(player) && IsDefined(ts) {
       let query: TargetSearchQuery = TSQ_ALL();
+      query.searchFilter = TSF_All(TSFMV.Obj_Puppet);
       query.testedSet = TargetingSet.Complete;
       query.maxDistance = 45.0;
       query.filterObjectByDistance = true;
@@ -6969,20 +7731,28 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         if IsDefined(comp) {
           let npc: ref<NPCPuppet> = comp.GetEntity() as NPCPuppet;
           if IsDefined(npc) && !npc.IsDead() && !ArrayContains(seenIds, npc.GetEntityID()) {
-            let isTracked: Bool = EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(gi, npc.GetEntityID());
-            let isBotRec: Bool = (npc.GetRecordID() == t"Character.Edgerunners2076_H10BoxingBot");
-            if isTracked || isBotRec {
-              ArrayPush(seenIds, npc.GetEntityID());
-              if isTracked {
-                trackedCount += 1;
-              } else {
-                dupCount += 1;
+            let npcID: EntityID = npc.GetEntityID();
+            let isPendingDespawn: Bool = EntityID.IsDefined(this.m_h10BoxingBotPendingDespawnID) && Equals(npcID, this.m_h10BoxingBotPendingDespawnID);
+            if !isPendingDespawn {
+              let isTracked: Bool = EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(gi, npcID);
+              let isBotRec: Bool = (npc.GetRecordID() == t"Character.Edgerunners2076_H10BoxingBot");
+              if isTracked || isBotRec {
+                ArrayPush(seenIds, npcID);
+                if isTracked {
+                  trackedCount += 1;
+                  sawTrackedBot = true;
+                } else {
+                  dupCount += 1;
+                }
               }
             }
           }
         }
         i += 1;
       }
+    }
+    if exists && !sawTrackedBot {
+      trackedCount = 1;
     }
     return s"exists=\(exists) reqID=\(this.m_h10BoxingBotRequestID) sparActive=\(this.m_h10BoxingSparActive) attitudeToPlayer=\(attStr) trackedCount=\(trackedCount) dupCount=\(dupCount)";
   }
@@ -6993,6 +7763,72 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   public const func GetLastOzobSandwichDropZ() -> Float {
     return this.m_lastOzobSandwichDropZ;
+  }
+
+  public const func GetLastOzobSandwichDropActualZ() -> Float {
+    let gi: GameInstance = this.GetGameInstance();
+    let bigTdbid: TweakDBID = t"Items.Edgerunners2076_OzobSandwichBig";
+    let player: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+    let tgtSys: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if IsDefined(player) && IsDefined(tgtSys) {
+      let query: TargetSearchQuery = TSQ_ALL();
+      query.testedSet = TargetingSet.Complete;
+      query.maxDistance = 12.0;
+      query.filterObjectByDistance = true;
+      query.includeSecondaryTargets = true;
+      query.ignoreInstigator = true;
+      let parts: array<TS_TargetPartInfo>;
+      tgtSys.GetTargetParts(player, query, parts);
+      let seenIds: array<EntityID>;
+      let i: Int32 = 0;
+      while i < ArraySize(parts) {
+        let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+        if IsDefined(comp) {
+          let ent: ref<Entity> = comp.GetEntity();
+          if IsDefined(ent) && !ArrayContains(seenIds, ent.GetEntityID()) {
+            ArrayPush(seenIds, ent.GetEntityID());
+            let dropObj: ref<gameItemDropObject> = ent as gameItemDropObject;
+            if IsDefined(dropObj) {
+              let innerItem: wref<ItemObject> = dropObj.GetItemObject();
+              let matched: Bool = IsDefined(innerItem) && ItemID.GetTDBID(innerItem.GetItemID()) == bigTdbid;
+              if !matched && IsDefined(ts) {
+                let dropItems: array<wref<gameItemData>>;
+                ts.GetItemList(dropObj, dropItems);
+                let di: Int32 = 0;
+                while di < ArraySize(dropItems) {
+                  if IsDefined(dropItems[di]) && ItemID.GetTDBID(dropItems[di].GetID()) == bigTdbid {
+                    matched = true;
+                    break;
+                  }
+                  di += 1;
+                }
+              }
+              if matched {
+                let dPos: Vector4 = dropObj.GetWorldPosition();
+                FTLog(s"[Edgerunners2076] GetLastOzobSandwichDropActualZ: found gameItemDropObject at (\(dPos.X), \(dPos.Y), \(dPos.Z)).");
+                return dPos.Z;
+              }
+            }
+            let itemObj: ref<ItemObject> = ent as ItemObject;
+            if IsDefined(itemObj) && ItemID.GetTDBID(itemObj.GetItemID()) == bigTdbid {
+              let iPos: Vector4 = itemObj.GetWorldPosition();
+              FTLog(s"[Edgerunners2076] GetLastOzobSandwichDropActualZ: found ItemObject at (\(iPos.X), \(iPos.Y), \(iPos.Z)).");
+              return iPos.Z;
+            }
+          }
+        }
+        i += 1;
+      }
+    }
+    if EntityID.IsDefined(this.m_lastOzobSandwichDropID) {
+      let entFallback: ref<Entity> = GameInstance.FindEntityByID(gi, this.m_lastOzobSandwichDropID);
+      if IsDefined(entFallback) {
+        let fPos: Vector4 = entFallback.GetWorldPosition();
+        return fPos.Z;
+      }
+    }
+    return -99999.0;
   }
 
   public func DevDropOzobApartmentBigSandwich() -> Bool {
@@ -7023,7 +7859,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         slotHasBig = true;
       }
     }
-    return s"armed=\(this.m_ozobAptSandwichArmed) dropped=\(this.m_ozobAptSandwichDropped) ozobLive=\(ozobLive) slotHasBig=\(slotHasBig)";
+    let player: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+    let strictIdx: Int32 = IsDefined(player) ? EdgerunnersEncounterSystem.GetPlayerStrictApartmentInteriorIndex(gi, player) : -1;
+    return s"armed=\(this.m_ozobAptSandwichArmed) dropped=\(this.m_ozobAptSandwichDropped) ozobLive=\(ozobLive) slotHasBig=\(slotHasBig) strictIdx=\(strictIdx)";
   }
 
   public const func GetMotelReunionDebugState() -> String {
@@ -7458,12 +8296,30 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return "";
   }
 
+  public func RegisterQuestTrackerController(ctrl: wref<QuestTrackerGameController>) -> Void {
+    if IsDefined(ctrl) {
+      this.m_questTrackerCtrl = ctrl;
+    }
+  }
+
+  public func UnregisterQuestTrackerController(ctrl: wref<QuestTrackerGameController>) -> Void {
+    if Equals(this.m_questTrackerCtrl, ctrl) {
+      this.m_questTrackerCtrl = null;
+    }
+  }
+
+  public func PushFaradayHudBarNow() -> Void {
+    if IsDefined(this.m_questTrackerCtrl) {
+      this.m_questTrackerCtrl.OnEdgerunnersFaradayTimerChanged(0);
+    }
+  }
+
   public func SyncHudTrackerIfChanged() -> Void {
     let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
     if !IsDefined(qs) {
       return;
     }
-    let sig: String = s"\(this.GetLiveTrackerTitle())|\(this.GetLiveTrackerObjectiveText())|\(qs.GetFact(EdgerunnersFacts.NocturneDisabled()))";
+    let sig: String = s"\(this.GetLiveTrackerTitle())|\(this.GetLiveTrackerObjectiveText())|\(qs.GetFact(EdgerunnersFacts.NocturneDisabled()))|\(qs.GetFact(EdgerunnersFacts.FaradayEvacActive()))|\(qs.GetFact(EdgerunnersFacts.FaradayEvacSecondsLeft()))";
     if NotEquals(sig, this.m_lastHudTrackerSig) {
       this.m_lastHudTrackerSig = sig;
       let nextSeq: Int32 = qs.GetFact(EdgerunnersFacts.HudTrackerSeq()) + 1;
@@ -7471,6 +8327,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         nextSeq = 1;
       }
       qs.SetFact(EdgerunnersFacts.HudTrackerSeq(), nextSeq);
+      this.PushFaradayHudBarNow();
     }
   }
 
@@ -7507,6 +8364,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   private func RegisterAfterlifeKiwiMappin(kiwi: ref<NPCPuppet>) -> Void {
     this.UnregisterAfterlifeKiwiMappin();
+    if this.HasNativeJournalPinPositionForObjective("01_talk_kiwi") {
+      return;
+    }
     let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
     if !IsDefined(ms) || !IsDefined(kiwi) {
       return;
@@ -7763,6 +8623,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_hasGhostPingMappin = false;
     this.m_hasActWaypointMappin = false;
     this.m_actWaypointKind = 0;
+    ArrayClear(this.m_bouncedJournalPinHashes);
+    this.m_lastDavidBarVisible = false;
+    this.m_lastKiwiBarVisible = false;
+    this.m_lastDavidBarText = "";
+    this.m_lastKiwiBarText = "";
+    this.m_lastFaradayBarVisible = false;
+    this.m_lastFaradayBarText = "";
+    this.m_attachedTraumaAv = null;
+    this.m_h10OmegaBottleObj = null;
+    this.m_h10PseudoBottleObj = null;
+    this.ClearFaradayEvacTrackingOnly();
     this.m_afterlifeKiwiSpawned = false;
     this.m_hasAfterlifeKiwiMappin = false;
     this.m_afterlifeKiwiPromptIs15Int = false;
@@ -7787,9 +8658,17 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_corpoPlazaActive = false;
     this.m_smasherSeenInPlaza = false;
     this.m_corpoPlazaNeedsRespawn = false;
+    this.m_corpoPlazaNextTrafficSweepTime = 0.0;
+    this.m_corpoPlazaTrafficSweeps = 0;
+    this.m_corpoPlazaClearedVehicles = 0;
+    this.m_corpoPlazaClearedPeds = 0;
+    this.m_corpoPlazaPanickedPeds = 0;
     this.m_engageRefreshTicks = 0;
     this.m_overrideBuffActive = false;
     this.m_davidStabilizeAttempted = false;
+    this.m_davidCybskelStruggleStage = 0;
+    this.m_davidCybskelNextStageTime = 0.0;
+    this.m_davidCybskelLastHpPct = 100.0;
     this.m_hasTrackedLoot = false;
     this.m_pendingLaunchKind = EdgerunnersPendingLaunchKind.None;
     this.m_pendingLaunchDelayID = GetInvalidDelayID();
@@ -7857,8 +8736,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
     this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichAttached = false;
+    this.m_ozobAptSandwichAttachRetries = 0;
     this.m_ozobAptSandwichDropped = false;
     this.m_lastOzobSandwichDropZ = -99999.0;
+    let emptyOzobDropID: EntityID;
+    this.m_lastOzobSandwichDropID = emptyOzobDropID;
     this.m_steveStairsSpawned = false;
     this.m_h10BoxingBotNextSpawnSimTime = 0.0;
     let emptyBoxDespawnID: EntityID;
@@ -7987,6 +8870,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_getawayHardUnmountDone = false;
     this.m_getawayWalkDispatched = false;
     this.m_getawayStallTicks = 0;
+    this.m_getawayStallCount = 0;
     this.m_getawaySeatsReleased = false;
     this.m_getawayPssArmedByMod = false;
     this.m_getawayJogDispatched = false;
@@ -10420,8 +11304,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
     this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichAttached = false;
+    this.m_ozobAptSandwichAttachRetries = 0;
     this.m_ozobAptSandwichDropped = false;
     this.m_lastOzobSandwichDropZ = -99999.0;
+    let emptyOzobDropID: EntityID;
+    this.m_lastOzobSandwichDropID = emptyOzobDropID;
     this.m_steveStairsSpawned = false;
     this.m_h10BoxingBotNextSpawnSimTime = 0.0;
     let emptyBoxDespawnID: EntityID;
@@ -10733,8 +11621,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_kiwiBalconyLastPity = false;
     this.m_ozobMotelSandwichDropped = false;
     this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichAttached = false;
+    this.m_ozobAptSandwichAttachRetries = 0;
     this.m_ozobAptSandwichDropped = false;
     this.m_lastOzobSandwichDropZ = -99999.0;
+    let emptyOzobDropID: EntityID;
+    this.m_lastOzobSandwichDropID = emptyOzobDropID;
     this.m_steveStairsSpawned = false;
     this.m_h10BoxingBotNextSpawnSimTime = 0.0;
     let emptyBoxDespawnID: EntityID;
@@ -12216,20 +13108,31 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       || EntityID.IsDefined(this.m_revengeDavidID);
 
     if hadRevengeActors {
+      let despawnedVehicleAndPassengers: Bool = false;
       if IsDefined(pss) {
         if IsDefined(this.m_revengeVehicle) {
           pss.RequestDespawnVehicleAndPassengers(this.m_revengeVehicle);
-        }
-        if EntityID.IsDefined(this.m_revengeVehicleID) {
+          despawnedVehicleAndPassengers = true;
+        } else if EntityID.IsDefined(this.m_revengeVehicleID) {
           pss.RequestDespawn(this.m_revengeVehicleID);
         }
       }
       if IsDefined(castSys) {
-        if EntityID.IsDefined(this.m_revengeDavidID) {
-          castSys.DespawnCastRole(EdgerunnersCastRole.David);
-        }
-        if EntityID.IsDefined(this.m_revengeLucyID) {
-          castSys.DespawnCastRole(EdgerunnersCastRole.Lucy);
+        if despawnedVehicleAndPassengers {
+          // Passengers are already queued for despawn by RequestDespawnVehicleAndPassengers; clear tracking only.
+          if EntityID.IsDefined(this.m_revengeDavidID) {
+            castSys.ClearCastRoleTrackingWithoutDespawn(EdgerunnersCastRole.David);
+          }
+          if EntityID.IsDefined(this.m_revengeLucyID) {
+            castSys.ClearCastRoleTrackingWithoutDespawn(EdgerunnersCastRole.Lucy);
+          }
+        } else {
+          if EntityID.IsDefined(this.m_revengeDavidID) {
+            castSys.DespawnCastRole(EdgerunnersCastRole.David);
+          }
+          if EntityID.IsDefined(this.m_revengeLucyID) {
+            castSys.DespawnCastRole(EdgerunnersCastRole.Lucy);
+          }
         }
       }
     }
@@ -12515,41 +13418,52 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return -1;
   }
 
-  // Strict interior apartment detector: requires PreventionSystem's current district (or 1 parent hop)
-  // to match one of the 5 vanilla apartment interior sub-districts AND cross-verifies against the
-  // anchor cylinder so fast-travel dataterms and exterior hallways never trigger raids or Ozob spawns.
+  // Strict interior apartment detector: prefers PreventionSystem's current district (or 1 parent hop)
+  // matching one of the 5 vanilla apartment interior sub-districts cross-verified against the anchor cylinder,
+  // with a tight 4.5m / 2.5m-Z inner living-room core fallback for saves loaded directly inside an apartment
+  // (where V never crossed the doorway trigger so PreventionSystem still reports the parent district).
   public static func GetPlayerStrictApartmentInteriorIndex(gi: GameInstance, player: ref<GameObject>) -> Int32 {
     if !GameInstance.IsValid(gi) || !IsDefined(player) {
       return -1;
     }
-    let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
-    if !IsDefined(prevSys) {
-      return -1;
-    }
-    let dist: wref<District> = prevSys.GetCurrentDistrict();
-    if !IsDefined(dist) {
-      return -1;
-    }
     let strictIdx: Int32 = -1;
-    let rec: wref<District_Record> = dist.GetDistrictRecord();
-    let hop: Int32 = 0;
-    while IsDefined(rec) && hop <= 1 && strictIdx < 0 {
-      let did: TweakDBID = rec.GetID();
-      if did == t"Districts.VApartment" { strictIdx = 0; }
-      else if did == t"Districts.Corpo_apart" { strictIdx = 1; }
-      else if did == t"Districts.Glen_apart" { strictIdx = 2; }
-      else if did == t"Districts.NID_apart" { strictIdx = 3; }
-      else if did == t"Districts.JPN_apart" { strictIdx = 4; }
-      rec = rec.ParentDistrict();
-      hop += 1;
+    let prevSys: ref<PreventionSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"PreventionSystem") as PreventionSystem;
+    if IsDefined(prevSys) {
+      let dist: wref<District> = prevSys.GetCurrentDistrict();
+      if IsDefined(dist) {
+        let rec: wref<District_Record> = dist.GetDistrictRecord();
+        let hop: Int32 = 0;
+        while IsDefined(rec) && hop <= 1 && strictIdx < 0 {
+          let did: TweakDBID = rec.GetID();
+          if did == t"Districts.VApartment" { strictIdx = 0; }
+          else if did == t"Districts.Corpo_apart" { strictIdx = 1; }
+          else if did == t"Districts.Glen_apart" { strictIdx = 2; }
+          else if did == t"Districts.NID_apart" { strictIdx = 3; }
+          else if did == t"Districts.JPN_apart" { strictIdx = 4; }
+          rec = rec.ParentDistrict();
+          hop += 1;
+        }
+      }
     }
-    if strictIdx < 0 {
+    if strictIdx >= 0 {
+      if EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player) == strictIdx {
+        return strictIdx;
+      }
       return -1;
     }
-    if EdgerunnersEncounterSystem.GetPlayerApartmentIndex(gi, player) != strictIdx {
-      return -1;
+
+    // Tight inner living-room core fallback (4.5m 2D / 2.5m Z) for reload-inside-apartment.
+    let pos: Vector4 = player.GetWorldPosition();
+    let count: Int32 = EdgerunnersConfig.PlayerApartmentCount();
+    let i: Int32 = 0;
+    while i < count {
+      let anchor: Vector4 = EdgerunnersConfig.PlayerApartmentAnchorPosition(i);
+      if Vector4.Distance2D(pos, anchor) <= 4.5 && AbsF(pos.Z - anchor.Z) <= 2.5 {
+        return i;
+      }
+      i += 1;
     }
-    return strictIdx;
+    return -1;
   }
 
   private func HasLiveRomancePartnerInApartment(gi: GameInstance, player: ref<GameObject>, aptIdx: Int32) -> Bool {
@@ -13429,7 +14343,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if IsDefined(botAgent) {
       botAgent.SetAttitudeGroup(n"neutral");
       if IsDefined(player) && IsDefined(player.GetAttitudeAgent()) {
-        botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+        botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Friendly);
+        player.GetAttitudeAgent().SetAttitudeTowards(botAgent, EAIAttitude.AIA_Friendly);
       }
     }
     NPCPuppet.ChangeHighLevelState(bot, gamedataNPCHighLevelState.Relaxed);
@@ -13512,7 +14427,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         }
         let botAgent: ref<AttitudeAgent> = bot.GetAttitudeAgent();
         if IsDefined(botAgent) && IsDefined(player.GetAttitudeAgent()) {
-          botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Neutral);
+          botAgent.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Friendly);
+          player.GetAttitudeAgent().SetAttitudeTowards(botAgent, EAIAttitude.AIA_Friendly);
         }
       }
       let gms: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
@@ -13678,10 +14594,55 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
+  private func ToggleBottleComponentsVisible(ent: ref<Entity>, visible: Bool) -> Void {
+    if !IsDefined(ent) {
+      return;
+    }
+    let compNames: array<CName>;
+    ArrayPush(compNames, n"Mesh8120");
+    ArrayPush(compNames, n"HitPhysicalQueryMesh");
+    ArrayPush(compNames, n"vision");
+    ArrayPush(compNames, n"scanning");
+    ArrayPush(compNames, n"gameTargeting0152");
+    let i: Int32 = 0;
+    while i < ArraySize(compNames) {
+      let comp: ref<IComponent> = ent.FindComponentByName(compNames[i]);
+      if IsDefined(comp) {
+        comp.Toggle(visible);
+      }
+      i += 1;
+    }
+  }
+
+  private func OnEdgerunnersH10PillBottleAttachedRequest(request: ref<EdgerunnersH10PillBottleAttachedRequest>) -> Void {
+    if !IsDefined(request) || !IsDefined(request.obj) {
+      return;
+    }
+    let obj: ref<GameObject> = request.obj;
+    let pos: Vector4 = obj.GetWorldPosition();
+    if pos.Y < 1273.80 {
+      this.m_h10OmegaBottleObj = obj;
+    } else {
+      this.m_h10PseudoBottleObj = obj;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    if EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi) {
+      this.ToggleBottleComponentsVisible(obj, false);
+    }
+  }
+
   private func SetH10DeskBottlesVisible(visible: Bool) -> Void {
     let gi: GameInstance = this.GetGameInstance();
-    this.ToggleH10DeskBottleEntityVisible(gi, EdgerunnersConfig.H10DeskOmegaBottleNodeRef(), visible);
-    this.ToggleH10DeskBottleEntityVisible(gi, EdgerunnersConfig.H10DeskPseudoBottleNodeRef(), visible);
+    if IsDefined(this.m_h10OmegaBottleObj) {
+      this.ToggleBottleComponentsVisible(this.m_h10OmegaBottleObj, visible);
+    } else {
+      this.ToggleH10DeskBottleEntityVisible(gi, EdgerunnersConfig.H10DeskOmegaBottleNodeRef(), visible);
+    }
+    if IsDefined(this.m_h10PseudoBottleObj) {
+      this.ToggleBottleComponentsVisible(this.m_h10PseudoBottleObj, visible);
+    } else {
+      this.ToggleH10DeskBottleEntityVisible(gi, EdgerunnersConfig.H10DeskPseudoBottleNodeRef(), visible);
+    }
   }
 
   private func ShowH10DeskPillsPrompt() -> Void {
@@ -14829,6 +15790,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.RegisterOptionalLootMappin();
     }
     this.RegisterActWaypointMappin(2, "Corpo Plaza", EdgerunnersConfig.CorpoPlazaCenterPosition());
+    if IsDefined(stateSys) {
+      stateSys.EnsurePreEncounterCountdownsArmed();
+    }
     this.SyncEdgerunnersJournalStage();
     this.SyncHudTrackerIfChanged();
     this.EnsureMonitorRunning();
@@ -14886,7 +15850,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   public func OnOzobAptSandwichAttachTick() -> Void {
-    if !this.m_ozobAptSandwichArmed || this.m_ozobAptSandwichDropped {
+    if !this.m_ozobAptSandwichArmed || this.m_ozobAptSandwichDropped || this.m_ozobAptSandwichAttached {
       return;
     }
     let gi: GameInstance = this.GetGameInstance();
@@ -14897,9 +15861,33 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
     if !IsDefined(ozob) || !ozob.IsAttached() || ozob.IsDead() || ScriptedPuppet.IsDefeated(ozob) {
+      if this.m_ozobAptSandwichAttachRetries < 8 {
+        this.m_ozobAptSandwichAttachRetries += 1;
+        let dsRetry: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+        if IsDefined(dsRetry) {
+          dsRetry.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this), 0.35, false);
+        }
+      }
       return;
     }
     let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
+    let existingInSlot: wref<ItemObject> = ts.GetItemInSlot(ozob, slotLeft);
+    if IsDefined(existingInSlot) && ItemID.GetTDBID(existingInSlot.GetItemID()) == t"Items.Edgerunners2076_OzobSandwichBig" {
+      this.m_ozobAptSandwichAttached = true;
+      FTLog("[Edgerunners2076] OnOzobAptSandwichAttachTick: confirmed Items.Edgerunners2076_OzobSandwichBig mounted in Ozob WeaponLeft.");
+      return;
+    }
+    if ts.IsSlotSpawningAnyItem(ozob, slotLeft) {
+      if this.m_ozobAptSandwichAttachRetries < 8 {
+        this.m_ozobAptSandwichAttachRetries += 1;
+        let dsSpawning: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+        if IsDefined(dsSpawning) {
+          dsSpawning.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this), 0.35, false);
+        }
+      }
+      FTLog(s"[Edgerunners2076] OnOzobAptSandwichAttachTick: WeaponLeft already spawning (retry=\(this.m_ozobAptSandwichAttachRetries)).");
+      return;
+    }
     let bigTdbid: TweakDBID = t"Items.Edgerunners2076_OzobSandwichBig";
     let existingData: wref<gameItemData> = ts.GetItemDataByTDBID(ozob, bigTdbid);
     let bigID: ItemID;
@@ -14913,52 +15901,64 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         bigID = createdData.GetID();
       }
     }
-    ts.AddItemToSlot(ozob, slotLeft, bigID, true);
-    FTLog("[Edgerunners2076] OnOzobAptSandwichAttachTick: attached Items.Edgerunners2076_OzobSandwichBig to Ozob WeaponLeft.");
+    let hasItem: Bool = ts.HasItem(ozob, bigID);
+    let canPlace: Bool = ts.CanPlaceItemInSlot(ozob, slotLeft, bigID);
+    let addOk: Bool = ts.AddItemToSlot(ozob, slotLeft, bigID, true, null, ERenderingPlane.RPl_Scene, false, true);
+    let spawningNow: Bool = ts.IsSlotSpawningAnyItem(ozob, slotLeft);
+    let nowInSlot: wref<ItemObject> = ts.GetItemInSlot(ozob, slotLeft);
+    FTLog(s"[Edgerunners2076] OnOzobAptSandwichAttachTick: canPlace=\(canPlace) hasItem=\(hasItem) addOk=\(addOk) spawning=\(spawningNow) inSlotDefined=\(IsDefined(nowInSlot)) retry=\(this.m_ozobAptSandwichAttachRetries).");
+    if IsDefined(nowInSlot) {
+      this.m_ozobAptSandwichAttached = true;
+    } else if this.m_ozobAptSandwichAttachRetries < 8 {
+      this.m_ozobAptSandwichAttachRetries += 1;
+      let dsWaitSlot: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+      if IsDefined(dsWaitSlot) {
+        dsWaitSlot.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this), 0.35, false);
+      }
+    }
   }
 
   private func DropOzobApartmentBigSandwich(gi: GameInstance, ozob: ref<NPCPuppet>, fb: ref<EdgerunnersFeedbackSystem>) -> Void {
     if this.m_ozobAptSandwichDropped || !IsDefined(ozob) || ozob.IsDead() {
       return;
     }
-    this.m_ozobAptSandwichDropped = true;
-    this.m_ozobAptSandwichArmed = false;
     let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
     let tf: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
-    if IsDefined(ts) {
-      let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
-      let heldItem: wref<ItemObject> = ts.GetItemInSlot(ozob, slotLeft);
-      if !IsDefined(heldItem) {
-        // Attach on the fly if Ozob just finished streaming in before the 0.5s callback ran.
-        let bigTdbid: TweakDBID = t"Items.Edgerunners2076_OzobSandwichBig";
-        let bigID: ItemID = ItemID.FromTDBID(bigTdbid);
-        ts.GiveItem(ozob, bigID, 1);
-        let createdData: wref<gameItemData> = ts.GetItemDataByTDBID(ozob, bigTdbid);
-        if IsDefined(createdData) { bigID = createdData.GetID(); }
-        ts.AddItemToSlot(ozob, slotLeft, bigID, true);
-        heldItem = ts.GetItemInSlot(ozob, slotLeft);
-      }
-      ts.DropItemFromSlot(ozob, slotLeft, false, true);
-      if IsDefined(heldItem) && IsDefined(tf) {
-        let oPos: Vector4 = ozob.GetWorldPosition() + ozob.GetWorldForward() * 0.45;
-        let floorZ: Float = this.ProbeIndoorGroundZ(oPos.X, oPos.Y, oPos.Z);
-        let floorPos: Vector4;
-        floorPos.X = oPos.X;
-        floorPos.Y = oPos.Y;
-        floorPos.Z = floorZ;
-        floorPos.W = 1.0;
-        this.m_lastOzobSandwichDropZ = floorPos.Z;
-        let dropRot: EulerAngles;
-        dropRot.Pitch = 0.0;
-        dropRot.Roll = 0.0;
-        dropRot.Yaw = ozob.GetWorldYaw() + 20.0;
-        tf.Teleport(heldItem, floorPos, dropRot);
-      }
+    if !IsDefined(ts) {
+      return;
     }
+    let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
+    let heldItem: wref<ItemObject> = ts.GetItemInSlot(ozob, slotLeft);
+    if !IsDefined(heldItem) {
+      // Slot item has not finished streaming/attaching yet; do NOT latch dropped=true so next tick retries cleanly.
+      return;
+    }
+    this.m_ozobAptSandwichDropped = true;
+    this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichAttached = false;
+    let dropItemID: ItemID = heldItem.GetItemID();
+    let oPos: Vector4 = ozob.GetWorldPosition() + ozob.GetWorldForward() * 0.45;
+    let floorZ: Float = this.ProbeIndoorGroundZ(oPos.X, oPos.Y, oPos.Z);
+    let floorPos: Vector4;
+    floorPos.X = oPos.X;
+    floorPos.Y = oPos.Y;
+    floorPos.Z = floorZ + 0.03;
+    floorPos.W = 1.0;
+    this.m_lastOzobSandwichDropPos = floorPos;
+    this.m_lastOzobSandwichDropZ = floorPos.Z;
+    this.m_lastOzobSandwichDropID = heldItem.GetEntityID();
+    ts.RemoveItemFromSlot(ozob, slotLeft, true, false, false);
+    let lm: ref<LootManager> = GameInstance.GetLootManager(gi);
+    if IsDefined(lm) {
+      let dropQuat: Quaternion = ozob.GetWorldOrientation();
+      // Patch 2.51: LootManager.SpawnItemDrop spawns the persistent 3D world item even while returning false.
+      lm.SpawnItemDrop(ozob, dropItemID, floorPos, dropQuat);
+    }
+    ts.RemoveItem(ozob, dropItemID, 1);
+    FTLog(s"[Edgerunners2076] DropOzobApartmentBigSandwich: SpawnItemDrop at (\(floorPos.X), \(floorPos.Y), \(floorPos.Z)).");
     if IsDefined(fb) {
       fb.ShowSubtitle("Ozob", "Whoa! Hey V— damn, my sandwich!", 3.0);
     }
-    FTLog("[Edgerunners2076] DropOzobApartmentBigSandwich: dropped Items.Edgerunners2076_OzobSandwichBig at Ozob's feet.");
   }
 
   private const func IsCorpoPlazaComplete(qs: ref<QuestsSystem>) -> Bool {
@@ -15036,6 +16036,116 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       && vehicleObject.GetRecordID() == EdgerunnersConfig.GetawaySuvRecordID();
   }
 
+  private const func IsPuppetReservedInGetawaySuv(npc: ref<NPCPuppet>) -> Bool {
+    if !IsDefined(npc) || this.m_getawaySuvState < 1 || this.m_getawaySuvState > 4 {
+      return false;
+    }
+    let npcID: EntityID = npc.GetEntityID();
+    if (EntityID.IsDefined(this.m_getawayFalcoID) && Equals(npcID, this.m_getawayFalcoID))
+      || (EntityID.IsDefined(this.m_getawayLucyID) && Equals(npcID, this.m_getawayLucyID)) {
+      return true;
+    }
+    return false;
+  }
+
+  private func ApplyGetawaySeatedLock(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) || npc.IsDead() {
+      return;
+    }
+    let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
+    if IsDefined(rmc) {
+      rmc.EdgerunnersForceNoReactionPreset();
+    }
+    let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
+    if IsDefined(aiComp) {
+      aiComp.SetBehaviorArgument(n"CombatTarget", ToVariant(null));
+    }
+    let ttc: ref<TargetTrackerComponent> = npc.GetTargetTrackerComponent();
+    if IsDefined(ttc) {
+      ttc.ClearThreats();
+    }
+    let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+    if IsDefined(agent) {
+      agent.SetAttitudeGroup(n"follower");
+    }
+    NPCPuppet.ChangeHighLevelState(npc, gamedataNPCHighLevelState.Relaxed);
+  }
+
+  private func SetGetawaySuvDoorsLocked(locked: Bool) -> Void {
+    if !IsDefined(this.m_getawaySuv) || this.m_getawaySuv.IsDestroyed() {
+      return;
+    }
+    let vps: ref<VehicleComponentPS> = this.m_getawaySuv.GetVehiclePS();
+    if !IsDefined(vps) {
+      return;
+    }
+    let doorState: VehicleDoorInteractionState = locked
+      ? VehicleDoorInteractionState.Locked
+      : VehicleDoorInteractionState.Available;
+    vps.SetDoorInteractionState(EVehicleDoor.seat_front_left, doorState, "EdgerunnersGetawaySuv");
+    vps.SetDoorInteractionState(EVehicleDoor.seat_front_right, doorState, "EdgerunnersGetawaySuv");
+    vps.SetDoorInteractionState(EVehicleDoor.seat_back_left, doorState, "EdgerunnersGetawaySuv");
+    vps.SetDoorInteractionState(EVehicleDoor.seat_back_right, doorState, "EdgerunnersGetawaySuv");
+  }
+
+  private func EnforceGetawaySeatedWatchdog(gi: GameInstance, castSys: ref<EdgerunnersCastSystem>, includeBackSeats: Bool) -> Bool {
+    if !IsDefined(this.m_getawaySuv) || this.m_getawaySuv.IsDestroyed() || !IsDefined(castSys) {
+      return false;
+    }
+    let driverSlot: MountingSlotId = VehicleComponent.GetDriverSlotID();
+    let frontPassSlot: MountingSlotId = VehicleComponent.GetFrontPassengerSlotID();
+    let backRightSlot: MountingSlotId = VehicleComponent.GetBackRightPassengerSlotID();
+    let backLeftSlot: MountingSlotId = VehicleComponent.GetBackLeftPassengerSlotID();
+    let driverRemounted: Bool = false;
+
+    let falco: ref<NPCPuppet> = this.ResolveLiveFalcoPuppet(castSys);
+    let lucy: ref<NPCPuppet> = this.ResolveLiveLucyPuppet(castSys);
+    let driver: ref<NPCPuppet> = IsDefined(falco) ? falco : this.ResolveLiveGetawayDriver(castSys);
+
+    if IsDefined(driver) && !driver.IsDead() && !ScriptedPuppet.IsDefeated(driver) {
+      if !this.IsMountedInExactSlot(gi, driver, this.m_getawaySuvID, driverSlot.id) {
+        this.ApplyGetawaySeatedLock(driver);
+        if VehicleComponent.IsMountedToVehicle(gi, driver) {
+          this.ForceHardUnmountPuppetFromVehicle(driver, this.m_getawaySuv);
+        }
+        this.ForceInstantMountSeat(driver, driverSlot.id);
+        driverRemounted = true;
+      }
+    }
+    if IsDefined(lucy) && !lucy.IsDead() && !ScriptedPuppet.IsDefeated(lucy) && lucy != driver {
+      if !this.IsMountedInExactSlot(gi, lucy, this.m_getawaySuvID, frontPassSlot.id) {
+        this.ApplyGetawaySeatedLock(lucy);
+        if VehicleComponent.IsMountedToVehicle(gi, lucy) {
+          this.ForceHardUnmountPuppetFromVehicle(lucy, this.m_getawaySuv);
+        }
+        this.ForceInstantMountSeat(lucy, frontPassSlot.id);
+      }
+    }
+    if includeBackSeats && !this.m_getawayIsHijackedCar {
+      let david: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.David);
+      if IsDefined(david) && !david.IsDead() && !ScriptedPuppet.IsDefeated(david) && david != driver {
+        if !this.IsMountedInExactSlot(gi, david, this.m_getawaySuvID, backRightSlot.id) {
+          this.ApplyGetawaySeatedLock(david);
+          if VehicleComponent.IsMountedToVehicle(gi, david) {
+            this.ForceHardUnmountPuppetFromVehicle(david, this.m_getawaySuv);
+          }
+          this.ForceInstantMountSeat(david, backRightSlot.id);
+        }
+      }
+      let rebecca: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Rebecca);
+      if IsDefined(rebecca) && !rebecca.IsDead() && !ScriptedPuppet.IsDefeated(rebecca) && rebecca != driver {
+        if !this.IsMountedInExactSlot(gi, rebecca, this.m_getawaySuvID, backLeftSlot.id) {
+          this.ApplyGetawaySeatedLock(rebecca);
+          if VehicleComponent.IsMountedToVehicle(gi, rebecca) {
+            this.ForceHardUnmountPuppetFromVehicle(rebecca, this.m_getawaySuv);
+          }
+          this.ForceInstantMountSeat(rebecca, backLeftSlot.id);
+        }
+      }
+    }
+    return driverRemounted;
+  }
+
   private const func IsPuppetMountedInGetawaySuv(gi: GameInstance, npc: ref<NPCPuppet>) -> Bool {
     if !IsDefined(npc) || !IsDefined(this.m_getawaySuv) || !VehicleComponent.IsMountedToVehicle(gi, npc) {
       return false;
@@ -15103,6 +16213,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_getawayHardUnmountDone = false;
       this.m_getawayWalkDispatched = false;
       this.m_getawayStallTicks = 0;
+      this.m_getawayStallCount = 0;
       this.m_getawaySeatsReleased = false;
       this.m_getawayJogDispatched = false;
       FTLog(s"[Edgerunners2076] SpawnCorpoPlazaGetawaySuv: RequestChaseVehicle issued (reqID=\(reqID), passengers=\(ArraySize(passengers))).");
@@ -15258,13 +16369,23 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     curbPos.Z = this.ProbeGroundZ(curbPos.X, curbPos.Y, curbPos.Z);
     let curbRot: EulerAngles;
     curbRot.Yaw = EdgerunnersConfig.CorpoPlazaGetawaySuvYaw();
+    let wp0: Vector4 = this.GetGetawayRouteWaypoint(0);
+    let toWp0: Vector4;
+    toWp0.X = wp0.X - curbPos.X;
+    toWp0.Y = wp0.Y - curbPos.Y;
+    toWp0.Z = 0.0;
+    toWp0.W = 0.0;
+    if Vector4.Length2D(toWp0) > 1.0 {
+      let dirRot: EulerAngles = Vector4.ToRotation(Vector4.Normalize2D(toWp0));
+      curbRot.Yaw = dirRot.Yaw;
+    }
     if IsDefined(tp) {
       tp.Teleport(spawnedVeh, curbPos, curbRot);
     }
     spawnedVeh.ForceBrakesUntilStoppedOrFor(300.0);
     spawnedVeh.TurnEngineOn(true);
 
-    // Ensure Falco is in seat_front_left and Lucy is in seat_front_right, both Relaxed.
+    // Ensure Falco is in seat_front_left and Lucy is in seat_front_right, both Relaxed & NoReaction.
     let driverSlot: MountingSlotId = VehicleComponent.GetDriverSlotID();
     let frontPassSlot: MountingSlotId = VehicleComponent.GetFrontPassengerSlotID();
     let falcoWrongSlot: Bool = IsDefined(spawnedFalco) && !this.IsMountedInExactSlot(gi, spawnedFalco, this.m_getawaySuvID, driverSlot.id);
@@ -15279,14 +16400,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if falcoWrongSlot {
         this.ForceInstantMountSeat(spawnedFalco, driverSlot.id);
       }
-      NPCPuppet.ChangeHighLevelState(spawnedFalco, gamedataNPCHighLevelState.Relaxed);
+      this.ApplyGetawaySeatedLock(spawnedFalco);
     }
     if IsDefined(spawnedLucy) {
       if lucyWrongSlot {
         this.ForceInstantMountSeat(spawnedLucy, frontPassSlot.id);
       }
-      NPCPuppet.ChangeHighLevelState(spawnedLucy, gamedataNPCHighLevelState.Relaxed);
+      this.ApplyGetawaySeatedLock(spawnedLucy);
     }
+    this.SetGetawaySuvDoorsLocked(true);
 
     this.m_getawaySuvState = 2; // Parked curbside
     FTLog(s"[Edgerunners2076] Corpo Plaza Getaway SUV parked curbside (falco=\(IsDefined(spawnedFalco)), lucy=\(IsDefined(spawnedLucy))).");
@@ -15501,6 +16623,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_getawayBoardingStartTime = now;
     this.m_getawayHardMountDone = false;
     this.m_getawaySeatsReleased = false;
+    this.SetGetawaySuvDoorsLocked(false);
 
     if IsDefined(castSys) {
       this.ClearCrewCombatForExtraction(castSys);
@@ -15520,11 +16643,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     while i < ArraySize(roles) {
       let npc: ref<NPCPuppet> = castSys.GetLivePuppetForRole(roles[i]);
       if IsDefined(npc) && !npc.IsDead() && !StatusEffectSystem.ObjectHasStatusEffect(npc, t"BaseStatusEffect.ForceKill") {
-        let aiComp: ref<AIHumanComponent> = npc.GetAIControllerComponent();
-        if IsDefined(aiComp) {
-          aiComp.SetBehaviorArgument(n"CombatTarget", ToVariant(null));
-        }
-        NPCPuppet.ChangeHighLevelState(npc, gamedataNPCHighLevelState.Relaxed);
+        this.ApplyGetawaySeatedLock(npc);
       }
       i += 1;
     }
@@ -15581,6 +16700,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     req.mountData = md;
     mf.Mount(req);
     VehicleComponent.SetAnimsetOverrideForPassenger(npc, vehID, slotName, 1.0);
+    this.ApplyGetawaySeatedLock(npc);
   }
 
   private func BoardCrewIntoGetawaySuv(castSys: ref<EdgerunnersCastSystem>) -> Void {
@@ -15712,16 +16832,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private const func GetGetawayRouteWaypoint(idx: Int32) -> Vector4 {
-    if idx <= 0 {
-      return EdgerunnersConfig.CorpoPlazaExitIntermediateWaypoint();
-    }
-    if idx == 1 {
-      return EdgerunnersConfig.CorpoPlazaBadlandsMidWaypoint();
-    }
-    if idx == 2 {
-      return EdgerunnersConfig.BadlandsExitRoadPosition();
-    }
-    return EdgerunnersConfig.SunsetMotelRoadApronPosition();
+    return EdgerunnersConfig.CorpoPlazaGetawayRouteWaypoint(idx);
   }
 
   private func IssueGetawayDriveToWaypoint(wp: Vector4, isUpdate: Bool) -> Void {
@@ -15732,10 +16843,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if isUpdate && IsDefined(vehAI) {
       let upd: ref<DriveToPointAutonomousUpdate> = new DriveToPointAutonomousUpdate();
       upd.targetPosition = wp;
-      upd.maxSpeed = 24.0;
-      upd.minSpeed = 10.0;
+      upd.maxSpeed = 18.0;
+      upd.minSpeed = 6.0;
       upd.clearTrafficOnPath = true;
-      upd.minimumDistanceToTarget = 12.0;
+      upd.minimumDistanceToTarget = 18.0;
       upd.driveDownTheRoadIndefinitely = false;
       vehAI.SetDriveToPointAutonomousUpdate(upd);
       return;
@@ -15747,10 +16858,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let driveCmd: ref<AIVehicleDriveToPointAutonomousCommand> = new AIVehicleDriveToPointAutonomousCommand();
     driveCmd.targetPosition = target3;
-    driveCmd.maxSpeed = 24.0;
-    driveCmd.minSpeed = 10.0;
-    driveCmd.forcedStartSpeed = 12.0;
-    driveCmd.minimumDistanceToTarget = 12.0;
+    driveCmd.maxSpeed = 18.0;
+    driveCmd.minSpeed = 6.0;
+    driveCmd.forcedStartSpeed = 4.0;
+    driveCmd.minimumDistanceToTarget = 18.0;
     driveCmd.clearTrafficOnPath = true;
     driveCmd.driveDownTheRoadIndefinitely = false;
     driveCmd.needDriver = true;
@@ -15776,6 +16887,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.BeginPostFightFallbackExtraction(qs, castSys);
       return;
     }
+    if IsDefined(castSys) {
+      this.ClearCrewCombatForExtraction(castSys);
+    }
+    this.SetGetawaySuvDoorsLocked(true);
     this.ReleaseGetawaySuvReservedSeats();
     this.m_getawaySuv.ForceBrakesUntilStoppedOrFor(0.0);
     this.m_getawaySuv.TurnEngineOn(true);
@@ -15783,6 +16898,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     this.m_getawayWaypointIdx = 0;
     this.m_getawayStallTicks = 0;
+    this.m_getawayStallCount = 0;
     let firstWp: Vector4 = this.GetGetawayRouteWaypoint(0);
     this.IssueGetawayDriveToWaypoint(firstWp, false);
 
@@ -16086,6 +17202,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let ws: ref<WorkspotGameSystem> = GameInstance.GetWorkspotSystem(gi);
 
     if IsDefined(this.m_getawaySuv) && !this.m_getawaySuv.IsDestroyed() {
+      this.SetGetawaySuvDoorsLocked(false);
       this.m_getawaySuv.ForceBrakesUntilStoppedOrFor(300.0);
       this.m_getawaySuv.TurnEngineOn(false);
       if !this.m_getawayIsHijackedCar && IsDefined(pss) {
@@ -16157,6 +17274,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     if this.m_getawaySuvState == 2 && IsDefined(castSys) && IsDefined(this.m_getawaySuv) && !this.m_getawaySuv.IsDestroyed() {
+      this.EnforceGetawaySeatedWatchdog(gi, castSys, false);
       return true;
     }
 
@@ -16165,6 +17283,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.BeginPostFightFallbackExtraction(qs, castSys);
         return true;
       }
+      this.EnforceGetawaySeatedWatchdog(gi, castSys, false);
       if !this.m_corpoPlazaActive
         && this.m_getawayIsHijackedCar
         && Vector4.Distance2D(vPos, this.m_getawaySuv.GetWorldPosition()) >= bubbleDist {
@@ -16207,23 +17326,70 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         return false;
       }
       // Advance progressive road waypoints toward Sunset Motel.
+      let maxWpIdx: Int32 = EdgerunnersConfig.CorpoPlazaGetawayRouteWaypointCount() - 1;
       let curWp: Vector4 = this.GetGetawayRouteWaypoint(this.m_getawayWaypointIdx);
-      if this.m_getawayWaypointIdx < 3 && Vector4.Distance2D(vehPos, curWp) <= 35.0 {
+      if IsDefined(castSys) && this.EnforceGetawaySeatedWatchdog(gi, castSys, true) {
+        this.IssueGetawayDriveToWaypoint(curWp, false);
+      }
+      if this.m_getawayWaypointIdx < maxWpIdx && Vector4.Distance2D(vehPos, curWp) <= 40.0 {
         this.m_getawayWaypointIdx += 1;
         let nextWp: Vector4 = this.GetGetawayRouteWaypoint(this.m_getawayWaypointIdx);
         this.IssueGetawayDriveToWaypoint(nextWp, true);
         this.m_getawayStallTicks = 0;
+        this.m_getawayStallCount = 0;
       } else if (now - this.m_getawayDriveStartTime) >= 4.0 && this.m_getawaySuv.GetCurrentSpeed() < 1.5 {
-        // Gentle stall recovery without AIVehiclePanicCommand detour.
+        // Multi-stage stall recovery: lane-offset retry -> advance waypoint -> road nudge / bubble latch.
         this.m_getawayStallTicks += 1;
         if this.m_getawayStallTicks >= 6 {
           this.m_getawayStallTicks = 0;
+          this.m_getawayStallCount += 1;
           this.m_getawaySuv.PhysicsWakeUp();
           this.m_getawaySuv.ForceBrakesUntilStoppedOrFor(0.0);
-          this.IssueGetawayDriveToWaypoint(curWp, false);
+          if this.m_getawayStallCount == 1 {
+            let dir1: Vector4;
+            dir1.X = curWp.X - vehPos.X;
+            dir1.Y = curWp.Y - vehPos.Y;
+            dir1.Z = 0.0;
+            dir1.W = 0.0;
+            let retryWp: Vector4 = curWp;
+            if Vector4.Length2D(dir1) > 1.0 {
+              let fwd1: Vector4 = Vector4.Normalize2D(dir1);
+              retryWp.X = curWp.X + fwd1.X * 6.0 + fwd1.Y * 3.0;
+              retryWp.Y = curWp.Y + fwd1.Y * 6.0 - fwd1.X * 3.0;
+            }
+            this.IssueGetawayDriveToWaypoint(retryWp, false);
+          } else if this.m_getawayStallCount == 2 && this.m_getawayWaypointIdx < maxWpIdx {
+            this.m_getawayWaypointIdx += 1;
+            let skipWp: Vector4 = this.GetGetawayRouteWaypoint(this.m_getawayWaypointIdx);
+            this.IssueGetawayDriveToWaypoint(skipWp, false);
+          } else if this.m_getawayStallCount >= 4 || Vector4.Distance2D(vPos, vehPos) >= 55.0 {
+            this.CompleteTransitViaBubbleLatch(qs, castSys);
+            return false;
+          } else {
+            let tpStall: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+            let nudgeDir: Vector4;
+            nudgeDir.X = curWp.X - vehPos.X;
+            nudgeDir.Y = curWp.Y - vehPos.Y;
+            nudgeDir.Z = 0.0;
+            nudgeDir.W = 0.0;
+            if IsDefined(tpStall) && Vector4.Length2D(nudgeDir) > 1.0 {
+              let nFwd: Vector4 = Vector4.Normalize2D(nudgeDir);
+              let nudgePos: Vector4;
+              nudgePos.X = vehPos.X + nFwd.X * 10.0;
+              nudgePos.Y = vehPos.Y + nFwd.Y * 10.0;
+              nudgePos.Z = this.ProbeGroundZ(nudgePos.X, nudgePos.Y, vehPos.Z);
+              nudgePos.W = 1.0;
+              let nudgeRot: EulerAngles = Vector4.ToRotation(nFwd);
+              tpStall.Teleport(this.m_getawaySuv, nudgePos, nudgeRot);
+            }
+            this.IssueGetawayDriveToWaypoint(curWp, false);
+          }
         }
       } else {
         this.m_getawayStallTicks = 0;
+        if this.m_getawaySuv.GetCurrentSpeed() >= 3.0 {
+          this.m_getawayStallCount = 0;
+        }
       }
       return true;
     }
@@ -16329,6 +17495,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_getawayHijackAttempted = false;
         this.m_getawayWaypointIdx = 0;
         this.m_getawayStallTicks = 0;
+        this.m_getawayStallCount = 0;
         this.m_getawayHardUnmountDone = false;
         this.m_getawayWalkDispatched = false;
         return false;
@@ -16370,9 +17537,1214 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_getawayHardUnmountDone = false;
     this.m_getawayWalkDispatched = false;
     this.m_getawayStallTicks = 0;
+    this.m_getawayStallCount = 0;
     this.m_getawaySeatsReleased = false;
     this.m_getawayPssArmedByMod = false;
     this.m_getawayJogDispatched = false;
+  }
+
+  // ===========================================================================
+  // Corpo Plaza Wounded Faraday + Destructible/Hackable Trauma Team AV Director
+  // ===========================================================================
+
+  public static func IsTrackedFaradayOrEscortEntity(gi: GameInstance, id: EntityID) -> Bool {
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if !IsDefined(encSys) || !EntityID.IsDefined(id) {
+      return false;
+    }
+    if encSys.IsTrackedFaradayEntity(id) {
+      return true;
+    }
+    let i: Int32 = 0;
+    while i < ArraySize(encSys.m_traumaEscortIDs) {
+      if Equals(encSys.m_traumaEscortIDs[i], id) {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  public const func IsTrackedFaradayEntity(id: EntityID) -> Bool {
+    return EntityID.IsDefined(id) && EntityID.IsDefined(this.m_faradayID) && Equals(this.m_faradayID, id);
+  }
+
+  public const func IsTrackedTraumaAv(id: EntityID) -> Bool {
+    return EntityID.IsDefined(id) && EntityID.IsDefined(this.m_traumaAvID) && Equals(this.m_traumaAvID, id);
+  }
+
+  public const func IsTrackedTraumaAvObject(veh: wref<VehicleObject>) -> Bool {
+    if !IsDefined(veh) {
+      return false;
+    }
+    if veh.GetRecordID() == t"Vehicle.Edgerunners2076_TraumaAV" {
+      return true;
+    }
+    return this.IsTrackedTraumaAv(veh.GetEntityID());
+  }
+
+  private func OnEdgerunnersTraumaAvAttachedRequest(request: ref<EdgerunnersTraumaAvAttachedRequest>) -> Void {
+    if !IsDefined(request) || !IsDefined(request.av) {
+      return;
+    }
+    let av: ref<VehicleObject> = request.av;
+    this.m_attachedTraumaAv = av;
+    if this.m_faradayEvacState == 0 {
+      let avObj: ref<AVObject> = av as AVObject;
+      if IsDefined(avObj) {
+        avObj.TurnOffThrusters();
+      }
+      let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(this.GetGameInstance());
+      if IsDefined(tp) {
+        let zeroRot: EulerAngles;
+        tp.Teleport(av, EdgerunnersConfig.CorpoPlazaTraumaAvParkPosition(), zeroRot);
+      }
+      FTLog("[Edgerunners2076] OnEdgerunnersTraumaAvAttachedRequest: cached & parked Trauma Team AV underground (idle).");
+    } else if this.m_faradayEvacState == 1 && !IsDefined(this.m_traumaAv) {
+      this.InitializeTraumaAvForDescent(av);
+    }
+  }
+
+  private func CancelFaradayEvacDelays() -> Void {
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if this.m_faradayFlightDelayID != GetInvalidDelayID() {
+      if IsDefined(ds) { ds.CancelCallback(this.m_faradayFlightDelayID); }
+      this.m_faradayFlightDelayID = GetInvalidDelayID();
+    }
+    if this.m_faradaySettleDelayID != GetInvalidDelayID() {
+      if IsDefined(ds) { ds.CancelCallback(this.m_faradaySettleDelayID); }
+      this.m_faradaySettleDelayID = GetInvalidDelayID();
+    }
+    if this.m_traumaAvWreckDelayID != GetInvalidDelayID() {
+      if IsDefined(ds) { ds.CancelCallback(this.m_traumaAvWreckDelayID); }
+      this.m_traumaAvWreckDelayID = GetInvalidDelayID();
+    }
+  }
+
+  private func UnregisterFaradayLiveMappin() -> Void {
+    if this.m_hasFaradayLiveMappin {
+      let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+      if IsDefined(ms) {
+        ms.UnregisterMappin(this.m_faradayLiveMappinID);
+      }
+      this.m_hasFaradayLiveMappin = false;
+      this.m_faradayLiveMappinOnAv = false;
+    }
+  }
+
+  private func RegisterFaradayLiveMappinOnObject(targetObj: ref<GameObject>, label: String, onAv: Bool) -> Void {
+    this.UnregisterFaradayLiveMappin();
+    if !IsDefined(targetObj) {
+      return;
+    }
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+    if !IsDefined(ms) {
+      return;
+    }
+    let data: MappinData;
+    data.mappinType = t"Mappins.QuestStaticMappinDefinition";
+    data.variant = gamedataMappinVariant.DefaultQuestVariant;
+    data.active = true;
+    data.visibleThroughWalls = true;
+    data.debugCaption = label;
+    data.scriptData = EdgerunnersWorldPinData.Create(label, true, true);
+    let pos: Vector4 = targetObj.GetWorldPosition();
+    pos.Z += onAv ? 3.5 : 2.1;
+    this.m_faradayLiveMappinID = ms.RegisterMappin(data, pos);
+    this.m_hasFaradayLiveMappin = true;
+    this.m_faradayLiveMappinOnAv = onAv;
+  }
+
+  private func ClearFaradayEvacTrackingOnly() -> Void {
+    this.CancelFaradayEvacDelays();
+    let emptyID: EntityID;
+    this.m_faradayEvacState = 0;
+    this.m_faradayRequestID = 0u;
+    this.m_faradayPuppet = null;
+    this.m_faradayID = emptyID;
+    this.m_faradayBoarded = false;
+    this.m_faradayLimpDispatched = false;
+    this.m_faradayLastPos = EdgerunnersConfig.CorpoPlazaFaradaySpawnPosition();
+    this.m_faradayLastHpPct = 25.0;
+    this.m_faradayFlightNoAvTicks = 0;
+    this.m_faradaySuppressFootBanner = false;
+    this.m_traumaMedicReqID = 0u;
+    this.m_traumaMedicPuppet = null;
+    this.m_traumaAvRequestID = 0u;
+    this.m_traumaAvFallbackTried = false;
+    this.m_traumaAv = null;
+    this.m_traumaAvID = emptyID;
+    this.m_traumaAvHp = EdgerunnersConfig.TraumaAvMaxHp();
+    this.m_traumaAvDestroyed = false;
+    this.m_traumaAvBrakeStalls = 0;
+    this.m_traumaAvBrakePauseUntil = 0.0;
+    ArrayClear(this.m_traumaEscortReqIDs);
+    ArrayClear(this.m_traumaEscortPuppets);
+    ArrayClear(this.m_traumaEscortIDs);
+    this.m_traumaEscortSpawned = false;
+    this.m_traumaMedicPickupSent = false;
+    this.m_traumaAvFlightStartTime = 0.0;
+    this.m_traumaAvFlightDuration = 0.0;
+    this.m_traumaAvYaw = -125.0;
+    this.m_traumaAvAbortedLiftoffAt = 0.0;
+    this.m_hasFaradayLiveMappin = false;
+    this.m_faradayLiveMappinOnAv = false;
+  }
+
+  public func CleanupFaradayEvacEncounter() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    this.CancelFaradayEvacDelays();
+    this.UnregisterFaradayLiveMappin();
+    if IsDefined(pss) {
+      if this.m_faradayRequestID != 0u { pss.CancelSpawnRequest(this.m_faradayRequestID); }
+      let ri: Int32 = 0;
+      while ri < ArraySize(this.m_traumaEscortReqIDs) {
+        if this.m_traumaEscortReqIDs[ri] != 0u {
+          pss.CancelSpawnRequest(this.m_traumaEscortReqIDs[ri]);
+        }
+        ri += 1;
+      }
+      if EntityID.IsDefined(this.m_faradayID) { pss.RequestDespawn(this.m_faradayID); }
+      let ei: Int32 = 0;
+      while ei < ArraySize(this.m_traumaEscortIDs) {
+        if EntityID.IsDefined(this.m_traumaEscortIDs[ei]) {
+          pss.RequestDespawn(this.m_traumaEscortIDs[ei]);
+        }
+        ei += 1;
+      }
+    }
+    this.ParkCorpoPlazaTraumaAvUnderground();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if IsDefined(stateSys) {
+      stateSys.StopFaradayEvacCountdown();
+    }
+    this.ClearFaradayEvacTrackingOnly();
+  }
+
+  public func StartCorpoPlazaFaradayEvac() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if !IsDefined(qs) || !IsDefined(stateSys) || !IsDefined(pss) {
+      return;
+    }
+    if qs.GetFact(EdgerunnersFacts.FaradayKilled()) == 1
+      || qs.GetFact(EdgerunnersFacts.FaradayEscaped()) == 1
+      || this.m_faradayEvacState != 0 {
+      return;
+    }
+    this.ClearFaradayEvacTrackingOnly();
+    this.m_faradayEvacState = 1; // Descending
+    this.m_traumaAvHp = EdgerunnersConfig.TraumaAvMaxHp();
+    this.m_traumaAvDestroyed = false;
+
+    let faradayPos: Vector4 = EdgerunnersConfig.CorpoPlazaFaradaySpawnPosition();
+    faradayPos.Z = this.ProbeGroundZ(faradayPos.X, faradayPos.Y, faradayPos.Z);
+    this.m_faradayLastPos = faradayPos;
+    let landingPos: Vector4 = EdgerunnersConfig.CorpoPlazaTraumaAvLandingPosition();
+    landingPos.Z = this.ProbeGroundZ(landingPos.X, landingPos.Y, landingPos.Z);
+    let startAvPos: Vector4 = landingPos;
+    startAvPos.Z = landingPos.Z + EdgerunnersConfig.TraumaAvDescentHeight();
+
+    this.m_traumaAvFlightStartPos = startAvPos;
+    this.m_traumaAvFlightEndPos = landingPos;
+    this.m_traumaAvFlightStartTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    this.m_traumaAvFlightDuration = EdgerunnersConfig.TraumaAvDescentDuration();
+    this.m_traumaAvYaw = -125.0;
+
+    let fRec: TweakDBID = t"Character.Edgerunners2076_Faraday";
+    if !IsDefined(TweakDBInterface.GetCharacterRecord(fRec)) {
+      fRec = t"Character.q000_corpo_jenkins";
+    }
+    let fDir: Vector4;
+    fDir.X = landingPos.X - faradayPos.X;
+    fDir.Y = landingPos.Y - faradayPos.Y;
+    fDir.Z = 0.0; fDir.W = 0.0;
+    let fXform: WorldTransform;
+    WorldTransform.SetPosition(fXform, faradayPos);
+    if Vector4.Length2D(fDir) > 0.1 {
+      WorldTransform.SetOrientationFromDir(fXform, Vector4.Normalize2D(fDir));
+    }
+    this.m_faradayRequestID = pss.RequestUnitSpawn(fRec, fXform);
+
+    this.m_traumaAvRequestID = 0u;
+    this.m_traumaAvFallbackTried = false;
+    let boundAv: Bool = this.TryBindCorpoPlazaTraumaAv();
+
+    stateSys.StartFaradayEvacCountdown();
+    this.SyncHudTrackerIfChanged();
+    this.PushFaradayHudBarNow();
+    this.SyncEdgerunnersJournalStage();
+    this.ScheduleNextFaradayFlightTick();
+    FTLog(s"[Edgerunners2076] StartCorpoPlazaFaradayEvac: faradayReq=\(this.m_faradayRequestID) avBound=\(boundAv)");
+  }
+
+  private func ResolveCorpoPlazaTraumaAv() -> ref<VehicleObject> {
+    let gi: GameInstance = this.GetGameInstance();
+    let emptyNames: array<CName>;
+    let entRef: EntityReference = CreateEntityReference(EdgerunnersConfig.CorpoPlazaTraumaAvNodeRef(), emptyNames);
+    let globalRef: GlobalNodeRef = ResolveNodeRef(entRef.reference, Cast<GlobalNodeRef>(GlobalNodeID.GetRoot()));
+    if !GlobalNodeRef.IsDefined(globalRef) {
+      return null;
+    }
+    return GameInstance.FindEntityByID(gi, Cast<EntityID>(globalRef)) as VehicleObject;
+  }
+
+  private func TryBindCorpoPlazaTraumaAv() -> Bool {
+    if IsDefined(this.m_traumaAv) && !this.m_traumaAv.IsDestroyed() && EntityID.IsDefined(this.m_traumaAvID) {
+      return true;
+    }
+    let av: ref<VehicleObject> = this.m_attachedTraumaAv;
+    if !IsDefined(av) || av.IsDestroyed() {
+      av = this.ResolveCorpoPlazaTraumaAv();
+    }
+    if !IsDefined(av) || av.IsDestroyed() {
+      return false;
+    }
+    this.InitializeTraumaAvForDescent(av);
+    return true;
+  }
+
+  private func InitializeTraumaAvForDescent(av: ref<VehicleObject>) -> Void {
+    if !IsDefined(av) || av.IsDestroyed() {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    this.m_attachedTraumaAv = av;
+    this.m_traumaAv = av;
+    this.m_traumaAvID = av.GetEntityID();
+    let gm: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(gm) {
+      gm.ClearGodMode(this.m_traumaAvID, n"EdgerunnersTraumaAv");
+    }
+    av.SetIsHackable(true);
+    let avObj: ref<AVObject> = av as AVObject;
+    if IsDefined(avObj) {
+      avObj.TurnOnThrusters();
+    }
+    GameObjectEffectHelper.StartEffectEvent(av, n"thrusters", false, null);
+    let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+    if IsDefined(audioSys) {
+      audioSys.Play(n"av_maxtac_start_descent");
+    }
+    this.m_traumaAvFlightStartTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+    if IsDefined(tp) {
+      let rot: EulerAngles;
+      rot.Yaw = this.m_traumaAvYaw;
+      tp.Teleport(av, this.m_traumaAvFlightStartPos, rot);
+    }
+    FTLog("[Edgerunners2076] Initialized worldPopulationSpawnerNode Trauma Team AV (descending from Z+85m).");
+  }
+
+  private func ParkCorpoPlazaTraumaAvUnderground() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let av: ref<VehicleObject> = this.m_traumaAv;
+    if !IsDefined(av) {
+      av = this.m_attachedTraumaAv;
+    }
+    if !IsDefined(av) {
+      av = this.ResolveCorpoPlazaTraumaAv();
+    }
+    if IsDefined(av) {
+      let avObj: ref<AVObject> = av as AVObject;
+      if IsDefined(avObj) {
+        avObj.TurnOffThrusters();
+      }
+      let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+      if IsDefined(tp) {
+        let zeroRot: EulerAngles;
+        tp.Teleport(av, EdgerunnersConfig.CorpoPlazaTraumaAvParkPosition(), zeroRot);
+      }
+    }
+  }
+
+  private func ApplyFaradayWoundedSetup(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) || npc.IsDead() {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let gm: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    if IsDefined(gm) {
+      gm.ClearGodMode(npc.GetEntityID(), n"EdgerunnersFaraday");
+    }
+    let rmc: ref<ReactionManagerComponent> = npc.GetStimReactionComponent();
+    if IsDefined(rmc) {
+      rmc.EdgerunnersForceNoReactionPreset();
+    }
+    AISquadHelper.LeaveAllSquads(npc);
+    let agent: ref<AttitudeAgent> = npc.GetAttitudeAgent();
+    if IsDefined(agent) {
+      agent.SetAttitudeGroupUnsavable(n"er2076_faraday");
+    }
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+    if IsDefined(sps) {
+      sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(npc.GetEntityID()), gamedataStatPoolType.Health, ClampF(this.m_faradayLastHpPct, 5.0, 25.0), null);
+    }
+    StatusEffectHelper.ApplyStatusEffect(npc, t"BaseStatusEffect.CrippledLegLeft");
+    this.DispatchFaradayLimpToPad(npc);
+  }
+
+  private func DispatchFaradayLimpToPad(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) || npc.IsDead() {
+      return;
+    }
+    let padPos: Vector4 = EdgerunnersConfig.CorpoPlazaTraumaAvLandingPosition();
+    padPos.Z = this.ProbeGroundZ(padPos.X, padPos.Y, padPos.Z);
+    let moveCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
+    let spec: AIPositionSpec;
+    let wp: WorldPosition;
+    WorldPosition.SetVector4(wp, padPos);
+    AIPositionSpec.SetWorldPosition(spec, wp);
+    moveCmd.movementTarget = spec;
+    moveCmd.movementType = moveMovementType.Walk;
+    moveCmd.ignoreNavigation = false;
+    moveCmd.useStart = true;
+    moveCmd.useStop = true;
+    moveCmd.desiredDistanceFromTarget = 3.0;
+    moveCmd.finishWhenDestinationReached = true;
+    moveCmd.ignoreInCombat = true;
+    moveCmd.removeAfterCombat = false;
+    AIComponent.SendCommand(npc, moveCmd);
+    this.m_faradayLimpDispatched = true;
+  }
+
+  public func OnFaradaySettleTick() -> Void {
+    this.m_faradaySettleDelayID = GetInvalidDelayID();
+    if IsDefined(this.m_faradayPuppet) && !this.m_faradayPuppet.IsDead() && !this.m_faradayBoarded {
+      this.ApplyFaradayWoundedSetup(this.m_faradayPuppet);
+    }
+  }
+
+  private func SpawnTraumaTeamEscort() -> Void {
+    if this.m_traumaEscortSpawned || this.m_traumaAvDestroyed {
+      return;
+    }
+    this.m_traumaEscortSpawned = true;
+    let gi: GameInstance = this.GetGameInstance();
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if !IsDefined(pss) {
+      return;
+    }
+    let padPos: Vector4 = EdgerunnersConfig.CorpoPlazaTraumaAvLandingPosition();
+    let guardRec: TweakDBID = t"Character.Edgerunners2076_TraumaGuard";
+    if !IsDefined(TweakDBInterface.GetCharacterRecord(guardRec)) {
+      guardRec = t"Character.trauma_soldier_ranged2_dian_ma";
+    }
+    let medicRec: TweakDBID = t"Character.Edgerunners2076_TraumaMedic";
+    if !IsDefined(TweakDBInterface.GetCharacterRecord(medicRec)) {
+      medicRec = t"Character.trauma_rare_officer_chao_ma";
+    }
+    let offsetsX: array<Float>;
+    let offsetsY: array<Float>;
+    ArrayPush(offsetsX, -6.5); ArrayPush(offsetsY, 3.0);
+    ArrayPush(offsetsX, 6.5);  ArrayPush(offsetsY, 2.5);
+    ArrayPush(offsetsX, -3.5); ArrayPush(offsetsY, 6.0);
+    let i: Int32 = 0;
+    while i < 3 {
+      let sp: Vector4;
+      sp.X = padPos.X + offsetsX[i];
+      sp.Y = padPos.Y + offsetsY[i];
+      sp.Z = this.ProbeGroundZ(sp.X, sp.Y, padPos.Z);
+      sp.W = 1.0;
+      let xf: WorldTransform;
+      WorldTransform.SetPosition(xf, sp);
+      let rec: TweakDBID = i == 2 ? medicRec : guardRec;
+      let req: Uint32 = pss.RequestUnitSpawn(rec, xf);
+      if req != 0u {
+        ArrayPush(this.m_traumaEscortReqIDs, req);
+        if i == 2 {
+          this.m_traumaMedicReqID = req;
+        }
+      }
+      i += 1;
+    }
+  }
+
+  public func TryHandleFaradayEvacSpawnFinished(requestResult: SpawnRequestResult) -> Bool {
+    if this.m_faradayEvacState == 0 {
+      return false;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if this.m_faradayRequestID != 0u && requestResult.requestID == this.m_faradayRequestID {
+      this.m_faradayRequestID = 0u;
+      if requestResult.success && ArraySize(requestResult.spawnedObjects) > 0 {
+        let npc: ref<NPCPuppet> = requestResult.spawnedObjects[0] as NPCPuppet;
+        if IsDefined(npc) {
+          this.m_faradayPuppet = npc;
+          this.m_faradayID = npc.GetEntityID();
+          this.ApplyFaradayWoundedSetup(npc);
+          this.RegisterFaradayLiveMappinOnObject(npc, "Faraday", false);
+          let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+          if IsDefined(ds) {
+            this.m_faradaySettleDelayID = ds.DelayCallback(EdgerunnersFaradaySettleCallback.Create(this), 0.5, false);
+          }
+          FTLog("[Edgerunners2076] Spawned wounded Faraday on Arasaka-side Corpo Plaza.");
+        }
+      }
+      return true;
+    }
+    let ei: Int32 = 0;
+    while ei < ArraySize(this.m_traumaEscortReqIDs) {
+      if this.m_traumaEscortReqIDs[ei] == requestResult.requestID {
+        this.m_traumaEscortReqIDs[ei] = 0u;
+        if requestResult.success && ArraySize(requestResult.spawnedObjects) > 0 {
+          let escort: ref<NPCPuppet> = requestResult.spawnedObjects[0] as NPCPuppet;
+          if IsDefined(escort) {
+            AISquadHelper.LeaveAllSquads(escort);
+            let eAgent: ref<AttitudeAgent> = escort.GetAttitudeAgent();
+            if IsDefined(eAgent) {
+              eAgent.SetAttitudeGroupUnsavable(n"er2076_trauma_escort");
+              if IsDefined(this.m_faradayPuppet) && IsDefined(this.m_faradayPuppet.GetAttitudeAgent()) {
+                eAgent.SetAttitudeTowards(this.m_faradayPuppet.GetAttitudeAgent(), EAIAttitude.AIA_Friendly);
+              }
+            }
+            ArrayPush(this.m_traumaEscortPuppets, escort);
+            ArrayPush(this.m_traumaEscortIDs, escort.GetEntityID());
+            if this.m_traumaMedicReqID != 0u && requestResult.requestID == this.m_traumaMedicReqID {
+              this.m_traumaMedicPuppet = escort;
+              this.m_traumaMedicReqID = 0u;
+            }
+          }
+        }
+        return true;
+      }
+      ei += 1;
+    }
+    return false;
+  }
+
+  private func ScheduleNextFaradayFlightTick() -> Void {
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    if this.m_faradayFlightDelayID != GetInvalidDelayID() {
+      ds.CancelCallback(this.m_faradayFlightDelayID);
+      this.m_faradayFlightDelayID = GetInvalidDelayID();
+    }
+    this.m_faradayFlightDelayID = ds.DelayCallback(EdgerunnersFaradayFlightTickCallback.Create(this), 0.04, false);
+  }
+
+  public func OnFaradayFlightTick() -> Void {
+    this.m_faradayFlightDelayID = GetInvalidDelayID();
+    if this.m_faradayEvacState == 0 || this.m_traumaAvDestroyed {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    if this.m_faradayEvacState == 5 && now < this.m_traumaAvAbortedLiftoffAt {
+      this.ScheduleNextFaradayFlightTick();
+      return;
+    }
+    if this.m_faradayEvacState == 1 || this.m_faradayEvacState == 4 || this.m_faradayEvacState == 5 {
+      if this.m_faradayEvacState == 1 && (!IsDefined(this.m_traumaAv) || this.m_traumaAv.IsDestroyed()) {
+        this.TryBindCorpoPlazaTraumaAv();
+      }
+      if IsDefined(this.m_traumaAv) && !this.m_traumaAv.IsDestroyed() {
+        this.m_faradayFlightNoAvTicks = 0;
+        if this.m_faradayEvacState == 4 && now < this.m_traumaAvBrakePauseUntil {
+          this.m_traumaAvFlightStartTime += 0.04;
+          this.ScheduleNextFaradayFlightTick();
+          return;
+        }
+        let elapsed: Float = MaxF(0.0, now - this.m_traumaAvFlightStartTime);
+        let dur: Float = MaxF(1.0, this.m_traumaAvFlightDuration);
+        let t: Float = ClampF(elapsed / dur, 0.0, 1.0);
+        let eased: Float = (this.m_faradayEvacState == 1)
+          ? (1.0 - (1.0 - t) * (1.0 - t))
+          : (t * t);
+        let curPos: Vector4;
+        curPos.X = this.m_traumaAvFlightStartPos.X + (this.m_traumaAvFlightEndPos.X - this.m_traumaAvFlightStartPos.X) * eased;
+        curPos.Y = this.m_traumaAvFlightStartPos.Y + (this.m_traumaAvFlightEndPos.Y - this.m_traumaAvFlightStartPos.Y) * eased;
+        curPos.Z = this.m_traumaAvFlightStartPos.Z + (this.m_traumaAvFlightEndPos.Z - this.m_traumaAvFlightStartPos.Z) * eased;
+        curPos.W = 1.0;
+        let rot: EulerAngles;
+        rot.Yaw = this.m_traumaAvYaw;
+        let tp: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
+        if IsDefined(tp) {
+          tp.Teleport(this.m_traumaAv, curPos, rot);
+        }
+        if this.m_hasFaradayLiveMappin && this.m_faradayLiveMappinOnAv {
+          let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+          if IsDefined(ms) {
+            let pinPos: Vector4 = curPos;
+            pinPos.Z += 3.5;
+            ms.SetMappinPosition(this.m_faradayLiveMappinID, pinPos);
+          }
+        }
+        if t >= 1.0 {
+          if this.m_faradayEvacState == 1 {
+            this.m_faradayEvacState = 2; // LandedPerimeter
+            let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+            if IsDefined(audioSys) {
+              audioSys.Play(n"av_maxtac_hover_idle");
+            }
+            this.SpawnTraumaTeamEscort();
+            FTLog("[Edgerunners2076] Trauma Team AV landed on Arasaka-side plaza; deploying escort.");
+          } else if this.m_faradayEvacState == 4 {
+            this.OnFaradayAvEscaped();
+          } else if this.m_faradayEvacState == 5 {
+            this.CleanupFaradayEvacEncounter();
+          }
+          return;
+        }
+      } else {
+        if this.m_faradayEvacState == 4 {
+          this.OnFaradayAvEscaped();
+          return;
+        }
+        if this.m_faradayEvacState == 5 {
+          this.CleanupFaradayEvacEncounter();
+          return;
+        }
+        if this.m_faradayEvacState == 1 {
+          this.m_faradayFlightNoAvTicks += 1;
+          if this.m_faradayFlightNoAvTicks >= 125 {
+            this.m_faradayEvacState = 2;
+            this.SpawnTraumaTeamEscort();
+            FTLog("[Edgerunners2076] OnFaradayFlightTick: AV unavailable after ~5s; falling back to State 2 (on-foot perimeter).");
+            return;
+          }
+        }
+      }
+      this.ScheduleNextFaradayFlightTick();
+    }
+  }
+
+  private func BoardFaradayIntoTraumaAv() -> Void {
+    if this.m_faradayBoarded {
+      return;
+    }
+    this.m_faradayBoarded = true;
+    let gi: GameInstance = this.GetGameInstance();
+    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+    if IsDefined(pss) {
+      if EntityID.IsDefined(this.m_faradayID) {
+        pss.RequestDespawn(this.m_faradayID);
+      }
+      let i: Int32 = 0;
+      while i < ArraySize(this.m_traumaEscortIDs) {
+        if EntityID.IsDefined(this.m_traumaEscortIDs[i]) {
+          pss.RequestDespawn(this.m_traumaEscortIDs[i]);
+        }
+        i += 1;
+      }
+    }
+    let emptyID: EntityID;
+    this.m_faradayPuppet = null;
+    this.m_faradayID = emptyID;
+    ArrayClear(this.m_traumaEscortPuppets);
+    ArrayClear(this.m_traumaEscortIDs);
+    if IsDefined(this.m_traumaAv) && !this.m_traumaAvDestroyed {
+      this.RegisterFaradayLiveMappinOnObject(this.m_traumaAv, "Trauma Team AV (Faraday)", true);
+    }
+  }
+
+  public func OnFaradayEvacCountdownExpired() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    if !IsDefined(qs) || qs.GetFact(EdgerunnersFacts.FaradayKilled()) == 1 || this.m_traumaAvDestroyed || this.m_faradayEvacState == 0 {
+      return;
+    }
+    this.BoardFaradayIntoTraumaAv();
+    this.m_faradayEvacState = 4; // LiftoffEscape
+    let startPos: Vector4 = IsDefined(this.m_traumaAv) ? this.m_traumaAv.GetWorldPosition() : EdgerunnersConfig.CorpoPlazaTraumaAvLandingPosition();
+    let escOff: Vector4 = EdgerunnersConfig.TraumaAvEscapeOffset();
+    let endPos: Vector4;
+    endPos.X = startPos.X + escOff.X;
+    endPos.Y = startPos.Y + escOff.Y;
+    endPos.Z = startPos.Z + escOff.Z;
+    endPos.W = 1.0;
+    this.m_traumaAvFlightStartPos = startPos;
+    this.m_traumaAvFlightEndPos = endPos;
+    this.m_traumaAvFlightStartTime = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+    this.m_traumaAvFlightDuration = EdgerunnersConfig.TraumaAvLiftoffDuration();
+    let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+    if IsDefined(audioSys) {
+      audioSys.Play(n"av_maxtac_start_ascent");
+    }
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) {
+      fb.ShowWarningBanner("TRAUMA TEAM AV LIFTING OFF — SHOOT IT DOWN OR SELF-DESTRUCT!", 4.5, SimpleMessageType.Boss, true);
+    }
+    this.ScheduleNextFaradayFlightTick();
+    FTLog("[Edgerunners2076] Faraday Trauma Team AV lifting off (State 4, shootdown still counts as success).");
+  }
+
+  private func OnFaradayAvEscaped() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if IsDefined(stateSys) {
+      stateSys.RecordFaradayEscaped();
+    }
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) {
+      fb.ShowWarningBanner("FARADAY ESCAPED VIA TRAUMA TEAM AV — OPTIONAL OBJECTIVE FAILED", 4.5, SimpleMessageType.Negative, true);
+    }
+    this.CleanupFaradayEvacEncounter();
+    this.SyncEdgerunnersJournalStage();
+    FTLog("[Edgerunners2076] Faraday escaped via Trauma Team AV -> 04d_finish_faraday Failed.");
+  }
+
+  public func ApplyTraumaAvPlayerDamage(dmg: Float, instigator: wref<GameObject>) -> Void {
+    if this.m_faradayEvacState == 0 || this.m_traumaAvDestroyed {
+      return;
+    }
+    this.m_traumaAvHp -= MaxF(0.0, dmg);
+    let maxHp: Float = EdgerunnersConfig.TraumaAvMaxHp();
+    let pct: Float = ClampF((this.m_traumaAvHp / maxHp) * 100.0, 0.0, 100.0);
+    if IsDefined(this.m_traumaAv) {
+      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(this.GetGameInstance());
+      if IsDefined(sps) {
+        sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(this.m_traumaAvID), gamedataStatPoolType.Health, pct, instigator);
+      }
+    }
+    if this.m_traumaAvHp <= 0.0 {
+      this.DetonateTraumaAv(instigator);
+    }
+  }
+
+  public func ApplyTraumaAvBrakeStall() -> Int32 {
+    if this.m_faradayEvacState == 0 || this.m_faradayEvacState == 5 || this.m_faradayEvacState == 6 || this.m_traumaAvDestroyed {
+      return 0;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if this.m_traumaAvBrakeStalls >= 2 {
+      if IsDefined(fb) {
+        fb.ShowOnscreenMessage("TRAUMA AV THRUSTERS ALREADY REBOOTING", 2.5);
+      }
+      return 0;
+    }
+    this.m_traumaAvBrakeStalls += 1;
+    let addedSec: Int32 = 0;
+    let bannerMsg: String = "TRAUMA AV THRUSTERS STALLED (+15s)";
+    if this.m_faradayEvacState == 4 {
+      this.m_traumaAvBrakePauseUntil = EngineTime.ToFloat(GameInstance.GetSimTime(gi)) + 4.5;
+      bannerMsg = "TRAUMA AV THRUSTERS STALLED (4.5s)";
+    } else if IsDefined(stateSys) {
+      addedSec = stateSys.AddFaradayEvacSeconds(EdgerunnersConfig.FaradayEvacBrakeStallSeconds());
+    }
+    if IsDefined(this.m_traumaAv) {
+      GameObjectEffectHelper.StartEffectEvent(this.m_traumaAv, n"damage_sparks", false, null);
+    }
+    if IsDefined(fb) {
+      fb.ShowWarningBanner(bannerMsg, 3.5, SimpleMessageType.Neutral, true);
+    }
+    FTLog(s"[Edgerunners2076] ApplyTraumaAvBrakeStall: stalls=\(this.m_traumaAvBrakeStalls) newSecLeft=\(addedSec)");
+    return addedSec;
+  }
+
+  public func DetonateTraumaAv(instigator: wref<GameObject>) -> Void {
+    if this.m_traumaAvDestroyed || this.m_faradayEvacState == 0 {
+      return;
+    }
+    let prevState: Int32 = this.m_faradayEvacState;
+    this.m_traumaAvDestroyed = true;
+    this.m_traumaAvHp = 0.0;
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let alreadyKilled: Bool = IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FaradayKilled()) == 1;
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if this.m_faradayFlightDelayID != GetInvalidDelayID() && IsDefined(ds) {
+      ds.CancelCallback(this.m_faradayFlightDelayID);
+      this.m_faradayFlightDelayID = GetInvalidDelayID();
+    }
+    let avPos: Vector4 = EdgerunnersConfig.CorpoPlazaTraumaAvLandingPosition();
+    if IsDefined(this.m_traumaAv) {
+      avPos = this.m_traumaAv.GetWorldPosition();
+      let avObj: ref<AVObject> = this.m_traumaAv as AVObject;
+      if IsDefined(avObj) {
+        avObj.TurnOffThrusters();
+      }
+      GameObjectEffectHelper.StartEffectEvent(this.m_traumaAv, n"explosion", false, null);
+      let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+      if IsDefined(sps) {
+        sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(this.m_traumaAvID), gamedataStatPoolType.Health, 0.0, instigator);
+      }
+    }
+    let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+    if IsDefined(audioSys) {
+      audioSys.Play(n"v_car_explosion");
+    }
+    if IsDefined(ds) {
+      this.m_traumaAvWreckDelayID = ds.DelayCallback(EdgerunnersTraumaAvWreckDespawnCallback.Create(this), 3.5, false);
+    }
+
+    if alreadyKilled || prevState == 5 {
+      this.m_faradayEvacState = 0;
+      this.SyncEdgerunnersJournalStage();
+      FTLog("[Edgerunners2076] DetonateTraumaAv: empty Trauma AV destroyed after Faraday already eliminated.");
+      return;
+    }
+
+    let faradayInBlast: Bool = this.m_faradayBoarded
+      || prevState == 4
+      || (IsDefined(this.m_faradayPuppet) && !this.m_faradayPuppet.IsDead() && Vector4.Distance(this.m_faradayPuppet.GetWorldPosition(), avPos) <= 14.0);
+
+    if faradayInBlast {
+      this.m_faradaySuppressFootBanner = true;
+      if IsDefined(this.m_faradayPuppet) && !this.m_faradayPuppet.IsDead() {
+        this.m_faradayPuppet.Kill(instigator, false, false);
+      }
+      this.m_faradaySuppressFootBanner = false;
+      if IsDefined(stateSys) {
+        stateSys.RecordFaradayKilled();
+      }
+      this.UnregisterFaradayLiveMappin();
+      this.m_faradayEvacState = 0;
+      this.SyncEdgerunnersJournalStage();
+      if IsDefined(fb) {
+        fb.ShowWarningBanner("TRAUMA TEAM AV DESTROYED — FARADAY ELIMINATED!", 4.5, SimpleMessageType.Reveal, true);
+      }
+      FTLog("[Edgerunners2076] DetonateTraumaAv: Faraday killed in AV explosion -> 04d_finish_faraday Succeeded.");
+    } else {
+      if IsDefined(stateSys) {
+        stateSys.StopFaradayEvacCountdown();
+      }
+      this.m_faradayEvacState = 6; // StrandedOnFoot
+      this.SyncEdgerunnersJournalStage();
+      if IsDefined(fb) {
+        fb.ShowWarningBanner("TRAUMA TEAM AV DESTROYED — FINISH FARADAY ON FOOT!", 4.0, SimpleMessageType.Neutral, true);
+      }
+      FTLog("[Edgerunners2076] DetonateTraumaAv: AV destroyed before boarding -> Faraday stranded on foot (State 6).");
+    }
+  }
+
+  public func OnTraumaAvWreckDespawnTick() -> Void {
+    this.m_traumaAvWreckDelayID = GetInvalidDelayID();
+    this.ParkCorpoPlazaTraumaAvUnderground();
+    let emptyID: EntityID;
+    this.m_traumaAv = null;
+    this.m_traumaAvID = emptyID;
+  }
+
+  public func OnFaradayPuppetDied(entityID: EntityID, killedByPlayer: Bool) -> Void {
+    if this.m_faradayBoarded || !this.IsTrackedFaradayEntity(entityID) {
+      return;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    if IsDefined(stateSys) {
+      stateSys.RecordFaradayKilled();
+    }
+    this.UnregisterFaradayLiveMappin();
+    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
+    if IsDefined(fb) && !this.m_faradaySuppressFootBanner {
+      fb.ShowWarningBanner("FARADAY ELIMINATED", 4.0, SimpleMessageType.Reveal, true);
+    }
+    if IsDefined(this.m_traumaAv) && !this.m_traumaAvDestroyed && this.m_faradayEvacState > 0 && this.m_faradayEvacState < 4 {
+      this.m_faradayEvacState = 5; // AbortedEmptyLiftoff
+      let now: Float = EngineTime.ToFloat(GameInstance.GetSimTime(gi));
+      this.m_traumaAvAbortedLiftoffAt = now + 2.5;
+      let startPos: Vector4 = this.m_traumaAv.GetWorldPosition();
+      let escOff: Vector4 = EdgerunnersConfig.TraumaAvEscapeOffset();
+      let endPos: Vector4;
+      endPos.X = startPos.X + escOff.X;
+      endPos.Y = startPos.Y + escOff.Y;
+      endPos.Z = startPos.Z + escOff.Z;
+      endPos.W = 1.0;
+      this.m_traumaAvFlightStartPos = startPos;
+      this.m_traumaAvFlightEndPos = endPos;
+      this.m_traumaAvFlightStartTime = this.m_traumaAvAbortedLiftoffAt;
+      this.m_traumaAvFlightDuration = 12.0;
+      this.ScheduleNextFaradayFlightTick();
+    } else {
+      this.m_faradayEvacState = 0;
+    }
+    this.SyncEdgerunnersJournalStage();
+    FTLog(s"[Edgerunners2076] OnFaradayPuppetDied: Faraday killed on foot (byPlayer=\(killedByPlayer)) -> 04d_finish_faraday Succeeded.");
+  }
+
+  public func TryHandleFaradayEvacDespawn(entityID: EntityID) -> Bool {
+    if !EntityID.IsDefined(entityID) {
+      return false;
+    }
+    if EntityID.IsDefined(this.m_faradayID) && Equals(this.m_faradayID, entityID) {
+      let emptyID: EntityID;
+      this.m_faradayPuppet = null;
+      this.m_faradayID = emptyID;
+      return true;
+    }
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_traumaEscortIDs) {
+      if Equals(this.m_traumaEscortIDs[i], entityID) {
+        let emptyEscortID: EntityID;
+        this.m_traumaEscortIDs[i] = emptyEscortID;
+        if i < ArraySize(this.m_traumaEscortPuppets) {
+          this.m_traumaEscortPuppets[i] = null;
+        }
+        return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  private func TickFaradayEvacEncounter(vPos: Vector4, player: ref<GameObject>, qs: ref<QuestsSystem>, stateSys: ref<EdgerunnersStateSystem>) -> Bool {
+    if this.m_faradayEvacState == 0 {
+      return false;
+    }
+    let gi: GameInstance = this.GetGameInstance();
+    let padPos: Vector4 = EdgerunnersConfig.CorpoPlazaTraumaAvLandingPosition();
+    let avAliveForEscape: Bool = this.m_faradayEvacState == 4 && IsDefined(this.m_traumaAv) && !this.m_traumaAv.IsDestroyed();
+    if Vector4.Distance2D(vPos, padPos) > 150.0 && !avAliveForEscape {
+      if qs.GetFact(EdgerunnersFacts.FaradayKilled()) == 0 && qs.GetFact(EdgerunnersFacts.FaradayEscaped()) == 0 {
+        if !this.m_traumaAvDestroyed || qs.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) == 1 {
+          if IsDefined(stateSys) {
+            stateSys.RecordFaradayEscaped();
+          }
+        }
+      }
+      this.CleanupFaradayEvacEncounter();
+      this.SyncEdgerunnersJournalStage();
+      return false;
+    }
+    if IsDefined(this.m_faradayPuppet) && !this.m_faradayPuppet.IsDead() {
+      this.m_faradayLastPos = this.m_faradayPuppet.GetWorldPosition();
+      let spsHp: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+      if IsDefined(spsHp) {
+        let curHpPct: Float = spsHp.GetStatPoolValue(Cast<StatsObjectID>(this.m_faradayPuppet.GetEntityID()), gamedataStatPoolType.Health, true);
+        if curHpPct > 0.0 && curHpPct < this.m_faradayLastHpPct {
+          this.m_faradayLastHpPct = curHpPct;
+        }
+      }
+    } else if !this.m_faradayBoarded
+      && this.m_faradayEvacState >= 1
+      && this.m_faradayEvacState <= 3
+      && !IsDefined(this.m_faradayPuppet)
+      && this.m_faradayRequestID == 0u
+      && qs.GetFact(EdgerunnersFacts.FaradayKilled()) == 0
+      && Vector4.Distance2D(vPos, this.m_faradayLastPos) <= 65.0 {
+      let pssRespawn: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(gi);
+      if IsDefined(pssRespawn) {
+        let fRec: TweakDBID = t"Character.Edgerunners2076_Faraday";
+        if !IsDefined(TweakDBInterface.GetCharacterRecord(fRec)) {
+          fRec = t"Character.q000_corpo_jenkins";
+        }
+        let fPos: Vector4 = this.m_faradayLastPos;
+        fPos.Z = this.ProbeGroundZ(fPos.X, fPos.Y, fPos.Z);
+        let fXform: WorldTransform;
+        WorldTransform.SetPosition(fXform, fPos);
+        this.m_faradayRequestID = pssRespawn.RequestUnitSpawn(fRec, fXform);
+        FTLog(s"[Edgerunners2076] TickFaradayEvacEncounter: re-requested Faraday at last pos (req=\(this.m_faradayRequestID)).");
+      }
+    }
+    if this.m_hasFaradayLiveMappin {
+      let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(gi);
+      if IsDefined(ms) {
+        if this.m_faradayLiveMappinOnAv && IsDefined(this.m_traumaAv) {
+          let ap: Vector4 = this.m_traumaAv.GetWorldPosition();
+          ap.Z += 3.5;
+          ms.SetMappinPosition(this.m_faradayLiveMappinID, ap);
+        } else if !this.m_faradayLiveMappinOnAv && IsDefined(this.m_faradayPuppet) && !this.m_faradayPuppet.IsDead() {
+          let fp: Vector4 = this.m_faradayPuppet.GetWorldPosition();
+          fp.Z += 2.1;
+          ms.SetMappinPosition(this.m_faradayLiveMappinID, fp);
+        }
+      }
+    }
+    // Perimeter guards engage V if V closes within 22m of the landing pad.
+    if IsDefined(player) && Vector4.Distance2D(vPos, padPos) <= 22.0 {
+      let giIdx: Int32 = 0;
+      while giIdx < ArraySize(this.m_traumaEscortPuppets) {
+        let ep: ref<NPCPuppet> = this.m_traumaEscortPuppets[giIdx];
+        if IsDefined(ep) && !ep.IsDead() && !ScriptedPuppet.IsDefeated(ep) {
+          let ea: ref<AttitudeAgent> = ep.GetAttitudeAgent();
+          if IsDefined(ea) && IsDefined(player.GetAttitudeAgent()) {
+            ea.SetAttitudeTowards(player.GetAttitudeAgent(), EAIAttitude.AIA_Hostile);
+          }
+          TargetTrackingExtension.InjectThreat(ep, player, 1.0);
+        }
+        giIdx += 1;
+      }
+    }
+    let secLeft: Int32 = qs.GetFact(EdgerunnersFacts.FaradayEvacSecondsLeft());
+    if this.m_faradayEvacState == 2 && secLeft <= 30 {
+      this.m_faradayEvacState = 3; // MedicPickup
+      if !this.m_traumaMedicPickupSent && IsDefined(this.m_faradayPuppet) && !this.m_faradayPuppet.IsDead() {
+        let medic: ref<NPCPuppet> = this.m_traumaMedicPuppet;
+        if !IsDefined(medic) || medic.IsDead() {
+          let mi: Int32 = 0;
+          while mi < ArraySize(this.m_traumaEscortPuppets) {
+            let candMedic: ref<NPCPuppet> = this.m_traumaEscortPuppets[mi];
+            if IsDefined(candMedic) && !candMedic.IsDead() && !ScriptedPuppet.IsDefeated(candMedic) {
+              medic = candMedic;
+              break;
+            }
+            mi += 1;
+          }
+        }
+        if IsDefined(medic) && !medic.IsDead() {
+          this.m_traumaMedicPickupSent = true;
+          let mCmd: ref<AIMoveToCommand> = new AIMoveToCommand();
+          let mSpec: AIPositionSpec;
+          let mWp: WorldPosition;
+          WorldPosition.SetVector4(mWp, this.m_faradayPuppet.GetWorldPosition());
+          AIPositionSpec.SetWorldPosition(mSpec, mWp);
+          mCmd.movementTarget = mSpec;
+          mCmd.movementType = moveMovementType.Sprint;
+          mCmd.desiredDistanceFromTarget = 2.0;
+          mCmd.finishWhenDestinationReached = true;
+          AIComponent.SendCommand(medic, mCmd);
+        }
+      }
+    }
+    if this.m_faradayEvacState == 3 && !this.m_faradayBoarded {
+      let nearPad: Bool = IsDefined(this.m_faradayPuppet) && !this.m_faradayPuppet.IsDead() && Vector4.Distance2D(this.m_faradayPuppet.GetWorldPosition(), padPos) <= 4.5;
+      if secLeft <= 2 || nearPad {
+        this.BoardFaradayIntoTraumaAv();
+      }
+    }
+    return true;
+  }
+
+  // CET-safe instance wrappers for live GITL scenario faraday_trauma_av (no leading GameInstance arg).
+  public func GetFaradayEvacDebugState() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let fKilled: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FaradayKilled()) : 0;
+    let fEscaped: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FaradayEscaped()) : 0;
+    let evacActive: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FaradayEvacActive()) : 0;
+    let secLeft: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FaradayEvacSecondsLeft()) : 0;
+    let fDef: Bool = IsDefined(this.m_faradayPuppet);
+    let fDead: Bool = fDef && this.m_faradayPuppet.IsDead();
+    let fLive: Bool = fDef && !fDead;
+    let fCrippled: Bool = fLive && StatusEffectSystem.ObjectHasStatusEffect(this.m_faradayPuppet, t"BaseStatusEffect.CrippledLegLeft");
+    let avLive: Bool = IsDefined(this.m_traumaAv) && !this.m_traumaAvDestroyed;
+    let avHack: Bool = avLive && this.m_traumaAv.IsHackable();
+    let avZ: Float = 0.0;
+    if avLive {
+      let avPos: Vector4 = this.m_traumaAv.GetWorldPosition();
+      avZ = avPos.Z;
+    }
+    let avIdDef: Bool = EntityID.IsDefined(this.m_traumaAvID);
+    let ctrlReg: Bool = IsDefined(this.m_questTrackerCtrl);
+    return s"state=\(this.m_faradayEvacState) killed=\(fKilled) escaped=\(fEscaped) evacActive=\(evacActive) sec=\(secLeft) fDef=\(fDef) fDead=\(fDead) fLive=\(fLive) fCrippled=\(fCrippled) boarded=\(this.m_faradayBoarded) avLive=\(avLive) avIdDef=\(avIdDef) avHack=\(avHack) avHp=\(RoundF(this.m_traumaAvHp)) avZ=\(avZ) ctrlReg=\(ctrlReg) barVis=\(this.m_lastFaradayBarVisible) barText='\(this.m_lastFaradayBarText)'";
+  }
+
+  public func TriggerFaradayBrakeStallTest() -> Int32 {
+    return this.ApplyTraumaAvBrakeStall();
+  }
+
+  public func AdvanceFaradayToLiftoffTest() -> Void {
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.GetGameInstance());
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(stateSys) {
+      stateSys.CancelFaradayEvacCountdownTimer();
+    }
+    if IsDefined(qs) {
+      qs.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), 0);
+      qs.SetFact(EdgerunnersFacts.FaradayEvacActive(), 2);
+    }
+    this.OnFaradayEvacCountdownExpired();
+    this.PushFaradayHudBarNow();
+  }
+
+  public func SelfDestructTraumaAvTest() -> Void {
+    this.DetonateTraumaAv(this.GetLocalPlayer());
+  }
+
+  public func DamageTraumaAvTest(dmg: Float) -> Float {
+    this.ApplyTraumaAvPlayerDamage(dmg, this.GetLocalPlayer());
+    return this.m_traumaAvHp;
+  }
+
+  public func GetTraumaAvQuickHackDebugState() -> String {
+    if !IsDefined(this.m_traumaAv) || this.m_traumaAvDestroyed {
+      return "av=missing explode=false explodeActive=false brake=false brakeActive=false count=0";
+    }
+    let ps: ref<VehicleComponentPS> = this.m_traumaAv.GetVehiclePS();
+    if !IsDefined(ps) {
+      return "ps=missing explode=false explodeActive=false brake=false brakeActive=false count=0";
+    }
+    let ctx: GetActionsContext;
+    ctx.requestType = gamedeviceRequestType.Remote;
+    ctx.processInitiatorObject = this.GetLocalPlayer();
+    let actions: array<ref<DeviceAction>>;
+    ps.GetQuickHackActions(actions, ctx);
+    let hasExplode: Bool = false;
+    let explodeActive: Bool = false;
+    let expReason: String = "";
+    let hasBrake: Bool = false;
+    let brakeActive: Bool = false;
+    let brkReason: String = "";
+    let i: Int32 = 0;
+    while i < ArraySize(actions) {
+      let sda: ref<ScriptableDeviceAction> = actions[i] as ScriptableDeviceAction;
+      if IsDefined(sda) {
+        let actId: TweakDBID = sda.GetObjectActionID();
+        if actId == t"DeviceAction.VehicleExplodeClassHack" {
+          hasExplode = true;
+          explodeActive = !sda.IsInactive();
+          expReason = sda.GetInactiveReason();
+        } else if actId == t"DeviceAction.VehicleForceBrakesClassHack" {
+          hasBrake = true;
+          brakeActive = !sda.IsInactive();
+          brkReason = sda.GetInactiveReason();
+        }
+      }
+      i += 1;
+    }
+    return s"explode=\(hasExplode) explodeActive=\(explodeActive) expReason='\(expReason)' brake=\(hasBrake) brakeActive=\(brakeActive) brkReason='\(brkReason)' count=\(ArraySize(actions))";
+  }
+
+  public func TriggerH10DeskPillsChoiceTest(selIdx: Int32) -> Void {
+    this.HandleH10DeskPillsChoice(selIdx);
+  }
+
+  public func GetH10DeskPillsDebugState() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let emptyNames: array<CName>;
+    let omegaEntObj: ref<Entity> = this.m_h10OmegaBottleObj;
+    if !IsDefined(omegaEntObj) {
+      let omegaRef: EntityReference = CreateEntityReference(EdgerunnersConfig.H10DeskOmegaBottleNodeRef(), emptyNames);
+      let omegaGlobal: GlobalNodeRef = ResolveNodeRef(omegaRef.reference, Cast<GlobalNodeRef>(GlobalNodeID.GetRoot()));
+      if GlobalNodeRef.IsDefined(omegaGlobal) {
+        omegaEntObj = GameInstance.FindEntityByID(gi, Cast<EntityID>(omegaGlobal));
+      }
+    }
+    let omegaEnt: Bool = IsDefined(omegaEntObj);
+    let omegaVis: Bool = false;
+    if omegaEnt {
+      let cOmega: ref<IComponent> = omegaEntObj.FindComponentByName(n"Mesh8120");
+      if IsDefined(cOmega) {
+        omegaVis = cOmega.IsEnabled();
+      }
+    }
+    let pseudoEntObj: ref<Entity> = this.m_h10PseudoBottleObj;
+    if !IsDefined(pseudoEntObj) {
+      let pseudoRef: EntityReference = CreateEntityReference(EdgerunnersConfig.H10DeskPseudoBottleNodeRef(), emptyNames);
+      let pseudoGlobal: GlobalNodeRef = ResolveNodeRef(pseudoRef.reference, Cast<GlobalNodeRef>(GlobalNodeID.GetRoot()));
+      if GlobalNodeRef.IsDefined(pseudoGlobal) {
+        pseudoEntObj = GameInstance.FindEntityByID(gi, Cast<EntityID>(pseudoGlobal));
+      }
+    }
+    let pseudoEnt: Bool = IsDefined(pseudoEntObj);
+    let pseudoVis: Bool = false;
+    if pseudoEnt {
+      let cPseudo: ref<IComponent> = pseudoEntObj.FindComponentByName(n"Mesh8120");
+      if IsDefined(cPseudo) {
+        pseudoVis = cPseudo.IsEnabled();
+      }
+    }
+    let hubLive: Bool = this.IsCustomDialogLiveOnBlackboard(207609);
+    let possessed: Int32 = IsDefined(qs) ? qs.GetFact(n"isPlayerPossessedByJohnny") : -1;
+    let postSup: Bool = EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi);
+    return s"omegaEnt=\(omegaEnt) pseudoEnt=\(pseudoEnt) omegaVis=\(omegaVis) pseudoVis=\(pseudoVis) hubLive=\(hubLive) possessed=\(possessed) postSup=\(postSup)";
+  }
+
+  public func GetPlayabilityAndQuestSpotCheckState() -> String {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
+
+    let recStr: String = IsDefined(playerPuppet) ? TDBID.ToStringDEBUG(playerPuppet.GetRecordID()) : "none";
+    let poss: Int32 = IsDefined(qs) ? qs.GetFact(n"isPlayerPossessedByJohnny") : -1;
+    let postSup: Bool = EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi);
+    let tier: Int32 = IsDefined(playerPuppet) ? PlayerPuppet.GetSceneTier(playerPuppet) : -1;
+
+    let ftSys: ref<FastTravelSystem> = GameInstance.GetScriptableSystemsContainer(gi).Get(n"FastTravelSystem") as FastTravelSystem;
+    let ftEnabled: Bool = IsDefined(ftSys) && ftSys.IsFastTravelEnabled();
+    let vehRestr: Bool = VehicleSystem.IsSummoningVehiclesRestricted(gi);
+    let phoneRestr: Bool = IsDefined(player) && StatusEffectSystem.ObjectHasStatusEffectWithTag(player, n"NoPhone");
+    let hubBlocked: Bool = IsDefined(player) && StatusEffectSystem.ObjectHasStatusEffect(player, t"GameplayRestriction.BlockAllHubMenu");
+    let noWeapons: Bool = IsDefined(player) && StatusEffectSystem.ObjectHasStatusEffect(player, t"GameplayRestriction.NoWeapons");
+    let noCombat: Bool = IsDefined(player) && StatusEffectSystem.ObjectHasStatusEffect(player, t"GameplayRestriction.NoCombat");
+    let gm: ref<GodModeSystem> = GameInstance.GetGodModeSystem(gi);
+    let godInvuln: Bool = IsDefined(gm) && IsDefined(player) && gm.HasGodMode(player.GetEntityID(), gameGodModeType.Invulnerable);
+
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    let ammoHg: Int32 = (IsDefined(ts) && IsDefined(player)) ? ts.GetItemQuantity(player, ItemID.FromTDBID(t"Ammo.HandgunAmmo")) : -1;
+    let ammoRf: Int32 = (IsDefined(ts) && IsDefined(player)) ? ts.GetItemQuantity(player, ItemID.FromTDBID(t"Ammo.RifleAmmo")) : -1;
+    let ammoSg: Int32 = (IsDefined(ts) && IsDefined(player)) ? ts.GetItemQuantity(player, ItemID.FromTDBID(t"Ammo.ShotgunAmmo")) : -1;
+    let ammoSn: Int32 = (IsDefined(ts) && IsDefined(player)) ? ts.GetItemQuantity(player, ItemID.FromTDBID(t"Ammo.SniperRifleAmmo")) : -1;
+
+    let eqSlot0: Bool = false;
+    if IsDefined(player) {
+      let eqData: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
+      if IsDefined(eqData) {
+        eqSlot0 = ItemID.IsValid(eqData.GetItemInEquipSlot(gamedataEquipmentArea.Weapon, 0));
+      }
+    }
+    let invWeapCount: Int32 = 0;
+    if IsDefined(ts) && IsDefined(player) {
+      let invItems: array<wref<gameItemData>>;
+      ts.GetItemList(player, invItems);
+      let invWeapons: array<wref<gameItemData>>;
+      RPGManager.ExtractItemsOfEquipArea(gamedataEquipmentArea.Weapon, invItems, invWeapons);
+      invWeapCount = ArraySize(invWeapons);
+    }
+
+    let activeQuests: Int32 = 0;
+    let activeTierAJohnny: Int32 = 0;
+    let failedTierAJohnny: Int32 = 0;
+    let succeededTierAJohnny: Int32 = 0;
+    let activeNonJohnny: Int32 = 0;
+    let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
+    if IsDefined(jm) {
+      let ctxAct: JournalRequestContext;
+      ctxAct.stateFilter.active = true;
+      let actEntries: array<wref<JournalEntry>>;
+      jm.GetQuests(ctxAct, actEntries);
+      activeQuests = ArraySize(actEntries);
+      let ai: Int32 = 0;
+      while ai < activeQuests {
+        let ae: wref<JournalEntry> = actEntries[ai];
+        if IsDefined(ae) {
+          let aqid: String = ae.GetId();
+          if IsDefined(stateSys) && stateSys.IsTierAJohnnyQuestId(aqid) {
+            activeTierAJohnny += 1;
+          } else {
+            activeNonJohnny += 1;
+          }
+        }
+        ai += 1;
+      }
+
+      let ctxFail: JournalRequestContext;
+      ctxFail.stateFilter.failed = true;
+      let failEntries: array<wref<JournalEntry>>;
+      jm.GetQuests(ctxFail, failEntries);
+      let fi: Int32 = 0;
+      while fi < ArraySize(failEntries) {
+        let fe: wref<JournalEntry> = failEntries[fi];
+        if IsDefined(fe) && IsDefined(stateSys) && stateSys.IsTierAJohnnyQuestId(fe.GetId()) {
+          failedTierAJohnny += 1;
+        }
+        fi += 1;
+      }
+
+      let ctxSucc: JournalRequestContext;
+      ctxSucc.stateFilter.succeeded = true;
+      let succEntries: array<wref<JournalEntry>>;
+      jm.GetQuests(ctxSucc, succEntries);
+      let si: Int32 = 0;
+      while si < ArraySize(succEntries) {
+        let se: wref<JournalEntry> = succEntries[si];
+        if IsDefined(se) && IsDefined(stateSys) && stateSys.IsTierAJohnnyQuestId(se.GetId()) {
+          succeededTierAJohnny += 1;
+        }
+        si += 1;
+      }
+    }
+
+    let steveLive: Bool = IsDefined(castSys) && IsDefined(castSys.GetLivePuppetForRole(EdgerunnersCastRole.Steve));
+    let passengerAway: Int32 = IsDefined(qs) ? qs.GetFact(n"passenger_johnnyisaway") : -1;
+    let tourCancelled: Int32 = IsDefined(qs) ? qs.GetFact(n"q101_johnny_tour_cancelled") : -1;
+
+    return s"rec=\(recStr) poss=\(poss) postSup=\(postSup) tier=\(tier) ftEnabled=\(ftEnabled) vehRestr=\(vehRestr) phoneRestr=\(phoneRestr) hubBlocked=\(hubBlocked) noWeapons=\(noWeapons) noCombat=\(noCombat) godInvuln=\(godInvuln) ammoHg=\(ammoHg) ammoRf=\(ammoRf) ammoSg=\(ammoSg) ammoSn=\(ammoSn) eqSlot0=\(eqSlot0) invWeap=\(invWeapCount) activeQuests=\(activeQuests) activeTierAJohnny=\(activeTierAJohnny) failedTierAJohnny=\(failedTierAJohnny) succeededTierAJohnny=\(succeededTierAJohnny) activeNonJohnny=\(activeNonJohnny) steveLive=\(steveLive) steveSpawned=\(this.m_steveStairsSpawned) passengerAway=\(passengerAway) tourCancelled=\(tourCancelled)";
   }
 
   // ===========================================================================
@@ -17306,12 +19678,23 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       ws.StopNpcInWorkspot(ozob);
     }
     let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
-    let tf: ref<TeleportationFacility> = GameInstance.GetTeleportationFacility(gi);
     if IsDefined(ts) {
       let slotLeft: TweakDBID = t"AttachmentSlots.WeaponLeft";
       let heldItem: wref<ItemObject> = ts.GetItemInSlot(ozob, slotLeft);
-      ts.DropItemFromSlot(ozob, slotLeft, false, true);
-      if IsDefined(heldItem) && IsDefined(tf) {
+      let dropItemID: ItemID;
+      let hasDropID: Bool = false;
+      if IsDefined(heldItem) {
+        dropItemID = heldItem.GetItemID();
+        hasDropID = true;
+      } else {
+        let halfData: wref<gameItemData> = ts.GetItemDataByTDBID(ozob, t"Items.Edgerunners2076_OzobSandwichHalf");
+        if IsDefined(halfData) {
+          dropItemID = halfData.GetID();
+          hasDropID = true;
+        }
+      }
+      ts.RemoveItemFromSlot(ozob, slotLeft, true, false, false);
+      if hasDropID {
         let oPos: Vector4 = ozob.GetWorldPosition() + ozob.GetWorldForward() * 0.42;
         let floorZ: Float = this.ProbeGroundZ(oPos.X, oPos.Y, oPos.Z);
         let floorPos: Vector4;
@@ -17319,11 +19702,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         floorPos.Y = oPos.Y;
         floorPos.Z = floorZ + 0.03;
         floorPos.W = 1.0;
-        let dropRot: EulerAngles;
-        dropRot.Pitch = 0.0;
-        dropRot.Roll = 0.0;
-        dropRot.Yaw = ozob.GetWorldYaw() + 25.0;
-        tf.Teleport(heldItem, floorPos, dropRot);
+        let lm: ref<LootManager> = GameInstance.GetLootManager(gi);
+        if IsDefined(lm) {
+          let dropQuat: Quaternion = ozob.GetWorldOrientation();
+          lm.SpawnItemDrop(ozob, dropItemID, floorPos, dropQuat);
+        }
+        ts.RemoveItem(ozob, dropItemID, 1);
       }
     }
     let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
@@ -17530,12 +19914,20 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         jm.ChangeEntryState("contacts/ozob/edgerunners_ozob_romance/msg_ozob_on_my_way", "gameJournalPhoneMessage", gameJournalEntryState.Active, JournalNotifyOption.Notify);
 
         // Reset quest entries first so repeat visits activate cleanly.
+        this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin");
         this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective");
+        this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMapPin");
         this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective");
+        this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout/phase_hangout", "gameJournalQuestPhase");
         this.ResetJournalEntryInactive(jm, "quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest");
         jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest", gameJournalEntryState.Active, JournalNotifyOption.Notify);
         jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout", "gameJournalQuestPhase", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
         jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective", gameJournalEntryState.Active, JournalNotifyOption.Notify);
+        jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+        let ozObj1: wref<JournalEntry> = jm.GetEntryByString("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective");
+        if IsDefined(ozObj1) {
+          jm.TrackEntry(ozObj1);
+        }
       }
       FTLog("[Edgerunners2076] OnOzobRomanceSmsReplySelected: accepted Ozob hangout (stage=2, quest active).");
     } else if Equals(replyId, "reply_ozob_not_now") {
@@ -17740,6 +20132,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.ClearOzobHangoutPrompt();
     this.UnregisterOzobHangoutMappin();
     this.m_ozobAptSandwichArmed = false;
+    this.m_ozobAptSandwichAttached = false;
+    this.m_ozobAptSandwichAttachRetries = 0;
     this.m_ozobAptSandwichDropped = false;
 
     // Despawn Ozob ONLY if alive & undefeated so a corpse remains in the apartment if V killed him.
@@ -17752,7 +20146,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
     let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
     if IsDefined(jm) {
+      jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
+      jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
       jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout", "gameJournalQuest", gameJournalEntryState.Succeeded, JournalNotifyOption.Notify);
 
@@ -17839,14 +20235,22 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
         let jm: ref<JournalManager> = GameInstance.GetJournalManager(gi);
         if IsDefined(jm) {
+          jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment/pin_ozob_head_to_apt", "gameJournalQuestMapPin", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
           jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/01_head_to_apartment", "gameJournalQuestObjective", gameJournalEntryState.Succeeded, JournalNotifyOption.DoNotNotify);
           jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective", gameJournalEntryState.Active, JournalNotifyOption.Notify);
+          jm.ChangeEntryState("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob/pin_ozob_hangout", "gameJournalQuestMapPin", gameJournalEntryState.Active, JournalNotifyOption.DoNotNotify);
+          let ozObj2: wref<JournalEntry> = jm.GetEntryByString("quests/side_quest/edgerunners_ozob_hangout/phase_hangout/02_hangout_ozob", "gameJournalQuestObjective");
+          if IsDefined(ozObj2) {
+            jm.TrackEntry(ozObj2);
+          }
         }
         let spawnedOzob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
         if IsDefined(spawnedOzob) {
           this.RegisterOzobHangoutMappin(spawnedOzob);
         }
         this.m_ozobAptSandwichArmed = true;
+        this.m_ozobAptSandwichAttached = false;
+        this.m_ozobAptSandwichAttachRetries = 0;
         this.m_ozobAptSandwichDropped = false;
         let dsAptSand: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
         if IsDefined(dsAptSand) {
@@ -17881,7 +20285,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
       let ozob: ref<NPCPuppet> = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Ozob);
       if IsDefined(ozob) && ozob.IsAttached() && !ozob.IsDead()
-        && this.m_ozobAptSandwichArmed && !this.m_ozobAptSandwichDropped
+        && this.m_ozobAptSandwichArmed && this.m_ozobAptSandwichAttached && !this.m_ozobAptSandwichDropped
         && Vector4.Distance2D(vPos, ozob.GetWorldPosition()) <= 8.0 {
         this.DropOzobApartmentBigSandwich(gi, ozob, fb);
       }
@@ -18240,12 +20644,12 @@ private let m_edgerunnersDavidBarFill: ref<inkRectangle>;
 private let m_edgerunnersDavidBarText: ref<inkText>;
 
 @addMethod(QuestTrackerObjectiveLogicController)
-public func UpdateEdgerunnersHealthBar(visible: Bool, label: String, hpPct: Int32, secondsLeft: Int32) -> Void {
+public func UpdateEdgerunnersHealthBar(visible: Bool, label: String, hpPct: Int32, secondsLeft: Int32) -> String {
   if !visible {
     if IsDefined(this.m_edgerunnersDavidBarRow) {
       this.m_edgerunnersDavidBarRow.SetVisible(false);
     }
-    return;
+    return "";
   }
 
   if !IsDefined(this.m_edgerunnersDavidBarRow) {
@@ -18253,7 +20657,7 @@ public func UpdateEdgerunnersHealthBar(visible: Bool, label: String, hpPct: Int3
     let listPanel: ref<inkHorizontalPanel> = IsDefined(rootComp) ? (rootComp.GetWidget(n"list") as inkHorizontalPanel) : null;
     let titleWidget: wref<inkWidget> = inkWidgetRef.Get(this.m_objectiveTitle);
     if !IsDefined(listPanel) || !IsDefined(titleWidget) {
-      return;
+      return "";
     }
 
     let titleCol: ref<inkVerticalPanel> = new inkVerticalPanel();
@@ -18323,13 +20727,99 @@ public func UpdateEdgerunnersHealthBar(visible: Bool, label: String, hpPct: Int3
     this.m_edgerunnersDavidBarFill.SetSize(220.0 * ratio, 12.0);
     this.m_edgerunnersDavidBarFill.SetTintColor(fillColor);
   }
+  let renderedText: String = s"\(label): \(clampedPct)% (\(mins):\(secStr))";
   if IsDefined(this.m_edgerunnersDavidBarText) {
-    this.m_edgerunnersDavidBarText.SetText(s"\(label): \(clampedPct)% (\(mins):\(secStr))");
+    this.m_edgerunnersDavidBarText.SetText(renderedText);
     this.m_edgerunnersDavidBarText.SetTintColor(fillColor);
   }
   if IsDefined(this.m_edgerunnersDavidBarRow) {
     this.m_edgerunnersDavidBarRow.SetVisible(true);
   }
+  return renderedText;
+}
+
+@addMethod(QuestTrackerObjectiveLogicController)
+public func UpdateEdgerunnersTimerBar(visible: Bool, displayText: String, fillRatio: Float, isUrgent: Bool) -> String {
+  if !visible {
+    if IsDefined(this.m_edgerunnersDavidBarRow) {
+      this.m_edgerunnersDavidBarRow.SetVisible(false);
+    }
+    return "";
+  }
+  if !IsDefined(this.m_edgerunnersDavidBarRow) {
+    let rootComp: ref<inkCompoundWidget> = this.GetRootCompoundWidget();
+    let listPanel: ref<inkHorizontalPanel> = IsDefined(rootComp) ? (rootComp.GetWidget(n"list") as inkHorizontalPanel) : null;
+    let titleWidget: wref<inkWidget> = inkWidgetRef.Get(this.m_objectiveTitle);
+    if !IsDefined(listPanel) || !IsDefined(titleWidget) {
+      return "";
+    }
+    let titleCol: ref<inkVerticalPanel> = new inkVerticalPanel();
+    titleCol.SetName(n"EdgerunnersTitleCol");
+    titleCol.SetFitToContent(true);
+    titleCol.SetChildOrder(inkEChildOrder.Forward);
+    titleCol.SetHAlign(inkEHorizontalAlign.Left);
+    titleCol.Reparent(listPanel);
+    titleWidget.Reparent(titleCol, 0);
+    this.m_edgerunnersTitleCol = titleCol;
+
+    let barRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+    barRow.SetName(n"EdgerunnersDavidBarRow");
+    barRow.SetFitToContent(true);
+    barRow.SetMargin(0.0, 6.0, 0.0, 0.0);
+    barRow.Reparent(titleCol, 1);
+
+    let trackCanvas: ref<inkCanvas> = new inkCanvas();
+    trackCanvas.SetName(n"EdgerunnersDavidBarTrack");
+    trackCanvas.SetSize(220.0, 12.0);
+    trackCanvas.SetVAlign(inkEVerticalAlign.Center);
+    trackCanvas.Reparent(barRow);
+
+    let bgRect: ref<inkRectangle> = new inkRectangle();
+    bgRect.SetName(n"EdgerunnersDavidBarBg");
+    bgRect.SetSize(220.0, 12.0);
+    let bgColor: HDRColor;
+    bgColor.Red = 0.12; bgColor.Green = 0.12; bgColor.Blue = 0.14; bgColor.Alpha = 0.85;
+    bgRect.SetTintColor(bgColor);
+    bgRect.Reparent(trackCanvas);
+
+    let fillRect: ref<inkRectangle> = new inkRectangle();
+    fillRect.SetName(n"EdgerunnersDavidBarFill");
+    fillRect.SetSize(220.0, 12.0);
+    fillRect.Reparent(trackCanvas);
+
+    let txt: ref<inkText> = new inkText();
+    txt.SetName(n"EdgerunnersDavidBarText");
+    txt.SetFontFamily("base\\gameplay\\gui\\fonts\\blender\\blender.inkfontfamily", n"Medium");
+    txt.SetFontSize(26);
+    txt.SetLetterCase(textLetterCase.OriginalCase);
+    txt.SetFitToContent(true);
+    txt.SetMargin(10.0, 0.0, 0.0, 0.0);
+    txt.SetVAlign(inkEVerticalAlign.Center);
+    txt.Reparent(barRow);
+
+    this.m_edgerunnersDavidBarRow = barRow;
+    this.m_edgerunnersDavidBarFill = fillRect;
+    this.m_edgerunnersDavidBarText = txt;
+  }
+  let ratio: Float = ClampF(fillRatio, 0.0, 1.0);
+  let fillColor: HDRColor;
+  if isUrgent {
+    fillColor.Red = 1.0; fillColor.Green = 0.22; fillColor.Blue = 0.22; fillColor.Alpha = 1.0;
+  } else {
+    fillColor.Red = 1.0; fillColor.Green = 0.78; fillColor.Blue = 0.20; fillColor.Alpha = 1.0;
+  }
+  if IsDefined(this.m_edgerunnersDavidBarFill) {
+    this.m_edgerunnersDavidBarFill.SetSize(220.0 * ratio, 12.0);
+    this.m_edgerunnersDavidBarFill.SetTintColor(fillColor);
+  }
+  if IsDefined(this.m_edgerunnersDavidBarText) {
+    this.m_edgerunnersDavidBarText.SetText(displayText);
+    this.m_edgerunnersDavidBarText.SetTintColor(fillColor);
+  }
+  if IsDefined(this.m_edgerunnersDavidBarRow) {
+    this.m_edgerunnersDavidBarRow.SetVisible(true);
+  }
+  return displayText;
 }
 
 @wrapMethod(QuestTrackerObjectiveLogicController)
@@ -18342,6 +20832,7 @@ public func SetData(const objectiveTitle: script_ref<String>, isTracked: Bool, i
   if IsDefined(objectiveEntry) {
     let objId: String = objectiveEntry.GetId();
     if Equals(objId, "04_corpo_plaza") {
+      barLabel = "David";
       let gi: GameInstance = GetGameInstance();
       let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
       let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
@@ -18350,11 +20841,11 @@ public func SetData(const objectiveTitle: script_ref<String>, isTracked: Bool, i
         && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0
         && (!IsDefined(encSys) || !encSys.IsCorpoPlazaActive()) {
         showBar = true;
-        barLabel = "David";
         hpPct = qs.GetFact(EdgerunnersFacts.DavidStartingHpPct());
         secsLeft = qs.GetFact(EdgerunnersFacts.DavidSecondsLeft());
       }
     } else if Equals(objId, "03b_save_kiwi") {
+      barLabel = "Kiwi";
       let gi: GameInstance = GetGameInstance();
       let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
       let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
@@ -18364,7 +20855,6 @@ public func SetData(const objectiveTitle: script_ref<String>, isTracked: Bool, i
         && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
         && (!IsDefined(encSys) || !encSys.IsGasStationAmbushRunning()) {
         showBar = true;
-        barLabel = "Kiwi";
         hpPct = qs.GetFact(EdgerunnersFacts.KiwiStartingHpPct());
         secsLeft = qs.GetFact(EdgerunnersFacts.KiwiSecondsLeft());
       }
@@ -18377,13 +20867,34 @@ public func SetData(const objectiveTitle: script_ref<String>, isTracked: Bool, i
 private let m_edgerunnersObjectiveText: ref<inkText>;
 
 @addField(QuestTrackerGameController)
+private let m_edgerunnersFaradayCombatBarRow: ref<inkHorizontalPanel>;
+
+@addField(QuestTrackerGameController)
+private let m_edgerunnersFaradayCombatBarFill: ref<inkRectangle>;
+
+@addField(QuestTrackerGameController)
+private let m_edgerunnersFaradayCombatBarText: ref<inkText>;
+
+@addField(QuestTrackerGameController)
 private let m_edgerunnersTrackerListenerID: Uint32;
 
 @addField(QuestTrackerGameController)
 private let m_edgerunnersDavidTimerListenerID: Uint32;
 
 @addField(QuestTrackerGameController)
+private let m_edgerunnersDavidActiveListenerID: Uint32;
+
+@addField(QuestTrackerGameController)
 private let m_edgerunnersKiwiTimerListenerID: Uint32;
+
+@addField(QuestTrackerGameController)
+private let m_edgerunnersKiwiActiveListenerID: Uint32;
+
+@addField(QuestTrackerGameController)
+private let m_edgerunnersFaradayActiveListenerID: Uint32;
+
+@addField(QuestTrackerGameController)
+private let m_edgerunnersFaradaySecListenerID: Uint32;
 
 @addMethod(QuestTrackerGameController)
 public func OnEdgerunnersTrackerSeqChanged(value: Int32) -> Void {
@@ -18407,6 +20918,7 @@ public func OnEdgerunnersDavidTimerChanged(value: Int32) -> Void {
 
   let count: Int32 = inkCompoundRef.GetNumChildren(this.m_ObjectiveContainer);
   let i: Int32 = 0;
+  let renderedDavid: String = "";
   while i < count {
     let w: wref<inkWidget> = inkCompoundRef.GetWidgetByIndex(this.m_ObjectiveContainer, i);
     if IsDefined(w) {
@@ -18414,11 +20926,14 @@ public func OnEdgerunnersDavidTimerChanged(value: Int32) -> Void {
       if IsDefined(ctrl) {
         let entry: wref<JournalQuestObjective> = ctrl.GetObjectiveEntry();
         if IsDefined(entry) && Equals(entry.GetId(), "04_corpo_plaza") {
-          ctrl.UpdateEdgerunnersHealthBar(showBar, "David", hpPct, secsLeft);
+          renderedDavid = ctrl.UpdateEdgerunnersHealthBar(showBar, "David", hpPct, secsLeft);
         }
       }
     }
     i += 1;
+  }
+  if IsDefined(encSys) {
+    encSys.RecordTrackerBarState("David", showBar && NotEquals(renderedDavid, ""), renderedDavid);
   }
 }
 
@@ -18440,6 +20955,7 @@ public func OnEdgerunnersKiwiTimerChanged(value: Int32) -> Void {
 
   let count: Int32 = inkCompoundRef.GetNumChildren(this.m_ObjectiveContainer);
   let i: Int32 = 0;
+  let renderedKiwi: String = "";
   while i < count {
     let w: wref<inkWidget> = inkCompoundRef.GetWidgetByIndex(this.m_ObjectiveContainer, i);
     if IsDefined(w) {
@@ -18447,29 +20963,220 @@ public func OnEdgerunnersKiwiTimerChanged(value: Int32) -> Void {
       if IsDefined(ctrl) {
         let entry: wref<JournalQuestObjective> = ctrl.GetObjectiveEntry();
         if IsDefined(entry) && Equals(entry.GetId(), "03b_save_kiwi") {
-          ctrl.UpdateEdgerunnersHealthBar(showBar, "Kiwi", hpPct, secsLeft);
+          renderedKiwi = ctrl.UpdateEdgerunnersHealthBar(showBar, "Kiwi", hpPct, secsLeft);
         }
       }
     }
     i += 1;
   }
+  if IsDefined(encSys) {
+    encSys.RecordTrackerBarState("Kiwi", showBar && NotEquals(renderedKiwi, ""), renderedKiwi);
+  }
+}
+
+@addMethod(QuestTrackerGameController)
+private func UpdateEdgerunnersFaradayCombatBar(gi: GameInstance, showBar: Bool, evacActive: Int32, secsLeft: Int32) -> String {
+  let displayText: String = "";
+  let fillRatio: Float = 0.0;
+  let isUrgent: Bool = false;
+  if evacActive == 2 {
+    displayText = "AV Leaving!";
+    fillRatio = 1.0;
+    isUrgent = true;
+  } else if evacActive == 1 {
+    let mins: Int32 = secsLeft / 60;
+    let secs: Int32 = secsLeft % 60;
+    let secStr: String = secs < 10 ? s"0\(secs)" : s"\(secs)";
+    displayText = s"Faraday Evac: \(mins):\(secStr)";
+    fillRatio = ClampF(Cast<Float>(secsLeft) / Cast<Float>(EdgerunnersConfig.FaradayEvacCountdownSeconds()), 0.0, 1.0);
+    isUrgent = secsLeft <= 15;
+  }
+  if !showBar || Equals(displayText, "") {
+    if IsDefined(this.m_edgerunnersFaradayCombatBarRow) {
+      this.m_edgerunnersFaradayCombatBarRow.SetVisible(false);
+    }
+    return "";
+  }
+  if !IsDefined(this.m_edgerunnersFaradayCombatBarRow) {
+    let host: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_questTrackerContainer) as inkCompoundWidget;
+    if !IsDefined(host) {
+      host = this.GetRootCompoundWidget();
+    }
+    if IsDefined(host) {
+      let row: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+      row.SetName(n"EdgerunnersFaradayCombatBarRow");
+      row.SetHAlign(inkEHorizontalAlign.Left);
+      row.SetVAlign(inkEVerticalAlign.Center);
+      row.SetMargin(0.0, 128.0, 0.0, 0.0);
+      row.Reparent(host);
+
+      let track: ref<inkCanvas> = new inkCanvas();
+      track.SetSize(160.0, 14.0);
+      track.SetVAlign(inkEVerticalAlign.Center);
+      track.SetMargin(0.0, 0.0, 12.0, 0.0);
+      track.Reparent(row);
+
+      let bg: ref<inkRectangle> = new inkRectangle();
+      bg.SetSize(160.0, 14.0);
+      let bgCol: HDRColor;
+      bgCol.Red = 0.14; bgCol.Green = 0.14; bgCol.Blue = 0.16; bgCol.Alpha = 0.85;
+      bg.SetTintColor(bgCol);
+      bg.Reparent(track);
+
+      let fill: ref<inkRectangle> = new inkRectangle();
+      fill.SetSize(160.0, 14.0);
+      fill.Reparent(track);
+
+      let label: ref<inkText> = new inkText();
+      label.SetFontFamily("base\\gameplay\\gui\\fonts\\blender\\blender.inkfontfamily", n"Medium");
+      label.SetFontSize(28);
+      label.SetLetterCase(textLetterCase.OriginalCase);
+      label.SetFitToContent(true);
+      label.Reparent(row);
+
+      this.m_edgerunnersFaradayCombatBarRow = row;
+      this.m_edgerunnersFaradayCombatBarFill = fill;
+      this.m_edgerunnersFaradayCombatBarText = label;
+    }
+  }
+  if IsDefined(this.m_edgerunnersFaradayCombatBarRow) {
+    let barCol: HDRColor;
+    if isUrgent {
+      barCol.Red = 1.0; barCol.Green = 0.24; barCol.Blue = 0.20; barCol.Alpha = 1.0;
+    } else {
+      barCol.Red = 0.98; barCol.Green = 0.72; barCol.Blue = 0.18; barCol.Alpha = 1.0;
+    }
+    if IsDefined(this.m_edgerunnersFaradayCombatBarFill) {
+      this.m_edgerunnersFaradayCombatBarFill.SetSize(ClampF(fillRatio, 0.0, 1.0) * 160.0, 14.0);
+      this.m_edgerunnersFaradayCombatBarFill.SetTintColor(barCol);
+    }
+    if IsDefined(this.m_edgerunnersFaradayCombatBarText) {
+      this.m_edgerunnersFaradayCombatBarText.SetText(displayText);
+      this.m_edgerunnersFaradayCombatBarText.SetTintColor(barCol);
+    }
+    this.m_edgerunnersFaradayCombatBarRow.SetVisible(true);
+    return displayText;
+  }
+  return "";
+}
+
+@addMethod(QuestTrackerGameController)
+private func GetEdgerunnersGameInstance() -> GameInstance {
+  let playerObj: ref<GameObject> = this.m_player;
+  if !IsDefined(playerObj) {
+    playerObj = this.GetPlayerControlledObject();
+  }
+  if IsDefined(playerObj) {
+    return playerObj.GetGame();
+  }
+  return GetGameInstance();
+}
+
+@addMethod(QuestTrackerGameController)
+private func EnsureEdgerunnersListenersRegistered() -> Void {
+  let gi: GameInstance = this.GetEdgerunnersGameInstance();
+  let encSysReg: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  if IsDefined(encSysReg) {
+    encSysReg.RegisterQuestTrackerController(this);
+  }
+  let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+  if !IsDefined(qs) {
+    return;
+  }
+  if this.m_edgerunnersTrackerListenerID == 0u {
+    this.m_edgerunnersTrackerListenerID = qs.RegisterListener(EdgerunnersFacts.HudTrackerSeq(), this, n"OnEdgerunnersTrackerSeqChanged");
+  }
+  if this.m_edgerunnersDavidTimerListenerID == 0u {
+    this.m_edgerunnersDavidTimerListenerID = qs.RegisterListener(EdgerunnersFacts.DavidSecondsLeft(), this, n"OnEdgerunnersDavidTimerChanged");
+  }
+  if this.m_edgerunnersDavidActiveListenerID == 0u {
+    this.m_edgerunnersDavidActiveListenerID = qs.RegisterListener(EdgerunnersFacts.DavidCountdownActive(), this, n"OnEdgerunnersDavidTimerChanged");
+  }
+  if this.m_edgerunnersKiwiTimerListenerID == 0u {
+    this.m_edgerunnersKiwiTimerListenerID = qs.RegisterListener(EdgerunnersFacts.KiwiSecondsLeft(), this, n"OnEdgerunnersKiwiTimerChanged");
+  }
+  if this.m_edgerunnersKiwiActiveListenerID == 0u {
+    this.m_edgerunnersKiwiActiveListenerID = qs.RegisterListener(EdgerunnersFacts.KiwiCountdownActive(), this, n"OnEdgerunnersKiwiTimerChanged");
+  }
+  if this.m_edgerunnersFaradayActiveListenerID == 0u {
+    this.m_edgerunnersFaradayActiveListenerID = qs.RegisterListener(EdgerunnersFacts.FaradayEvacActive(), this, n"OnEdgerunnersFaradayTimerChanged");
+  }
+  if this.m_edgerunnersFaradaySecListenerID == 0u {
+    this.m_edgerunnersFaradaySecListenerID = qs.RegisterListener(EdgerunnersFacts.FaradayEvacSecondsLeft(), this, n"OnEdgerunnersFaradayTimerChanged");
+  }
+}
+
+@addMethod(QuestTrackerGameController)
+public func OnEdgerunnersFaradayTimerChanged(value: Int32) -> Void {
+  let gi: GameInstance = this.GetEdgerunnersGameInstance();
+  let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  let evacActive: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FaradayEvacActive()) : 0;
+  let fKilled: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FaradayKilled()) : 0;
+  let fEscaped: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FaradayEscaped()) : 0;
+  let showBar: Bool = (evacActive == 1 || evacActive == 2) && fKilled == 0 && fEscaped == 0;
+  let secsLeft: Int32 = IsDefined(qs) ? Max(0, qs.GetFact(EdgerunnersFacts.FaradayEvacSecondsLeft())) : 0;
+
+  let useCombatBar: Bool = (IsDefined(this.m_edgerunnersObjectiveText) && this.m_edgerunnersObjectiveText.IsVisible())
+    || (IsDefined(encSys) && encSys.HasActiveHudTrackerStage());
+  if useCombatBar {
+    let renderedCombat: String = this.UpdateEdgerunnersFaradayCombatBar(gi, showBar, evacActive, secsLeft);
+    if IsDefined(encSys) {
+      encSys.RecordTrackerBarState("Faraday", showBar && NotEquals(renderedCombat, ""), renderedCombat);
+    }
+    return;
+  }
+  if IsDefined(this.m_edgerunnersFaradayCombatBarRow) {
+    this.m_edgerunnersFaradayCombatBarRow.SetVisible(false);
+  }
+
+  let displayText: String = "";
+  let fillRatio: Float = 0.0;
+  let isUrgent: Bool = false;
+  if evacActive == 2 {
+    displayText = "AV Leaving!";
+    fillRatio = 1.0;
+    isUrgent = true;
+  } else if evacActive == 1 {
+    let mins: Int32 = secsLeft / 60;
+    let secs: Int32 = secsLeft % 60;
+    let secStr: String = secs < 10 ? s"0\(secs)" : s"\(secs)";
+    displayText = s"Faraday Evac: \(mins):\(secStr)";
+    fillRatio = ClampF(Cast<Float>(secsLeft) / Cast<Float>(EdgerunnersConfig.FaradayEvacCountdownSeconds()), 0.0, 1.0);
+    isUrgent = secsLeft <= 15;
+  }
+
+  let count: Int32 = inkCompoundRef.GetNumChildren(this.m_ObjectiveContainer);
+  let i: Int32 = 0;
+  let renderedFaraday: String = "";
+  while i < count {
+    let w: wref<inkWidget> = inkCompoundRef.GetWidgetByIndex(this.m_ObjectiveContainer, i);
+    if IsDefined(w) {
+      let ctrl: wref<QuestTrackerObjectiveLogicController> = w.GetController() as QuestTrackerObjectiveLogicController;
+      if IsDefined(ctrl) {
+        let entry: wref<JournalQuestObjective> = ctrl.GetObjectiveEntry();
+        if IsDefined(entry) && Equals(entry.GetId(), "04d_finish_faraday") {
+          renderedFaraday = ctrl.UpdateEdgerunnersTimerBar(showBar, displayText, fillRatio, isUrgent);
+        }
+      }
+    }
+    i += 1;
+  }
+  if IsDefined(encSys) {
+    encSys.RecordTrackerBarState("Faraday", showBar && NotEquals(renderedFaraday, ""), renderedFaraday);
+  }
 }
 
 @addMethod(QuestTrackerGameController)
 private func IsEdgerunnersHudStageActive() -> Bool {
-  if !IsDefined(this.m_player) {
-    return false;
-  }
-  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.m_player.GetGame());
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetEdgerunnersGameInstance());
   return IsDefined(encSys) && encSys.HasActiveHudTrackerStage();
 }
 
 @addMethod(QuestTrackerGameController)
 private func ApplyEdgerunnersHudTracker() -> Bool {
-  if !IsDefined(this.m_player) {
-    return false;
-  }
-  let gi: GameInstance = this.m_player.GetGame();
+  this.EnsureEdgerunnersListenersRegistered();
+  let gi: GameInstance = this.GetEdgerunnersGameInstance();
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   if !IsDefined(encSys) {
     return false;
@@ -18499,7 +21206,7 @@ private func ApplyEdgerunnersHudTracker() -> Bool {
         txt.SetFontSize(34);
         txt.SetLetterCase(textLetterCase.OriginalCase);
         txt.SetFitToContent(true);
-        txt.SetMargin(0.0, 6.0, 0.0, 0.0);
+        txt.SetMargin(0.0, 82.0, 0.0, 0.0);
         let tint: HDRColor;
         tint.Red = 1.0; tint.Green = 0.85; tint.Blue = 0.30; tint.Alpha = 1.0;
         txt.SetTintColor(tint);
@@ -18512,11 +21219,15 @@ private func ApplyEdgerunnersHudTracker() -> Bool {
       this.m_edgerunnersObjectiveText.SetText(objText);
       this.m_edgerunnersObjectiveText.SetVisible(NotEquals(objText, ""));
     }
+    this.OnEdgerunnersFaradayTimerChanged(0);
     return true;
   }
 
   if IsDefined(this.m_edgerunnersObjectiveText) {
     this.m_edgerunnersObjectiveText.SetVisible(false);
+  }
+  if IsDefined(this.m_edgerunnersFaradayCombatBarRow) {
+    this.m_edgerunnersFaradayCombatBarRow.SetVisible(false);
   }
 
   // If Nocturne Op55N1 is disabled and still tracked, hide tracker container visually ONLY.
@@ -18543,38 +21254,71 @@ private func ApplyEdgerunnersHudTracker() -> Bool {
   return false;
 }
 
+@addMethod(QuestTrackerGameController)
+public func OnEdgerunnersPlayerAttach(playerPuppet: ref<GameObject>) -> Void {
+  if !IsDefined(playerPuppet) {
+    return;
+  }
+  if !IsDefined(this.m_player) {
+    this.m_player = playerPuppet;
+  }
+  this.EnsureEdgerunnersListenersRegistered();
+  let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(playerPuppet.GetGame());
+  if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FaradayEvacActive()) > 0 {
+    this.OnEdgerunnersFaradayTimerChanged(0);
+  }
+}
+
+@addMethod(QuestTrackerGameController)
+protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
+  this.OnEdgerunnersPlayerAttach(playerPuppet);
+  return true;
+}
+
 @wrapMethod(QuestTrackerGameController)
 protected cb func OnInitialize() -> Bool {
   let res: Bool = wrappedMethod();
-  if IsDefined(this.m_player) {
-    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.m_player.GetGame());
-    if IsDefined(qs) {
-      this.m_edgerunnersTrackerListenerID = qs.RegisterListener(EdgerunnersFacts.HudTrackerSeq(), this, n"OnEdgerunnersTrackerSeqChanged");
-      this.m_edgerunnersDavidTimerListenerID = qs.RegisterListener(EdgerunnersFacts.DavidSecondsLeft(), this, n"OnEdgerunnersDavidTimerChanged");
-      this.m_edgerunnersKiwiTimerListenerID = qs.RegisterListener(EdgerunnersFacts.KiwiSecondsLeft(), this, n"OnEdgerunnersKiwiTimerChanged");
-    }
-  }
+  this.EnsureEdgerunnersListenersRegistered();
   this.UpdateTrackerData();
   return res;
 }
 
 @wrapMethod(QuestTrackerGameController)
 protected cb func OnUninitialize() -> Bool {
-  if IsDefined(this.m_player) {
-    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(this.m_player.GetGame());
-    if IsDefined(qs) {
-      if this.m_edgerunnersTrackerListenerID != 0u {
-        qs.UnregisterListener(EdgerunnersFacts.HudTrackerSeq(), this.m_edgerunnersTrackerListenerID);
-        this.m_edgerunnersTrackerListenerID = 0u;
-      }
-      if this.m_edgerunnersDavidTimerListenerID != 0u {
-        qs.UnregisterListener(EdgerunnersFacts.DavidSecondsLeft(), this.m_edgerunnersDavidTimerListenerID);
-        this.m_edgerunnersDavidTimerListenerID = 0u;
-      }
-      if this.m_edgerunnersKiwiTimerListenerID != 0u {
-        qs.UnregisterListener(EdgerunnersFacts.KiwiSecondsLeft(), this.m_edgerunnersKiwiTimerListenerID);
-        this.m_edgerunnersKiwiTimerListenerID = 0u;
-      }
+  let giUninit: GameInstance = this.GetEdgerunnersGameInstance();
+  let encSysUninit: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(giUninit);
+  if IsDefined(encSysUninit) {
+    encSysUninit.UnregisterQuestTrackerController(this);
+  }
+  let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(giUninit);
+  if IsDefined(qs) {
+    if this.m_edgerunnersTrackerListenerID != 0u {
+      qs.UnregisterListener(EdgerunnersFacts.HudTrackerSeq(), this.m_edgerunnersTrackerListenerID);
+      this.m_edgerunnersTrackerListenerID = 0u;
+    }
+    if this.m_edgerunnersDavidTimerListenerID != 0u {
+      qs.UnregisterListener(EdgerunnersFacts.DavidSecondsLeft(), this.m_edgerunnersDavidTimerListenerID);
+      this.m_edgerunnersDavidTimerListenerID = 0u;
+    }
+    if this.m_edgerunnersDavidActiveListenerID != 0u {
+      qs.UnregisterListener(EdgerunnersFacts.DavidCountdownActive(), this.m_edgerunnersDavidActiveListenerID);
+      this.m_edgerunnersDavidActiveListenerID = 0u;
+    }
+    if this.m_edgerunnersKiwiTimerListenerID != 0u {
+      qs.UnregisterListener(EdgerunnersFacts.KiwiSecondsLeft(), this.m_edgerunnersKiwiTimerListenerID);
+      this.m_edgerunnersKiwiTimerListenerID = 0u;
+    }
+    if this.m_edgerunnersKiwiActiveListenerID != 0u {
+      qs.UnregisterListener(EdgerunnersFacts.KiwiCountdownActive(), this.m_edgerunnersKiwiActiveListenerID);
+      this.m_edgerunnersKiwiActiveListenerID = 0u;
+    }
+    if this.m_edgerunnersFaradayActiveListenerID != 0u {
+      qs.UnregisterListener(EdgerunnersFacts.FaradayEvacActive(), this.m_edgerunnersFaradayActiveListenerID);
+      this.m_edgerunnersFaradayActiveListenerID = 0u;
+    }
+    if this.m_edgerunnersFaradaySecListenerID != 0u {
+      qs.UnregisterListener(EdgerunnersFacts.FaradayEvacSecondsLeft(), this.m_edgerunnersFaradaySecListenerID);
+      this.m_edgerunnersFaradaySecListenerID = 0u;
     }
   }
   return wrappedMethod();
@@ -18582,10 +21326,14 @@ protected cb func OnUninitialize() -> Bool {
 
 @wrapMethod(QuestTrackerGameController)
 private func UpdateTrackerData() -> Void {
+  this.EnsureEdgerunnersListenersRegistered();
   if this.ApplyEdgerunnersHudTracker() {
     return;
   }
   wrappedMethod();
+  this.OnEdgerunnersDavidTimerChanged(0);
+  this.OnEdgerunnersKiwiTimerChanged(0);
+  this.OnEdgerunnersFaradayTimerChanged(0);
 }
 
 @wrapMethod(QuestTrackerGameController)

@@ -9,3 +9,11 @@ public class EdgerunnersPuppetStripGodModeRequest extends ScriptableSystemReques
 public class EdgerunnersJohnnySuppressRequest extends ScriptableSystemRequest {
   public let puppet: wref<NPCPuppet>;
 }
+
+public class EdgerunnersTraumaAvAttachedRequest extends ScriptableSystemRequest {
+  public let av: wref<VehicleObject>;
+}
+
+public class EdgerunnersH10PillBottleAttachedRequest extends ScriptableSystemRequest {
+  public let obj: wref<GameObject>;
+}

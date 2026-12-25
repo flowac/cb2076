@@ -139,6 +139,10 @@ public final class EdgerunnersFacts {
   public static func SnapOzobRomanceActive() -> CName { return n"edgerunners_snap_ozob_romance_active"; }
   public static func SnapOzobHangoutStage() -> CName { return n"edgerunners_snap_ozob_hangout_stage"; }
 
+  // --- Corpo Plaza Reversible CrowdDensity Snapshot Facts (stored as origIndex + 1; 0 = not saved) ---
+  public static func SnapCrowdGfx() -> CName { return n"edgerunners_snap_crowd_gfx"; }
+  public static func SnapCrowdGmpl() -> CName { return n"edgerunners_snap_crowd_gmpl"; }
+
   // --- Corpo Plaza Triage & Cascade (Triggers: written by WolvenKit / CET) ---
   public static func TriggerStartTriage() -> CName { return n"edgerunners_trigger_start_triage"; }
   public static func TriggerTriageSaveDavid() -> CName { return n"edgerunners_trigger_triage_save_david"; }
@@ -177,6 +181,10 @@ public final class EdgerunnersFacts {
   public static func FaradayReplyChoice() -> CName { return n"edgerunners_faraday_reply_choice"; }
   public static func FaradayTraceKilled() -> CName { return n"edgerunners_faraday_trace_killed"; }
   public static func FaradayTraceLockActive() -> CName { return n"edgerunners_faraday_trace_lock_active"; }
+  public static func FaradayKilled() -> CName { return n"edgerunners_faraday_killed"; }
+  public static func FaradayEscaped() -> CName { return n"edgerunners_faraday_escaped"; }
+  public static func FaradayEvacActive() -> CName { return n"edgerunners_faraday_evac_active"; }
+  public static func FaradayEvacSecondsLeft() -> CName { return n"edgerunners_faraday_evac_sec_left"; }
   public static func SpikedBdLockActive() -> CName { return n"edgerunners_spiked_bd_lock_active"; }
   public static func DevilTrapArmed() -> CName { return n"edgerunners_devil_trap_armed"; }
   public static func TriggerDirectReaper() -> CName { return n"edgerunners_trigger_direct_reaper"; }
@@ -329,6 +337,22 @@ public class EdgerunnersFaradaySmsCountdownCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersFaradayEvacCountdownCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersStateSystem>;
+
+  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersFaradayEvacCountdownCallback> {
+    let cb: ref<EdgerunnersFaradayEvacCountdownCallback> = new EdgerunnersFaradayEvacCountdownCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnFaradayEvacCountdownTick();
+    }
+  }
+}
+
 public class EdgerunnersReginaLucyWarnCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersStateSystem>;
 
@@ -377,6 +401,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   private let m_davidCountdownDelayID: DelayID;
   private let m_kiwiCountdownDelayID: DelayID;
   private let m_faradaySmsCountdownDelayID: DelayID;
+  private let m_faradayEvacCountdownDelayID: DelayID;
   private let m_reginaLucyWarnCountdownDelayID: DelayID;
   private let m_revengeAmbushCdDelayID: DelayID;
 
@@ -413,6 +438,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.m_davidCountdownDelayID = GetInvalidDelayID();
     this.m_kiwiCountdownDelayID = GetInvalidDelayID();
     this.m_faradaySmsCountdownDelayID = GetInvalidDelayID();
+    this.m_faradayEvacCountdownDelayID = GetInvalidDelayID();
     this.m_reginaLucyWarnCountdownDelayID = GetInvalidDelayID();
     this.m_revengeAmbushCdDelayID = GetInvalidDelayID();
 
@@ -432,6 +458,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelDavidCountdownTimer();
     this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelFaradayEvacCountdownTimer();
     this.CancelReginaLucyWarnCountdownTimer();
     this.CancelRevengeAmbushCooldownTimer();
     this.UnregisterTriggerListeners();
@@ -453,6 +480,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelDavidCountdownTimer();
     this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelFaradayEvacCountdownTimer();
     this.CancelReginaLucyWarnCountdownTimer();
     this.CancelRevengeAmbushCooldownTimer();
     this.m_sessionInitialized = false;
@@ -463,6 +491,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SyncPostMikoshiJohnnySuppression();
     this.SyncDeadRomanceStayDeadState();
     this.SyncOzobStayDeadState();
+    this.RestoreCorpoPlazaCrowdDensity();
     if this.GetFact(n"q116_smasher_defeated") >= 1 && this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 0 {
       this.RecordSmasherDeadGlobally();
     }
@@ -570,6 +599,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SyncRooftopAndCreditsFacts();
     this.SyncDeadRomanceStayDeadState();
     this.SyncOzobStayDeadState();
+    this.RestoreCorpoPlazaCrowdDensity();
     if this.GetFact(n"q116_smasher_defeated") >= 1 && this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 0 {
       this.RecordSmasherDeadGlobally();
     }
@@ -664,6 +694,112 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       } else {
         this.ScheduleNextRevengeAmbushCooldownTick();
         this.DebugLog(s"Re-armed Revenge Ambush cooldown with \(revengeCdRem)s remaining.");
+      }
+    }
+
+    if this.GetFact(EdgerunnersFacts.FaradayEvacActive()) != 0
+      && this.GetFact(EdgerunnersFacts.FaradayKilled()) == 0
+      && this.GetFact(EdgerunnersFacts.FaradayEscaped()) == 0 {
+      this.StopFaradayEvacCountdown();
+      if this.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) == 1 {
+        this.RecordFaradayEscaped();
+        this.DebugLog("Recovered mid-evac save after Corpo Plaza resolved -> Faraday escaped.");
+      } else {
+        this.DebugLog("Cleared orphaned mid-evac countdown on load; Corpo Plaza encounter can re-arm it.");
+      }
+    }
+
+    this.EnsurePreEncounterCountdownsArmed();
+  }
+
+  // Safely arms or self-heals David & Kiwi pre-encounter HUD countdowns on pre-fix /
+  // post-motel saves (e.g. poison-pilled Started=1, Active=0, SecondsLeft=0) while
+  // strictly respecting terminal death/resolution/active-encounter states.
+  public func EnsurePreEncounterCountdownsArmed() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    let gauntletCleared: Int32 = this.GetFact(EdgerunnersFacts.BadlandsGauntletCleared());
+    let kiwiApologySent: Int32 = this.GetFact(EdgerunnersFacts.PostTestKiwiApologySent());
+    let extOutcome: Int32 = this.GetFact(EdgerunnersFacts.ExtractionOutcome());
+    let kiwiGasActive: Int32 = this.GetFact(EdgerunnersFacts.KiwiGasStationActive());
+    let questFailed: Int32 = this.GetFact(EdgerunnersFacts.QuestFailed());
+    let smasherAttempted: Int32 = this.GetFact(EdgerunnersFacts.SmasherAttempted());
+    let smasherDefeated: Int32 = this.GetFact(EdgerunnersFacts.SmasherDefeated());
+    let plazaResolved: Int32 = this.GetFact(EdgerunnersFacts.CorpoPlazaResolved());
+    let plazaComplete: Bool = plazaResolved == 1 || (smasherAttempted == 1 && smasherDefeated == 1);
+    let fourObjArmed: Bool = kiwiApologySent == 1 || gauntletCleared == 1 || kiwiGasActive == 1 || extOutcome > 0;
+
+    // 1. David 8-minute Corpo Plaza countdown
+    if (gauntletCleared == 1 || kiwiApologySent == 1 || extOutcome > 0)
+      && this.GetFact(EdgerunnersFacts.DavidDead()) == 0
+      && smasherAttempted == 0
+      && plazaResolved == 0
+      && smasherDefeated == 0
+      && questFailed == 0
+      && (!IsDefined(encSys) || !encSys.IsCorpoPlazaActive()) {
+      let dActive: Int32 = this.GetFact(EdgerunnersFacts.DavidCountdownActive());
+      let dStarted: Int32 = this.GetFact(EdgerunnersFacts.DavidCountdownStarted());
+      let dSec: Int32 = this.GetFact(EdgerunnersFacts.DavidSecondsLeft());
+      let dPct: Int32 = this.GetFact(EdgerunnersFacts.DavidStartingHpPct());
+      let dTotalF: Float = Cast<Float>(EdgerunnersConfig.DavidCountdownSeconds());
+      if dActive == 0 {
+        if dStarted == 0 {
+          this.StartDavidCountdown();
+        } else if dSec > 0 {
+          if dPct <= 0 {
+            let calcPctD: Int32 = Max(1, RoundF(EdgerunnersConfig.DavidCountdownStartPercent() * Cast<Float>(dSec) / dTotalF));
+            this.SetFact(EdgerunnersFacts.DavidStartingHpPct(), calcPctD);
+          }
+          this.SetFact(EdgerunnersFacts.DavidCountdownActive(), 1);
+          this.ScheduleNextDavidCountdownTick();
+          FTLog(s"[Edgerunners2076] Self-healed David countdown active state (sec=\(dSec)).");
+        } else {
+          this.SetFact(EdgerunnersFacts.DavidCountdownStarted(), 0);
+          this.StartDavidCountdown();
+          FTLog("[Edgerunners2076] Self-healed poison-pilled David countdown (Started=1, Active=0, SecondsLeft=0 -> restarted 480s).");
+        }
+      } else if dSec > 0 && dPct <= 0 {
+        let calcPctD2: Int32 = Max(1, RoundF(EdgerunnersConfig.DavidCountdownStartPercent() * Cast<Float>(dSec) / dTotalF));
+        this.SetFact(EdgerunnersFacts.DavidStartingHpPct(), calcPctD2);
+      }
+    }
+
+    // 2. Kiwi 4-minute Badlands gas station countdown
+    if (kiwiGasActive == 1 || fourObjArmed)
+      && this.GetFact(EdgerunnersFacts.KiwiDead()) == 0
+      && this.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
+      && this.GetFact(EdgerunnersFacts.KiwiTrackerAccepted()) == 0
+      && this.GetFact(EdgerunnersFacts.KiwiTrackerDeclined()) == 0
+      && !plazaComplete
+      && questFailed == 0
+      && (!IsDefined(encSys) || !encSys.IsGasStationAmbushRunning()) {
+      if kiwiGasActive == 0 {
+        this.RecordKiwiGasStationActive();
+      }
+      let kActive: Int32 = this.GetFact(EdgerunnersFacts.KiwiCountdownActive());
+      let kStarted: Int32 = this.GetFact(EdgerunnersFacts.KiwiCountdownStarted());
+      let kSec: Int32 = this.GetFact(EdgerunnersFacts.KiwiSecondsLeft());
+      let kPct: Int32 = this.GetFact(EdgerunnersFacts.KiwiStartingHpPct());
+      let kTotalF: Float = Cast<Float>(EdgerunnersConfig.KiwiCountdownSeconds());
+      if kActive == 0 {
+        if kStarted == 0 {
+          this.StartKiwiCountdown();
+        } else if kSec > 0 {
+          if kPct <= 0 {
+            let calcPctK: Int32 = Max(1, RoundF(EdgerunnersConfig.KiwiCountdownStartPercent() * Cast<Float>(kSec) / kTotalF));
+            this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), calcPctK);
+          }
+          this.SetFact(EdgerunnersFacts.KiwiCountdownActive(), 1);
+          this.ScheduleNextKiwiCountdownTick();
+          FTLog(s"[Edgerunners2076] Self-healed Kiwi countdown active state (sec=\(kSec)).");
+        } else {
+          this.SetFact(EdgerunnersFacts.KiwiCountdownStarted(), 0);
+          this.StartKiwiCountdown();
+          FTLog("[Edgerunners2076] Self-healed poison-pilled Kiwi countdown (Started=1, Active=0, SecondsLeft=0 -> restarted 240s).");
+        }
+      } else if kSec > 0 && kPct <= 0 {
+        let calcPctK2: Int32 = Max(1, RoundF(EdgerunnersConfig.KiwiCountdownStartPercent() * Cast<Float>(kSec) / kTotalF));
+        this.SetFact(EdgerunnersFacts.KiwiStartingHpPct(), calcPctK2);
       }
     }
   }
@@ -914,7 +1050,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     }
   }
 
-  private const func IsTierAJohnnyQuestId(questId: String) -> Bool {
+  public const func IsTierAJohnnyQuestId(questId: String) -> Bool {
     return Equals(questId, "sq031_smack_my_bitch_up")
       || Equals(questId, "sq031_rogue")
       || Equals(questId, "sq031_cinema")
@@ -2038,6 +2174,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelDavidCountdownTimer();
     this.SetFact(EdgerunnersFacts.DavidCountdownActive(), 0);
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelFaradayEvacCountdownTimer();
     this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
     this.SetFact(EdgerunnersFacts.FaradaySmsSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.DavidDead(), 1);
@@ -2671,6 +2808,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
   public func RecordFaradaySmsSent() -> Void {
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelFaradayEvacCountdownTimer();
     this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
     this.SetFact(EdgerunnersFacts.FaradaySmsSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.FaradaySmsSent(), 1);
@@ -2691,6 +2829,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
   public func OnFaradaySmsCountdownTick() -> Void {
     this.m_faradaySmsCountdownDelayID = GetInvalidDelayID();
+    this.m_faradayEvacCountdownDelayID = GetInvalidDelayID();
     if this.GetFact(EdgerunnersFacts.FaradaySmsTimerActive()) == 0
       || this.GetFact(EdgerunnersFacts.FaradaySmsSent()) == 1 {
       this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
@@ -2723,6 +2862,93 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.FaradayTraceKilled(), 1);
   }
 
+  public func StartFaradayEvacCountdown() -> Void {
+    if this.GetFact(EdgerunnersFacts.FaradayKilled()) == 1
+      || this.GetFact(EdgerunnersFacts.FaradayEscaped()) == 1 {
+      return;
+    }
+    let totalSec: Int32 = EdgerunnersConfig.FaradayEvacCountdownSeconds();
+    this.SetFact(EdgerunnersFacts.FaradayEvacActive(), 1);
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), totalSec);
+    this.ScheduleNextFaradayEvacCountdownTick();
+    let encSysHud: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSysHud) {
+      encSysHud.SyncHudTrackerIfChanged();
+    }
+    this.DebugLog(s"Started Faraday Trauma Team AV extraction countdown (\(totalSec)s).");
+  }
+
+  public func OnFaradayEvacCountdownTick() -> Void {
+    this.m_faradayEvacCountdownDelayID = GetInvalidDelayID();
+    if this.GetFact(EdgerunnersFacts.FaradayEvacActive()) != 1
+      || this.GetFact(EdgerunnersFacts.FaradayKilled()) == 1
+      || this.GetFact(EdgerunnersFacts.FaradayEscaped()) == 1 {
+      return;
+    }
+    let rem: Int32 = this.GetFact(EdgerunnersFacts.FaradayEvacSecondsLeft()) - 1;
+    if rem <= 0 {
+      this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), 0);
+      this.SetFact(EdgerunnersFacts.FaradayEvacActive(), 2);
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+      if IsDefined(encSys) {
+        encSys.OnFaradayEvacCountdownExpired();
+        encSys.SyncHudTrackerIfChanged();
+      }
+      return;
+    }
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), rem);
+    let encSysHud: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSysHud) {
+      encSysHud.SyncHudTrackerIfChanged();
+    }
+    this.ScheduleNextFaradayEvacCountdownTick();
+  }
+
+  public func AddFaradayEvacSeconds(delta: Int32) -> Int32 {
+    if this.GetFact(EdgerunnersFacts.FaradayEvacActive()) != 1 {
+      return 0;
+    }
+    let cur: Int32 = this.GetFact(EdgerunnersFacts.FaradayEvacSecondsLeft());
+    let nextSec: Int32 = Clamp(cur + delta, 1, 75);
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), nextSec);
+    let encSysHud: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSysHud) {
+      encSysHud.SyncHudTrackerIfChanged();
+    }
+    return nextSec;
+  }
+
+  public func StopFaradayEvacCountdown() -> Void {
+    this.CancelFaradayEvacCountdownTimer();
+    this.SetFact(EdgerunnersFacts.FaradayEvacActive(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), 0);
+  }
+
+  public func RecordFaradayKilled() -> Void {
+    this.CancelFaradayEvacCountdownTimer();
+    this.SetFact(EdgerunnersFacts.FaradayEvacActive(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayKilled(), 1);
+    this.SetFact(EdgerunnersFacts.FaradayEscaped(), 0);
+    let encSysHud: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSysHud) {
+      encSysHud.SyncHudTrackerIfChanged();
+    }
+  }
+
+  public func RecordFaradayEscaped() -> Void {
+    this.CancelFaradayEvacCountdownTimer();
+    this.SetFact(EdgerunnersFacts.FaradayEvacActive(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), 0);
+    if this.GetFact(EdgerunnersFacts.FaradayKilled()) == 0 {
+      this.SetFact(EdgerunnersFacts.FaradayEscaped(), 1);
+    }
+    let encSysHud: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSysHud) {
+      encSysHud.SyncHudTrackerIfChanged();
+    }
+  }
+
   public func SetRogueDeployment(join: Bool) -> Void {
     this.SetFact(EdgerunnersFacts.RogueDeploy(), this.BoolToInt(join));
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
@@ -2733,6 +2959,20 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     return this.GetFact(EdgerunnersFacts.RogueDeploy()) == 1;
   }
 
+  // Cancels only encounter-local transient timers (extraction, triage & Faraday evac) without
+  // disturbing live David, Kiwi, or Faraday SMS story countdown clocks.
+  public func CancelTransientEncounterTimers() -> Void {
+    this.CancelExtractionTimer();
+    this.CancelTriageTimer();
+    this.CancelFaradayEvacCountdownTimer();
+    this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
+    this.SetFact(EdgerunnersFacts.ExtractionSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.TriageActive(), 0);
+    this.SetFact(EdgerunnersFacts.TriageSecondsLeft(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacActive(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), 0);
+  }
+
   // Stops active stage countdown clocks & clears active-timer facts without erasing
   // completed story outcome facts (ExtractionOutcome, SmasherAttempted, ally deaths, etc.).
   public func CancelActiveStageCountdowns() -> Void {
@@ -2741,6 +2981,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.CancelDavidCountdownTimer();
     this.CancelKiwiCountdownTimer();
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelFaradayEvacCountdownTimer();
     this.CancelReginaLucyWarnCountdownTimer();
     this.CancelRevengeAmbushCooldown();
     this.SetFact(EdgerunnersFacts.BadlandsExtractionActive(), 0);
@@ -2755,6 +2996,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.FaradaySmsSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.ReginaLucyWarnActive(), 0);
     this.SetFact(EdgerunnersFacts.ReginaLucyWarnSecLeft(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacActive(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), 0);
   }
 
   // Resets only Badlands extraction facts when replaying the Badlands gauntlet on the same save.
@@ -2779,6 +3022,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   // One-click clean playtest reset: cancels timers, zeroes all story/encounter/death/triage/
   // rooftop facts (keeping RogueDeploy=0), recomputes derived facts, and preserves FF config.
   public func ResetAllStoryFacts() -> Void {
+    this.RestoreCorpoPlazaCrowdDensity();
     this.CancelActiveStageCountdowns();
     this.RemoveOverrideQuestItemsIfPresent();
 
@@ -2874,6 +3118,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
 
     // Rooftop / Faraday SMS & Default Rogue Deploy
     this.CancelFaradaySmsCountdownTimer();
+    this.CancelFaradayEvacCountdownTimer();
     this.SetFact(EdgerunnersFacts.FaradaySmsSent(), 0);
     this.SetFact(EdgerunnersFacts.FaradaySmsTimerActive(), 0);
     this.SetFact(EdgerunnersFacts.FaradaySmsTimerStarted(), 0);
@@ -2881,6 +3126,10 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.FaradayReplyChoice(), 0);
     this.SetFact(EdgerunnersFacts.FaradayTraceKilled(), 0);
     this.SetFact(EdgerunnersFacts.FaradayTraceLockActive(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayKilled(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEscaped(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacActive(), 0);
+    this.SetFact(EdgerunnersFacts.FaradayEvacSecondsLeft(), 0);
     this.SetFact(EdgerunnersFacts.SpikedBdLockActive(), 0);
     this.SetFact(EdgerunnersFacts.DevilTrapArmed(), 0);
     this.SetFact(EdgerunnersFacts.TriggerDirectReaper(), 0);
@@ -2943,6 +3192,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.SnapOzobMq025Exploded(), 0);
     this.SetFact(EdgerunnersFacts.SnapOzobRomanceActive(), 0);
     this.SetFact(EdgerunnersFacts.SnapOzobHangoutStage(), 0);
+    this.SetFact(EdgerunnersFacts.SnapCrowdGfx(), 0);
+    this.SetFact(EdgerunnersFacts.SnapCrowdGmpl(), 0);
     this.SetFact(n"q101_johnny_tour_cancelled", 0);
     this.SetFact(EdgerunnersFacts.RogueDeploy(), 0);
     this.SetFact(EdgerunnersFacts.RogueDeployInit(), 1);
@@ -3013,6 +3264,39 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     }
     return this.GetFact(EdgerunnersFacts.DavidDead()) == 0
       && (this.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) >= 1 || this.GetFact(EdgerunnersFacts.CrewArrivedMotel()) >= 1);
+  }
+
+  public const func ShouldLucyWearNetrunnerSuit() -> Bool {
+    if this.ShouldLucyWearDavidJacket() {
+      return false;
+    }
+    return this.GetFact(EdgerunnersFacts.TriageActive()) >= 1
+      || this.GetFact(EdgerunnersFacts.SmasherAttempted()) >= 1
+      || this.GetFact(EdgerunnersFacts.BadlandsGauntletCleared()) >= 1
+      || this.GetFact(EdgerunnersFacts.PostTestKiwiApologySent()) >= 1
+      || this.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) >= 1
+      || this.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) >= 1;
+  }
+
+  public const func ShouldDavidWearFullCyberskeleton() -> Bool {
+    if this.GetFact(EdgerunnersFacts.DavidDead()) >= 1
+      || this.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) >= 1
+      || this.GetFact(EdgerunnersFacts.SmasherDefeated()) >= 1 {
+      return false;
+    }
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    return IsDefined(encSys) && encSys.IsCorpoPlazaActive();
+  }
+
+  public const func ShouldDavidWearExoCyberskeleton() -> Bool {
+    if this.GetFact(EdgerunnersFacts.DavidDead()) >= 1
+      || this.GetFact(EdgerunnersFacts.CorpoPlazaResolved()) >= 1
+      || this.GetFact(EdgerunnersFacts.CrewArrivedMotel()) >= 1
+      || this.ShouldDavidWearFullCyberskeleton() {
+      return false;
+    }
+    return this.GetFact(EdgerunnersFacts.BadlandsGauntletCleared()) >= 1
+      && this.GetFact(EdgerunnersFacts.SmasherDefeated()) == 0;
   }
 
   public const func CanCallPanamOnRooftop() -> Bool {
@@ -3136,6 +3420,29 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     }
   }
 
+  private func ScheduleNextFaradayEvacCountdownTick() -> Void {
+    this.CancelFaradayEvacCountdownTimer();
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if !IsDefined(ds) {
+      return;
+    }
+    this.m_faradayEvacCountdownDelayID = ds.DelayCallback(
+      EdgerunnersFaradayEvacCountdownCallback.Create(this),
+      EdgerunnersConfig.CountdownTickSeconds(),
+      false
+    );
+  }
+
+  public func CancelFaradayEvacCountdownTimer() -> Void {
+    if this.m_faradayEvacCountdownDelayID != GetInvalidDelayID() {
+      let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_faradayEvacCountdownDelayID);
+      }
+      this.m_faradayEvacCountdownDelayID = GetInvalidDelayID();
+    }
+  }
+
   private func ScheduleNextFaradaySmsCountdownTick() -> Void {
     this.CancelFaradaySmsCountdownTimer();
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
@@ -3156,6 +3463,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
         ds.CancelCallback(this.m_faradaySmsCountdownDelayID);
       }
       this.m_faradaySmsCountdownDelayID = GetInvalidDelayID();
+    this.m_faradayEvacCountdownDelayID = GetInvalidDelayID();
     }
   }
 
@@ -3202,6 +3510,139 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
         ds.CancelCallback(this.m_revengeAmbushCdDelayID);
       }
       this.m_revengeAmbushCdDelayID = GetInvalidDelayID();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Corpo Plaza Reversible CrowdDensity Throttling (UserSettings + Fact Snapshots)
+  // ---------------------------------------------------------------------------
+
+  public const func GetCrowdDensityIndex(groupPath: CName) -> Int32 {
+    let settings: ref<UserSettings> = GameInstance.GetSettingsSystem(this.GetGameInstance());
+    if !IsDefined(settings) {
+      return -1;
+    }
+    let crowdVar: ref<ConfigVarListName> = settings.GetVar(groupPath, n"CrowdDensity") as ConfigVarListName;
+    if !IsDefined(crowdVar) {
+      return -1;
+    }
+    return crowdVar.GetIndex();
+  }
+
+  public const func IsCorpoPlazaCrowdThrottled() -> Bool {
+    return this.GetFact(EdgerunnersFacts.SnapCrowdGfx()) > 0
+      || this.GetFact(EdgerunnersFacts.SnapCrowdGmpl()) > 0;
+  }
+
+  public func SetCrowdDensityForTest(gfxIdx: Int32, gmplIdx: Int32) -> Void {
+    let settings: ref<UserSettings> = GameInstance.GetSettingsSystem(this.GetGameInstance());
+    if !IsDefined(settings) {
+      return;
+    }
+    let changed: Bool = false;
+    if gfxIdx >= 0 {
+      let gfxVar: ref<ConfigVarListName> = settings.GetVar(n"/graphics/performance", n"CrowdDensity") as ConfigVarListName;
+      if IsDefined(gfxVar) {
+        let gfxVals: array<CName> = gfxVar.GetValues();
+        let clampedGfx: Int32 = Clamp(gfxIdx, 0, Max(0, ArraySize(gfxVals) - 1));
+        if gfxVar.GetIndex() != clampedGfx {
+          gfxVar.SetIndex(clampedGfx);
+          changed = true;
+        }
+      }
+    }
+    if gmplIdx >= 0 {
+      let gmplVar: ref<ConfigVarListName> = settings.GetVar(n"/gameplay/performance", n"CrowdDensity") as ConfigVarListName;
+      if IsDefined(gmplVar) {
+        let gmplVals: array<CName> = gmplVar.GetValues();
+        let clampedGmpl: Int32 = Clamp(gmplIdx, 0, Max(0, ArraySize(gmplVals) - 1));
+        if gmplVar.GetIndex() != clampedGmpl {
+          gmplVar.SetIndex(clampedGmpl);
+          changed = true;
+        }
+      }
+    }
+    if changed && settings.NeedsConfirmation() {
+      settings.ConfirmChanges();
+    }
+  }
+
+  public func ApplyCorpoPlazaCrowdThrottle() -> Void {
+    let settings: ref<UserSettings> = GameInstance.GetSettingsSystem(this.GetGameInstance());
+    if !IsDefined(settings) {
+      return;
+    }
+    let changed: Bool = false;
+
+    let gfxVar: ref<ConfigVarListName> = settings.GetVar(n"/graphics/performance", n"CrowdDensity") as ConfigVarListName;
+    if IsDefined(gfxVar) {
+      if this.GetFact(EdgerunnersFacts.SnapCrowdGfx()) == 0 {
+        this.SetFact(EdgerunnersFacts.SnapCrowdGfx(), gfxVar.GetIndex() + 1);
+      }
+      if gfxVar.GetIndex() != 0 {
+        gfxVar.SetIndex(0);
+        changed = true;
+      }
+    }
+
+    let gmplVar: ref<ConfigVarListName> = settings.GetVar(n"/gameplay/performance", n"CrowdDensity") as ConfigVarListName;
+    if IsDefined(gmplVar) {
+      if this.GetFact(EdgerunnersFacts.SnapCrowdGmpl()) == 0 {
+        this.SetFact(EdgerunnersFacts.SnapCrowdGmpl(), gmplVar.GetIndex() + 1);
+      }
+      if gmplVar.GetIndex() != 0 {
+        gmplVar.SetIndex(0);
+        changed = true;
+      }
+    }
+
+    if changed && settings.NeedsConfirmation() {
+      settings.ConfirmChanges();
+    }
+  }
+
+  public func RestoreCorpoPlazaCrowdDensity() -> Void {
+    let snapGfx: Int32 = this.GetFact(EdgerunnersFacts.SnapCrowdGfx());
+    let snapGmpl: Int32 = this.GetFact(EdgerunnersFacts.SnapCrowdGmpl());
+    if snapGfx <= 0 && snapGmpl <= 0 {
+      return;
+    }
+
+    let settings: ref<UserSettings> = GameInstance.GetSettingsSystem(this.GetGameInstance());
+    let changed: Bool = false;
+
+    if snapGfx > 0 {
+      if IsDefined(settings) {
+        let gfxVar: ref<ConfigVarListName> = settings.GetVar(n"/graphics/performance", n"CrowdDensity") as ConfigVarListName;
+        if IsDefined(gfxVar) {
+          let gfxVals: array<CName> = gfxVar.GetValues();
+          let origGfx: Int32 = Clamp(snapGfx - 1, 0, Max(0, ArraySize(gfxVals) - 1));
+          if gfxVar.GetIndex() != origGfx {
+            gfxVar.SetIndex(origGfx);
+            changed = true;
+          }
+        }
+      }
+      this.SetFact(EdgerunnersFacts.SnapCrowdGfx(), 0);
+    }
+
+    if snapGmpl > 0 {
+      if IsDefined(settings) {
+        let gmplVar: ref<ConfigVarListName> = settings.GetVar(n"/gameplay/performance", n"CrowdDensity") as ConfigVarListName;
+        if IsDefined(gmplVar) {
+          let gmplVals: array<CName> = gmplVar.GetValues();
+          let origGmpl: Int32 = Clamp(snapGmpl - 1, 0, Max(0, ArraySize(gmplVals) - 1));
+          if gmplVar.GetIndex() != origGmpl {
+            gmplVar.SetIndex(origGmpl);
+            changed = true;
+          }
+        }
+      }
+      this.SetFact(EdgerunnersFacts.SnapCrowdGmpl(), 0);
+    }
+
+    if changed && IsDefined(settings) && settings.NeedsConfirmation() {
+      settings.ConfirmChanges();
     }
   }
 

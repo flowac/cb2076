@@ -217,7 +217,40 @@ public abstract class EdgerunnersConfig {
   }
 
   public static func CorpoPlazaGetawaySuvYaw() -> Float {
-    return -135.0;
+    return -125.0;
+  }
+
+  public static func CorpoPlazaGetawayRouteWaypointCount() -> Int32 {
+    return 11;
+  }
+
+  public static func CorpoPlazaGetawayRouteWaypoint(idx: Int32) -> Vector4 {
+    let pos: Vector4;
+    pos.W = 1.0;
+    if idx <= 0 {
+      pos.X = -1420.0; pos.Y = 180.0; pos.Z = 11.0;
+    } else if idx == 1 {
+      pos.X = -1180.0; pos.Y = 40.0; pos.Z = 12.0;
+    } else if idx == 2 {
+      pos.X = -860.0; pos.Y = -75.0; pos.Z = 14.0;
+    } else if idx == 3 {
+      pos.X = -520.0; pos.Y = -165.0; pos.Z = 16.0;
+    } else if idx == 4 {
+      pos.X = -180.0; pos.Y = -250.0; pos.Z = 19.0;
+    } else if idx == 5 {
+      pos.X = 160.0; pos.Y = -340.0; pos.Z = 23.0;
+    } else if idx == 6 {
+      pos.X = 520.0; pos.Y = -455.0; pos.Z = 31.0;
+    } else if idx == 7 {
+      pos.X = 920.0; pos.Y = -580.0; pos.Z = 41.0;
+    } else if idx == 8 {
+      pos.X = 1320.0; pos.Y = -700.0; pos.Z = 48.0;
+    } else if idx == 9 {
+      return EdgerunnersConfig.BadlandsExitRoadPosition();
+    } else {
+      return EdgerunnersConfig.SunsetMotelRoadApronPosition();
+    }
+    return pos;
   }
 
   // Intermediate road waypoint ~150m SE along Corpo Plaza exit route toward Badlands.
@@ -266,6 +299,22 @@ public abstract class EdgerunnersConfig {
 
   public static func CorpoPlazaHijackSearchRadius() -> Float {
     return 35.0;
+  }
+
+  public static func CorpoPlazaTrafficSweepIntervalSeconds() -> Float {
+    return 2.25;
+  }
+
+  public static func CorpoPlazaTrafficSweepRadius() -> Float {
+    return 65.0;
+  }
+
+  public static func CorpoPlazaCrowdPanicRadius() -> Float {
+    return 28.0;
+  }
+
+  public static func CorpoPlazaTrafficMinPlayerClearance() -> Float {
+    return 4.0;
   }
 
   public static func CorpoPlazaGetawayDespawnDistance() -> Float {
@@ -353,6 +402,71 @@ public abstract class EdgerunnersConfig {
     pos.Y = 280.4;
     pos.Z = 9.8;
     pos.W = 1.0;
+    return pos;
+  }
+
+  // Open Arasaka-side Corpo Plaza anchors for wounded Faraday & Trauma Team AV extraction (~38-58m SE of center).
+  public static func CorpoPlazaFaradaySpawnPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1543.0;
+    pos.Y = 249.0;
+    pos.Z = 10.2;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func CorpoPlazaTraumaAvLandingPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1532.0;
+    pos.Y = 232.0;
+    pos.Z = 10.6;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func CorpoPlazaTraumaAvNodeRef() -> String {
+    return "$/03_night_city/c_city_center/corpo_plaza/#edgerunners_trauma_av";
+  }
+
+  public static func CorpoPlazaTraumaAvParkPosition() -> Vector4 {
+    let pos: Vector4;
+    pos.X = -1532.0;
+    pos.Y = 232.0;
+    pos.Z = -45.0;
+    pos.W = 1.0;
+    return pos;
+  }
+
+  public static func FaradayEvacCountdownSeconds() -> Int32 {
+    return 60;
+  }
+
+  public static func FaradayEvacBrakeStallSeconds() -> Int32 {
+    return 15;
+  }
+
+  public static func TraumaAvMaxHp() -> Float {
+    return 2500.0;
+  }
+
+  public static func TraumaAvDescentHeight() -> Float {
+    return 85.0;
+  }
+
+  public static func TraumaAvDescentDuration() -> Float {
+    return 8.0;
+  }
+
+  public static func TraumaAvLiftoffDuration() -> Float {
+    return 19.0;
+  }
+
+  public static func TraumaAvEscapeOffset() -> Vector4 {
+    let pos: Vector4;
+    pos.X = 95.0;
+    pos.Y = -75.0;
+    pos.Z = 115.0;
+    pos.W = 0.0;
     return pos;
   }
 

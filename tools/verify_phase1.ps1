@@ -125,7 +125,7 @@ Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -F
         if (-not [string]::IsNullOrEmpty($currentFunc)) {
             if ($currentFunc -match $IndoorTeleportFuncPattern) {
                 if (($codeOnly -match '\bTeleportToGroundSafe\s*\(' -and $codeOnly -notmatch '\bfunc\s+TeleportToGroundSafe\s*\(') -or
-                    ($codeOnly -match '\bTeleportToGroundSafeInternal\s*\([^)]*,\s*false\s*\)')) {
+                    ($codeOnly -match '\bTeleportToGroundSafeInternal\s*\(.*,\s*false\s*\)\s*;')) {
                     $IndoorGuardHits.Add("$($_.Name):$($i + 1) indoor/multi-tier func '$currentFunc' calls outdoor TeleportToGroundSafe/Internal(...,false) -> use TeleportToIndoorSafe or TeleportToGroundSafeInternal(..., true)") | Out-Null
                 }
             }
@@ -763,8 +763,9 @@ if ($WolvenKitCheck) {
                         $expectedBlocks = @{
                             "edgerunners2076_afterlife.streamingblock"    = @{ rldGridCell = 8425321; category = ""; depot = "edgerunners2076\world\edgerunners2076_afterlife.streamingsector" }
                             "edgerunners2076_sunset_motel.streamingblock" = @{ rldGridCell = 8425322; category = ""; depot = "edgerunners2076\world\edgerunners2076_sunset_motel.streamingsector" }
-                            "edgerunners2076_h10_desk.streamingblock"     = @{ rldGridCell = 8491882; category = "Exterior"; depot = "edgerunners2076\world\edgerunners2076_h10_desk.streamingsector" }
-                            "edgerunners2076_steve_stairs.streamingblock" = @{ rldGridCell = 8491884; category = ""; depot = "edgerunners2076\world\edgerunners2076_steve_stairs.streamingsector" }
+                            "edgerunners2076_h10_desk.streamingblock"       = @{ rldGridCell = 8491882; category = "Exterior"; depot = "edgerunners2076\world\edgerunners2076_h10_desk.streamingsector" }
+                            "edgerunners2076_steve_stairs.streamingblock"   = @{ rldGridCell = 8491884; category = ""; depot = "edgerunners2076\world\edgerunners2076_steve_stairs.streamingsector" }
+                            "edgerunners2076_corpo_trauma_av.streamingblock" = @{ rldGridCell = 8491885; category = "Exterior"; depot = "edgerunners2076\world\edgerunners2076_corpo_trauma_av.streamingsector" }
                         }
                         $seenBlocks = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
                         $blockBad = New-Object System.Collections.Generic.List[string]

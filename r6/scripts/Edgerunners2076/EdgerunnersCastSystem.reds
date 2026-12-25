@@ -218,6 +218,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
 
   // Transient cache of V's Ripperdoc/Mirror CharacterCustomization preset dump (never persistent).
   private let m_cachedFacePresetDump: String;
+  private let m_lucyJacketDelayID: DelayID;
+  private let m_rebeccaGutsDelayID: DelayID;
 
   public static func GetSystemName() -> CName {
     return n"Edgerunners2076.EdgerunnersCastSystem";
@@ -251,6 +253,22 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_kiwiSettleTargetPercent = 100.0;
     this.m_kiwiSettleStep = 0;
     this.m_cachedFacePresetDump = "";
+    this.m_lucyJacketDelayID = GetInvalidDelayID();
+    this.m_rebeccaGutsDelayID = GetInvalidDelayID();
+  }
+
+  private func CancelDeferredEquipmentTimers() -> Void {
+    let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
+    if IsDefined(ds) {
+      if this.m_lucyJacketDelayID != GetInvalidDelayID() {
+        ds.CancelDelay(this.m_lucyJacketDelayID);
+      }
+      if this.m_rebeccaGutsDelayID != GetInvalidDelayID() {
+        ds.CancelDelay(this.m_rebeccaGutsDelayID);
+      }
+    }
+    this.m_lucyJacketDelayID = GetInvalidDelayID();
+    this.m_rebeccaGutsDelayID = GetInvalidDelayID();
   }
 
   public func OnDetach() -> Void {
@@ -258,8 +276,10 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.CancelSmasherHealthSettle();
     this.CancelDavidHealthSettle();
     this.CancelKiwiHealthSettle();
+    this.CancelDeferredEquipmentTimers();
     this.m_cachedFacePresetDump = "";
-    this.DespawnAllCast();
+    // Patch 2.51 teardown safety: never call PreventionSpawnSystem.RequestDespawn/CancelSpawnRequest in OnDetach().
+    this.ClearAllTrackingWithoutDespawn();
   }
 
   public func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
@@ -267,8 +287,32 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.CancelSmasherHealthSettle();
     this.CancelDavidHealthSettle();
     this.CancelKiwiHealthSettle();
+    this.CancelDeferredEquipmentTimers();
     this.m_cachedFacePresetDump = "";
     this.ClearAllTrackingWithoutDespawn();
+  }
+
+  public func ClearCastRoleTrackingWithoutDespawn(role: EdgerunnersCastRole) -> Void {
+    this.ResetRoleHealthSettleState(role);
+    let i: Int32 = ArraySize(this.m_pendingSpawns) - 1;
+    while i >= 0 {
+      if Equals(this.m_pendingSpawns[i].role, role) {
+        ArrayErase(this.m_pendingSpawns, i);
+      }
+      i -= 1;
+    }
+    let ms: ref<MappinSystem> = GameInstance.GetMappinSystem(this.GetGameInstance());
+    let j: Int32 = ArraySize(this.m_spawnedCast) - 1;
+    while j >= 0 {
+      let member: ref<EdgerunnersSpawnedMember> = this.m_spawnedCast[j];
+      if IsDefined(member) && Equals(member.role, role) {
+        if IsDefined(ms) && member.hasMappin {
+          ms.UnregisterMappin(member.mappinID);
+        }
+        ArrayErase(this.m_spawnedCast, j);
+      }
+      j -= 1;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1116,8 +1160,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
         // Apply custom Edgerunners 2076 appearances packed in archive/pc/mod/Edgerunners2076.archive
         // (preserves every vanilla NPC appearance untouched).
         if Equals(pending.role, EdgerunnersCastRole.David) {
-          npc.PrefetchAppearanceChange(n"david_martinez");
-          npc.ScheduleAppearanceChange(n"david_martinez");
+          this.ApplyDavidAppearance(npc);
         } else if Equals(pending.role, EdgerunnersCastRole.Lucy) {
           this.ApplyLucyAppearanceAndJacket(npc);
         } else if Equals(pending.role, EdgerunnersCastRole.Kiwi) {
@@ -1244,8 +1287,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
 
     if Equals(role, EdgerunnersCastRole.David) {
-      npc.PrefetchAppearanceChange(n"david_martinez");
-      npc.ScheduleAppearanceChange(n"david_martinez");
+      this.ApplyDavidAppearance(npc);
     } else if Equals(role, EdgerunnersCastRole.Lucy) {
       this.ApplyLucyAppearanceAndJacket(npc);
     } else if Equals(role, EdgerunnersCastRole.Kiwi) {
@@ -1447,7 +1489,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     this.m_groundSnapY = y;
     this.m_groundSnapApproxZ = approxZ;
     this.m_groundSnapYaw = yaw;
-    this.m_groundSnapAttemptsLeft = 12;
+    this.m_groundSnapAttemptsLeft = 24;
     this.m_groundSnapIndoorOnly = indoorOnly;
     this.m_lastGroundSnapIndoorOnly = indoorOnly;
     this.m_lastGroundSnapSucceeded = false;
@@ -1839,6 +1881,32 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     return "";
   }
 
+  public func ApplyDavidAppearance(npc: ref<NPCPuppet>) -> Void {
+    if !IsDefined(npc) {
+      return;
+    }
+    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(stateSys) && stateSys.ShouldDavidWearFullCyberskeleton() {
+      npc.PrefetchAppearanceChange(n"david_cyberskeleton_full");
+      npc.ScheduleAppearanceChange(n"david_cyberskeleton_full");
+    } else if IsDefined(stateSys) && stateSys.ShouldDavidWearExoCyberskeleton() {
+      npc.PrefetchAppearanceChange(n"david_cyberskeleton_exo");
+      npc.ScheduleAppearanceChange(n"david_cyberskeleton_exo");
+    } else {
+      npc.PrefetchAppearanceChange(n"david_martinez");
+      npc.ScheduleAppearanceChange(n"david_martinez");
+    }
+  }
+
+  public func SetDavidAppearanceOverride(appName: CName) -> Void {
+    let david: ref<NPCPuppet> = this.GetLivePuppetForRole(EdgerunnersCastRole.David);
+    if !IsDefined(david) || david.IsDead() {
+      return;
+    }
+    david.PrefetchAppearanceChange(appName);
+    david.ScheduleAppearanceChange(appName);
+  }
+
   public func ApplyLucyAppearanceAndJacket(npc: ref<NPCPuppet>) -> Void {
     if !IsDefined(npc) {
       return;
@@ -1848,6 +1916,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       npc.PrefetchAppearanceChange(n"lucy_david_jacket");
       npc.ScheduleAppearanceChange(n"lucy_david_jacket");
       this.ScheduleGrantLucyDavidJacketItem(npc);
+    } else if IsDefined(stateSys) && stateSys.ShouldLucyWearNetrunnerSuit() {
+      npc.PrefetchAppearanceChange(n"lucy_netrunner");
+      npc.ScheduleAppearanceChange(n"lucy_netrunner");
     } else {
       npc.PrefetchAppearanceChange(n"lucy_edgerunner");
       npc.ScheduleAppearanceChange(n"lucy_edgerunner");
@@ -1860,7 +1931,10 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if IsDefined(ds) {
-      ds.DelayCallback(EdgerunnersLucyDavidJacketGrantCallback.Create(this, npc), 0.35, false);
+      if this.m_lucyJacketDelayID != GetInvalidDelayID() {
+        ds.CancelDelay(this.m_lucyJacketDelayID);
+      }
+      this.m_lucyJacketDelayID = ds.DelayCallback(EdgerunnersLucyDavidJacketGrantCallback.Create(this, npc), 0.35, false);
     }
   }
 
@@ -1886,7 +1960,10 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if IsDefined(ds) {
-      ds.DelayCallback(EdgerunnersRebeccaGutsEquipCallback.Create(this, npc), 0.35, false);
+      if this.m_rebeccaGutsDelayID != GetInvalidDelayID() {
+        ds.CancelDelay(this.m_rebeccaGutsDelayID);
+      }
+      this.m_rebeccaGutsDelayID = ds.DelayCallback(EdgerunnersRebeccaGutsEquipCallback.Create(this, npc), 0.35, false);
     }
   }
 
@@ -2318,6 +2395,9 @@ protected func SpawnRequestFinished(requestResult: SpawnRequestResult) -> Void {
   if IsDefined(encSys) && encSys.TryHandleReunionSuvSpawnFinished(requestResult) {
     return;
   }
+  if IsDefined(encSys) && encSys.TryHandleFaradayEvacSpawnFinished(requestResult) {
+    return;
+  }
   if IsDefined(encSys) && encSys.TryHandleMikoshiVanSpawnFinished(requestResult) {
     return;
   }
@@ -2337,7 +2417,8 @@ protected func DespawnCallback(entityID: EntityID) -> Void {
   let suvHandled: Bool = IsDefined(encSys) && encSys.TryHandleGetawaySuvDespawn(entityID);
   let reunionSuvHandled: Bool = IsDefined(encSys) && encSys.TryHandleReunionSuvDespawn(entityID);
   let mikoshiVanHandled: Bool = IsDefined(encSys) && encSys.TryHandleMikoshiVanDespawn(entityID);
-  if castHandled || revengeHandled || suvHandled || reunionSuvHandled || mikoshiVanHandled {
+  let faradayHandled: Bool = IsDefined(encSys) && encSys.TryHandleFaradayEvacDespawn(entityID);
+  if castHandled || revengeHandled || suvHandled || reunionSuvHandled || mikoshiVanHandled || faradayHandled {
     return;
   }
   if IsDefined(encSys) && encSys.TryHandleWaveDespawnCallback(entityID) {
@@ -2636,6 +2717,14 @@ protected cb func OnNameChanged(value: Variant) -> Bool {
 @addMethod(ReactionManagerComponent)
 public func EdgerunnersForceAggressivePreset() -> Void {
   let rec: ref<ReactionPreset_Record> = TweakDBInterface.GetReactionPresetRecord(t"ReactionPresets.Ganger_Aggressive");
+  if IsDefined(rec) {
+    this.SetReactionPreset(rec);
+  }
+}
+
+@addMethod(ReactionManagerComponent)
+public func EdgerunnersForceNoReactionPreset() -> Void {
+  let rec: ref<ReactionPreset_Record> = TweakDBInterface.GetReactionPresetRecord(t"ReactionPresets.NoReaction");
   if IsDefined(rec) {
     this.SetReactionPreset(rec);
   }

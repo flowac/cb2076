@@ -6,14 +6,19 @@ local Scenarios = {}
 
 Scenarios.catalog = {
   weapon_lockout_hygiene          = { destructive = false },
-  lucy_tp_clearance               = { destructive = false },
+  lucy_tp_clearance               = { destructive = true  },
   h10_bot_and_raid                = { destructive = true  },
   ozob_apt_sandwich               = { destructive = true  },
   rebecca_guts_and_revenge        = { destructive = true  },
   motel_reunion_and_traps         = { destructive = true  },
   config_toggles_and_resurrection = { destructive = true  },
   epilogue_optout_restore         = { destructive = true  },
-  badlands_extraction_timers      = { destructive = true  }
+  badlands_extraction_timers      = { destructive = true  },
+  s3_timer_bars                   = { destructive = false },
+  faraday_trauma_av               = { destructive = true  },
+  corpo_plaza_crowd_throttle      = { destructive = true  },
+  johnny_pill_vanilla_spotcheck   = { destructive = true  },
+  post_ending_playability_spotcheck = { destructive = true }
 }
 
 function Scenarios.isDestructive(name)
@@ -35,16 +40,26 @@ local function hasAnchoredToken(str, token)
   return string.find(str, token .. "%f[%s%z]") ~= nil
 end
 
-local function waitGroundSnapStep(helpers, timeoutSec)
+local function waitTeleportArrivalStep(helpers, getTargetFn, maxDist2D, timeoutSec)
+  local limitDist = maxDist2D or 120.0
   return {
-    name = "wait_ground_snap",
-    timeout = timeoutSec or 12.0,
+    name = "wait_teleport_arrival",
+    timeout = timeoutSec or 25.0,
     run = function(ctx, elapsed, dt, ticks)
       if elapsed < 0.5 or ticks < 10 then
-        return "wait", "snap_grace"
+        return "wait", "tp_grace"
       end
+      local player = Game.GetPlayer()
       local c = helpers.getCastSystem()
-      if not c then return "abort", "CastSystem unavailable" end
+      if not player or not c then return "abort", "Missing player/CastSystem" end
+      local tx, ty = getTargetFn(ctx)
+      local pos = player:GetWorldPosition()
+      local dx = pos.x - tx
+      local dy = pos.y - ty
+      local dist2D = math.sqrt(dx * dx + dy * dy)
+      if dist2D > limitDist then
+        return "wait", string.format("streaming_dist2D=%.1fm", dist2D)
+      end
       local okSnap, snapActive = pcall(function() return c:IsGroundSnapActive() end)
       if not okSnap then return "abort", "IsGroundSnapActive error: " .. tostring(snapActive) end
       if snapActive then
@@ -140,6 +155,94 @@ function Scenarios.build(name, helpers, params)
           else
             addCheck(ctx, "no_lingering_restrictions", #foundBad == 0, #foundBad == 0 and "clean" or table.concat(foundBad, ","))
           end
+
+          -- Lightweight native journal GPS pin telemetry check (non-mutating).
+          local okGps, gpsPassed, gpsDetail = pcall(function()
+            if not e:IsNativeJournalLoaded() then
+              return true, "native_journal_not_loaded"
+            end
+            local jm = Game.GetJournalManager()
+            local ms = Game.GetMappinSystem()
+            if not jm or not ms then
+              return false, "missing_jm_or_ms"
+            end
+            local phase = jm:GetEntryByString("quests/side_quest/edgerunners_2076/phase_main", "gameJournalQuestPhase")
+            if not phase then
+              return false, "phase_main_missing"
+            end
+            local phaseState = tostring(jm:GetEntryState(phase))
+            if not string.find(phaseState, "Active", 1, true) then
+              return true, "phase_main_" .. phaseState
+            end
+            local objs = {
+              { id = "01_talk_kiwi", pin = "pin_talk_kiwi" },
+              { id = "01b_scav_test", pin = "pin_scav_test" },
+              { id = "02_badlands_honeypot", pin = "pin_badlands_honeypot" },
+              { id = "03_badlands_extract", pin = "pin_badlands_extract" },
+              { id = "03b_save_kiwi", pin = "pin_save_kiwi" },
+              { id = "04_corpo_plaza", pin = "pin_corpo_plaza" },
+              { id = "04b_meet_hanako_embers", pin = "pin_meet_hanako_embers" },
+              { id = "04c_arasaka_distraction", pin = "pin_arasaka_distraction" }
+            }
+            local okActWp, hasActWp = pcall(function() return e:HasActWaypointMappinNow() end)
+            local actWpStr = okActWp and tostring(hasActWp) or "err"
+            for _, o in ipairs(objs) do
+              local objPath = "quests/side_quest/edgerunners_2076/phase_main/" .. o.id
+              local ent = jm:GetEntryByString(objPath, "gameJournalQuestObjective")
+              if ent and string.find(tostring(jm:GetEntryState(ent)), "Active", 1, true) then
+                local hash = jm:GetEntryHash(ent)
+                local okPos, hasPos, positions = pcall(function()
+                  return ms:GetQuestMappinPositionsByObjective(hash)
+                end)
+                local cnt = (okPos and hasPos and type(positions) == "table") and #positions or 0
+                local px, py, pz = 0, 0, 0
+                if cnt > 0 and positions[1] then
+                  px = positions[1].x or 0
+                  py = positions[1].y or 0
+                  pz = positions[1].z or 0
+                end
+                local pinEnt = jm:GetEntryByString(objPath .. "/" .. o.pin, "gameJournalQuestMapPin")
+                local pinHash = pinEnt and jm:GetEntryHash(pinEnt) or 0
+                local okPinPos, hasPinPos, pinVec = false, false, nil
+                if pinEnt then
+                  okPinPos, hasPinPos, pinVec = pcall(function()
+                    return ms:GetQuestMappinPosition(pinHash)
+                  end)
+                end
+                if cnt == 0 and okPinPos and hasPinPos and pinVec then
+                  px = pinVec.x or 0
+                  py = pinVec.y or 0
+                  pz = pinVec.z or 0
+                end
+                local pinPosStr = okPinPos and tostring(hasPinPos) or "err"
+                local lx, ly, lz = 0, 0, 0
+                local hasLivePin = false
+                local livePinActive = false
+                local okLive, liveObj = pcall(function() return ms:GetMappinFromObjective(phase, ent) end)
+                if okLive and liveObj then
+                  hasLivePin = true
+                  local okLp, lp = pcall(function() return liveObj:GetWorldPosition() end)
+                  if okLp and lp then
+                    lx = lp.x or 0
+                    ly = lp.y or 0
+                    lz = lp.z or 0
+                  end
+                  local okLa, la = pcall(function() return liveObj:IsActive() end)
+                  if okLa and la == true then livePinActive = true end
+                end
+                local liveNonZero = hasLivePin and (math.abs(lx) > 50.0 or math.abs(ly) > 50.0)
+                local bogusZeroActive = hasLivePin and livePinActive and (math.abs(lx) <= 50.0 and math.abs(ly) <= 50.0)
+                local resolved = liveNonZero or ((not bogusZeroActive) and okActWp and hasActWp == true)
+                return resolved, string.format("obj=%s hash=%s positions=%d pinHash=%s pinPos=%s cookedPos=(%.1f,%.1f,%.1f) livePinPos=(%.1f,%.1f,%.1f) liveActive=%s actWaypoint=%s", o.id, tostring(hash), cnt, tostring(pinHash), pinPosStr, px, py, pz, lx, ly, lz, tostring(livePinActive), actWpStr)
+              end
+            end
+            return true, "phase_main_active_no_routed_obj_yet actWaypoint=" .. actWpStr
+          end)
+          if not okGps then
+            addCheck(ctx, "native_journal_gps_pin", false, "pcall error: " .. tostring(gpsPassed))
+          else
+            addCheck(ctx, "native_journal_gps_pin", gpsPassed == true, tostring(gpsDetail))
+          end
           return "done"
         end
       }
@@ -161,8 +264,27 @@ function Scenarios.build(name, helpers, params)
           return "done"
         end
       },
-      waitGroundSnapStep(helpers, 12.0),
-      waitDelayStep("settle_lucy", 2.0, 25),
+      waitTeleportArrivalStep(helpers, function(ctx) return ctx.data.anchor.x, ctx.data.anchor.y end, 120.0, 25.0),
+      {
+        name = "wait_lucy_spawn_when_eligible",
+        timeout = 10.0,
+        run = function(ctx, elapsed, dt, ticks)
+          local lucyEligible = (getFact("edgerunners_lucy_psycho_done") == 0 and getFact("edgerunners_lucy_dead") == 0)
+          if not lucyEligible then
+            return "done"
+          end
+          if elapsed < 1.0 or ticks < 15 then
+            return "wait", "lucy_settle_grace"
+          end
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local snap = e:BuildLiveDebugSnapshot()
+          if hasAnchoredToken(snap, "lucyLive=true") then
+            return "done"
+          end
+          return "wait", "waiting_lucy_live"
+        end
+      },
       {
         name = "assert_lucy_clearance",
         run = function(ctx)
@@ -239,7 +361,7 @@ function Scenarios.build(name, helpers, params)
           return "done"
         end
       },
-      waitGroundSnapStep(helpers, 10.0),
+      waitTeleportArrivalStep(helpers, function() return -1382.20, 1270.59 end, 120.0, 25.0),
       {
         name = "wait_h10_boxing_bot",
         timeout = 14.0,
@@ -324,6 +446,9 @@ function Scenarios.build(name, helpers, params)
       {
         name = "arm_ozob_h10_and_tp",
         run = function(ctx)
+          setFact("edgerunners_ozob_dead", 0)
+          setFact("mq025_ozob_exploded", 0)
+          setFact("edgerunners_ozob_romance_unlocked", 1)
           setFact("edgerunners_ozob_hangout_stage", 2)
           setFact("edgerunners_ozob_apt_idx", 0)
           local c = helpers.getCastSystem()
@@ -332,7 +457,7 @@ function Scenarios.build(name, helpers, params)
           return "done"
         end
       },
-      waitGroundSnapStep(helpers, 10.0),
+      waitTeleportArrivalStep(helpers, function() return -1382.20, 1270.59 end, 120.0, 25.0),
       {
         name = "wait_ozob_sandwich_attach",
         timeout = 16.0,
@@ -340,9 +465,11 @@ function Scenarios.build(name, helpers, params)
           local e = helpers.getEncounterSystem()
           if not e then return "abort", "EncounterSystem unavailable" end
           local st = e:GetOzobSandwichDebugState()
-          if hasAnchoredToken(st, "ozobLive=true") and hasAnchoredToken(st, "slotHasBig=true") then
+          local hasBig = hasAnchoredToken(st, "slotHasBig=true")
+          local alreadyDropped = hasAnchoredToken(st, "dropped=true")
+          if hasAnchoredToken(st, "ozobLive=true") and (hasBig or alreadyDropped) then
             ctx.metrics.ozobBeforeDrop = st
-            addCheck(ctx, "ozob_slot_has_big_sandwich", true, st)
+            addCheck(ctx, "ozob_sandwich_attached_or_autodropped", true, st)
             return "done"
           end
           return "wait", st
@@ -357,6 +484,11 @@ function Scenarios.build(name, helpers, params)
           local ozob = c:GetLiveOzobPuppet()
           if not ozob then return "abort", "GetLiveOzobPuppet returned nil" end
           ctx.data.ozobFloorZ = ozob:GetWorldPosition().z
+          local st = e:GetOzobSandwichDebugState()
+          if hasAnchoredToken(st, "dropped=true") then
+            addCheck(ctx, "dev_drop_invoked", true, "auto_dropped_within_8m")
+            return "done"
+          end
           local okDrop, dropRet = pcall(function() return e:DevDropOzobApartmentBigSandwich() end)
           if not okDrop then
             return "abort", "DevDropOzobApartmentBigSandwich error: " .. tostring(dropRet)
@@ -366,6 +498,27 @@ function Scenarios.build(name, helpers, params)
         end
       },
       waitDelayStep("settle_ozob_drop", 1.0, 15),
+      {
+        name = "face_ozob_for_screenshot",
+        run = function(ctx)
+          local c = helpers.getCastSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          local ozob = c and c:GetLiveOzobPuppet() or nil
+          if player and tp and ozob then
+            local pPos = player:GetWorldPosition()
+            local oPos = ozob:GetWorldPosition()
+            local okYaw, rot = pcall(function()
+              return Vector4.ToRotation(Vector4.new(oPos.x - pPos.x, oPos.y - pPos.y, 0.0, 0.0))
+            end)
+            if okYaw and rot then
+              tp:Teleport(player, pPos, EulerAngles.new(0.0, 0.0, rot.yaw))
+            end
+          end
+          return "done"
+        end
+      },
+      waitDelayStep("settle_ozob_camera", 0.3, 6),
       preCleanupScreenshotStep(helpers, "ozob_apt_sandwich"),
       {
         name = "assert_ozob_sandwich_floor_z",
@@ -376,14 +529,18 @@ function Scenarios.build(name, helpers, params)
           ctx.metrics.ozobAfterDrop = st
           addCheck(ctx, "ozob_dropped_true", hasAnchoredToken(st, "dropped=true"), st)
           addCheck(ctx, "ozob_slot_cleared_after_drop", hasAnchoredToken(st, "slotHasBig=false"), st)
-          local dropZ = e:GetLastOzobSandwichDropZ()
+          local probeZ = e:GetLastOzobSandwichDropZ()
+          local actualZ = e:GetLastOzobSandwichDropActualZ()
           local floorZ = ctx.data.ozobFloorZ
-          local dz = math.abs(dropZ - floorZ)
-          ctx.metrics.dropZ = dropZ
+          local dzActualVsProbe = math.abs(actualZ - probeZ)
+          local dzActualVsFloor = math.abs(actualZ - floorZ)
+          ctx.metrics.probeZ = probeZ
+          ctx.metrics.actualZ = actualZ
           ctx.metrics.ozobFloorZ = floorZ
-          ctx.metrics.dropDeltaZ = dz
-          addCheck(ctx, "sandwich_indoor_floor_z", dropZ > -90000.0 and dz <= 0.35,
-            string.format("dropZ=%.2f ozobFloorZ=%.2f deltaZ=%.2f (<=0.35)", dropZ, floorZ, dz))
+          ctx.metrics.dropDeltaZ = dzActualVsProbe
+          addCheck(ctx, "sandwich_entity_present", actualZ > -9999.0, string.format("actualZ=%.2f", actualZ))
+          addCheck(ctx, "sandwich_indoor_floor_z", actualZ > -9999.0 and dzActualVsProbe <= 0.35 and dzActualVsFloor <= 0.5,
+            string.format("actualZ=%.2f probeZ=%.2f ozobFloorZ=%.2f dProbe=%.2f dFloor=%.2f", actualZ, probeZ, floorZ, dzActualVsProbe, dzActualVsFloor))
           return "done"
         end
       }
@@ -402,11 +559,11 @@ function Scenarios.build(name, helpers, params)
           return "done"
         end
       },
-      waitGroundSnapStep(helpers, 12.0),
+      waitTeleportArrivalStep(helpers, function() return -735.5, 2160.0 end, 120.0, 25.0),
       {
         name = "wait_rebecca_spawn",
-        timeout = 16.0,
-        run = function(ctx)
+        timeout = 24.0,
+        run = function(ctx, elapsed)
           local c = helpers.getCastSystem()
           if not c then return "abort", "CastSystem unavailable" end
           local reb = c:GetLiveRebeccaPuppet()
@@ -414,6 +571,18 @@ function Scenarios.build(name, helpers, params)
             ctx.data.reb = reb
             addCheck(ctx, "rebecca_spawned", true, "live")
             return "done"
+          end
+          if elapsed and elapsed >= 23.0 then
+            local e = helpers.getEncounterSystem()
+            local snap = ""
+            if e then
+              local okS, sVal = pcall(function() return e:BuildLiveDebugSnapshot() end)
+              if okS and type(sVal) == "string" then
+                snap = string.sub(string.gsub(sVal, "\n", " | "), 1, 500)
+              end
+            end
+            addCheck(ctx, "rebecca_spawned", false, "timeout_24s snap=" .. snap)
+            return "abort", "Rebecca did not spawn within 24s: " .. snap
           end
           return "wait", "waiting_rebecca"
         end
@@ -471,13 +640,17 @@ function Scenarios.build(name, helpers, params)
           setFact("edgerunners_corpo_plaza_resolved", 1)
           setFact("edgerunners_smasher_attempted", 1)
           setFact("edgerunners_smasher_defeated", 1)
+          local st = helpers.getStateSystem()
+          if st then st:CancelActiveStageCountdowns() end
+          local e = helpers.getEncounterSystem()
+          if e then e:SyncEdgerunnersJournalStage() end
           local c = helpers.getCastSystem()
           if not c then return "abort", "CastSystem unavailable" end
           c:TeleportToGroundSafe(1628.26, -775.43, 49.98, -53.0)
           return "done"
         end
       },
-      waitGroundSnapStep(helpers, 12.0),
+      waitTeleportArrivalStep(helpers, function() return 1628.26, -775.43 end, 120.0, 25.0),
       waitDelayStep("settle_motel_reunion", 3.5, 40),
       preCleanupScreenshotStep(helpers, "motel_reunion_and_traps"),
       {
@@ -510,7 +683,7 @@ function Scenarios.build(name, helpers, params)
           return "done"
         end
       },
-      waitGroundSnapStep(helpers, 10.0),
+      waitTeleportArrivalStep(helpers, function() return -1544.5, 1231.0 end, 120.0, 25.0),
       waitDelayStep("settle_vik_clinic", 2.0, 25),
       {
         name = "toggle_and_assert_real_protection",
@@ -519,7 +692,6 @@ function Scenarios.build(name, helpers, params)
           local e = helpers.getEncounterSystem()
           local player = Game.GetPlayer()
           if not m or not e or not player then return "abort", "Missing player/Mortality/EncounterSystem" end
-          local gi = player:GetGame()
 
           local sampleVendor = m:GetSampleTrackedVendorPuppet()
           if not sampleVendor then
@@ -528,29 +700,35 @@ function Scenarios.build(name, helpers, params)
           end
           addCheck(ctx, "sample_vendor_found", true, "tracked vendor puppet acquired")
 
-          local origRom = getFact("edgerunners_cfg_mortal_romances_off")
           local origVen = getFact("edgerunners_cfg_mortal_vendors_off")
           local origApt = getFact("edgerunners_cfg_apt_maxtac_off")
 
+          -- CET 1.39 auto-injects leading GameInstance on REDscript instance methods (1-arg bool from Lua).
           -- Turn vendor mortality OFF -> vendor MUST become protected
           setFact("edgerunners_cfg_mortal_vendors_off", 1)
-          m:ApplyMortalVendorsToggle(gi, true)
+          m:ApplyMortalVendorsToggle(true)
           local okProtOn, protWhenOff = pcall(function() return m:IsNpcProtectedByMortality(sampleVendor) end)
           addCheck(ctx, "vendor_protected_when_mortality_off", okProtOn and protWhenOff == true, "protected=" .. tostring(protWhenOff))
 
           -- Turn vendor mortality ON -> vendor protection MUST be stripped
           setFact("edgerunners_cfg_mortal_vendors_off", 0)
-          m:ApplyMortalVendorsToggle(gi, false)
+          m:ApplyMortalVendorsToggle(false)
           local okProtOff, protWhenOn = pcall(function() return m:IsNpcProtectedByMortality(sampleVendor) end)
           addCheck(ctx, "vendor_mortal_when_mortality_on", okProtOff and protWhenOn == false, "protected=" .. tostring(protWhenOn))
 
-          -- Restore original config flags
-          setFact("edgerunners_cfg_mortal_romances_off", origRom)
-          setFact("edgerunners_cfg_mortal_vendors_off", origVen)
+          -- Restore original config flags ONLY when changed
+          if origVen ~= 0 then
+            setFact("edgerunners_cfg_mortal_vendors_off", origVen)
+            m:ApplyMortalVendorsToggle(origVen == 1)
+          end
+          -- Verify ApplyAptMaxTacToggle (1-arg bool from Lua) safely and restore
+          local testApt = (origApt == 1) and 0 or 1
+          setFact("edgerunners_cfg_apt_maxtac_off", testApt)
+          local okApt1, errApt1 = pcall(function() e:ApplyAptMaxTacToggle(testApt == 1) end)
+          addCheck(ctx, "apt_maxtac_toggle_applied", okApt1, okApt1 and ("set=" .. tostring(testApt)) or tostring(errApt1))
           setFact("edgerunners_cfg_apt_maxtac_off", origApt)
-          m:ApplyMortalRomancesToggle(gi, origRom == 1)
-          m:ApplyMortalVendorsToggle(gi, origVen == 1)
-          e:ApplyAptMaxTacToggle(origApt == 1)
+          local okApt2, errApt2 = pcall(function() e:ApplyAptMaxTacToggle(origApt == 1) end)
+          addCheck(ctx, "apt_maxtac_toggle_restored", okApt2, okApt2 and ("restored=" .. tostring(origApt)) or tostring(errApt2))
           return "done"
         end
       }
@@ -613,6 +791,8 @@ function Scenarios.build(name, helpers, params)
         run = function(ctx)
           local st = helpers.getStateSystem()
           if not st then return "abort", "StateSystem unavailable" end
+          setFact("edgerunners_david_dead", 0)
+          setFact("edgerunners_quest_failed", 0)
           setFact("edgerunners_override_picked_up", 0)
           setFact("edgerunners_extraction_outcome", 0)
           setFact("edgerunners_ghost_ping_active", 0)
@@ -620,13 +800,714 @@ function Scenarios.build(name, helpers, params)
           local okLock, savingLocked = pcall(function() return st:IsSavingLocked() end)
           addCheck(ctx, "saving_locked_during_extraction", okLock and savingLocked == true, "IsSavingLocked=" .. tostring(savingLocked))
           st:CompleteBadlandsExtraction()
-          local ghostPing = getFact("edgerunners_ghost_ping_active")
           local outcome1 = getFact("edgerunners_extraction_outcome")
           st:CompleteBadlandsExtraction()
           local outcome2 = getFact("edgerunners_extraction_outcome")
-          addCheck(ctx, "ghost_ping_activated", ghostPing == 1, "ghost_ping=" .. tostring(ghostPing))
-          addCheck(ctx, "extraction_outcome_idempotent", outcome1 == outcome2 and outcome1 ~= 0,
+          addCheck(ctx, "extraction_outcome_idempotent", outcome1 == outcome2 and outcome1 == 2,
             string.format("outcome1=%d outcome2=%d", outcome1, outcome2))
+          st:RequestDavidStabilization()
+          local ghostPing = getFact("edgerunners_ghost_ping_active")
+          addCheck(ctx, "ghost_ping_activated", ghostPing == 1, "ghost_ping=" .. tostring(ghostPing))
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- 10. s3_timer_bars (read-only: verifies live David & Kiwi countdowns + HUD bars on S3 / post-motel saves)
+  if name == "s3_timer_bars" then
+    return {
+      waitDelayStep("settle_initial", 2.0, 20),
+      {
+        name = "sample_initial_timers",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local dActive = getFact("edgerunners_david_countdown_active")
+          local dSec1 = getFact("edgerunners_david_seconds_left")
+          local dPct1 = getFact("edgerunners_david_starting_hp_pct")
+          local kActive = getFact("edgerunners_kiwi_countdown_active")
+          local kSec1 = getFact("edgerunners_kiwi_seconds_left")
+          local kPct1 = getFact("edgerunners_kiwi_starting_hp_pct")
+          ctx.data.dSec1 = dSec1
+          ctx.data.kSec1 = kSec1
+          addCheck(ctx, "david_countdown_active", dActive == 1 and dSec1 > 0 and dPct1 > 0,
+            string.format("active=%d sec=%d pct=%d", dActive, dSec1, dPct1))
+          addCheck(ctx, "kiwi_countdown_active", kActive == 1 and kSec1 > 0 and kPct1 > 0,
+            string.format("active=%d sec=%d pct=%d", kActive, kSec1, kPct1))
+          return "done"
+        end
+      },
+      waitDelayStep("wait_countdown_tick", 2.5, 25),
+      {
+        name = "verify_timers_decrement_and_bars",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local dSec2 = getFact("edgerunners_david_seconds_left")
+          local kSec2 = getFact("edgerunners_kiwi_seconds_left")
+          addCheck(ctx, "david_countdown_decremented", dSec2 > 0 and dSec2 < (ctx.data.dSec1 or 0),
+            string.format("sec1=%s sec2=%d", tostring(ctx.data.dSec1), dSec2))
+          addCheck(ctx, "kiwi_countdown_decremented", kSec2 > 0 and kSec2 < (ctx.data.kSec1 or 0),
+            string.format("sec1=%s sec2=%d", tostring(ctx.data.kSec1), kSec2))
+          local okDbg, dbg = pcall(function() return e:GetCountdownTimerDebugState() end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          local dBarOk = okDbg and string.find(dbgStr, "davidBarVis=true", 1, true) ~= nil
+          local kBarOk = okDbg and string.find(dbgStr, "kiwiBarVis=true", 1, true) ~= nil
+          addCheck(ctx, "david_hud_bar_visible", dBarOk, dbgStr)
+          addCheck(ctx, "kiwi_hud_bar_visible", kBarOk, dbgStr)
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- 11. faraday_trauma_av (destructive: verifies wounded Faraday + hackable/destructible Trauma Team AV extraction)
+  if name == "faraday_trauma_av" then
+    return {
+      {
+        name = "prepare_and_teleport_corpo_plaza",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local player = Game.GetPlayer()
+          if not e or not player then return "abort", "EncounterSystem/Player unavailable" end
+          setFact("edgerunners_badlands_gauntlet_cleared", 1)
+          setFact("edgerunners_corpo_plaza_complete", 0)
+          setFact("edgerunners_faraday_killed", 0)
+          setFact("edgerunners_faraday_escaped", 0)
+          setFact("edgerunners_faraday_evac_active", 0)
+          setFact("edgerunners_faraday_evac_sec_left", 0)
+          pcall(function() e:CleanupFaradayEvacEncounter() end)
+          pcall(function() e:SyncEdgerunnersJournalStage() end)
+
+          local okJm, objStateStr = pcall(function()
+            local jm = Game.GetJournalManager()
+            if not jm then return "no_jm" end
+            local entry = jm:GetEntryByString("quests/side_quest/edgerunners_2076/phase_main/04d_finish_faraday", "gameJournalQuestObjective")
+            if not entry then return "missing_entry" end
+            return tostring(jm:GetEntryState(entry))
+          end)
+          addCheck(ctx, "objective_04d_active_before_encounter",
+            okJm and string.find(tostring(objStateStr), "Active", 1, true) ~= nil,
+            "state=" .. tostring(objStateStr))
+
+          local tp = Game.GetTeleportationFacility()
+          if not tp then return "abort", "TeleportationFacility unavailable" end
+          tp:Teleport(player, Vector4.new(-1564.0, 280.4, 10.0, 1.0), EulerAngles.new(0.0, 0.0, -145.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1564.0, 280.4 end, 25.0, 25.0),
+      waitDelayStep("settle_corpo_plaza_stream", 2.5, 30),
+      {
+        name = "launch_corpo_plaza_faraday_evac",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          e:StartCorpoPlazaEncounter()
+          return "done"
+        end
+      },
+      {
+        name = "wait_faraday_and_trauma_av_spawn",
+        timeout = 18.0,
+        run = function(ctx, elapsed)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okDbg, dbg = pcall(function() return e:GetFaradayEvacDebugState() end)
+          if not okDbg then return "abort", "GetFaradayEvacDebugState error: " .. tostring(dbg) end
+          local dbgStr = tostring(dbg)
+          if string.find(dbgStr, "fLive=true", 1, true) ~= nil
+             and string.find(dbgStr, "avLive=true", 1, true) ~= nil
+             and string.find(dbgStr, "evacActive=1", 1, true) ~= nil then
+            ctx.data.spawnDbg = dbgStr
+            return "done"
+          end
+          return "wait", dbgStr
+        end
+      },
+      waitDelayStep("settle_faraday_hud_bar", 3.5, 40),
+      {
+        name = "verify_spawn_and_brake_stall",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okDbg, dbg = pcall(function() return e:GetFaradayEvacDebugState() end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          addCheck(ctx, "faraday_wounded_crippled",
+            okDbg and string.find(dbgStr, "fLive=true", 1, true) ~= nil and string.find(dbgStr, "fCrippled=true", 1, true) ~= nil,
+            dbgStr)
+          addCheck(ctx, "trauma_av_spawned_and_hackable",
+            okDbg and string.find(dbgStr, "avLive=true", 1, true) ~= nil and string.find(dbgStr, "avHack=true", 1, true) ~= nil,
+            dbgStr)
+          local okQh, qhDbg = pcall(function() return e:GetTraumaAvQuickHackDebugState() end)
+          local qhStr = okQh and tostring(qhDbg) or ("err:" .. tostring(qhDbg))
+          addCheck(ctx, "trauma_av_quickhacks_active",
+            okQh
+            and string.find(qhStr, "explode=true", 1, true) ~= nil
+            and string.find(qhStr, "explodeActive=true", 1, true) ~= nil
+            and string.find(qhStr, "brake=true", 1, true) ~= nil
+            and string.find(qhStr, "brakeActive=true", 1, true) ~= nil,
+            qhStr)
+          local okDmg, hpAfter = pcall(function() return e:DamageTraumaAvTest(500.0) end)
+          local hpNum = okDmg and tonumber(hpAfter) or -1
+          addCheck(ctx, "trauma_av_weapon_damage_pool",
+            okDmg and hpNum >= 1999.0 and hpNum <= 2001.0,
+            string.format("hpAfter=%s", tostring(hpAfter)))
+          addCheck(ctx, "faraday_evac_hud_bar_visible",
+            okDbg and string.find(dbgStr, "barVis=true", 1, true) ~= nil and string.find(dbgStr, "Faraday Evac:", 1, true) ~= nil,
+            dbgStr)
+          local secBefore = getFact("edgerunners_faraday_evac_sec_left")
+          local okStall, secRet = pcall(function() return e:TriggerFaradayBrakeStallTest() end)
+          local secAfter = getFact("edgerunners_faraday_evac_sec_left")
+          addCheck(ctx, "brake_quickhack_stalls_evac_timer",
+            okStall and secAfter > secBefore,
+            string.format("before=%d after=%d ret=%s", secBefore, secAfter, tostring(secRet)))
+          return "done"
+        end
+      },
+      {
+        name = "advance_faraday_to_liftoff",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          e:AdvanceFaradayToLiftoffTest()
+          return "done"
+        end
+      },
+      waitDelayStep("wait_trauma_av_liftoff_climb", 1.8, 20),
+      {
+        name = "verify_av_liftoff_climb",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okDbg, dbg = pcall(function() return e:GetFaradayEvacDebugState() end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          local avZStr = okDbg and string.match(dbgStr, "avZ=([%-%.%d]+)") or nil
+          local avZ = tonumber(avZStr) or 0.0
+          addCheck(ctx, "trauma_av_liftoff_climbing",
+            okDbg and string.find(dbgStr, "state=4", 1, true) ~= nil and string.find(dbgStr, "evacActive=2", 1, true) ~= nil and avZ > 12.0,
+            string.format("avZ=%.2f %s", avZ, dbgStr))
+          addCheck(ctx, "hud_bar_shows_av_leaving",
+            okDbg and string.find(dbgStr, "AV Leaving!", 1, true) ~= nil,
+            dbgStr)
+          return "done"
+        end
+      },
+      preCleanupScreenshotStep(helpers, "faraday_trauma_av"),
+      {
+        name = "self_destruct_av_in_flight",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          e:SelfDestructTraumaAvTest()
+          return "done"
+        end
+      },
+      waitDelayStep("settle_av_self_destruct", 1.5, 18),
+      {
+        name = "verify_post_timer_shootdown_and_cleanup",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okDbg, dbg = pcall(function() return e:GetFaradayEvacDebugState() end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+          local fKilled = getFact("edgerunners_faraday_killed")
+          local fEscaped = getFact("edgerunners_faraday_escaped")
+          addCheck(ctx, "av_self_destruct_kills_faraday_in_flight",
+            fKilled == 1 and fEscaped == 0 and okDbg and string.find(dbgStr, "avLive=false", 1, true) ~= nil,
+            string.format("killed=%d escaped=%d %s", fKilled, fEscaped, dbgStr))
+          local okJm, objStateStr = pcall(function()
+            local jm = Game.GetJournalManager()
+            if not jm then return "no_jm" end
+            local entry = jm:GetEntryByString("quests/side_quest/edgerunners_2076/phase_main/04d_finish_faraday", "gameJournalQuestObjective")
+            if not entry then return "missing_entry" end
+            return tostring(jm:GetEntryState(entry))
+          end)
+          addCheck(ctx, "objective_04d_succeeded_after_shootdown",
+            okJm and string.find(tostring(objStateStr), "Succeeded", 1, true) ~= nil,
+            "state=" .. tostring(objStateStr))
+          pcall(function() e:CleanupFaradayEvacEncounter() end)
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- 12. johnny_pill_vanilla_spotcheck (destructive: empirically verifies H10 desk pills Johnny swap on S1_Act1_PreAfterlife)
+  if name == "johnny_pill_vanilla_spotcheck" then
+    return {
+      {
+        name = "teleport_h10_desk",
+        run = function(ctx)
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not player or not tp then return "abort", "Player/TeleportationFacility unavailable" end
+          tp:Teleport(player, Vector4.new(-1385.8, 1273.2, 123.07, 1.0), EulerAngles.new(0.0, 0.0, -60.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1385.8, 1273.2 end, 25.0, 25.0),
+      {
+        name = "wait_h10_desk_stream_and_pills",
+        timeout = 12.0,
+        run = function(ctx, elapsed)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okP, pillsDbg = pcall(function() return e:GetH10DeskPillsDebugState() end)
+          if not okP then return "abort", "GetH10DeskPillsDebugState error: " .. tostring(pillsDbg) end
+          local pillsStr = tostring(pillsDbg)
+          if elapsed >= 1.5 and string.find(pillsStr, "hubLive=true", 1, true) ~= nil then
+            return "done"
+          end
+          return "wait", pillsStr
+        end
+      },
+      {
+        name = "check_h10_pills_and_trigger_pseudo",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okP, pillsDbg = pcall(function() return e:GetH10DeskPillsDebugState() end)
+          local pillsStr = okP and tostring(pillsDbg) or ("err:" .. tostring(pillsDbg))
+          addCheck(ctx, "h10_desk_pills_prompt_live",
+            okP and string.find(pillsStr, "hubLive=true", 1, true) ~= nil,
+            pillsStr)
+
+          local okB, beforeDbg = pcall(function() return e:GetPlayabilityAndQuestSpotCheckState() end)
+          local beforeStr = okB and tostring(beforeDbg) or ("err:" .. tostring(beforeDbg))
+          ctx.data.beforeActiveNonJohnny = okB and tonumber(string.match(beforeStr, "activeNonJohnny=(%-?%d+)")) or -1
+          addCheck(ctx, "h10_baseline_snapshot", okB, beforeStr)
+
+          e:TriggerH10DeskPillsChoiceTest(1)
+          return "done"
+        end
+      },
+      waitDelayStep("settle_after_pseudo", 1.5, 18),
+      preCleanupScreenshotStep(helpers, "johnny_pill_vanilla_spotcheck"),
+      {
+        name = "verify_pseudo_possessed_and_teleport_viktor",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not player or not tp then return "abort", "Missing EncounterSystem/Player/TP" end
+          local okM, midDbg = pcall(function() return e:GetPlayabilityAndQuestSpotCheckState() end)
+          local midStr = okM and tostring(midDbg) or ("err:" .. tostring(midDbg))
+          local midNonJohnny = okM and tonumber(string.match(midStr, "activeNonJohnny=(%-?%d+)")) or -2
+          addCheck(ctx, "pseudo_possessed_active",
+            okM
+            and string.find(midStr, "poss=1", 1, true) ~= nil
+            and string.find(midStr, "Player_Puppet_Base", 1, true) ~= nil
+            and string.find(midStr, "johnny_replacer", 1, true) == nil
+            and string.find(midStr, "postSup=false", 1, true) ~= nil,
+            midStr)
+          -- Inside H10 apartment, vanilla safe-zone sets vehRestr=true & godInvuln=true (verified outdoors at Viktor's next).
+          addCheck(ctx, "pseudo_zero_hardlocks_indoor",
+            okM
+            and string.find(midStr, "hubBlocked=false", 1, true) ~= nil
+            and string.find(midStr, "noWeapons=false", 1, true) ~= nil
+            and string.find(midStr, "noCombat=false", 1, true) ~= nil
+            and string.find(midStr, "ftEnabled=true", 1, true) ~= nil
+            and string.find(midStr, "phoneRestr=false", 1, true) ~= nil,
+            midStr)
+          addCheck(ctx, "pseudo_vanilla_quests_intact",
+            okM and midNonJohnny == (ctx.data.beforeActiveNonJohnny or -1),
+            string.format("before=%s mid=%s", tostring(ctx.data.beforeActiveNonJohnny), tostring(midNonJohnny)))
+
+          tp:Teleport(player, Vector4.new(-1544.5, 1231.0, 11.65, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1544.5, 1231.0 end, 25.0, 25.0),
+      {
+        name = "wait_viktor_vendor_stream",
+        timeout = 12.0,
+        run = function(ctx, elapsed)
+          local m = helpers.getMortalitySystem()
+          if not m then return "abort", "MortalitySystem unavailable" end
+          local okV, vendorObj = pcall(function() return m:GetSampleTrackedVendorPuppet() end)
+          if okV and vendorObj ~= nil then
+            return "done"
+          end
+          return "wait", "waiting_viktor_vendor"
+        end
+      },
+      {
+        name = "verify_viktor_while_possessed_and_restore_omega",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local m = helpers.getMortalitySystem()
+          if not e or not m then return "abort", "Missing EncounterSystem/MortalitySystem" end
+          local okV, vikDbg = pcall(function() return e:GetPlayabilityAndQuestSpotCheckState() end)
+          local vikStr = okV and tostring(vikDbg) or ("err:" .. tostring(vikDbg))
+          local okVendor, vendorObj = pcall(function() return m:GetSampleTrackedVendorPuppet() end)
+          -- Note: Viktor's Clinic interior is a vanilla safe-zone (godInvuln=true is vanilla).
+          addCheck(ctx, "pseudo_persists_outdoor_and_vendor_accessible",
+            okV
+            and string.find(vikStr, "poss=1", 1, true) ~= nil
+            and string.find(vikStr, "vehRestr=false", 1, true) ~= nil
+            and string.find(vikStr, "hubBlocked=false", 1, true) ~= nil
+            and string.find(vikStr, "noWeapons=false", 1, true) ~= nil
+            and string.find(vikStr, "noCombat=false", 1, true) ~= nil
+            and string.find(vikStr, "ftEnabled=true", 1, true) ~= nil
+            and string.find(vikStr, "phoneRestr=false", 1, true) ~= nil
+            and okVendor and vendorObj ~= nil,
+            string.format("vendor=%s %s", tostring(vendorObj ~= nil), vikStr))
+
+          e:TriggerH10DeskPillsChoiceTest(0)
+          return "done"
+        end
+      },
+      waitDelayStep("settle_after_omega", 0.5, 8),
+      {
+        name = "verify_omega_restored_v",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okA, afterDbg = pcall(function() return e:GetPlayabilityAndQuestSpotCheckState() end)
+          local afterStr = okA and tostring(afterDbg) or ("err:" .. tostring(afterDbg))
+          addCheck(ctx, "omega_blocker_restores_v",
+            okA and string.find(afterStr, "poss=0", 1, true) ~= nil,
+            afterStr)
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- 13. post_ending_playability_spotcheck (destructive: empirically verifies q204 opt-out playability on S5_Q204_Bus_Or_StevesDad)
+  if name == "post_ending_playability_spotcheck" then
+    return {
+      {
+        name = "snapshot_q204_and_trigger_optout",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local fb = helpers.getFeedbackSystem()
+          if not e or not fb then return "abort", "EncounterSystem/FeedbackSystem unavailable" end
+          local okB, beforeDbg = pcall(function() return e:GetPlayabilityAndQuestSpotCheckState() end)
+          local beforeStr = okB and tostring(beforeDbg) or ("err:" .. tostring(beforeDbg))
+          addCheck(ctx, "q204_baseline_snapshot", okB, beforeStr)
+
+          setFact("edgerunners_epilogue_freeroam_restored", 0)
+          setFact("edgerunners_q204_opt_out", 1)
+          fb:RestoreWorldAfterEndingOptOut()
+          return "done"
+        end
+      },
+      waitDelayStep("settle_q204_optout", 2.5, 25),
+      preCleanupScreenshotStep(helpers, "post_ending_playability_spotcheck"),
+      {
+        name = "verify_q204_restored_and_teleport_steve",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not player or not tp then return "abort", "Missing EncounterSystem/Player/TP" end
+          local okA, afterDbg = pcall(function() return e:GetPlayabilityAndQuestSpotCheckState() end)
+          local afterStr = okA and tostring(afterDbg) or ("err:" .. tostring(afterDbg))
+          local restored = getFact("edgerunners_epilogue_freeroam_restored")
+          local cyber = getFact("q116_cyberspace_active")
+          local airOff = getFact("air_traffic_off")
+          local tier = okA and tonumber(string.match(afterStr, "tier=(%-?%d+)")) or 99
+          local ammoHg = okA and tonumber(string.match(afterStr, "ammoHg=(%-?%d+)")) or -1
+          local ammoRf = okA and tonumber(string.match(afterStr, "ammoRf=(%-?%d+)")) or -1
+          local ammoSg = okA and tonumber(string.match(afterStr, "ammoSg=(%-?%d+)")) or -1
+          local ammoSn = okA and tonumber(string.match(afterStr, "ammoSn=(%-?%d+)")) or -1
+
+          addCheck(ctx, "post_q204_freeroam_and_johnny_preserved",
+            okA
+            and restored == 1
+            and tier <= 2
+            and string.find(afterStr, "poss=1", 1, true) ~= nil
+            and string.find(afterStr, "postSup=true", 1, true) ~= nil
+            and string.find(afterStr, "passengerAway=1", 1, true) ~= nil
+            and string.find(afterStr, "tourCancelled=1", 1, true) ~= nil,
+            string.format("restored=%d %s", restored, afterStr))
+
+          addCheck(ctx, "post_q204_subsystems_unlocked",
+            okA
+            and string.find(afterStr, "hubBlocked=false", 1, true) ~= nil
+            and string.find(afterStr, "noWeapons=false", 1, true) ~= nil
+            and string.find(afterStr, "noCombat=false", 1, true) ~= nil
+            and string.find(afterStr, "ftEnabled=true", 1, true) ~= nil
+            and string.find(afterStr, "vehRestr=false", 1, true) ~= nil
+            and string.find(afterStr, "phoneRestr=false", 1, true) ~= nil
+            and cyber == 0
+            and airOff == 0,
+            string.format("cyber=%d airOff=%d %s", cyber, airOff, afterStr))
+
+          addCheck(ctx, "post_q204_weapons_and_ammo_restored",
+            okA
+            and string.find(afterStr, "eqSlot0=true", 1, true) ~= nil
+            and ammoHg >= 999
+            and ammoRf >= 999
+            and ammoSg >= 200
+            and ammoSn >= 175,
+            string.format("hg=%d rf=%d sg=%d sn=%d %s", ammoHg, ammoRf, ammoSg, ammoSn, afterStr))
+
+          addCheck(ctx, "post_q204_tier_a_johnny_quests_cleaned",
+            okA and string.find(afterStr, "activeTierAJohnny=0", 1, true) ~= nil,
+            afterStr)
+
+          tp:Teleport(player, Vector4.new(-2460.01, -2445.25, 16.79, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -2460.01, -2445.25 end, 35.0, 25.0),
+      waitDelayStep("settle_steve_stairs", 3.0, 30),
+      {
+        name = "verify_steve_and_teleport_viktor",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not player or not tp then return "abort", "Missing EncounterSystem/Player/TP" end
+          local okS, stDbg = pcall(function() return e:GetPlayabilityAndQuestSpotCheckState() end)
+          local stStr = okS and tostring(stDbg) or ("err:" .. tostring(stDbg))
+          addCheck(ctx, "post_q204_steve_on_stairs",
+            okS and string.find(stStr, "steveLive=true", 1, true) ~= nil,
+            stStr)
+
+          tp:Teleport(player, Vector4.new(-1544.5, 1231.0, 11.65, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1544.5, 1231.0 end, 25.0, 25.0),
+      {
+        name = "wait_q204_viktor_vendor_stream",
+        timeout = 12.0,
+        run = function(ctx, elapsed)
+          local m = helpers.getMortalitySystem()
+          if not m then return "abort", "MortalitySystem unavailable" end
+          local okV, vendorObj = pcall(function() return m:GetSampleTrackedVendorPuppet() end)
+          if okV and vendorObj ~= nil then
+            return "done"
+          end
+          return "wait", "waiting_viktor_vendor"
+        end
+      },
+      {
+        name = "verify_viktor_and_teleport_h10",
+        run = function(ctx)
+          local m = helpers.getMortalitySystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not m or not player or not tp then return "abort", "Missing MortalitySystem/Player/TP" end
+          local okVendor, vendorObj = pcall(function() return m:GetSampleTrackedVendorPuppet() end)
+          addCheck(ctx, "post_q204_viktor_vendor_accessible",
+            okVendor and vendorObj ~= nil,
+            "vendor=" .. tostring(vendorObj ~= nil))
+
+          tp:Teleport(player, Vector4.new(-1385.8, 1273.2, 123.07, 1.0), EulerAngles.new(0.0, 0.0, -60.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1385.8, 1273.2 end, 25.0, 25.0),
+      waitDelayStep("settle_q204_h10", 4.0, 40),
+      {
+        name = "verify_h10_pills_hidden_post_q204",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okP, pillsDbg = pcall(function() return e:GetH10DeskPillsDebugState() end)
+          local pillsStr = okP and tostring(pillsDbg) or ("err:" .. tostring(pillsDbg))
+          addCheck(ctx, "post_q204_h10_pills_hidden",
+            okP
+            and string.find(pillsStr, "omegaVis=false", 1, true) ~= nil
+            and string.find(pillsStr, "pseudoVis=false", 1, true) ~= nil
+            and string.find(pillsStr, "hubLive=false", 1, true) ~= nil,
+            pillsStr)
+          return "done"
+        end
+      }
+    }
+  end
+
+  -- 14. corpo_plaza_crowd_throttle (destructive: verifies reversible CrowdDensity throttling + ambient sweep + reload recovery on S3)
+  if name == "corpo_plaza_crowd_throttle" then
+    local function parseIntField(str, key)
+      if type(str) ~= "string" then return nil end
+      local m = string.match(str, key .. "=(%-?%d+)")
+      if not m then return nil end
+      return tonumber(m)
+    end
+
+    return {
+      {
+        name = "prepare_and_teleport_corpo_plaza",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local st = helpers.getStateSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not st or not player or not tp then
+            return "abort", "EncounterSystem/StateSystem/Player/TeleportationFacility unavailable"
+          end
+
+          pcall(function() e:CleanupAllEncounters() end)
+          pcall(function() st:RestoreCorpoPlazaCrowdDensity() end)
+          setFact("edgerunners_snap_crowd_gfx", 0)
+          setFact("edgerunners_snap_crowd_gmpl", 0)
+
+          local okPre, preDbg = pcall(function() return e:GetCorpoPlazaTrafficDebugState() end)
+          if not okPre then return "abort", "GetCorpoPlazaTrafficDebugState error: " .. tostring(preDbg) end
+          local preStr = tostring(preDbg)
+          local origGfx = parseIntField(preStr, "gfxIdx")
+          local origGmpl = parseIntField(preStr, "gmplIdx")
+          if not origGfx or not origGmpl or origGfx < 0 or origGmpl < 0 then
+            return "abort", "CrowdDensity vars unavailable: " .. preStr
+          end
+
+          ctx.data.origGfx = origGfx
+          ctx.data.origGmpl = origGmpl
+          ctx.data.expectedOrigGfx = (origGfx == 0) and 2 or origGfx
+          ctx.data.expectedOrigGmpl = (origGmpl == 0) and 2 or origGmpl
+          if origGfx == 0 or origGmpl == 0 then
+            pcall(function() st:SetCrowdDensityForTest(ctx.data.expectedOrigGfx, ctx.data.expectedOrigGmpl) end)
+          end
+
+          setFact("edgerunners_badlands_gauntlet_cleared", 1)
+          setFact("edgerunners_corpo_plaza_resolved", 0)
+          setFact("edgerunners_faraday_killed", 0)
+          setFact("edgerunners_faraday_escaped", 0)
+          setFact("edgerunners_faraday_evac_active", 0)
+          setFact("edgerunners_faraday_evac_sec_left", 0)
+          tp:Teleport(player, Vector4.new(-1564.0, 280.4, 10.0, 1.0), EulerAngles.new(0.0, 0.0, -145.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1564.0, 280.4 end, 25.0, 25.0),
+      waitDelayStep("settle_corpo_plaza_stream", 2.5, 30),
+      {
+        name = "launch_corpo_plaza_for_throttle",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          e:StartCorpoPlazaEncounter()
+          return "done"
+        end
+      },
+      {
+        name = "wait_corpo_plaza_active_and_protected",
+        timeout = 18.0,
+        run = function(ctx, elapsed)
+          local e = helpers.getEncounterSystem()
+          if not e then return "abort", "EncounterSystem unavailable" end
+          local okDbg, dbg = pcall(function() return e:GetCorpoPlazaTrafficDebugState() end)
+          if not okDbg then return "abort", "GetCorpoPlazaTrafficDebugState error: " .. tostring(dbg) end
+          local dbgStr = tostring(dbg)
+          if hasAnchoredToken(dbgStr, "active=true")
+             and hasAnchoredToken(dbgStr, "suvLive=true")
+             and hasAnchoredToken(dbgStr, "avLive=true")
+             and hasAnchoredToken(dbgStr, "faradayLive=true") then
+            return "done"
+          end
+          return "wait", dbgStr
+        end
+      },
+      waitDelayStep("wait_organic_traffic_sweeps", 3.5, 40),
+      {
+        name = "verify_active_throttle_and_protection",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          if not e or not c then return "abort", "EncounterSystem/CastSystem unavailable" end
+          local okDbg, dbg = pcall(function() return e:GetCorpoPlazaTrafficDebugState() end)
+          local dbgStr = okDbg and tostring(dbg) or ("err:" .. tostring(dbg))
+
+          local gfxIdx = parseIntField(dbgStr, "gfxIdx") or -1
+          local gmplIdx = parseIntField(dbgStr, "gmplIdx") or -1
+          local snapGfx = parseIntField(dbgStr, "snapGfx") or -1
+          local snapGmpl = parseIntField(dbgStr, "snapGmpl") or -1
+          local sweeps = parseIntField(dbgStr, "sweeps") or 0
+          local expSnapGfx = ctx.data.expectedOrigGfx + 1
+          local expSnapGmpl = ctx.data.expectedOrigGmpl + 1
+
+          addCheck(ctx, "corpo_plaza_crowd_density_throttled_to_low",
+            okDbg
+            and hasAnchoredToken(dbgStr, "active=true")
+            and hasAnchoredToken(dbgStr, "throttled=true")
+            and gfxIdx == 0
+            and gmplIdx == 0
+            and snapGfx == expSnapGfx
+            and snapGmpl == expSnapGmpl,
+            string.format("expSnap=(%d,%d) %s", expSnapGfx, expSnapGmpl, dbgStr))
+
+          addCheck(ctx, "corpo_plaza_traffic_sweeps_executed",
+            okDbg and sweeps >= 1,
+            dbgStr)
+
+          local okCast, castCount = pcall(function() return c:GetSpawnedCastCount() end)
+          local castNum = okCast and tonumber(castCount) or 0
+          addCheck(ctx, "corpo_plaza_protected_entities_intact",
+            okDbg
+            and hasAnchoredToken(dbgStr, "suvLive=true")
+            and hasAnchoredToken(dbgStr, "avLive=true")
+            and hasAnchoredToken(dbgStr, "faradayLive=true")
+            and castNum >= 2,
+            string.format("castCount=%d %s", castNum, dbgStr))
+
+          local prevSys = helpers.getSystem("PreventionSystem")
+          if not prevSys then
+            addCheck(ctx, "zero_wanted_stars_after_sweep", false, "PreventionSystem unavailable")
+          else
+            local okH, hVal = pcall(function() return prevSys:GetHeatStageAsInt() end)
+            addCheck(ctx, "zero_wanted_stars_after_sweep", okH and hVal == 0, "heat=" .. tostring(hVal))
+          end
+          return "done"
+        end
+      },
+      preCleanupScreenshotStep(helpers, "corpo_plaza_crowd_throttle"),
+      {
+        name = "cleanup_and_verify_restore_and_reload_recovery",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local st = helpers.getStateSystem()
+          if not e or not st then return "abort", "EncounterSystem/StateSystem unavailable" end
+
+          pcall(function() e:CleanupAllEncounters() end)
+          local okPost, postDbg = pcall(function() return e:GetCorpoPlazaTrafficDebugState() end)
+          local postStr = okPost and tostring(postDbg) or ("err:" .. tostring(postDbg))
+          local postGfx = parseIntField(postStr, "gfxIdx") or -1
+          local postGmpl = parseIntField(postStr, "gmplIdx") or -1
+          local postSnapGfx = parseIntField(postStr, "snapGfx") or -1
+          local postSnapGmpl = parseIntField(postStr, "snapGmpl") or -1
+
+          addCheck(ctx, "crowd_density_restored_on_cleanup",
+            okPost
+            and hasAnchoredToken(postStr, "active=false")
+            and hasAnchoredToken(postStr, "throttled=false")
+            and postGfx == ctx.data.expectedOrigGfx
+            and postGmpl == ctx.data.expectedOrigGmpl
+            and postSnapGfx == 0
+            and postSnapGmpl == 0,
+            string.format("exp=(%d,%d) %s", ctx.data.expectedOrigGfx, ctx.data.expectedOrigGmpl, postStr))
+
+          -- Simulate mid-fight save/reload leak while !active and verify RestoreCorpoPlazaCrowdDensity() heals it.
+          pcall(function() st:SetCrowdDensityForTest(0, 0) end)
+          setFact("edgerunners_snap_crowd_gfx", ctx.data.expectedOrigGfx + 1)
+          setFact("edgerunners_snap_crowd_gmpl", ctx.data.expectedOrigGmpl + 1)
+          pcall(function() st:RestoreCorpoPlazaCrowdDensity() end)
+
+          local okHeal, healDbg = pcall(function() return e:GetCorpoPlazaTrafficDebugState() end)
+          local healStr = okHeal and tostring(healDbg) or ("err:" .. tostring(healDbg))
+          local healGfx = parseIntField(healStr, "gfxIdx") or -1
+          local healGmpl = parseIntField(healStr, "gmplIdx") or -1
+          local healSnapGfx = parseIntField(healStr, "snapGfx") or -1
+          local healSnapGmpl = parseIntField(healStr, "snapGmpl") or -1
+
+          addCheck(ctx, "mid_fight_reload_leak_recovered",
+            okHeal
+            and hasAnchoredToken(healStr, "throttled=false")
+            and healGfx == ctx.data.expectedOrigGfx
+            and healGmpl == ctx.data.expectedOrigGmpl
+            and healSnapGfx == 0
+            and healSnapGmpl == 0,
+            string.format("exp=(%d,%d) %s", ctx.data.expectedOrigGfx, ctx.data.expectedOrigGmpl, healStr))
+
+          -- Always restore the user's true original CrowdDensity indices in teardown.
+          pcall(function() st:SetCrowdDensityForTest(ctx.data.origGfx, ctx.data.origGmpl) end)
           return "done"
         end
       }

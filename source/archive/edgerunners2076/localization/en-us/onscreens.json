@@ -404,7 +404,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "V! I got double-crossed—Wraiths have me cornered by a dumpster at the Badlands gas station south of Sunset Motel. Help me!",
+            "femaleVariant": "V. Double-crossed. Wraiths have me pinned behind a dumpster at the Badlands gas station south of Sunset Motel. If you want leverage on Faraday, get here.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_SMS_KiwiGasSos"
@@ -705,7 +705,7 @@
           },
           {
             "$type": "localizationPersistenceOnScreenEntry",
-            "femaleVariant": "V — I'm sorry, alright?! Faraday burned me and everything just went to hell at once! Wraiths have me pinned at the Badlands gas station south of Sunset Motel, Arasaka's locking down the prototype immunoblockers in Room 102, and David's losing it at Corpo Plaza! Hit Arasaka Tower's basement if you want to pull heat off him — just move NOW!",
+            "femaleVariant": "V. Faraday burned me. Wraiths have me pinned at the Badlands gas station south of Sunset Motel. Prototype immunoblockers are stashed in Sunset Motel, Room 102 — Arasaka's moving on them. David's heading into Corpo Plaza. Prioritize what you can.",
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_SMS_KiwiApologySos"
@@ -807,6 +807,20 @@
             "maleVariant": "",
             "primaryKey": 0,
             "secondaryKey": "Edgerunners2076_Journal_SMS_OzobFollowup"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Finish off Faraday",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_Journal_Obj_FinishFaraday"
+          },
+          {
+            "$type": "localizationPersistenceOnScreenEntry",
+            "femaleVariant": "Faraday",
+            "maleVariant": "",
+            "primaryKey": 0,
+            "secondaryKey": "Edgerunners2076_NPC_Faraday_Name"
           }
         ]
       }

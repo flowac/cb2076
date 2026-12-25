@@ -288,11 +288,11 @@ Edgerunners2076_LucyNetrunner.DefaultNodeMap:
   $base: GangNetrunner.DefaultNodeMap
   map:
     - !append
-      $type: gamedataAINodeMapEntry_Record
+      $type: gamedataAINodeMapField_Record
       node: GenericArchetype.WeaponHandlingComposite
       isOverriddenBy: Edgerunners2076_LucyNetrunner.WeaponHandlingComposite
     - !append
-      $type: gamedataAINodeMapEntry_Record
+      $type: gamedataAINodeMapField_Record
       node: CoverActions.CoverBehaviorComposite
       isOverriddenBy: Edgerunners2076_LucyNetrunner.CoverBehaviorComposite
 
@@ -689,6 +689,46 @@ Character.Edgerunners2076_H10BoxingBot:
     - !remove Immortal
     - !remove Invulnerable
     - !append-once DoNotTriggerPrevention
+
+Character.Edgerunners2076_Faraday:
+  $base: Character.q000_corpo_jenkins
+  appearanceName: faraday_edgerunner
+  displayName: LocKey#Edgerunners2076_NPC_Faraday_Name
+  fullDisplayName: LocKey#Edgerunners2076_NPC_Faraday_Name
+  uiNameplate: UINameplate.QuestSettings
+  reactionPreset: ReactionPresets.NoReaction
+  isPrevention: false
+  dropsWeaponOnDeath: false
+  tags:
+    - !remove Immortal
+    - !remove Invulnerable
+    - !append-once DoNotTriggerPrevention
+
+Character.Edgerunners2076_TraumaGuard:
+  $base: Character.trauma_soldier_ranged2_dian_ma
+  entityTemplatePath: base\characters\entities\corpo\corpo__traumateam_ma.ent
+  isPrevention: false
+  tags:
+    - !remove Immortal
+    - !remove Invulnerable
+    - !append-once DoNotTriggerPrevention
+
+Character.Edgerunners2076_TraumaMedic:
+  $base: Character.trauma_rare_officer_chao_ma
+  entityTemplatePath: base\characters\entities\corpo\corpo__traumateam_ma.ent
+  isPrevention: false
+  tags:
+    - !remove Immortal
+    - !remove Invulnerable
+    - !append-once DoNotTriggerPrevention
+
+Vehicle.Edgerunners2076_TraumaAV:
+  $base: Vehicle.av_zetatech_atlus
+  appearanceName: zetatech_atlus_trama_team
+  isHackable: Vehicle.Always
+  tags:
+    - !remove Immortal
+    - !remove Invulnerable
 
 # =============================================================================
 # 5. Ally Bleed-Out Rescue Status Effect (6-8s Window Managed by REDscript)

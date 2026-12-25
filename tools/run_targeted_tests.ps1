@@ -1,0 +1,171 @@
+# Targeted Offline & Live GITL Test Selector for Edgerunners 2076 (Windows PowerShell 5.1)
+param(
+    [string[]]$Files = @(),
+    [switch]$RunLive,
+    [switch]$DryRun,
+    [switch]$SkipOffline,
+    [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077",
+    [string]$CetModName = ""
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$RepoRoot = Split-Path -Path $PSScriptRoot -Parent
+
+function Get-NormalizedChangedFiles {
+    param([string[]]$ExplicitFiles)
+    $rawList = New-Object System.Collections.Generic.List[string]
+    if ($null -ne $ExplicitFiles -and $ExplicitFiles.Count -gt 0) {
+        foreach ($entry in $ExplicitFiles) {
+            if ([string]::IsNullOrWhiteSpace($entry)) { continue }
+            foreach ($part in ($entry -split ",")) {
+                $trimmed = $part.Trim()
+                if (-not [string]::IsNullOrWhiteSpace($trimmed)) {
+                    $rawList.Add(($trimmed -replace "\\", "/")) | Out-Null
+                }
+            }
+        }
+    } else {
+        try {
+            $gitOut = & git -C $RepoRoot status --porcelain 2>$null
+            if ($LASTEXITCODE -eq 0 -and $null -ne $gitOut) {
+                foreach ($line in @($gitOut)) {
+                    if ([string]::IsNullOrWhiteSpace($line) -or $line.Length -lt 4) { continue }
+                    $pathPart = $line.Substring(3).Trim()
+                    if ($pathPart -match " -> ") {
+                        $pathPart = ($pathPart -split " -> ")[-1].Trim()
+                    }
+                    $pathPart = $pathPart.Trim('"') -replace "\\", "/"
+                    if (-not [string]::IsNullOrWhiteSpace($pathPart)) {
+                        $rawList.Add($pathPart) | Out-Null
+                    }
+                }
+            }
+        } catch {
+            Write-Warning "git status unavailable; pass -Files explicitly to target specific paths."
+        }
+    }
+    return @($rawList | Select-Object -Unique)
+}
+
+function Add-BatchScenarios {
+    param(
+        [System.Collections.IDictionary]$Batches,
+        [string]$Fixture,
+        [string[]]$Scenarios
+    )
+    if (-not $Batches.Contains($Fixture)) {
+        $Batches[$Fixture] = New-Object System.Collections.Generic.List[string]
+    }
+    foreach ($sc in $Scenarios) {
+        if (-not $Batches[$Fixture].Contains($sc)) {
+            $Batches[$Fixture].Add($sc) | Out-Null
+        }
+    }
+}
+
+$changedFiles = @(Get-NormalizedChangedFiles -ExplicitFiles $Files)
+$needPhase1 = $false
+$needSelfTest = $false
+$liveBatches = [ordered]@{}
+
+if ($changedFiles.Count -eq 0) {
+    Write-Host "[TARGETED] No changed files detected (or none passed). Defaulting to offline verification gates."
+    $needPhase1 = $true
+    $needSelfTest = $true
+}
+
+foreach ($f in $changedFiles) {
+    $fl = $f.ToLowerInvariant()
+
+    if ($fl -match "\.reds$|\.yaml$|\.xl$|\.archive$|onscreens\.json$|edgerunners2076\.journal\.json$|build_.*archive\.ps1$|verify_phase1\.ps1$|docs/architecture\.md$") {
+        $needPhase1 = $true
+    }
+    if ($fl -match "run_live_tests\.ps1$|run_targeted_tests\.ps1$|cet_dev_harness/") {
+        $needSelfTest = $true
+    }
+
+    if ($fl -match "edgerunnersencountersystem\.reds$|edgerunnersconfig\.reds$|edgerunners2076_h10_desk") {
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "johnny_pill_vanilla_spotcheck")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("ozob_apt_sandwich", "badlands_extraction_timers")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps")
+    }
+    if ($fl -match "edgerunnerscastsystem\.reds$|build_cast_archive\.ps1$|edgerunners_npcs\.yaml$") {
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "motel_reunion_and_traps")
+    }
+    if ($fl -match "edgerunnersfeedbacksystem\.reds$|edgerunnersstatesystem\.reds$|edgerunnersmortalitysystem\.reds$|edgerunnersmortalityrequests\.reds$|build_endgame_archive\.ps1$") {
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "config_toggles_and_resurrection", "johnny_pill_vanilla_spotcheck")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("badlands_extraction_timers")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_crowd_throttle")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S4_PreEmbers_q115" -Scenarios @("weapon_lockout_hygiene", "epilogue_optout_restore")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("weapon_lockout_hygiene", "post_ending_playability_spotcheck")
+    }
+    if ($fl -match "build_journal_archive\.ps1$|edgerunners2076\.journal\.json$|onscreens\.json$|build_loc_archive\.ps1$|edgerunners2076\.xl$") {
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("lucy_tp_clearance", "johnny_pill_vanilla_spotcheck")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("post_ending_playability_spotcheck")
+    }
+    if ($fl -match "cet_dev_harness/scenarios\.lua$|cet_dev_harness/init\.lua$") {
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "johnny_pill_vanilla_spotcheck")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "corpo_plaza_crowd_throttle")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("post_ending_playability_spotcheck")
+    }
+}
+
+Write-Host "=== Edgerunners 2076 Targeted Test Plan ===" -ForegroundColor Cyan
+Write-Host ("Changed files ({0}): {1}" -f $changedFiles.Count, $(if ($changedFiles.Count -gt 0) { $changedFiles -join ", " } else { "(none)" }))
+Write-Host ("Offline gates: verify_phase1={0}, live_tests_selftest={1}" -f $needPhase1, $needSelfTest)
+if ($liveBatches.Count -eq 0) {
+    Write-Host "Live GITL batches: (none)"
+} else {
+    Write-Host "Live GITL batches:"
+    foreach ($fx in $liveBatches.Keys) {
+        Write-Host ("  - {0}: {1}" -f $fx, ($liveBatches[$fx] -join ", "))
+    }
+}
+
+if ($DryRun) {
+    Write-Host "[DRY-RUN] Plan computed cleanly; exiting 0." -ForegroundColor Green
+    exit 0
+}
+
+if (-not $SkipOffline) {
+    if ($needPhase1) {
+        Write-Host "`n[OFFLINE] Running verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck..." -ForegroundColor Cyan
+        & (Join-Path $PSScriptRoot "verify_phase1.ps1") -RunNegativeCompileTest -WolvenKitCheck
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+    if ($needSelfTest) {
+        Write-Host "`n[OFFLINE] Running run_live_tests.ps1 -SelfTest..." -ForegroundColor Cyan
+        & (Join-Path $PSScriptRoot "run_live_tests.ps1") -SelfTest
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+}
+
+if ($RunLive -and $liveBatches.Count -gt 0) {
+    $runnerPath = Join-Path $PSScriptRoot "run_live_tests.ps1"
+    foreach ($fx in $liveBatches.Keys) {
+        $scList = @($liveBatches[$fx])
+        Write-Host ("`n[LIVE] Running fixture '{0}' scenarios: {1}" -f $fx, ($scList -join ", ")) -ForegroundColor Cyan
+        $invokeArgs = @{
+            LaunchGame   = $true
+            SaveFixture  = $fx
+            Scenarios    = $scList
+            ExitAfterRun = $true
+            GameDir      = $GameDir
+        }
+        if (-not [string]::IsNullOrWhiteSpace($CetModName)) {
+            $invokeArgs["CetModName"] = $CetModName
+        }
+        & $runnerPath @invokeArgs
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ("[FAIL] Live batch failed for fixture '{0}' (exit {1})." -f $fx, $LASTEXITCODE) -ForegroundColor Red
+            exit $LASTEXITCODE
+        }
+    }
+}
+
+Write-Host "`nALL TARGETED TESTS PASSED." -ForegroundColor Green
+exit 0

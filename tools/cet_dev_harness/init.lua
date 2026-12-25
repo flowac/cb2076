@@ -32,9 +32,18 @@ local EdgerunnersDev = {
     requestsHandler = nil,
     saveController = nil,
     savesList = {},
+    savesGen = 0,
     saveMetaByName = {},
     saveMetaByIndex = {},
-    activeTask = nil
+    activeTask = nil,
+    inEngagement = false,
+    inInitUser = false,
+    inInitialLoading = false,
+    loadingSkipReady = false,
+    onMainMenu = false,
+    simAdvancingTicks = 0,
+    lastSimStamp = -1.0,
+    readyWriteTimer = 0.0
   },
   uiState = {
     ready = false,
@@ -226,8 +235,17 @@ local function isInMenuNow()
   return ok and (res == true)
 end
 
+local function getLiveRequestsHandler()
+  local okG, hG = pcall(function() return Game.GetSystemRequestsHandler() end)
+  if okG and hG ~= nil then
+    EdgerunnersDev.rpc.requestsHandler = hG
+    return hG
+  end
+  return EdgerunnersDev.rpc.requestsHandler
+end
+
 local function isPreGameNow()
-  local h = EdgerunnersDev.rpc.requestsHandler
+  local h = getLiveRequestsHandler()
   if h then
     local ok, res = pcall(function() return h:IsPreGame() end)
     if ok then return res == true end
@@ -255,6 +273,13 @@ local function getAllFiveSystems()
 end
 
 local function isGameplayFullyReady()
+  local rpc = EdgerunnersDev.rpc
+  if rpc.inInitialLoading or rpc.inEngagement or rpc.inInitUser then
+    return false
+  end
+  if rpc.simAdvancingTicks < 3 then
+    return false
+  end
   if isPreGameNow() or isInMenuNow() then
     return false
   end
@@ -288,7 +313,10 @@ local function resolveSaveTarget(saveName)
     if name == saveName then
       local zeroIdx = idx - 1
       local meta = rpc.saveMetaByName[saveName] or rpc.saveMetaByIndex[zeroIdx]
-      local isModded = (meta and meta.isModded == true) or true -- staged modded fixtures default to LoadModdedSave when metadata not yet fetched
+      local isModded = true
+      if meta ~= nil then
+        isModded = (meta.isModded == true)
+      end
       return zeroIdx, isModded, name
     end
   end
@@ -493,7 +521,7 @@ local function handleRpcCommand(cmd)
   end
 
   if action == "list_saves" then
-    local h = EdgerunnersDev.rpc.requestsHandler
+    local h = getLiveRequestsHandler()
     if h then
       pcall(function() h:RequestSavesForLoad() end)
     end
@@ -535,11 +563,18 @@ local function handleRpcCommand(cmd)
   end
 
   if action == "exit_game" then
-    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = true, cmd = "exit_game" })
-    local h = EdgerunnersDev.rpc.requestsHandler
-    if h then
-      pcall(function() h:ExitGame() end)
+    local h = getLiveRequestsHandler()
+    if not h then
+      writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, cmd = "exit_game", error = "requestsHandler unavailable" })
+      return
     end
+    local okExit, errExit = pcall(function() h:ExitGame() end)
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, {
+      id = id,
+      ok = (okExit == true),
+      cmd = "exit_game",
+      error = (not okExit) and tostring(errExit) or nil
+    })
     return
   end
 
@@ -606,6 +641,11 @@ local function handleRpcCommand(cmd)
     end
     local readyTimeout = tonumber(cmd.timeoutSec) or 90.0
     local preLoadPlayerId = getPlayerEntityIdStr()
+    -- Clear any stale save list and snapshot savesGen so we NEVER resolve against a prior menu session's list.
+    EdgerunnersDev.rpc.savesList = {}
+    EdgerunnersDev.rpc.saveMetaByName = {}
+    EdgerunnersDev.rpc.saveMetaByIndex = {}
+    local initialGen = EdgerunnersDev.rpc.savesGen
     startAsyncTask(id, "load_save", {
       {
         name = "request_and_dispatch_load",
@@ -613,33 +653,57 @@ local function handleRpcCommand(cmd)
         abortOnTimeout = true,
         run = function(ctx, elapsed)
           local rpc = EdgerunnersDev.rpc
-          -- If currently in gameplay without a menu saveController, exit to main menu first and reset save list state.
-          if not isPreGameNow() and not rpc.saveController then
+          if ctx.data.requestedGen == nil then
+            ctx.data.requestedGen = initialGen
+          end
+          -- Always exit to Main Menu whenever not in pre-game (do NOT gate on saveController, which can be stale).
+          if not isPreGameNow() then
             if not ctx.data.goingToMenu then
               ctx.data.goingToMenu = true
               ctx.data.requestedSaves = false
+              rpc.saveController = nil
               rpc.savesList = {}
               rpc.saveMetaByName = {}
               rpc.saveMetaByIndex = {}
-              if rpc.requestsHandler then
-                pcall(function() rpc.requestsHandler:GotoMainMenu() end)
+              ctx.data.requestedGen = rpc.savesGen
+              local hMenu = getLiveRequestsHandler()
+              if hMenu then
+                pcall(function() hMenu:GotoMainMenu() end)
               end
             end
             return "wait", "waiting_main_menu_transition"
           end
 
-          -- Once saveController is available, request saves if not yet requested in this menu session.
-          if rpc.saveController and not ctx.data.requestedSaves then
+          -- Wait until main menu saveController has initialized in pre-game
+          if not rpc.saveController then
+            return "wait", "waiting_save_controller"
+          end
+
+          -- Once saveController is available in pre-game, request saves if not yet requested in this menu session.
+          if not ctx.data.requestedSaves then
             ctx.data.requestedSaves = true
-            if rpc.requestsHandler then
-              pcall(function() rpc.requestsHandler:RequestSavesForLoad() end)
+            rpc.savesList = {}
+            rpc.saveMetaByName = {}
+            rpc.saveMetaByIndex = {}
+            ctx.data.requestedGen = rpc.savesGen
+            local hSaves = getLiveRequestsHandler()
+            if hSaves then
+              pcall(function() hSaves:RequestSavesForLoad() end)
             end
+            return "wait", "requested_fresh_save_list"
+          end
+
+          -- Only resolve after OnSavesForLoadReady has bumped savesGen > requestedGen.
+          if rpc.savesGen <= ctx.data.requestedGen then
+            return "wait", "waiting_fresh_save_list_gen"
           end
 
           local idx, isModded, resolvedName = resolveSaveTarget(targetName)
           if idx ~= nil then
             local okDisp, method = dispatchLoadSaveIndex(idx, isModded)
             if okDisp then
+              rpc.simAdvancingTicks = 0
+              rpc.lastSimStamp = -1.0
               ctx.data.preLoadPlayerId = preLoadPlayerId
               ctx.data.sawTransition = false
               ctx.metrics.saveIndex = idx
@@ -650,7 +714,7 @@ local function handleRpcCommand(cmd)
               return "done"
             end
           end
-          return "wait", "waiting_for_save_list"
+          return "wait", "waiting_for_save_name_in_fresh_list"
         end
       },
       {
@@ -712,6 +776,24 @@ local function handleRpcCommand(cmd)
   writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, error = "Unknown RPC cmd: " .. tostring(action) })
 end
 
+local function writeReadyStatus()
+  local rpc = EdgerunnersDev.rpc
+  writeJsonAtomic(rpc.readyFile, {
+    ready = true,
+    rpcVersion = rpc.version,
+    scenariosLoaded = (Scenarios ~= nil),
+    inEngagement = (rpc.inEngagement == true),
+    inInitUser = (rpc.inInitUser == true),
+    inInitialLoading = (rpc.inInitialLoading == true),
+    loadingSkipReady = (rpc.loadingSkipReady == true),
+    onMainMenu = (rpc.onMainMenu == true),
+    simAdvancing = (rpc.simAdvancingTicks >= 3),
+    isPreGame = isPreGameNow(),
+    inMenu = isInMenuNow(),
+    pidTime = os.time()
+  })
+end
+
 -- Observe ONLY SingleplayerMenuGameController and LoadGameMenuGameController for savesList/metadata.
 -- inGameMenuGameController.OnInitialize is observed solely to capture inkISystemRequestsHandler.
 local function registerSaveLoadObservers()
@@ -730,6 +812,7 @@ local function registerSaveLoadObservers()
       end
     end
     EdgerunnersDev.rpc.savesList = list
+    EdgerunnersDev.rpc.savesGen = EdgerunnersDev.rpc.savesGen + 1
   end
 
   local function captureSaveMeta(info)
@@ -752,12 +835,21 @@ local function registerSaveLoadObservers()
 
   ObserveAfter("SingleplayerMenuGameController", "OnInitialize", function(self)
     captureHandler(self)
-    EdgerunnersDev.rpc.saveController = self
+    local rpc = EdgerunnersDev.rpc
+    rpc.saveController = self
+    rpc.onMainMenu = true
+    rpc.inEngagement = false
+    rpc.inInitUser = false
+    rpc.inInitialLoading = false
+    rpc.loadingSkipReady = false
+    rpc.simAdvancingTicks = 0
+    rpc.lastSimStamp = -1.0
+    writeReadyStatus()
   end)
   Observe("SingleplayerMenuGameController", "OnUninitialize", function(self)
-    if EdgerunnersDev.rpc.saveController == self then
-      EdgerunnersDev.rpc.saveController = nil
-    end
+    EdgerunnersDev.rpc.saveController = nil
+    EdgerunnersDev.rpc.onMainMenu = false
+    writeReadyStatus()
   end)
   ObserveAfter("SingleplayerMenuGameController", "OnSavesForLoadReady", function(self, saves)
     captureHandler(self)
@@ -773,9 +865,7 @@ local function registerSaveLoadObservers()
     EdgerunnersDev.rpc.saveController = self
   end)
   Observe("LoadGameMenuGameController", "OnUninitialize", function(self)
-    if EdgerunnersDev.rpc.saveController == self then
-      EdgerunnersDev.rpc.saveController = nil
-    end
+    EdgerunnersDev.rpc.saveController = nil
   end)
   ObserveAfter("LoadGameMenuGameController", "OnSavesForLoadReady", function(self, saves)
     captureHandler(self)
@@ -786,8 +876,44 @@ local function registerSaveLoadObservers()
     captureSaveMeta(info)
   end)
 
-  ObserveAfter("inGameMenuGameController", "OnInitialize", function(self)
+  ObserveAfter("gameuiInGameMenuGameController", "OnInitialize", function(self)
     captureHandler(self)
+  end)
+
+  -- Hands-free start & loading screen state observers (consumed by run_live_tests.ps1 for foreground-guarded VK_SPACE auto-skip)
+  ObserveAfter("EngagementScreenGameController", "OnInitialize", function(self)
+    EdgerunnersDev.rpc.inEngagement = true
+    writeReadyStatus()
+  end)
+  ObserveAfter("EngagementScreenGameController", "OnUninitialize", function(self)
+    EdgerunnersDev.rpc.inEngagement = false
+    writeReadyStatus()
+  end)
+
+  ObserveAfter("InitializeUserScreenGameController", "OnInitialize", function(self)
+    EdgerunnersDev.rpc.inInitUser = true
+    writeReadyStatus()
+  end)
+  ObserveAfter("InitializeUserScreenGameController", "OnUninitialize", function(self)
+    EdgerunnersDev.rpc.inInitUser = false
+    writeReadyStatus()
+  end)
+
+  ObserveAfter("InitialLoadingScreenLogicController", "OnInitialize", function(self)
+    EdgerunnersDev.rpc.inInitialLoading = true
+    EdgerunnersDev.rpc.loadingSkipReady = false
+    EdgerunnersDev.rpc.simAdvancingTicks = 0
+    EdgerunnersDev.rpc.lastSimStamp = -1.0
+    writeReadyStatus()
+  end)
+  ObserveAfter("InitialLoadingScreenLogicController", "OnAnimReadyForLoadingSkipEvent", function(self)
+    EdgerunnersDev.rpc.loadingSkipReady = true
+    writeReadyStatus()
+    pcall(function() self:OnAnimReadyForLoadingSkip() end)
+  end)
+
+  ObserveAfter("PatchNotesGameController", "OnInitialize", function(self)
+    pcall(function() self:Close() end)
   end)
 end
 
@@ -995,12 +1121,7 @@ end
 
 registerForEvent("onInit", function()
   registerSaveLoadObservers()
-  writeJsonAtomic(EdgerunnersDev.rpc.readyFile, {
-    ready = true,
-    rpcVersion = EdgerunnersDev.rpc.version,
-    scenariosLoaded = (Scenarios ~= nil),
-    pidTime = os.time()
-  })
+  writeReadyStatus()
   print("[Edgerunners2076 Dev] Loaded (main-thread onUpdate queue + GITL File-RPC v2 enabled).")
 end)
 
@@ -1037,8 +1158,42 @@ registerForEvent("onUpdate", function(dt)
     end
   end
 
-  if EdgerunnersDev.rpc.activeTask then
+  -- Track live game simulation time progression so loading screens clear unconditionally and gameplay never runs under a paused load screen
+  local rpc = EdgerunnersDev.rpc
+  if isPreGameNow() then
+    rpc.simAdvancingTicks = 0
+    rpc.lastSimStamp = -1.0
+  elseif not isInMenuNow() and Game.GetPlayer() ~= nil then
+    local okTime, simSec = pcall(function()
+      return EngineTime.ToFloat(Game.GetSimTime())
+    end)
+    if okTime and type(simSec) == "number" then
+      if rpc.lastSimStamp >= 0.0 and simSec > (rpc.lastSimStamp + 0.001) then
+        rpc.simAdvancingTicks = rpc.simAdvancingTicks + 1
+      end
+      rpc.lastSimStamp = simSec
+    end
+    if rpc.simAdvancingTicks >= 3 then
+      if rpc.inInitialLoading or rpc.loadingSkipReady or rpc.inEngagement or rpc.inInitUser then
+        rpc.inInitialLoading = false
+        rpc.loadingSkipReady = false
+        rpc.inEngagement = false
+        rpc.inInitUser = false
+        writeReadyStatus()
+      end
+    end
+  end
+
+  if rpc.activeTask then
     tickActiveTask(clampedDt)
+  end
+
+  if rpc.inEngagement or rpc.inInitUser or rpc.inInitialLoading or rpc.loadingSkipReady or rpc.activeTask ~= nil then
+    rpc.readyWriteTimer = rpc.readyWriteTimer + clampedDt
+    if rpc.readyWriteTimer >= 0.5 then
+      rpc.readyWriteTimer = 0.0
+      writeReadyStatus()
+    end
   end
 
   EdgerunnersDev.rpc.pollTimer = EdgerunnersDev.rpc.pollTimer + clampedDt

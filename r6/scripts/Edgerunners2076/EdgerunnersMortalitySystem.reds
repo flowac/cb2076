@@ -2581,6 +2581,10 @@ protected cb func OnDeath(evt: ref<gameDeathEvent>) -> Bool {
   if IsDefined(mortSys) {
     let killedByPlayer: Bool = IsDefined(evt) && IsDefined(evt.instigator) && evt.instigator.IsPlayer();
     mortSys.HandlePuppetDeath(this, killedByPlayer);
+    let encSysDeath: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGame());
+    if IsDefined(encSysDeath) && encSysDeath.IsTrackedFaradayEntity(this.GetEntityID()) {
+      encSysDeath.OnFaradayPuppetDied(this.GetEntityID(), killedByPlayer);
+    }
   }
   return result;
 }
@@ -2671,6 +2675,13 @@ private func PreProcess(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> B
     let preTargetPuppet: ref<NPCPuppet> = hitEvent.target as NPCPuppet;
     if IsDefined(preTargetPuppet) {
       let preGi: GameInstance = preTargetPuppet.GetGame();
+      let encSysPre: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(preGi);
+      if IsDefined(encSysPre) && encSysPre.IsTrackedFaradayEntity(preTargetPuppet.GetEntityID()) {
+        let fInst: wref<GameObject> = IsDefined(hitEvent.attackData) ? hitEvent.attackData.GetInstigator() : null;
+        if !IsDefined(fInst) || !fInst.IsPlayer() {
+          return false;
+        }
+      }
       let preRecID: TweakDBID = preTargetPuppet.GetRecordID();
       if EdgerunnersMortalitySystem.IsMortalRomanceNpc(preTargetPuppet) {
         if EdgerunnersMortalitySystem.IsRomanceNpcProtected(preTargetPuppet) {
@@ -2692,6 +2703,16 @@ private func PreProcess(hitEvent: ref<gameHitEvent>, cache: ref<CacheData>) -> B
           if preAllyIdx == EnumInt(EdgerunnersAllyId.Panam) || preAllyIdx == EnumInt(EdgerunnersAllyId.Mitch) {
             return false;
           }
+        }
+      }
+    }
+    let preTargetVeh: ref<VehicleObject> = hitEvent.target as VehicleObject;
+    if IsDefined(preTargetVeh) {
+      let encSysVeh: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(preTargetVeh.GetGame());
+      if IsDefined(encSysVeh) && encSysVeh.IsTrackedTraumaAvObject(preTargetVeh) {
+        let vInst: wref<GameObject> = IsDefined(hitEvent.attackData) ? hitEvent.attackData.GetInstigator() : null;
+        if !IsDefined(vInst) || !vInst.IsPlayer() {
+          return false;
         }
       }
     }
@@ -3268,7 +3289,8 @@ protected func OnCombatStartedRequest(request: ref<PreventionCombatStartedReques
     let giPrev: GameInstance = this.GetGameInstance();
     let reqID: EntityID = request.requester.GetEntityID();
     if EdgerunnersEncounterSystem.IsTrackedAptMaxTacEntity(giPrev, reqID)
-      || EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(giPrev, reqID) {
+      || EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(giPrev, reqID)
+      || EdgerunnersEncounterSystem.IsTrackedFaradayOrEscortEntity(giPrev, reqID) {
       return;
     }
   }
@@ -3293,4 +3315,135 @@ protected func KillPassengers(instigator: wref<GameObject>) -> Void {
       }
     }
   }
+}
+
+@wrapMethod(GameObject)
+protected cb func OnGameAttached() -> Bool {
+  let res: Bool = wrappedMethod();
+  if !this.IsPlayer() && !this.IsPuppet() && !this.IsVehicle() {
+    let pos: Vector4 = this.GetWorldPosition();
+    let anchor: Vector4 = EdgerunnersConfig.H10DeskPillsAnchorPosition();
+    if Vector4.Distance(pos, anchor) <= 2.0 && IsDefined(this.FindComponentByName(n"Mesh8120")) {
+      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGame());
+      if IsDefined(encSys) {
+        let req: ref<EdgerunnersH10PillBottleAttachedRequest> = new EdgerunnersH10PillBottleAttachedRequest();
+        req.obj = this;
+        encSys.QueueRequest(req);
+      }
+    }
+  }
+  return res;
+}
+
+@wrapMethod(VehicleObject)
+protected cb func OnGameAttached() -> Bool {
+  let res: Bool = wrappedMethod();
+  if this.GetRecordID() == t"Vehicle.Edgerunners2076_TraumaAV" {
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGame());
+    if IsDefined(encSys) {
+      let req: ref<EdgerunnersTraumaAvAttachedRequest> = new EdgerunnersTraumaAvAttachedRequest();
+      req.av = this;
+      encSys.QueueRequest(req);
+    }
+  }
+  return res;
+}
+
+@wrapMethod(VehicleObject)
+protected cb func OnHit(evt: ref<gameHitEvent>) -> Bool {
+  let res: Bool = wrappedMethod(evt);
+  let gi: GameInstance = this.GetGame();
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  if IsDefined(encSys) && encSys.IsTrackedTraumaAvObject(this) {
+    let inst: wref<GameObject> = (IsDefined(evt) && IsDefined(evt.attackData)) ? evt.attackData.GetInstigator() : null;
+    if IsDefined(inst) && inst.IsPlayer() {
+      let dmg: Float = IsDefined(evt.attackComputed) ? evt.attackComputed.GetTotalAttackValue(gamedataStatPoolType.Health) : 0.0;
+      dmg = ClampF(dmg, 45.0, 600.0);
+      encSys.ApplyTraumaAvPlayerDamage(dmg, inst);
+    }
+  }
+  return res;
+}
+
+@wrapMethod(VehicleComponent)
+protected cb func OnExplodeEvent(evt: ref<VehicleExplodeEvent>) -> Bool {
+  let veh: ref<VehicleObject> = this.GetVehicle();
+  if IsDefined(veh) {
+    let gi: GameInstance = veh.GetGame();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if IsDefined(encSys) && encSys.IsTrackedTraumaAvObject(veh) {
+      encSys.DetonateTraumaAv(GetPlayer(gi));
+    }
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(VehicleComponent)
+protected cb func OnDeath(evt: ref<gameDeathEvent>) -> Bool {
+  let veh: ref<VehicleObject> = this.GetVehicle();
+  if IsDefined(veh) {
+    let gi: GameInstance = veh.GetGame();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if IsDefined(encSys) && encSys.IsTrackedTraumaAvObject(veh) {
+      encSys.DetonateTraumaAv(GetPlayer(gi));
+    }
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(VehicleComponentPS)
+protected func GetQuickHackActions(out outActions: array<ref<DeviceAction>>, const context: script_ref<GetActionsContext>) -> Void {
+  let ownerVeh: ref<VehicleObject> = this.GetOwnerEntity();
+  if IsDefined(ownerVeh) && !this.GetIsDestroyed() {
+    let gi: GameInstance = ownerVeh.GetGame();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if IsDefined(encSys) && encSys.IsTrackedTraumaAvObject(ownerVeh) {
+      this.ExposeQuickHacks(true);
+      let player: ref<GameObject> = GetPlayer(gi);
+      let brakeAct: ref<ScriptableDeviceAction> = this.ActionVehicleOverrideForceBrakes();
+      brakeAct.SetObjectActionID(t"DeviceAction.VehicleForceBrakesClassHack");
+      brakeAct.SetExecutor(player);
+      brakeAct.SetDurationValue(1.5);
+      ArrayPush(outActions, brakeAct);
+
+      let expAct: ref<ScriptableDeviceAction> = this.ActionVehicleOverrideExplode();
+      expAct.SetObjectActionID(t"DeviceAction.VehicleExplodeClassHack");
+      expAct.SetExecutor(player);
+      expAct.SetDurationValue(expAct.GetDurationTime());
+      ArrayPush(outActions, expAct);
+
+      this.FinalizeGetQuickHackActions(outActions, context);
+      brakeAct.SetActive();
+      expAct.SetActive();
+      return;
+    }
+  }
+  wrappedMethod(outActions, context);
+}
+
+@wrapMethod(VehicleComponentPS)
+protected func OnVehicleOverrideForceBrakes(evt: ref<VehicleOverrideForceBrakes>) -> EntityNotificationType {
+  let ownerVeh: ref<VehicleObject> = this.GetOwnerEntity();
+  if IsDefined(ownerVeh) {
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(ownerVeh.GetGame());
+    if IsDefined(encSys) && encSys.IsTrackedTraumaAvObject(ownerVeh) {
+      encSys.ApplyTraumaAvBrakeStall();
+      return EntityNotificationType.DoNotNotifyEntity;
+    }
+  }
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(VehicleComponentPS)
+protected func OnVehicleOverrideExplode(evt: ref<VehicleOverrideExplode>) -> EntityNotificationType {
+  let ownerVeh: ref<VehicleObject> = this.GetOwnerEntity();
+  if IsDefined(ownerVeh) {
+    let gi: GameInstance = ownerVeh.GetGame();
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if IsDefined(encSys) && encSys.IsTrackedTraumaAvObject(ownerVeh) {
+      encSys.DetonateTraumaAv(GetPlayer(gi));
+      return EntityNotificationType.DoNotNotifyEntity;
+    }
+  }
+  return wrappedMethod(evt);
 }

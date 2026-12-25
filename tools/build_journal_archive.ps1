@@ -77,13 +77,15 @@ try {
     $questNode = $questEntry.Data
     $phaseNode = $questNode.entries[1].Data
     $srcObjCount = @($phaseNode.entries).Count
-    if ($srcObjCount -ne 8) {
-        throw "Expected 8 quest objectives under '$($phaseNode.id)', found $srcObjCount."
+    if ($srcObjCount -ne 9) {
+        throw "Expected 9 quest objectives under '$($phaseNode.id)', found $srcObjCount."
     }
     $scavObj = $phaseNode.entries | Where-Object { $_.Data.id -eq "01b_scav_test" } | Select-Object -First 1
     $distractObj = $phaseNode.entries | Where-Object { $_.Data.id -eq "04c_arasaka_distraction" } | Select-Object -First 1
-    if ($null -eq $scavObj -or $null -eq $distractObj -or $distractObj.Data.optional -ne 1) {
-        throw "Source edgerunners2076.journal.json missing '01b_scav_test' or optional '04c_arasaka_distraction' under '$($phaseNode.id)'."
+    $faradayObj = $phaseNode.entries | Where-Object { $_.Data.id -eq "04d_finish_faraday" } | Select-Object -First 1
+    $faradayPin = if ($null -ne $faradayObj) { $faradayObj.Data.entries | Where-Object { $_.Data.id -eq "pin_finish_faraday" } | Select-Object -First 1 } else { $null }
+    if ($null -eq $scavObj -or $null -eq $distractObj -or $distractObj.Data.optional -ne 1 -or $null -eq $faradayObj -or $faradayObj.Data.optional -ne 1 -or $null -eq $faradayPin) {
+        throw "Source edgerunners2076.journal.json missing '01b_scav_test', optional '04c_arasaka_distraction', or optional '04d_finish_faraday'/'pin_finish_faraday' under '$($phaseNode.id)'."
     }
     $metaQuest = $metaFolder.Data.entries | Where-Object { $_.Data.id -eq "02_sickness" } | Select-Object -First 1
     $metaPhase = if ($null -ne $metaQuest) { $metaQuest.Data.entries | Where-Object { $_.Data.id -eq "q115" } | Select-Object -First 1 } else { $null }
@@ -776,11 +778,24 @@ public static class EdgerunnersFnv1a64 {
     $bigObj = Get-Content -LiteralPath (Join-Path $InDir "int_food_001__mixed_fast_food_c_sandwich_half.ent.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     $bigRc = $bigObj.Data.RootChunk
     $bigRc.appearances = @()
+    if ($null -ne $bigRc.PSObject.Properties["defaultAppearance"] -and $null -ne $bigRc.defaultAppearance) {
+        $bigRc.defaultAppearance.'$value' = "default"
+    }
 
     $bigComps = New-Object System.Collections.ArrayList
     foreach ($c in @($bigRc.components)) { [void]$bigComps.Add($c) }
     $bigChunks = New-Object System.Collections.ArrayList
     foreach ($ch in @($bigRc.compiledData.Data.Chunks)) { [void]$bigChunks.Add($ch) }
+    $bigDeps = New-Object System.Collections.ArrayList
+    $seenDepPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    if ($null -ne $bigRc.PSObject.Properties["resolvedDependencies"] -and $null -ne $bigRc.resolvedDependencies) {
+        foreach ($d in @($bigRc.resolvedDependencies)) {
+            [void]$bigDeps.Add($d)
+            if ($null -ne $d -and $null -ne $d.PSObject.Properties["DepotPath"] -and $null -ne $d.DepotPath) {
+                $seenDepPaths.Add([string]$d.DepotPath.'$value') | Out-Null
+            }
+        }
+    }
 
     $addedCompCount = 0
     foreach ($mc in @($mqObj.Data.RootChunk.components)) {
@@ -790,6 +805,15 @@ public static class EdgerunnersFnv1a64 {
             $clone.parentTransform = $null
             [void]$bigComps.Add($clone)
             $addedCompCount++
+            if ($null -ne $clone.PSObject.Properties["mesh"] -and $null -ne $clone.mesh -and $null -ne $clone.mesh.DepotPath) {
+                $mPath = [string]$clone.mesh.DepotPath.'$value'
+                if (-not [string]::IsNullOrWhiteSpace($mPath) -and $seenDepPaths.Add($mPath)) {
+                    [void]$bigDeps.Add([ordered]@{
+                        DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $mPath }
+                        Flags = "Default"
+                    })
+                }
+            }
         }
     }
     $addedChunkCount = 0
@@ -807,6 +831,7 @@ public static class EdgerunnersFnv1a64 {
     }
     $bigRc.components = $bigComps
     $bigRc.compiledData.Data.Chunks = $bigChunks
+    $bigRc.resolvedDependencies = $bigDeps
     [System.IO.File]::WriteAllText($bigSandwichEntJsonPath, ($bigObj | ConvertTo-Json -Depth 100), (New-Object System.Text.UTF8Encoding($false)))
 
     # 2F. Emit Steve Post-q204 Stairs workspots (edgerunners2076_steve_stairs.streamingsector/.streamingblock)
@@ -976,6 +1001,140 @@ public static class EdgerunnersFnv1a64 {
     [System.IO.File]::WriteAllText($inSteveSectorJson, ($steveSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText($inSteveBlockJson, ($steveBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
 
+    # 2G. Emit fifth ArchiveXL Exterior streamingsector + streamingblock for Corpo Plaza Trauma Team AV (parked underground at Z=-45m)
+    $traumaAvSectorDepot = "edgerunners2076\world\edgerunners2076_corpo_trauma_av.streamingsector"
+    $traumaAvBlockDepot = "edgerunners2076\world\edgerunners2076_corpo_trauma_av.streamingblock"
+    $traumaAvEntPath = "base\vehicles\special\av_zetatech_atlus_basic_02.ent"
+    $traumaAvAppName = "zetatech_atlus_trama_team"
+    $traumaAvNodeRef = '$/03_night_city/c_city_center/corpo_plaza/#edgerunners_trauma_av'
+    $traumaAvGlobalHash = [EdgerunnersFnv1a64]::Compute($traumaAvNodeRef)
+
+    $traumaAvNodeDataEntry = [ordered]@{
+        '$type' = "worldCompiledNodeInstanceSetupInfo"
+        dataGroup = "Base"
+        externalInplaceResourceHash = [ordered]@{
+            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+            Flags = "Default"
+        }
+        globalNodeId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = $traumaAvGlobalHash }
+        instanceIndex = 4294967295
+        nodeFlags = "FLAG_AllowForceStreamIn"
+        nodeIdx = "0"
+        patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1532.0; Y = 232.0; Z = -45.0 }
+        proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
+        scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
+        secondaryRefPointDistance = 0.0
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1532.0; Y = 232.0; Z = -45.0 }
+        streamingDistance = 260.0
+        streamingPriority = "1"
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1532.0; Y = 232.0; Z = -45.0 }
+        todvisMask = "0"
+        transform = [ordered]@{
+            '$type' = "Transform"
+            orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1532.0; Y = 232.0; Z = -45.0 }
+        }
+    }
+
+    $traumaAvSectorJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingSector"
+                category = "Exterior"
+                cookingPlatform = "PLATFORM_PC"
+                externInplaceResource = [ordered]@{
+                    DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "uint64"; '$value' = "0" }
+                    Flags = "Default"
+                }
+                level = 0
+                localInplaceResource = @()
+                nodeData = [ordered]@{
+                    BufferId = "0"
+                    Flags = 7471104
+                    Type = "WolvenKit.RED4.Archive.Buffer.worldNodeDataBuffer, WolvenKit.RED4, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null"
+                    Data = @($traumaAvNodeDataEntry)
+                }
+                nodeRefs = @(
+                    [ordered]@{ '$type' = "NodeRef"; '$storage' = "string"; '$value' = $traumaAvNodeRef }
+                )
+                nodes = @(
+                    [ordered]@{
+                        HandleId = "0"
+                        Data = [ordered]@{
+                            '$type' = "worldPopulationSpawnerNode"
+                            alwaysSpawned = "true_"
+                            appearanceName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $traumaAvAppName }
+                            debugName = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "edgerunners_trauma_av" }
+                            isVehicle = 1
+                            isVisibleInGame = 1
+                            objectRecordId = [ordered]@{ '$type' = "TweakDBID"; '$storage' = "string"; '$value' = "Vehicle.Edgerunners2076_TraumaAV" }
+                            prefetchAppearance = 1
+                            sourcePrefabHash = "0"
+                            spawnInView = "default__true_"
+                            spawnOnStart = 1
+                        }
+                    }
+                )
+                persistentNodeIndex = 0
+                persistentNodes = @($traumaAvNodeDataEntry)
+                variantIndices = @(0)
+                variantNodes = @()
+                version = 68
+            }
+            EmbeddedFiles = @()
+        }
+    }
+
+    $traumaAvBlockJson = [ordered]@{
+        Header = [ordered]@{
+            WKitJsonVersion = "0.0.9"
+            GameVersion = 2500
+            DataType = "CR2W"
+        }
+        Data = [ordered]@{
+            Version = 195
+            BuildVersion = 0
+            RootChunk = [ordered]@{
+                '$type' = "worldStreamingBlock"
+                cookingPlatform = "PLATFORM_PC"
+                descriptors = @(
+                    [ordered]@{
+                        '$type' = "worldStreamingSectorDescriptor"
+                        blockIndex = [ordered]@{ '$type' = "worldStreamingBlockIndex"; oup = "Base"; rldGridCell = 8491885 }
+                        category = "Exterior"
+                        data = [ordered]@{
+                            DepotPath = [ordered]@{ '$type' = "ResourcePath"; '$storage' = "string"; '$value' = $traumaAvSectorDepot }
+                            Flags = "Soft"
+                        }
+                        level = 0
+                        numNodeRanges = 1
+                        questPrefabNodeRef = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
+                        streamingBox = [ordered]@{
+                            '$type' = "Box"
+                            Max = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -1320.0; Y = 420.0; Z = 220.0 }
+                            Min = [ordered]@{ '$type' = "Vector4"; W = 1.0; X = -1720.0; Y = 40.0; Z = -90.0 }
+                        }
+                        variants = @()
+                    }
+                )
+            }
+            EmbeddedFiles = @()
+        }
+    }
+
+    $inTraumaAvSectorJson = Join-Path $InDir "edgerunners2076_corpo_trauma_av.streamingsector.json"
+    $inTraumaAvBlockJson = Join-Path $InDir "edgerunners2076_corpo_trauma_av.streamingblock.json"
+    [System.IO.File]::WriteAllText($inTraumaAvSectorJson, ($traumaAvSectorJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($inTraumaAvBlockJson, ($traumaAvBlockJson | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding($false)))
+
     # 2G. Emit ArchiveXL Entity Factory CSV (Ozob half-eaten sandwich + Steve guitars)
     $propsCsvDepot = "edgerunners2076\factories\edgerunners2076_props.csv"
     $StageFactoriesDir = Join-Path $StageRoot "edgerunners2076\factories"
@@ -992,7 +1151,8 @@ public static class EdgerunnersFnv1a64 {
                     @("edgerunners_steve_guitar_deluze", "base\quest\main_quests\epilogue\q204\entities\q204_guitar_01.ent", "true"),
                     @("edgerunners_steve_guitar_tensor", "base\quest\main_quests\epilogue\q204\entities\q204_guitar_02.ent", "true")
                 )
-                headers = @("name", "path", "preload")
+                compiledHeaders = @("name", "path", "preload")
+                cookingPlatform = "PLATFORM_PC"
             }
             EmbeddedFiles = @()
         }
@@ -1031,6 +1191,12 @@ public static class EdgerunnersFnv1a64 {
     $deserOut12 = Invoke-Wkit -Arguments @("convert", "deserialize", $inSteveBlockJson, "-o", $StageWorldDir)
     if ($deserOut12 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Steve stairs streamingblock deserialize error:`n$deserOut12" }
 
+    $deserOut14 = Invoke-Wkit -Arguments @("convert", "deserialize", $inTraumaAvSectorJson, "-o", $StageWorldDir)
+    if ($deserOut14 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Corpo Trauma AV streamingsector deserialize error:`n$deserOut14" }
+
+    $deserOut15 = Invoke-Wkit -Arguments @("convert", "deserialize", $inTraumaAvBlockJson, "-o", $StageWorldDir)
+    if ($deserOut15 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI Corpo Trauma AV streamingblock deserialize error:`n$deserOut15" }
+
     $deserOut13 = Invoke-Wkit -Arguments @("convert", "deserialize", $inPropsCsvJson, "-o", $StageFactoriesDir)
     if ($deserOut13 -match "\[\s*\d+:\s*Error") { throw "WolvenKit CLI props factory .csv deserialize error:`n$deserOut13" }
 
@@ -1044,8 +1210,10 @@ public static class EdgerunnersFnv1a64 {
     $cookedBigSandwichEnt = Join-Path $StageWorldDir "edgerunners_ozob_sandwich_big.ent"
     $cookedSteveSector = Join-Path $StageWorldDir "edgerunners2076_steve_stairs.streamingsector"
     $cookedSteveBlock = Join-Path $StageWorldDir "edgerunners2076_steve_stairs.streamingblock"
+    $cookedTraumaAvSector = Join-Path $StageWorldDir "edgerunners2076_corpo_trauma_av.streamingsector"
+    $cookedTraumaAvBlock = Join-Path $StageWorldDir "edgerunners2076_corpo_trauma_av.streamingblock"
     $cookedPropsCsv = Join-Path $StageFactoriesDir "edgerunners2076_props.csv"
-    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock, $cookedH10DeskSector, $cookedH10DeskBlock, $cookedBigSandwichEnt, $cookedSteveSector, $cookedSteveBlock, $cookedPropsCsv)) {
+    foreach ($p in @($cookedJournal, $cookedSector, $cookedBlock, $cookedMotelSector, $cookedMotelBlock, $cookedH10DeskSector, $cookedH10DeskBlock, $cookedBigSandwichEnt, $cookedSteveSector, $cookedSteveBlock, $cookedTraumaAvSector, $cookedTraumaAvBlock, $cookedPropsCsv)) {
         if (-not (Test-Path -LiteralPath $p)) { throw "Cooked CR2W file missing at '$p'." }
     }
     Write-Host "      Cooked journal ($((Get-Item -LiteralPath $cookedJournal).Length)B), afterlife, sunset_motel, and h10_desk sector ($((Get-Item -LiteralPath $cookedH10DeskSector).Length)B) / block ($((Get-Item -LiteralPath $cookedH10DeskBlock).Length)B)."
@@ -1071,14 +1239,14 @@ public static class EdgerunnersFnv1a64 {
     Write-Host "[4/4] Running archiveinfo + extract & CR2W round-trip verification..."
     $infoOut = Invoke-Wkit -Arguments @("archiveinfo", "-l", $OutArchivePath)
     $expectedJournalDepot = "edgerunners2076\journal\edgerunners2076.journal"
-    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot, $h10DeskSectorDepot, $h10DeskBlockDepot, $bigSandwichEntDepot, $steveSectorDepot, $steveBlockDepot, $propsCsvDepot)) {
+    foreach ($dep in @($expectedJournalDepot, $sectorDepot, $blockDepot, $motelSectorDepot, $motelBlockDepot, $h10DeskSectorDepot, $h10DeskBlockDepot, $bigSandwichEntDepot, $steveSectorDepot, $steveBlockDepot, $traumaAvSectorDepot, $traumaAvBlockDepot, $propsCsvDepot)) {
         if ($infoOut -notmatch [regex]::Escape($dep)) {
             throw "archiveinfo -l missing expected depot path '$dep':`n$infoOut"
         }
     }
 
     $xlRaw = Get-Content -LiteralPath $XlManifest -Raw -Encoding UTF8
-    foreach ($xlReq in @($expectedJournalDepot, $blockDepot, $motelBlockDepot, $h10DeskBlockDepot, $steveBlockDepot, $propsCsvDepot)) {
+    foreach ($xlReq in @($expectedJournalDepot, $blockDepot, $motelBlockDepot, $h10DeskBlockDepot, $steveBlockDepot, $traumaAvBlockDepot, $propsCsvDepot)) {
         if ($xlRaw -notmatch [regex]::Escape($xlReq)) {
             throw "edgerunners2076.xl does not reference '$xlReq'."
         }
@@ -1102,6 +1270,8 @@ public static class EdgerunnersFnv1a64 {
     $extractedBigSandwichEnt = Join-Path $unbundleDir $bigSandwichEntDepot
     $extractedSteveSector = Join-Path $unbundleDir $steveSectorDepot
     $extractedSteveBlock = Join-Path $unbundleDir $steveBlockDepot
+    $extractedTraumaAvSector = Join-Path $unbundleDir $traumaAvSectorDepot
+    $extractedTraumaAvBlock = Join-Path $unbundleDir $traumaAvBlockDepot
     $extractedPropsCsv = Join-Path $unbundleDir $propsCsvDepot
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedJournal, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSector, "-o", $rtDir) | Out-Null
@@ -1113,6 +1283,8 @@ public static class EdgerunnersFnv1a64 {
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedBigSandwichEnt, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSteveSector, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedSteveBlock, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedTraumaAvSector, "-o", $rtDir) | Out-Null
+    Invoke-Wkit -Arguments @("convert", "serialize", $extractedTraumaAvBlock, "-o", $rtDir) | Out-Null
     Invoke-Wkit -Arguments @("convert", "serialize", $extractedPropsCsv, "-o", $rtDir) | Out-Null
 
     $rtJournalRaw = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076.journal.json") -Raw -Encoding UTF8
@@ -1147,11 +1319,14 @@ public static class EdgerunnersFnv1a64 {
     if ($null -eq $rtMetaStormObj -or $rtMetaStormObj.Data.optional -ne 1 -or $null -eq $rtMetaStormPin -or $rtMetaStormPin.Data.enableGPS -ne 1) {
         throw "Round-trip journal missing optional objective 'quests/meta/02_sickness/q115/02b_storm_arasaka_tower' or GPS pin."
     }
-    if ($null -ne $rtMetaStormPin.Data.reference -and $rtMetaStormPin.Data.reference.reference.'$value' -ne "0") {
-        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
+    if ($null -eq $rtMetaStormPin.Data.reference -or $rtMetaStormPin.Data.reference.reference.'$value' -notmatch '^#.+') {
+        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin reference NodeRef must be a non-zero '#...' NodeRef (found '$($rtMetaStormPin.Data.reference.reference.'$value')')."
+    }
+    if ($rtMetaStormPin.Data.slotName.'$value' -ne "UI_Interaction") {
+        throw "Round-trip '02b_storm_arasaka_tower' GPS mappin slotName must be 'UI_Interaction' (found '$($rtMetaStormPin.Data.slotName.'$value')')."
     }
     $rtStormOff = $rtMetaStormPin.Data.offset
-    if ([math]::Abs([double]$rtStormOff.X + 1445.65) -gt 0.25 -or [math]::Abs([double]$rtStormOff.Y - 105.50) -gt 0.25) {
+    if ([math]::Abs([double]$rtStormOff.X + 84.77) -gt 0.25 -or [math]::Abs([double]$rtStormOff.Y + 52.44) -gt 0.25) {
         throw "Round-trip '02b_storm_arasaka_tower' GPS mappin offset mismatch ($($rtStormOff.X), $($rtStormOff.Y), $($rtStormOff.Z))."
     }
     $rtContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_faraday" } | Select-Object -First 1
@@ -1219,6 +1394,18 @@ public static class EdgerunnersFnv1a64 {
     if ($null -eq $rtOzobQuest -or $null -eq $rtOzobObj1 -or $null -eq $rtOzobObj2) {
         throw "Round-trip Ozob hangout quest mismatch under 'quests/side_quest/edgerunners_ozob_hangout'."
     }
+    foreach ($ozObj in @($rtOzobObj1, $rtOzobObj2)) {
+        $ozPins = @($ozObj.Data.entries)
+        if ($ozPins.Count -lt 1 -or $ozPins[0].Data.'$type' -ne "gameJournalQuestMapPin" -or $ozPins[0].Data.enableGPS -ne 1) {
+            throw "Round-trip Ozob objective '$($ozObj.Data.id)' missing gameJournalQuestMapPin with enableGPS=1."
+        }
+        if ($ozPins[0].Data.slotName.'$value' -ne "UI_Interaction") {
+            throw "Round-trip Ozob objective '$($ozObj.Data.id)' GPS mappin slotName must be 'UI_Interaction' (found '$($ozPins[0].Data.slotName.'$value')')."
+        }
+        if ($null -eq $ozPins[0].Data.reference -or $ozPins[0].Data.reference.reference.'$value' -notmatch '^#.+') {
+            throw "Round-trip Ozob objective '$($ozObj.Data.id)' GPS mappin reference NodeRef must be a non-zero '#...' NodeRef (found '$($ozPins[0].Data.reference.reference.'$value')')."
+        }
+    }
     $rtOzobContact = $rtContactsFolder.Data.entries | Where-Object { $_.Data.id -eq "ozob" } | Select-Object -First 1
     $rtOzobConv = if ($null -ne $rtOzobContact) { $rtOzobContact.Data.entries | Where-Object { $_.Data.id -eq "edgerunners_ozob_romance" } | Select-Object -First 1 } else { $null }
     $rtOzobInvite = if ($null -ne $rtOzobConv) { $rtOzobConv.Data.entries | Where-Object { $_.Data.id -eq "msg_ozob_invite" } | Select-Object -First 1 } else { $null }
@@ -1244,12 +1431,11 @@ public static class EdgerunnersFnv1a64 {
         if ($pins.Count -lt 1 -or $pins[0].Data.'$type' -ne "gameJournalQuestMapPin" -or $pins[0].Data.enableGPS -ne 1) {
             throw "Round-trip objective '$($objEntry.Data.id)' missing gameJournalQuestMapPin with enableGPS=1."
         }
-        if ($null -ne $pins[0].Data.reference -and $pins[0].Data.reference.reference.'$value' -ne "0") {
-            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin reference NodeRef must be 0 for ArchiveXL static offset resolution."
+        if ($null -eq $pins[0].Data.reference -or $pins[0].Data.reference.reference.'$value' -notmatch '^#.+') {
+            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin reference NodeRef must be a non-zero '#...' NodeRef (found '$($pins[0].Data.reference.reference.'$value')')."
         }
-        $off = $pins[0].Data.offset
-        if ([math]::Abs([double]$off.X) -lt 1.0 -and [math]::Abs([double]$off.Y) -lt 1.0) {
-            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin has zero offset."
+        if ($pins[0].Data.slotName.'$value' -ne "UI_Interaction") {
+            throw "Round-trip objective '$($objEntry.Data.id)' GPS mappin slotName must be 'UI_Interaction' (found '$($pins[0].Data.slotName.'$value')')."
         }
         $gpsPins++
     }
@@ -1337,10 +1523,30 @@ public static class EdgerunnersFnv1a64 {
         throw "Round-trip steve_stairs streamingsector NodeRef/workspot mismatch."
     }
 
-    # Verify entity factory CSV
+    # Verify Corpo Plaza Trauma Team AV streamingsector + streamingblock
+    $rtTraumaAvSectorObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_corpo_trauma_av.streamingsector.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtTraumaAvNodes = @($rtTraumaAvSectorObj.Data.RootChunk.nodes)
+    $rtTraumaAvRefs = @($rtTraumaAvSectorObj.Data.RootChunk.nodeRefs)
+    $rtTraumaAvPers = @($rtTraumaAvSectorObj.Data.RootChunk.persistentNodes)
+    $rtTraumaAvVars = @($rtTraumaAvSectorObj.Data.RootChunk.variantNodes)
+    if ($rtTraumaAvSectorObj.Data.RootChunk.category -ne "Exterior" -or $rtTraumaAvNodes.Count -ne 1 -or $rtTraumaAvRefs.Count -ne 1 -or $rtTraumaAvPers.Count -ne 1 -or $rtTraumaAvVars.Count -ne 0) {
+        throw "Round-trip corpo_trauma_av streamingsector structure mismatch (nodes=$($rtTraumaAvNodes.Count), pers=$($rtTraumaAvPers.Count), var=$($rtTraumaAvVars.Count))."
+    }
+    $rtTraumaRecVal = [string]$rtTraumaAvNodes[0].Data.objectRecordId.'$value'
+    if ($rtTraumaAvRefs[0].'$value' -ne $traumaAvNodeRef -or [string]$rtTraumaAvNodes[0].Data.'$type' -ne "worldPopulationSpawnerNode" -or [int]$rtTraumaAvNodes[0].Data.isVehicle -ne 1 -or ($rtTraumaRecVal -ne "Vehicle.Edgerunners2076_TraumaAV" -and $rtTraumaRecVal -ne "140691335422") -or [string]$rtTraumaAvNodes[0].Data.appearanceName.'$value' -ne $traumaAvAppName) {
+        throw "Round-trip corpo_trauma_av streamingsector NodeRef/worldPopulationSpawnerNode mismatch (type='$($rtTraumaAvNodes[0].Data.'$type')', isVeh='$($rtTraumaAvNodes[0].Data.isVehicle)', rec='$rtTraumaRecVal', app='$($rtTraumaAvNodes[0].Data.appearanceName.'$value')')."
+    }
+    $rtTraumaAvBlockObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_corpo_trauma_av.streamingblock.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rtTraumaAvDesc = $rtTraumaAvBlockObj.Data.RootChunk.descriptors[0]
+    if ($rtTraumaAvDesc.data.DepotPath.'$value' -ne $traumaAvSectorDepot -or $rtTraumaAvDesc.category -ne "Exterior" -or $rtTraumaAvDesc.blockIndex.oup -ne "Base" -or $rtTraumaAvDesc.blockIndex.rldGridCell -ne 8491885) {
+        throw "Round-trip corpo_trauma_av streamingblock descriptor mismatch."
+    }
+
+    # Verify entity factory CSV (must match ArchiveXL C2dArray compiledHeaders + cookingPlatform)
     $rtCsvObj = Get-Content -LiteralPath (Join-Path $rtDir "edgerunners2076_props.csv.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ([string]$rtCsvObj.Data.RootChunk.'$type' -ne "C2dArray" -or @($rtCsvObj.Data.RootChunk.compiledData).Count -ne 4) {
-        throw "Round-trip edgerunners2076_props.csv mismatch."
+    $rtCsvHeaders = @($rtCsvObj.Data.RootChunk.compiledHeaders)
+    if ([string]$rtCsvObj.Data.RootChunk.'$type' -ne "C2dArray" -or @($rtCsvObj.Data.RootChunk.compiledData).Count -ne 4 -or $rtCsvHeaders.Count -ne 3 -or $rtCsvHeaders[0] -ne "name" -or $rtCsvHeaders[1] -ne "path" -or $rtCsvHeaders[2] -ne "preload") {
+        throw "Round-trip edgerunners2076_props.csv mismatch (compiledHeaders=[$($rtCsvHeaders -join ',')])."
     }
 
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length

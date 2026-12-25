@@ -184,6 +184,22 @@ public class EdgerunnersEpilogueRestoreSettleCallback extends DelayCallback {
   }
 }
 
+public class EdgerunnersDeferredWeaponRestoreCallback extends DelayCallback {
+  private let m_system: wref<EdgerunnersFeedbackSystem>;
+
+  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersDeferredWeaponRestoreCallback> {
+    let cb: ref<EdgerunnersDeferredWeaponRestoreCallback> = new EdgerunnersDeferredWeaponRestoreCallback();
+    cb.m_system = system;
+    return cb;
+  }
+
+  public func Call() -> Void {
+    if IsDefined(this.m_system) {
+      this.m_system.OnDeferredWeaponRestoreTick();
+    }
+  }
+}
+
 public class EdgerunnersMikoshiChoiceFadeTickCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersFeedbackSystem>;
 
@@ -246,6 +262,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_reaperDeathCreditsActive: Bool;
   private let m_epilogueRestorePollDelayID: DelayID;
   private let m_epilogueRestoreSettleDelayID: DelayID;
+  private let m_deferredWeaponRestoreDelayID: DelayID;
   private let m_epilogueRestoreAttemptsLeft: Int32;
   private let m_epilogueRestorePolling: Bool;
   private let m_epilogueRestoreWasQ204: Bool;
@@ -305,6 +322,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_reaperDeathCreditsActive = false;
     this.m_epilogueRestorePollDelayID = GetInvalidDelayID();
     this.m_epilogueRestoreSettleDelayID = GetInvalidDelayID();
+    this.m_deferredWeaponRestoreDelayID = GetInvalidDelayID();
     this.m_epilogueRestoreAttemptsLeft = 0;
     this.m_epilogueRestorePolling = false;
     this.m_epilogueRestoreWasQ204 = false;
@@ -2028,10 +2046,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       return;
     }
     let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
     let isReplacer: Bool = IsDefined(playerPuppet) && playerPuppet.IsReplacer();
+    let isJohnny: Bool = isReplacer || (IsDefined(qs) && qs.GetFact(n"isPlayerPossessedByJohnny") != 0);
     let equipData: ref<EquipmentSystemPlayerData> = EquipmentSystem.GetData(player);
 
-    if !isReplacer && IsDefined(equipData) && equipData.EdgerunnersHasEquipmentSet(n"Edgerunners2076_PreMikoshi") {
+    if !isJohnny && IsDefined(equipData) && equipData.EdgerunnersHasEquipmentSet(n"Edgerunners2076_PreMikoshi") {
       let loadReq: ref<LoadEquipmentSetRequest> = new LoadEquipmentSetRequest();
       loadReq.owner = player;
       loadReq.setName = "Edgerunners2076_PreMikoshi";
@@ -2040,7 +2060,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       return;
     }
 
-    // Fallback (q204 Johnny replacer OR save loaded inside q116/q203 without a saved set):
+    // Fallback (q204 Johnny OR save loaded inside q116/q203 without a saved set):
     // only equip owned weapons if all Weapon slots are currently empty.
     let curWeapons: array<ItemID> = EquipmentSystem.GetItemsInArea(player, gamedataEquipmentArea.Weapon);
     let i: Int32 = 0;
@@ -2054,7 +2074,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let nextSlot: Int32 = 0;
     let malorianID: ItemID;
     let hasMalorianEquipped: Bool = false;
-    if isReplacer {
+    if isJohnny {
       let malorianQuery: ItemID = ItemID.CreateQuery(t"Items.Preset_Silverhand_3516");
       let malorianData: wref<gameItemData> = ts.GetItemData(player, malorianQuery);
       if IsDefined(malorianData) {
@@ -2077,6 +2097,23 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     ts.GetItemList(player, allItems);
     let weapons: array<wref<gameItemData>>;
     RPGManager.ExtractItemsOfEquipArea(gamedataEquipmentArea.Weapon, allItems, weapons);
+    if isJohnny && !hasMalorianEquipped && ArraySize(weapons) == 0 {
+      ts.GiveItemByTDBID(player, t"Items.Preset_Silverhand_3516", 1);
+      let grantedMalData: wref<gameItemData> = ts.GetItemData(player, ItemID.CreateQuery(t"Items.Preset_Silverhand_3516"));
+      let grantedMalID: ItemID = IsDefined(grantedMalData) ? grantedMalData.GetID() : ItemID.FromTDBID(t"Items.Preset_Silverhand_3516");
+      if ItemID.IsValid(grantedMalID) {
+        let eqGrant: ref<EquipRequest> = new EquipRequest();
+        eqGrant.owner = player;
+        eqGrant.itemID = grantedMalID;
+        eqGrant.slotIndex = 0;
+        eqGrant.addToInventory = false;
+        eqGrant.equipToCurrentActiveSlot = false;
+        equipSys.QueueRequest(eqGrant);
+        nextSlot = 1;
+        hasMalorianEquipped = true;
+        FTLog("[Edgerunners2076:Feedback] RestorePlayerWeaponLoadout: inventory empty on q204 Johnny -> granted & equipped Items.Preset_Silverhand_3516.");
+      }
+    }
     let k: Int32 = 0;
     while k < ArraySize(weapons) && nextSlot < 3 {
       let wData: wref<gameItemData> = weapons[k];
@@ -2095,7 +2132,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       }
       k += 1;
     }
-    FTLog(s"[Edgerunners2076:Feedback] RestorePlayerWeaponLoadout: fallback equipped \(nextSlot) owned weapon(s) (isReplacer=\(isReplacer)).");
+    FTLog(s"[Edgerunners2076:Feedback] RestorePlayerWeaponLoadout: fallback equipped \(nextSlot) owned weapon(s) (isJohnny=\(isJohnny), invWeapons=\(ArraySize(weapons))).");
+  }
+
+  public func OnDeferredWeaponRestoreTick() -> Void {
+    this.m_deferredWeaponRestoreDelayID = GetInvalidDelayID();
+    this.RestorePlayerWeaponLoadout(this.GetLocalPlayer());
   }
 
   public func RefillPlayerAmmoTo9999(player: ref<GameObject>) -> Void {
@@ -2150,6 +2192,13 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.ForceSceneTier1FullGameplay(player);
     this.RestoreFullHudVisibility(gi, true);
     this.RestorePlayerWeaponLoadout(player);
+    let dsWeap: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
+    if IsDefined(dsWeap) {
+      if this.m_deferredWeaponRestoreDelayID != GetInvalidDelayID() {
+        dsWeap.CancelCallback(this.m_deferredWeaponRestoreDelayID);
+      }
+      this.m_deferredWeaponRestoreDelayID = dsWeap.DelayCallback(EdgerunnersDeferredWeaponRestoreCallback.Create(this), 0.45, false);
+    }
     this.RefillPlayerAmmoTo9999(player);
 
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
@@ -2593,6 +2642,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
         ds.CancelCallback(this.m_epilogueRestoreSettleDelayID);
       }
       this.m_epilogueRestoreSettleDelayID = GetInvalidDelayID();
+    }
+    if this.m_deferredWeaponRestoreDelayID != GetInvalidDelayID() {
+      if IsDefined(ds) {
+        ds.CancelCallback(this.m_deferredWeaponRestoreDelayID);
+      }
+      this.m_deferredWeaponRestoreDelayID = GetInvalidDelayID();
     }
     this.m_epilogueRestorePolling = false;
   }

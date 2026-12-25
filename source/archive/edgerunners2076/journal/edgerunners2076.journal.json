@@ -81,7 +81,7 @@
                                                 "debugCaption": "Edgerunners2076_Journal_Obj_TalkKiwi",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": ""
+                                                  "value": "Edgerunners2076_Journal_Obj_TalkKiwi"
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -94,14 +94,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1479.0,
-                                                "Y": 1048.0,
-                                                "Z": 23.66
+                                                "X": -15.90,
+                                                "Y": -0.24,
+                                                "Z": 3.96
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#mq033_the_empress"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",
@@ -164,14 +189,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1542.1,
-                                                "Y": 993.0,
-                                                "Z": 23.8
+                                                "X": -93.44,
+                                                "Y": -17.64,
+                                                "Z": 7.15
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#wat_lch_food_01_mp"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",
@@ -234,14 +284,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 1628.26,
-                                                "Y": -775.43,
-                                                "Z": 49.98
+                                                "X": -7.97,
+                                                "Y": 23.53,
+                                                "Z": -4.93
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#bls_ina_se1_foodshop_01_mp"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",
@@ -304,14 +379,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 1661.30,
-                                                "Y": -788.40,
-                                                "Z": 50.10
+                                                "X": 10.80,
+                                                "Y": 8.07,
+                                                "Z": -1.48
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#mq033_the_wheel_of_fortune"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",
@@ -374,14 +474,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": 1480.91,
-                                                "Y": -1392.51,
-                                                "Z": 51.21
+                                                "X": 2.14,
+                                                "Y": 2.40,
+                                                "Z": -1.47
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#autofixer_spot_04_poi"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",
@@ -444,14 +569,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1564.0,
-                                                "Y": 280.4,
-                                                "Z": 9.8
+                                                "X": 45.20,
+                                                "Y": -71.92,
+                                                "Z": 1.25
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#vehicles_metaquest_quadra_type66_avenger_mp"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",
@@ -514,14 +664,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1790.16,
-                                                "Y": -481.79,
-                                                "Z": 12.23
+                                                "X": 17.97,
+                                                "Y": 57.44,
+                                                "Z": -2.05
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#mq033_death"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",
@@ -584,14 +759,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1445.65,
-                                                "Y": 105.50,
-                                                "Z": 15.35
+                                                "X": -84.77,
+                                                "Y": -52.44,
+                                                "Z": 39.53
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#mq033_judgement"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",
@@ -602,6 +802,101 @@
                                           }
                                         ],
                                         "id": "04c_arasaka_distraction",
+                                        "itemID": {
+                                          "$type": "TweakDBID",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "journalEntryOverrideDataList": [],
+                                        "locationPrefabRef": {
+                                          "$type": "NodeRef",
+                                          "$storage": "uint64",
+                                          "$value": "0"
+                                        },
+                                        "optional": 1
+                                      }
+                                    },
+                                    {
+                                      "HandleId": "119",
+                                      "Data": {
+                                        "$type": "gameJournalQuestObjective",
+                                        "counter": 0,
+                                        "description": {
+                                          "unk1": "0",
+                                          "value": "Edgerunners2076_Journal_Obj_FinishFaraday"
+                                        },
+                                        "districtID": "Districts.CityCenter",
+                                        "entries": [
+                                          {
+                                            "HandleId": "120",
+                                            "Data": {
+                                              "$type": "gameJournalQuestMapPin",
+                                              "enableGPS": 1,
+                                              "entries": [],
+                                              "id": "pin_finish_faraday",
+                                              "journalEntryOverrideDataList": [],
+                                              "mappinData": {
+                                                "$type": "gamemappinsMappinData",
+                                                "active": 1,
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_FinishFaraday",
+                                                "localizedCaption": {
+                                                  "unk1": "0",
+                                                  "value": "Edgerunners2076_Journal_Obj_FinishFaraday"
+                                                },
+                                                "mappinType": {
+                                                  "$type": "TweakDBID",
+                                                  "$storage": "string",
+                                                  "$value": "Mappins.QuestStaticMappinDefinition"
+                                                },
+                                                "scriptData": null,
+                                                "variant": "DefaultQuestVariant",
+                                                "visibleThroughWalls": 1
+                                              },
+                                              "offset": {
+                                                "$type": "Vector3",
+                                                "X": -182.12,
+                                                "Y": 91.06,
+                                                "Z": 34.38
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#mq033_judgement"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
+                                              },
+                                              "slotName": {
+                                                "$type": "CName",
+                                                "$storage": "string",
+                                                "$value": "UI_Interaction"
+                                              },
+                                              "uiAnimation": {
+                                                "$type": "TweakDBID",
+                                                "$storage": "uint64",
+                                                "$value": "0"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "id": "04d_finish_faraday",
                                         "itemID": {
                                           "$type": "TweakDBID",
                                           "$storage": "uint64",
@@ -673,8 +968,77 @@
                                           "unk1": "0",
                                           "value": "Edgerunners2076_Journal_Obj_OzobHeadToApt"
                                         },
-                                        "districtID": "",
-                                        "entries": [],
+                                        "districtID": "Districts.Watson",
+                                        "entries": [
+                                          {
+                                            "HandleId": "117",
+                                            "Data": {
+                                              "$type": "gameJournalQuestMapPin",
+                                              "enableGPS": 1,
+                                              "entries": [],
+                                              "id": "pin_ozob_head_to_apt",
+                                              "journalEntryOverrideDataList": [],
+                                              "mappinData": {
+                                                "$type": "gamemappinsMappinData",
+                                                "active": 1,
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_OzobHeadToApt",
+                                                "localizedCaption": {
+                                                  "unk1": "0",
+                                                  "value": "Edgerunners2076_Journal_Obj_OzobHeadToApt"
+                                                },
+                                                "mappinType": {
+                                                  "$type": "TweakDBID",
+                                                  "$storage": "string",
+                                                  "$value": "Mappins.QuestStaticMappinDefinition"
+                                                },
+                                                "scriptData": null,
+                                                "variant": "DefaultQuestVariant",
+                                                "visibleThroughWalls": 1
+                                              },
+                                              "offset": {
+                                                "$type": "Vector3",
+                                                "X": 0.0,
+                                                "Y": 0.0,
+                                                "Z": 0.5
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#v_room_safehouse_poi"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
+                                              },
+                                              "slotName": {
+                                                "$type": "CName",
+                                                "$storage": "string",
+                                                "$value": "UI_Interaction"
+                                              },
+                                              "uiAnimation": {
+                                                "$type": "TweakDBID",
+                                                "$storage": "uint64",
+                                                "$value": "0"
+                                              }
+                                            }
+                                          }
+                                        ],
                                         "id": "01_head_to_apartment",
                                         "itemID": {
                                           "$type": "TweakDBID",
@@ -699,8 +1063,77 @@
                                           "unk1": "0",
                                           "value": "Edgerunners2076_Journal_Obj_OzobHangout"
                                         },
-                                        "districtID": "",
-                                        "entries": [],
+                                        "districtID": "Districts.Watson",
+                                        "entries": [
+                                          {
+                                            "HandleId": "118",
+                                            "Data": {
+                                              "$type": "gameJournalQuestMapPin",
+                                              "enableGPS": 1,
+                                              "entries": [],
+                                              "id": "pin_ozob_hangout",
+                                              "journalEntryOverrideDataList": [],
+                                              "mappinData": {
+                                                "$type": "gamemappinsMappinData",
+                                                "active": 1,
+                                                "debugCaption": "Edgerunners2076_Journal_Obj_OzobHangout",
+                                                "localizedCaption": {
+                                                  "unk1": "0",
+                                                  "value": "Edgerunners2076_Journal_Obj_OzobHangout"
+                                                },
+                                                "mappinType": {
+                                                  "$type": "TweakDBID",
+                                                  "$storage": "string",
+                                                  "$value": "Mappins.QuestStaticMappinDefinition"
+                                                },
+                                                "scriptData": null,
+                                                "variant": "DefaultQuestVariant",
+                                                "visibleThroughWalls": 1
+                                              },
+                                              "offset": {
+                                                "$type": "Vector3",
+                                                "X": 0.0,
+                                                "Y": 0.0,
+                                                "Z": 0.5
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#v_room_safehouse_poi"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
+                                              },
+                                              "slotName": {
+                                                "$type": "CName",
+                                                "$storage": "string",
+                                                "$value": "UI_Interaction"
+                                              },
+                                              "uiAnimation": {
+                                                "$type": "TweakDBID",
+                                                "$storage": "uint64",
+                                                "$value": "0"
+                                              }
+                                            }
+                                          }
+                                        ],
                                         "id": "02_hangout_ozob",
                                         "itemID": {
                                           "$type": "TweakDBID",
@@ -787,7 +1220,7 @@
                                                 "debugCaption": "Edgerunners2076_Journal_Obj_StormArasakaTower",
                                                 "localizedCaption": {
                                                   "unk1": "0",
-                                                  "value": ""
+                                                  "value": "Edgerunners2076_Journal_Obj_StormArasakaTower"
                                                 },
                                                 "mappinType": {
                                                   "$type": "TweakDBID",
@@ -800,14 +1233,39 @@
                                               },
                                               "offset": {
                                                 "$type": "Vector3",
-                                                "X": -1445.65,
-                                                "Y": 105.50,
-                                                "Z": 15.35
+                                                "X": -84.77,
+                                                "Y": -52.44,
+                                                "Z": 39.53
+                                              },
+                                              "reference": {
+                                                "$type": "gameEntityReference",
+                                                "dynamicEntityUniqueName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "names": [],
+                                                "reference": {
+                                                  "$type": "NodeRef",
+                                                  "$storage": "string",
+                                                  "$value": "#mq033_judgement"
+                                                },
+                                                "sceneActorContextName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "slotName": {
+                                                  "$type": "CName",
+                                                  "$storage": "string",
+                                                  "$value": "None"
+                                                },
+                                                "type": "EntityRef"
                                               },
                                               "slotName": {
                                                 "$type": "CName",
                                                 "$storage": "string",
-                                                "$value": "None"
+                                                "$value": "UI_Interaction"
                                               },
                                               "uiAnimation": {
                                                 "$type": "TweakDBID",

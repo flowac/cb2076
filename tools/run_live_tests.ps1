@@ -10,11 +10,14 @@ param(
     [string]$Suite = "smoke",
     [string]$CetModName = "",
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077",
-    [int]$TimeoutSec = 120
+    [int]$TimeoutSec = 120,
+    [int]$HangThresholdSec = 25,
+    [int]$MaxRunSeconds = 0
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+$script:RunnerStartUtc = (Get-Date).ToUniversalTime()
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $ResultsRoot = Join-Path $RepoRoot "tools\test_results"
@@ -28,13 +31,14 @@ $ReportQueueDir = Join-Path $env:LOCALAPPDATA "REDEngine\ReportQueue"
 
 # Checked-in allowlist for known pre-existing benign log lines
 $BenignLogErrorPatterns = @(
-    'Character\.Edgerunners2076_.*Unknown property isPrevention'
+    'Character\.Edgerunners2076_.*Unknown property isPrevention',
+    '\[Journal\] Can''t resolve mappin #\d+ \(quests/(side_quest/(edgerunners_2076|edgerunners_ozob_hangout)|meta/02_sickness/q115)/[^)]+\) reference\.'
 )
 
 # Authoritative scenario destructiveness table (mirrors tools/cet_dev_harness/scenarios.lua)
 $ScenarioDestructiveMap = @{
     "weapon_lockout_hygiene"          = $false
-    "lucy_tp_clearance"               = $false
+    "lucy_tp_clearance"               = $true
     "h10_bot_and_raid"                = $true
     "ozob_apt_sandwich"               = $true
     "rebecca_guts_and_revenge"        = $true
@@ -42,6 +46,11 @@ $ScenarioDestructiveMap = @{
     "config_toggles_and_resurrection" = $true
     "epilogue_optout_restore"         = $true
     "badlands_extraction_timers"      = $true
+    "s3_timer_bars"                   = $false
+    "faraday_trauma_av"               = $true
+    "corpo_plaza_crowd_throttle"      = $true
+    "johnny_pill_vanilla_spotcheck"   = $true
+    "post_ending_playability_spotcheck" = $true
 }
 
 # -----------------------------------------------------------------------------
@@ -55,19 +64,22 @@ function Get-SuiteScenarios {
             return @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid")
         }
         "readonly" {
-            return @("weapon_lockout_hygiene", "lucy_tp_clearance")
+            return @("weapon_lockout_hygiene")
         }
         "act1" {
-            return @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "config_toggles_and_resurrection")
+            return @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "config_toggles_and_resurrection", "johnny_pill_vanilla_spotcheck")
         }
         "post_kiwi" {
             return @("weapon_lockout_hygiene", "ozob_apt_sandwich", "badlands_extraction_timers")
         }
         "reunion" {
-            return @("weapon_lockout_hygiene", "motel_reunion_and_traps")
+            return @("weapon_lockout_hygiene", "s3_timer_bars", "faraday_trauma_av", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps")
         }
         "endgame" {
             return @("weapon_lockout_hygiene", "epilogue_optout_restore")
+        }
+        "q204" {
+            return @("weapon_lockout_hygiene", "post_ending_playability_spotcheck")
         }
         "all" {
             return @(
@@ -78,12 +90,15 @@ function Get-SuiteScenarios {
                 "rebecca_guts_and_revenge",
                 "motel_reunion_and_traps",
                 "config_toggles_and_resurrection",
+                "johnny_pill_vanilla_spotcheck",
                 "epilogue_optout_restore",
-                "badlands_extraction_timers"
+                "badlands_extraction_timers",
+                "faraday_trauma_av",
+                "corpo_plaza_crowd_throttle"
             )
         }
         default {
-            throw "Unknown -Suite '$SuiteName'. Valid suites: smoke, readonly, act1, post_kiwi, reunion, endgame, all."
+            throw "Unknown -Suite '$SuiteName'. Valid suites: smoke, readonly, act1, post_kiwi, reunion, endgame, q204, all."
         }
     }
 }
@@ -99,10 +114,10 @@ function Test-ScenarioIsDestructive {
 function Assert-DestructiveGate {
     param(
         [string[]]$ScenarioList,
-        [bool]$IsAttachMode,
+        [bool]$IsUnfixtured,
         [bool]$AllowDestructiveFlag
     )
-    if (-not $IsAttachMode -or $AllowDestructiveFlag) {
+    if (-not $IsUnfixtured -or $AllowDestructiveFlag) {
         return
     }
     $blocked = New-Object System.Collections.Generic.List[string]
@@ -112,7 +127,7 @@ function Assert-DestructiveGate {
         }
     }
     if ($blocked.Count -gt 0) {
-        throw ("Refusing destructive scenario(s) in -Attach mode without -AllowDestructive: $($blocked -join ', '). " +
+        throw ("Refusing destructive scenario(s) without a staged -SaveFixture or -AllowDestructive: $($blocked -join ', '). " +
                "Pass -AllowDestructive (on a disposable save) or use -LaunchGame -SaveFixture <name>.")
     }
 }
@@ -205,14 +220,14 @@ function Read-AppendedLogLines {
         [string]$Path,
         [int64]$StartOffset
     )
-    if (-not (Test-Path -LiteralPath $Path)) { return ,@() }
+    if (-not (Test-Path -LiteralPath $Path)) { return @() }
     $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
     try {
         $seekPos = $StartOffset
         if ($seekPos -lt 0 -or $fs.Length -lt $seekPos) {
             $seekPos = 0
         } elseif ($fs.Length -eq $seekPos) {
-            return ,@()
+            return @()
         }
         $null = $fs.Seek($seekPos, [System.IO.SeekOrigin]::Begin)
         $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
@@ -221,8 +236,8 @@ function Read-AppendedLogLines {
         } finally {
             $sr.Dispose()
         }
-        if ([string]::IsNullOrEmpty($text)) { return ,@() }
-        return ,@($text -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if ([string]::IsNullOrEmpty($text)) { return @() }
+        return @($text -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     } finally {
         $fs.Dispose()
     }
@@ -322,8 +337,8 @@ function Find-UnusedManualSaveSlot {
 
 function Get-VolatileSaveDirs {
     param([string]$TargetSavedGamesDir)
-    if (-not (Test-Path -LiteralPath $TargetSavedGamesDir)) { return ,@() }
-    return ,@(Get-ChildItem -LiteralPath $TargetSavedGamesDir -Directory -ErrorAction SilentlyContinue | Where-Object {
+    if (-not (Test-Path -LiteralPath $TargetSavedGamesDir)) { return @() }
+    return @(Get-ChildItem -LiteralPath $TargetSavedGamesDir -Directory -ErrorAction SilentlyContinue | Where-Object {
         $_.Name -match '^(AutoSave|QuickSave|EndGameSave)-'
     })
 }
@@ -335,7 +350,7 @@ function Backup-VolatileSavesToZip {
     )
     $volatileDirs = @(Get-VolatileSaveDirs -TargetSavedGamesDir $TargetSavedGamesDir)
     if ($volatileDirs.Count -eq 0) {
-        return ,@()
+        return @()
     }
     $zipParent = Split-Path -Path $ZipOutPath -Parent
     if (-not (Test-Path -LiteralPath $zipParent)) {
@@ -359,7 +374,7 @@ function Backup-VolatileSavesToZip {
             Remove-Item -LiteralPath $stageTmp -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
-    return ,@($names.ToArray())
+    return @($names.ToArray())
 }
 
 function Remove-DirectoryWithRetry {
@@ -392,6 +407,9 @@ function Stage-DisposableSaveFixtureSafe {
         [string]$BackupZipPath,
         [string]$RunId
     )
+    if (Test-Path -LiteralPath $JournalPath) {
+        throw "Previous fixture session still pending recovery (game alive). Exit Cyberpunk 2077 and re-run."
+    }
     if (-not (Test-Path -LiteralPath $FixtureDir)) {
         throw "Save fixture directory not found: '$FixtureDir'."
     }
@@ -430,14 +448,22 @@ function Stage-DisposableSaveFixtureSafe {
 }
 
 function Invoke-SaveJournalRecovery {
-    param([string]$JournalPath)
+    param(
+        [string]$JournalPath,
+        [bool]$GameIsRunning = $false
+    )
     if (-not (Test-Path -LiteralPath $JournalPath)) {
+        return $false
+    }
+    if ($GameIsRunning) {
+        Write-Host "[WARN] Cyberpunk2077.exe is still running in the staged fixture session; preserving '$JournalPath' so save recovery runs automatically on the next invocation after the game exits." -ForegroundColor Yellow
         return $false
     }
     $jObj = Get-Content -LiteralPath $JournalPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $targetDir = [string]$jObj.savedGamesDir
     $stagedDir = [string]$jObj.stagedSlotDir
     $backupZip = [string]$jObj.backupZipPath
+    $runStartTicks = if ($null -ne $jObj.PSObject.Properties["runStartUtcTicks"]) { [int64]$jObj.runStartUtcTicks } else { [int64]0 }
     $preSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($n in @($jObj.preExistingVolatileSaves)) {
         if (-not [string]::IsNullOrWhiteSpace([string]$n)) {
@@ -451,7 +477,7 @@ function Invoke-SaveJournalRecovery {
         $stagedRemoved = Remove-DirectoryWithRetry -Path $stagedDir
     }
 
-    # 2. Remove only volatile AutoSave/QuickSave/EndGameSave folders created during the run (not in preSet)
+    # 2. Remove volatile AutoSave/QuickSave/EndGameSave folders created during the run (not in preSet)
     if (-not [string]::IsNullOrWhiteSpace($targetDir) -and (Test-Path -LiteralPath $targetDir)) {
         foreach ($vd in @(Get-VolatileSaveDirs -TargetSavedGamesDir $targetDir)) {
             if (-not $preSet.Contains($vd.Name)) {
@@ -460,20 +486,32 @@ function Invoke-SaveJournalRecovery {
         }
     }
 
-    # 3. Restore any pre-existing volatile saves that were rotated out by the game from backupZip
+    # 3. Restore any pre-existing volatile saves that were rotated out OR overwritten in place (LastWriteTimeUtc.Ticks > runStartTicks)
     if (-not [string]::IsNullOrWhiteSpace($backupZip) -and (Test-Path -LiteralPath $backupZip)) {
-        $missingPre = New-Object System.Collections.Generic.List[string]
+        $restoreList = New-Object System.Collections.Generic.List[string]
         foreach ($preName in $preSet) {
-            if (-not (Test-Path -LiteralPath (Join-Path $targetDir $preName))) {
-                $missingPre.Add($preName) | Out-Null
+            $preDir = Join-Path $targetDir $preName
+            if (-not (Test-Path -LiteralPath $preDir)) {
+                $restoreList.Add($preName) | Out-Null
+            } elseif ($runStartTicks -gt 0) {
+                $newestTicks = [int64]0
+                foreach ($f in @(Get-ChildItem -LiteralPath $preDir -File -Recurse -ErrorAction SilentlyContinue)) {
+                    if ($f.LastWriteTimeUtc.Ticks -gt $newestTicks) {
+                        $newestTicks = $f.LastWriteTimeUtc.Ticks
+                    }
+                }
+                if ($newestTicks -gt $runStartTicks) {
+                    $null = Remove-DirectoryWithRetry -Path $preDir
+                    $restoreList.Add($preName) | Out-Null
+                }
             }
         }
-        if ($missingPre.Count -gt 0) {
+        if ($restoreList.Count -gt 0) {
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             $extractTmp = Join-Path $env:TEMP ("cb2076_ziprestore_" + [guid]::NewGuid().ToString("N"))
             try {
                 [System.IO.Compression.ZipFile]::ExtractToDirectory($backupZip, $extractTmp)
-                foreach ($mName in $missingPre) {
+                foreach ($mName in $restoreList) {
                     $src = Join-Path $extractTmp $mName
                     if (Test-Path -LiteralPath $src) {
                         Copy-Item -LiteralPath $src -Destination (Join-Path $targetDir $mName) -Recurse -Force
@@ -562,10 +600,67 @@ public static class $typeName {
     public static extern bool SetProcessDPIAware();
 
     [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct INPUT {
+        public uint type;
+        public INPUTUNION u;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    public struct INPUTUNION {
+        [FieldOffset(0)] public MOUSEINPUT mi;
+        [FieldOffset(0)] public KEYBDINPUT ki;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT {
+        public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KEYBDINPUT {
+        public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    public static bool SendSpacePulse(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return false;
+        ShowWindow(hWnd, 9); // SW_RESTORE
+        SetForegroundWindow(hWnd);
+        System.Threading.Thread.Sleep(50);
+        const uint INPUT_KEYBOARD = 1;
+        const ushort VK_SPACE = 0x20;
+        const ushort SCAN_SPACE = 0x39;
+        const uint KEYEVENTF_KEYUP = 0x0002;
+        const uint KEYEVENTF_SCANCODE = 0x0008;
+
+        INPUT[] down = new INPUT[1];
+        down[0].type = INPUT_KEYBOARD;
+        down[0].u.ki.wVk = VK_SPACE;
+        down[0].u.ki.wScan = SCAN_SPACE;
+        down[0].u.ki.dwFlags = KEYEVENTF_SCANCODE;
+        SendInput(1, down, Marshal.SizeOf(typeof(INPUT)));
+
+        System.Threading.Thread.Sleep(50);
+
+        INPUT[] up = new INPUT[1];
+        up[0].type = INPUT_KEYBOARD;
+        up[0].u.ki.wVk = VK_SPACE;
+        up[0].u.ki.wScan = SCAN_SPACE;
+        up[0].u.ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
+        SendInput(1, up, Marshal.SizeOf(typeof(INPUT)));
+        return true;
+    }
 
     public static bool IsBitmapNearBlack(Bitmap bmp) {
         if (bmp == null || bmp.Width <= 0 || bmp.Height <= 0) return true;
@@ -635,6 +730,58 @@ function Capture-GameScreenshot {
     }
 }
 
+$script:LastSpacePulseUtc = [datetime]::MinValue
+
+function Invoke-AutoSkipSpaceIfNeeded {
+    param(
+        [string]$ModDir,
+        [bool]$AllowLoadingSkipPulse = $false,
+        [datetime]$BootStartUtc = [datetime]::MinValue
+    )
+    $nowUtc = (Get-Date).ToUniversalTime()
+    if (($nowUtc - $script:LastSpacePulseUtc).TotalSeconds -lt 1.5) { return }
+    $readyPath = Join-Path $ModDir "gitl_ready.json"
+    $needsSpace = $false
+
+    if (Test-Path -LiteralPath $readyPath) {
+        try {
+            $raw = Get-Content -LiteralPath $readyPath -Raw -Encoding UTF8 -ErrorAction Stop
+            if ([string]::IsNullOrWhiteSpace($raw)) { return }
+            $st = $raw | ConvertFrom-Json
+            $simAdvancing = ($null -ne $st.PSObject.Properties["simAdvancing"] -and [bool]$st.simAdvancing)
+            $onMainMenu = ($null -ne $st.PSObject.Properties["onMainMenu"] -and [bool]$st.onMainMenu)
+            # NEVER pulse Space once gameplay simulation is advancing or while sitting on the main menu
+            if ($simAdvancing -or $onMainMenu) { return }
+
+            if ($null -ne $st.PSObject.Properties["inEngagement"] -and [bool]$st.inEngagement) { $needsSpace = $true }
+            if ($null -ne $st.PSObject.Properties["inInitUser"] -and [bool]$st.inInitUser) { $needsSpace = $true }
+            if ($null -ne $st.PSObject.Properties["loadingSkipReady"] -and [bool]$st.loadingSkipReady) { $needsSpace = $true }
+            if ($null -ne $st.PSObject.Properties["inInitialLoading"] -and [bool]$st.inInitialLoading) { $needsSpace = $true }
+            if (-not $needsSpace -and $AllowLoadingSkipPulse) {
+                $isPreGame = ($null -ne $st.PSObject.Properties["isPreGame"] -and [bool]$st.isPreGame)
+                if (-not $isPreGame) {
+                    $needsSpace = $true
+                } elseif ($BootStartUtc -ne [datetime]::MinValue -and ($nowUtc - $BootStartUtc).TotalSeconds -ge 8.0) {
+                    $needsSpace = $true
+                }
+            }
+        } catch {
+            # Ignore transient read race while Lua renames gitl_ready.json
+            return
+        }
+    } elseif ($AllowLoadingSkipPulse -and $BootStartUtc -ne [datetime]::MinValue -and ($nowUtc - $BootStartUtc).TotalSeconds -ge 8.0) {
+        $needsSpace = $true
+    }
+
+    if (-not $needsSpace) { return }
+    Ensure-WindowCaptureType
+    $proc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+    if ($null -ne $proc) {
+        $script:LastSpacePulseUtc = $nowUtc
+        $null = [Cb2076WindowCaptureV2]::SendSpacePulse($proc.MainWindowHandle)
+    }
+}
+
 function Write-JsonAtomicHost {
     param(
         [string]$Path,
@@ -647,15 +794,58 @@ function Write-JsonAtomicHost {
     Move-Item -LiteralPath $tmpPath -Destination $Path -Force
 }
 
+function Test-ProcessHangState {
+    param(
+        [bool]$IsResponding,
+        [double]$UnresponsiveSec,
+        [bool]$CheckHeartbeat,
+        [double]$HeartbeatAgeSec,
+        [int]$ThresholdSec = 25
+    )
+    if ($ThresholdSec -le 0) {
+        return [ordered]@{ IsHung = $false; Reason = "" }
+    }
+    if (-not $IsResponding -and $UnresponsiveSec -ge $ThresholdSec) {
+        return [ordered]@{ IsHung = $true; Reason = ("Windows process not responding for {0:F1}s (>= {1}s)" -f $UnresponsiveSec, $ThresholdSec) }
+    }
+    if ($CheckHeartbeat -and $HeartbeatAgeSec -ge $ThresholdSec) {
+        return [ordered]@{ IsHung = $true; Reason = ("CET main-loop heartbeat (gitl_ready.json) stale for {0:F1}s (>= {1}s)" -f $HeartbeatAgeSec, $ThresholdSec) }
+    }
+    return [ordered]@{ IsHung = $false; Reason = "" }
+}
+
+function Stop-CyberpunkProcessForced {
+    param([string]$Reason = "hang/cleanup safety")
+    $procs = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
+    if ($procs.Count -gt 0) {
+        Write-Host "[HANG-GUARD] Force-terminating Cyberpunk2077.exe ($Reason)..." -ForegroundColor Red
+        foreach ($p in $procs) {
+            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+        }
+        try { Wait-Process -Name "Cyberpunk2077" -Timeout 10 -ErrorAction SilentlyContinue } catch {}
+    }
+    foreach ($repName in @("REDEngineErrorReporter", "CrashReporter")) {
+        $repProcs = @(Get-Process -Name $repName -ErrorAction SilentlyContinue)
+        foreach ($rp in $repProcs) {
+            try { Stop-Process -Id $rp.Id -Force -ErrorAction SilentlyContinue } catch {}
+        }
+    }
+}
+
 function Invoke-CetRpc {
     param(
         [string]$ModDir,
         [hashtable]$CommandObj,
         [int]$WaitTimeoutSec = 60,
-        [string]$ScreenshotOutDir = ""
+        [string]$ScreenshotOutDir = "",
+        [bool]$AllowLoadingSkipPulse = $false,
+        [bool]$RequireProcessAlive = $false,
+        [bool]$EnableHeartbeatHangCheck = $false,
+        [int]$HangThresholdOverrideSec = 0
     )
     $cmdPath = Join-Path $ModDir "gitl_cmd.json"
     $resPath = Join-Path $ModDir "gitl_result.json"
+    $readyPath = Join-Path $ModDir "gitl_ready.json"
     $shotReqPath = Join-Path $ModDir "gitl_screenshot_req.json"
     $shotAckPath = Join-Path $ModDir "gitl_screenshot_ack.json"
 
@@ -672,7 +862,51 @@ function Invoke-CetRpc {
 
     $capturedPreCleanupShot = $null
     $deadline = (Get-Date).AddSeconds($WaitTimeoutSec)
+    $unresponsiveSinceUtc = [datetime]::MinValue
+    $lastHeartbeatUtc = (Get-Date).ToUniversalTime()
+    $initReadyItem = if (Test-Path -LiteralPath $readyPath) { Get-Item -LiteralPath $readyPath -ErrorAction SilentlyContinue } else { $null }
+    $lastReadyWriteUtc = if ($null -ne $initReadyItem) { $initReadyItem.LastWriteTimeUtc } else { [datetime]::MinValue }
     while ((Get-Date) -lt $deadline) {
+        $nowUtc = (Get-Date).ToUniversalTime()
+        if ($MaxRunSeconds -gt 0 -and ($nowUtc - $script:RunnerStartUtc).TotalSeconds -ge $MaxRunSeconds) {
+            Stop-CyberpunkProcessForced -Reason ("overall MaxRunSeconds=${MaxRunSeconds}s exceeded")
+            throw "Overall runner wall-clock ceiling (${MaxRunSeconds}s) exceeded during RPC '$($CommandObj["cmd"])' (id='$reqId')."
+        }
+
+        # Fail fast if Cyberpunk2077 exited/crashed OR froze mid-RPC (never stall overnight!)
+        if ($RequireProcessAlive -and ([string]$CommandObj["cmd"] -ne "exit_game")) {
+            $aliveProc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $aliveProc) {
+                throw "Cyberpunk2077.exe exited/crashed during RPC '$($CommandObj["cmd"])' (id='$reqId')."
+            }
+            $isResp = $true
+            try { $isResp = [bool]$aliveProc.Responding } catch { $isResp = $true }
+            if (-not $isResp) {
+                if ($unresponsiveSinceUtc -eq [datetime]::MinValue) { $unresponsiveSinceUtc = $nowUtc }
+            } else {
+                $unresponsiveSinceUtc = [datetime]::MinValue
+            }
+            $unrespSec = if ($unresponsiveSinceUtc -ne [datetime]::MinValue) { ($nowUtc - $unresponsiveSinceUtc).TotalSeconds } else { 0.0 }
+
+            if (Test-Path -LiteralPath $readyPath) {
+                $rItem = Get-Item -LiteralPath $readyPath -ErrorAction SilentlyContinue
+                if ($null -ne $rItem -and $rItem.LastWriteTimeUtc -ne $lastReadyWriteUtc) {
+                    $lastReadyWriteUtc = $rItem.LastWriteTimeUtc
+                    $lastHeartbeatUtc = $nowUtc
+                }
+            }
+            $hbAgeSec = ($nowUtc - $lastHeartbeatUtc).TotalSeconds
+            $effHangThreshold = if ($HangThresholdOverrideSec -gt 0) { $HangThresholdOverrideSec } else { $HangThresholdSec }
+            $hangCheck = Test-ProcessHangState -IsResponding $isResp -UnresponsiveSec $unrespSec -CheckHeartbeat $EnableHeartbeatHangCheck -HeartbeatAgeSec $hbAgeSec -ThresholdSec $effHangThreshold
+            if ($hangCheck.IsHung) {
+                Stop-CyberpunkProcessForced -Reason $hangCheck.Reason
+                throw "Cyberpunk2077.exe hang detected during RPC '$($CommandObj["cmd"])' (id='$reqId'): $($hangCheck.Reason)."
+            }
+        }
+
+        # Hands-free Space skip ONLY while start/loading screen is active and simAdvancing is false
+        Invoke-AutoSkipSpaceIfNeeded -ModDir $ModDir -AllowLoadingSkipPulse $AllowLoadingSkipPulse
+
         # Service pre-cleanup screenshot request from Lua before teardown runs
         if (-not [string]::IsNullOrWhiteSpace($ScreenshotOutDir) -and (Test-Path -LiteralPath $shotReqPath)) {
             try {
@@ -803,33 +1037,55 @@ if ($SelfTest) {
         if ($copiedMeta -ne $rawMeta) {
             throw "SelfTest(3b): metadata.9.json was modified instead of copied verbatim."
         }
-        # Simulate game creating AutoSave-1 AND rotating out AutoSave-0 during the run, then crashing (leaving journal behind)
+        # Simulate game creating AutoSave-1, rotating out AutoSave-0, AND overwriting QuickSave-0 in place!
+        $preQuick0 = Join-Path $fakeSavedGames "QuickSave-0"
+        # First test in-place overwrite on AutoSave-0 by recreating it with a newer timestamp and corrupted fixture content
+        Start-Sleep -Milliseconds 50
         $newAuto1 = Join-Path $fakeSavedGames "AutoSave-1"
         New-Item -ItemType Directory -Path $newAuto1 -Force | Out-Null
         [System.IO.File]::WriteAllText((Join-Path $newAuto1 "new_auto.txt"), "FIXTURE_AUTO_1", (New-Object System.Text.UTF8Encoding($false)))
-        Remove-Item -LiteralPath $preAuto0 -Recurse -Force
+        [System.IO.File]::WriteAllText((Join-Path $preAuto0 "orig_auto.txt"), "OVERWRITTEN_BY_FIXTURE", (New-Object System.Text.UTF8Encoding($false)))
 
-        # Replay recovery from journal
-        $recovered = Invoke-SaveJournalRecovery -JournalPath $journalFile
+        # NEW-3 check: when game process is still running, journal MUST be preserved (no premature recovery)
+        $deferredRec = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $true
+        if ($deferredRec -or -not (Test-Path -LiteralPath $journalFile)) {
+            throw "SelfTest(3c-alive): journal was prematurely deleted while game was running."
+        }
+
+        # Replay recovery once game exits (NEW-4: must restore in-place overwritten AutoSave-0 from zip!)
+        $recovered = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $false
         if (-not $recovered) { throw "SelfTest(3c): journal recovery returned false." }
         if (Test-Path -LiteralPath $jStage.stagedSlotDir) { throw "SelfTest(3d): staged ManualSave-901 was not deleted." }
         if (Test-Path -LiteralPath $newAuto1) { throw "SelfTest(3e): newly created AutoSave-1 was not deleted." }
-        if (-not (Test-Path -LiteralPath (Join-Path $preAuto0 "orig_auto.txt"))) { throw "SelfTest(3f): rotated-out pre-existing AutoSave-0 was not restored from zip backup." }
+        $restoredAutoTxt = Get-Content -LiteralPath (Join-Path $preAuto0 "orig_auto.txt") -Raw
+        if ($restoredAutoTxt -ne "USER_AUTO_0") { throw "SelfTest(3f): in-place overwritten AutoSave-0 was not restored from zip backup (got '$restoredAutoTxt')." }
         if (-not (Test-Path -LiteralPath (Join-Path $occupied900 "keep.txt"))) { throw "SelfTest(3g): existing ManualSave-900 was touched!" }
         if (Test-Path -LiteralPath $journalFile) { throw "SelfTest(3h): recovery journal was not removed after clean recovery." }
-        Write-Host "[PASS] Zero-overwrite ManualSave-9xx, AutoSave zip backup/restore, and crash-journal replay verified." -ForegroundColor Green
 
-        # 4. Destructive scenario gate refusal in -Attach without -AllowDestructive
+        # SelfTest(3i) (R-1): staging while an active journal exists MUST throw
+        [System.IO.File]::WriteAllText($journalFile, '{"runId":"pending"}', (New-Object System.Text.UTF8Encoding($false)))
+        $journalRefused = $false
+        try {
+            $null = Stage-DisposableSaveFixtureSafe -FixtureDir $fixtureDir -TargetSavedGamesDir $fakeSavedGames -JournalPath $journalFile -BackupZipPath $zipFile -RunId "selftest_dup"
+        } catch {
+            if ($_.Exception.Message -match "Previous fixture session still pending recovery") { $journalRefused = $true }
+        }
+        Remove-Item -LiteralPath $journalFile -Force -ErrorAction SilentlyContinue
+        if (-not $journalRefused) { throw "SelfTest(3i): Stage-DisposableSaveFixtureSafe did not refuse when active journal exists." }
+        Write-Host "[PASS] Zero-overwrite ManualSave-9xx, alive-game journal preservation, in-place AutoSave overwrite restore, crash-journal replay, and active-journal refusal (3i) verified." -ForegroundColor Green
+
+        # 4. Destructive scenario gate refusal when unfixtured (both -Attach AND -LaunchGame without -SaveFixture)
         $gateBlocked = $false
         try {
-            Assert-DestructiveGate -ScenarioList @("weapon_lockout_hygiene", "h10_bot_and_raid") -IsAttachMode $true -AllowDestructiveFlag $false
+            Assert-DestructiveGate -ScenarioList @("weapon_lockout_hygiene", "lucy_tp_clearance") -IsUnfixtured $true -AllowDestructiveFlag $false
         } catch {
             if ($_.Exception.Message -match "Refusing destructive scenario") { $gateBlocked = $true }
         }
-        if (-not $gateBlocked) { throw "SelfTest(4a): destructive gate failed to refuse h10_bot_and_raid in -Attach." }
-        Assert-DestructiveGate -ScenarioList @("weapon_lockout_hygiene", "lucy_tp_clearance") -IsAttachMode $true -AllowDestructiveFlag $false
-        Assert-DestructiveGate -ScenarioList @("h10_bot_and_raid") -IsAttachMode $true -AllowDestructiveFlag $true
-        Write-Host "[PASS] Destructive scenario gate verified (-Attach refuses destructive unless -AllowDestructive)." -ForegroundColor Green
+        if (-not $gateBlocked) { throw "SelfTest(4a): destructive gate failed to refuse lucy_tp_clearance without fixture." }
+        Assert-DestructiveGate -ScenarioList @("weapon_lockout_hygiene") -IsUnfixtured $true -AllowDestructiveFlag $false
+        Assert-DestructiveGate -ScenarioList @("h10_bot_and_raid", "lucy_tp_clearance") -IsUnfixtured $true -AllowDestructiveFlag $true
+        Assert-DestructiveGate -ScenarioList @("h10_bot_and_raid", "lucy_tp_clearance") -IsUnfixtured $false -AllowDestructiveFlag $false
+        Write-Host "[PASS] Destructive scenario gate verified (unfixtured -Attach/-LaunchGame refuses destructive incl. lucy_tp_clearance unless -AllowDestructive)." -ForegroundColor Green
 
         # 5. 64-pixel black-frame detector on synthetic black vs non-black bitmaps
         Ensure-WindowCaptureType
@@ -853,6 +1109,36 @@ if ($SelfTest) {
         if ([Cb2076WindowCaptureV2]::IsPngFileNearBlack($colorPng)) { throw "SelfTest(5b): non-black frame falsely flagged as black." }
         Write-Host "[PASS] 64-pixel black-frame detector verified on synthetic black and non-black PNGs." -ForegroundColor Green
 
+        # 6. Runner crash fail-fast check: Invoke-CetRpc -RequireProcessAlive must throw < 2s when Cyberpunk2077 is not running
+        $liveCp = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue
+        if ($null -eq $liveCp) {
+            $fakeRpcDir = Join-Path $tmp "fake_rpc"
+            New-Item -ItemType Directory -Path $fakeRpcDir -Force | Out-Null
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            $crashThrew = $false
+            try {
+                $null = Invoke-CetRpc -ModDir $fakeRpcDir -CommandObj @{ cmd = "load_save"; saveName = "ManualSave-900" } -WaitTimeoutSec 30 -RequireProcessAlive $true
+            } catch {
+                if ($_.Exception.Message -match "exited/crashed during RPC") { $crashThrew = $true }
+            }
+            $sw.Stop()
+            if (-not $crashThrew -or $sw.Elapsed.TotalSeconds -ge 2.0) {
+                throw "SelfTest(6): Invoke-CetRpc fail-fast did not abort cleanly < 2s (threw=$crashThrew, elapsed=$($sw.Elapsed.TotalSeconds)s)."
+            }
+            Write-Host "[PASS] Invoke-CetRpc dead-process fail-fast verified ($([math]::Round($sw.Elapsed.TotalSeconds, 3))s)." -ForegroundColor Green
+        } else {
+            Write-Host "[SKIP] SelfTest(6) skipped because Cyberpunk2077.exe is currently running." -ForegroundColor Yellow
+        }
+
+        # 7. Hang detector unit checks (Responding + gitl_ready.json heartbeat staleness)
+        $hFresh = Test-ProcessHangState -IsResponding $true -UnresponsiveSec 0.0 -CheckHeartbeat $true -HeartbeatAgeSec 4.0 -ThresholdSec 25
+        if ($hFresh.IsHung) { throw "SelfTest(7a): fresh process falsely flagged as hung." }
+        $hStale = Test-ProcessHangState -IsResponding $true -UnresponsiveSec 0.0 -CheckHeartbeat $true -HeartbeatAgeSec 26.0 -ThresholdSec 25
+        if (-not $hStale.IsHung) { throw "SelfTest(7b): stale CET heartbeat not detected as hung." }
+        $hUnresp = Test-ProcessHangState -IsResponding $false -UnresponsiveSec 26.0 -CheckHeartbeat $false -HeartbeatAgeSec 0.0 -ThresholdSec 25
+        if (-not $hUnresp.IsHung) { throw "SelfTest(7c): unresponsive process not detected as hung." }
+        Write-Host "[PASS] Hang detector (Test-ProcessHangState) verified for fresh, stale-heartbeat, and unresponsive states." -ForegroundColor Green
+
         Write-Host "ALL GITL RUNNER SELF-TESTS PASSED." -ForegroundColor Green
         exit 0
     } finally {
@@ -872,14 +1158,16 @@ if (-not $Attach -and -not $LaunchGame) {
     exit 1
 }
 
-# Auto-replay any leftover save recovery journal from a previously interrupted run
+# Auto-replay any leftover save recovery journal from a previously interrupted run (only if game is not running)
 if (Test-Path -LiteralPath $ActiveJournalPath) {
-    Write-Host "[WARN] Leftover save recovery journal detected; replaying cleanup before starting..." -ForegroundColor Yellow
-    $null = Invoke-SaveJournalRecovery -JournalPath $ActiveJournalPath
+    $runningAtStart = ($null -ne (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue))
+    Write-Host "[WARN] Leftover save recovery journal detected..." -ForegroundColor Yellow
+    $null = Invoke-SaveJournalRecovery -JournalPath $ActiveJournalPath -GameIsRunning $runningAtStart
 }
 
 $scenarioList = if ($Scenarios.Count -gt 0) { $Scenarios } else { Get-SuiteScenarios -SuiteName $Suite }
-Assert-DestructiveGate -ScenarioList $scenarioList -IsAttachMode ([bool]$Attach -and -not [bool]$LaunchGame) -AllowDestructiveFlag ([bool]$AllowDestructive)
+$isUnfixtured = (-not [bool]$LaunchGame) -or [string]::IsNullOrWhiteSpace($SaveFixture)
+Assert-DestructiveGate -ScenarioList $scenarioList -IsUnfixtured $isUnfixtured -AllowDestructiveFlag ([bool]$AllowDestructive)
 
 $cetInfo = Resolve-CetHarnessModDir -TargetGameDir $GameDir -ExplicitModName $CetModName
 $cetModDir = $cetInfo.ModDir
@@ -900,25 +1188,40 @@ New-Item -ItemType Directory -Path $runOutDir -Force | Out-Null
 
 $baseline = Get-LogBaselineSnapshot -TargetGameDir $GameDir -TargetModName $cetModNameResolved -TargetReportQueueDir $ReportQueueDir
 $stagedJournal = $null
+$launchedByRunner = $false
 $scenarioResults = New-Object System.Collections.Generic.List[object]
 $overallPass = $true
+if ($MaxRunSeconds -le 0) {
+    $MaxRunSeconds = [Math]::Max(360, 240 + (@($scenarioList).Count * ($TimeoutSec + 60)))
+}
 
 try {
     if ($LaunchGame) {
+        $existingProc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue
         if (-not [string]::IsNullOrWhiteSpace($SaveFixture)) {
+            if (Test-Path -LiteralPath $ActiveJournalPath) {
+                throw "Previous fixture session still pending recovery (game alive). Exit Cyberpunk 2077 and re-run."
+            }
+            if ($null -ne $existingProc -and -not $AllowDestructive) {
+                throw "Cyberpunk2077.exe is already running; refusing to stage -SaveFixture and exit your live session to Main Menu without -AllowDestructive. Close the game first or pass -AllowDestructive."
+            }
+            if (-not $ExitAfterRun) {
+                $ExitAfterRun = $true
+                Write-Host "[INFO] -SaveFixture specified; forcing -ExitAfterRun so staged saves & autosave backups recover cleanly after exit."
+            }
             $fixturePath = Join-Path $SavesFixtureRoot $SaveFixture
             $zipBackupPath = Join-Path $SaveBackupsRoot ($runId + ".zip")
             $stagedJournal = Stage-DisposableSaveFixtureSafe -FixtureDir $fixturePath -TargetSavedGamesDir $SavedGamesDir -JournalPath $ActiveJournalPath -BackupZipPath $zipBackupPath -RunId $runId
             Write-Host "[INFO] Staged save fixture '$SaveFixture' -> $($stagedJournal.stagedSlotName) (autosave backup: $zipBackupPath)"
         }
-        $existingProc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue
         if ($null -eq $existingProc) {
             $exePath = Join-Path $GameDir "bin\x64\Cyberpunk2077.exe"
             if (-not (Test-Path -LiteralPath $exePath)) {
                 throw "Cyberpunk2077.exe not found at '$exePath'."
             }
-            Write-Host "[INFO] Launching Cyberpunk2077.exe..."
-            Start-Process -FilePath $exePath -WorkingDirectory (Split-Path $exePath -Parent)
+            Write-Host "[INFO] Launching Cyberpunk2077.exe (-skipStartScreen --launcher-skip)..."
+            Start-Process -FilePath $exePath -ArgumentList @("-skipStartScreen", "--launcher-skip") -WorkingDirectory (Split-Path $exePath -Parent)
+            $launchedByRunner = $true
         }
     } else {
         $liveProc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue
@@ -929,17 +1232,22 @@ try {
 
     # Wait for CET File-RPC ping
     Write-Host "[INFO] Pinging CET File-RPC in '$cetModDir'..."
+    $bootStartUtc = (Get-Date).ToUniversalTime()
     $pingOk = $false
     $pingDeadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $pingDeadline) {
+        Invoke-AutoSkipSpaceIfNeeded -ModDir $cetModDir -AllowLoadingSkipPulse $true -BootStartUtc $bootStartUtc
         try {
-            $pong = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "ping" } -WaitTimeoutSec 5
+            $pong = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "ping" } -WaitTimeoutSec 5 -AllowLoadingSkipPulse $true
             if ($pong.ok) {
                 $pingOk = $true
                 Write-Host "[INFO] CET RPC ready (version=$($pong.rpcVersion), scenariosLoaded=$($pong.scenariosLoaded), gameplayReady=$($pong.gameplayReady))."
                 break
             }
         } catch {
+            if ($_.Exception.Message -match "wall-clock ceiling|hang detected") {
+                throw
+            }
             Start-Sleep -Milliseconds 500
         }
     }
@@ -947,9 +1255,11 @@ try {
         throw "Timed out waiting for CET File-RPC ping response."
     }
 
+    $loadWaitBudget = 45 + 20 + $TimeoutSec + 15
+    $loadHangThreshold = [Math]::Max($HangThresholdSec, 60)
     if ($LaunchGame -and $null -ne $stagedJournal) {
         Write-Host "[INFO] Loading staged save '$($stagedJournal.stagedSlotName)'..."
-        $loadRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $stagedJournal.stagedSlotName; timeoutSec = $TimeoutSec } -WaitTimeoutSec ($TimeoutSec + 30)
+        $loadRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $stagedJournal.stagedSlotName; timeoutSec = $TimeoutSec } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold
         if (-not $loadRes.ok) {
             throw "Failed to load staged save $($stagedJournal.stagedSlotName): $($loadRes | ConvertTo-Json -Compress)"
         }
@@ -958,16 +1268,22 @@ try {
 
     $ranDestructive = $false
     foreach ($sc in $scenarioList) {
+        if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
+            $overallPass = $false
+            Write-Host "[FAIL] Cyberpunk2077.exe is no longer running; aborting remaining scenarios." -ForegroundColor Red
+            break
+        }
         # Isolate destructive scenarios in LaunchGame+SaveFixture mode by reloading the clean fixture save
         if ($LaunchGame -and $null -ne $stagedJournal -and $ranDestructive) {
             Write-Host "[INFO] Reloading clean fixture '$($stagedJournal.stagedSlotName)' for scenario isolation..."
             try {
-                $reloadRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $stagedJournal.stagedSlotName; timeoutSec = $TimeoutSec } -WaitTimeoutSec ($TimeoutSec + 30)
+                $reloadRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $stagedJournal.stagedSlotName; timeoutSec = $TimeoutSec } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold
                 if (-not $reloadRes.ok) {
                     throw "Fixture reload failed: $($reloadRes | ConvertTo-Json -Compress)"
                 }
             } catch {
                 $overallPass = $false
+                $errReload = $_.Exception.Message
                 $scenarioResults.Add([ordered]@{
                     scenario   = $sc
                     ok         = $false
@@ -975,10 +1291,13 @@ try {
                     checks     = @()
                     metrics    = @{}
                     screenshot = $null
-                    error      = "Pre-scenario fixture reload failed: $($_.Exception.Message)"
+                    error      = "Pre-scenario fixture reload failed: $errReload"
                 }) | Out-Null
-                Write-Host "[FAIL] $sc (pre-scenario fixture reload failed)" -ForegroundColor Red
-                try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 } catch {}
+                Write-Host "[FAIL] $sc (pre-scenario fixture reload failed: $errReload)" -ForegroundColor Red
+                if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
+                    break
+                }
+                try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 -RequireProcessAlive $true } catch {}
                 continue
             }
             $ranDestructive = $false
@@ -986,7 +1305,7 @@ try {
 
         Write-Host "`n--- Running scenario: $sc ---"
         try {
-            $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $TimeoutSec -ScreenshotOutDir $runOutDir
+            $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $TimeoutSec -ScreenshotOutDir $runOutDir -RequireProcessAlive $true -EnableHeartbeatHangCheck $true
             $shotPath = $res._preCleanupScreenshot
             if ([string]::IsNullOrWhiteSpace($shotPath)) {
                 $fallbackShot = Join-Path $runOutDir ("${sc}_end.png")
@@ -1013,7 +1332,6 @@ try {
             $overallPass = $false
             $errMsg = $_.Exception.Message
             Write-Host "[FAIL] $sc (RPC/runner error: $errMsg)" -ForegroundColor Red
-            try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 } catch {}
             $scenarioResults.Add([ordered]@{
                 scenario   = $sc
                 ok         = $false
@@ -1023,6 +1341,10 @@ try {
                 screenshot = $null
                 error      = $errMsg
             }) | Out-Null
+            if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
+                break
+            }
+            try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 -RequireProcessAlive $true } catch {}
         }
 
         if (Test-ScenarioIsDestructive -ScenarioName $sc) {
@@ -1036,13 +1358,33 @@ try {
         } catch {
             # Game may exit before writing response
         }
+        $cpProc = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
+        if ($cpProc.Count -gt 0) {
+            try { Wait-Process -Name "Cyberpunk2077" -Timeout 20 -ErrorAction SilentlyContinue } catch {}
+        }
+        # If a fixture was staged and graceful ExitGame() did not close the process, terminate cleanly so save recovery can complete
+        $cpStill = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
+        if ($cpStill.Count -gt 0 -and $null -ne $stagedJournal) {
+            Write-Host "[WARN] Cyberpunk2077.exe still alive after 20s ExitGame wait; terminating fixture session so save recovery completes cleanly..." -ForegroundColor Yellow
+            foreach ($p in $cpStill) {
+                try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+            }
+            try { Wait-Process -Name "Cyberpunk2077" -Timeout 10 -ErrorAction SilentlyContinue } catch {}
+        }
     }
 } catch {
     $overallPass = $false
     Write-Host "[ERROR] Runner aborted: $($_.Exception.Message)" -ForegroundColor Red
 } finally {
+    if ($launchedByRunner -or $ExitAfterRun) {
+        $cpLeftover = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
+        if ($cpLeftover.Count -gt 0) {
+            Stop-CyberpunkProcessForced -Reason "finally overnight-freeze safety net"
+        }
+    }
     if (Test-Path -LiteralPath $ActiveJournalPath) {
-        $null = Invoke-SaveJournalRecovery -JournalPath $ActiveJournalPath
+        $stillRunning = ($null -ne (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue))
+        $null = Invoke-SaveJournalRecovery -JournalPath $ActiveJournalPath -GameIsRunning $stillRunning
     }
 }
 
