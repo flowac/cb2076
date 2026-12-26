@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077"
 )
 
@@ -2043,7 +2043,7 @@ function Build-KiwiCoatMeshJson {
     $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $rc = $meshObj.Data.RootChunk
 
-    # Slot 0: Deep matte wine-crimson wool/trench coat fabric (MetalnessScale=0.0, RoughnessScale=0.92 — true cloth, never plastic!);
+    # Slot 0: Deep matte wine-crimson wool/trench coat fabric (MetalnessScale=0.0, RoughnessScale=0.92 - true cloth, never plastic!);
     # Slot 1: Sleek dark wine-gunmetal vertical center zipper!
     $matFabric = New-MetalBaseMaterialInstance -R 1.000 -G 1.000 -B 1.000 -MetalnessScale 0.00 -RoughnessScale 0.92 -BaseColorDepotPath $AlbedoDepotPath
     $matZipper = New-MetalBaseMaterialInstance -R 0.100 -G 0.030 -B 0.060 -MetalnessScale 0.20 -RoughnessScale 0.55
@@ -3099,9 +3099,9 @@ function Build-KiwiAppJson {
             $faceSkinnedTemplateChunk = Deep-Clone $chunk
         }
 
-        # Drop proxy mesh, Judy's hair shadow, goggles, collar rig, agent jacket/pants, and Arasaka facial cyberware (Ripperdoc cyberware: OFF).
-        # Keep hair_dangle and retarget it to hh_078_wa__evelyn_dangle_skeleton.rig + .animgraph bound to real animated root.
-        if ($cname -eq "AppearanceProxyMesh" -or $cname -eq "collar") { continue }
+        # Drop proxy mesh, Judy's hair shadow, goggles, agent jacket/pants, and Arasaka facial cyberware (Ripperdoc cyberware: OFF).
+        # Keep collar (shirtcollar.rig for NeckCollar_JNT on kiwi_coat.mesh) and keep hair_dangle (retargeted to hh_043).
+        if ($cname -eq "AppearanceProxyMesh") { continue }
         if ($meshPath -match "(proxy\\|h1_055_ma_specs__googles|hh_051_wa__judy_shadow_npc|l1_050_wa_pants__high_boots|t2_103_wa_jacket__agent|h1_023_wa_a__middle_arasaka_cyberware)") { continue }
 
         if ($cname -eq "hair_dangle") {
@@ -3225,8 +3225,15 @@ function Build-KiwiAppJson {
     )
 
     foreach ($g in $garments) {
-        $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
-            -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
+        if ($g.Name -eq "kiwi_red_coat") {
+            # Match vanilla corpo__arasaka_wa.app agent__lvl2_03 jacket binding (pt=collar, sk=collar) so NeckCollar_JNT + deformations resolve cleanly.
+            $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
+                -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) `
+                -BindToRoot $false -BindNameOverride "collar"
+        } else {
+            $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
+                -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
+        }
         if ($g.Name -in @("kiwi_cyberjaw", "kiwi_red_coat")) {
             # Custom Blender LOD0-only meshes (lodMask=1); force AlwaysVisible / LOD0 so they never vanish at distance!
             Set-MeshVisibilityProps -Comp $pair[0] -Chunk $pair[1] -AutoHideDistance 80 -LODMode "AlwaysVisible" -ForceLODLevel 0
@@ -4408,8 +4415,19 @@ try {
                     }
                 }
             } elseif ($ef.Name -eq "kiwi_edgerunner.app") {
-                foreach ($req in @("hh_043_wa__modern_bob_dangle_skeleton.rig", "hh_043_wa__modern_bob_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "kiwi_head.mesh", "01_ca_pale", "kiwi_eyes.mesh", "gradient_red", "kiwi_brows.mesh", "ginger_copper__03", "kiwi_teeth.mesh", "teeth_001", "kiwi_makeup_eyes.mesh", "black_19", "kiwi_makeup_lips.mesh", "violet_01", "edgerunners_wa_seamfix_pale.mesh", "edgerunners_wa_body_pale.mesh", "18446735299101856770", "kiwi_hair.mesh", "blonde_golden", "kiwi_cyberjaw.mesh", "kiwi_coat.mesh", "l1_050_wa_pants__high_boots.mesh")) {
+                foreach ($req in @("shirtcollar.rig", "hh_043_wa__modern_bob_dangle_skeleton.rig", "hh_043_wa__modern_bob_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "kiwi_head.mesh", "01_ca_pale", "kiwi_eyes.mesh", "gradient_red", "kiwi_brows.mesh", "ginger_copper__03", "kiwi_teeth.mesh", "teeth_001", "kiwi_makeup_eyes.mesh", "black_19", "kiwi_makeup_lips.mesh", "violet_01", "edgerunners_wa_seamfix_pale.mesh", "edgerunners_wa_body_pale.mesh", "18446735299101856770", "kiwi_hair.mesh", "blonde_golden", "kiwi_cyberjaw.mesh", "kiwi_coat.mesh", "l1_050_wa_pants__high_boots.mesh")) {
                     if ($rtRaw -notmatch [regex]::Escape($req)) { throw "Round-trip kiwi_edgerunner.app missing expected token '$req'." }
+                }
+                $rtKiwiChunks = @($rtObj.Data.RootChunk.appearances[0].Data.compiledData.Data.Chunks)
+                $collarComp = $rtKiwiChunks | Where-Object { $_.'$type' -eq "entAnimatedComponent" -and [string]$_.name.'$value' -eq "collar" } | Select-Object -First 1
+                if ($null -eq $collarComp) {
+                    throw "Round-trip kiwi_edgerunner.app missing collar entAnimatedComponent (shirtcollar.rig)."
+                }
+                $coatChunk = $rtKiwiChunks | Where-Object { [string]$_.name.'$value' -eq "kiwi_red_coat" } | Select-Object -First 1
+                $coatSkinBind = if ($null -ne $coatChunk -and $null -ne $coatChunk.skinning -and $null -ne $coatChunk.skinning.Data) { [string]$coatChunk.skinning.Data.bindName.'$value' } else { "" }
+                $coatParentBind = if ($null -ne $coatChunk -and $null -ne $coatChunk.parentTransform -and $null -ne $coatChunk.parentTransform.Data) { [string]$coatChunk.parentTransform.Data.bindName.'$value' } else { "" }
+                if ($coatSkinBind -ne "collar" -or $coatParentBind -ne "collar") {
+                    throw "Round-trip kiwi_edgerunner.app kiwi_red_coat expected skinning/parentTransform='collar' (got skinning='$coatSkinBind', parentTransform='$coatParentBind')."
                 }
                 if ($rtRaw -match [regex]::Escape("h1_056_wa_mask__samurai.mesh")) {
                     throw "Round-trip kiwi_edgerunner.app still references old samurai mask mesh."

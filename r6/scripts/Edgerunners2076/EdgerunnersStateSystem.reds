@@ -1006,35 +1006,47 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return false;
     }
 
+    // Fast path: evaluate the 9 post-Mikoshi trigger facts first (all 0 throughout Act 1/2/3).
+    let q203Opt: Int32 = qs.GetFact(EdgerunnersFacts.Q203OptOut());
+    let q204Opt: Int32 = qs.GetFact(EdgerunnersFacts.Q204OptOut());
+    let mikoshiFirstDone: Int32 = qs.GetFact(EdgerunnersFacts.MikoshiFirstDone());
+    let firstEscapePhase: Int32 = qs.GetFact(EdgerunnersFacts.FirstEscapePhase());
+    let q203Done: Int32 = qs.GetFact(n"q203_done");
+    let q204Done: Int32 = qs.GetFact(n"q204_done");
+    let hasTrigger: Bool = q203Opt >= 1
+      || q204Opt >= 1
+      || qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) >= 1
+      || mikoshiFirstDone >= 1
+      || firstEscapePhase >= 2
+      || qs.GetFact(n"q201_done") >= 1
+      || qs.GetFact(n"q202_done") >= 1
+      || q203Done >= 1
+      || q204Done >= 1;
+    if !hasTrigger {
+      return false;
+    }
+
     // Active-q204 guard strictly scoped to genuinely active vanilla q204 (never during replays or 1st-run escape).
     if qs.GetFact(n"q204_active") == 1
-      && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0
+      && q204Opt == 0
       && qs.GetFact(EdgerunnersFacts.MikoshiRaidPhase()) == 0
       && qs.GetFact(n"q115_active") == 0
-      && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 0 {
+      && firstEscapePhase == 0 {
       return false;
     }
 
     // Pre-Mikoshi Johnny possession guard strictly scoped (post-q204 opt-out playable johnny_replacer is protected at Layer 3).
     if qs.GetFact(n"isPlayerPossessedByJohnny") != 0
-      && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0
-      && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 0
-      && qs.GetFact(EdgerunnersFacts.Q203OptOut()) == 0
-      && qs.GetFact(EdgerunnersFacts.Q204OptOut()) == 0
-      && qs.GetFact(n"q203_done") == 0
-      && qs.GetFact(n"q204_done") == 0 {
+      && mikoshiFirstDone == 0
+      && firstEscapePhase == 0
+      && q203Opt == 0
+      && q204Opt == 0
+      && q203Done == 0
+      && q204Done == 0 {
       return false;
     }
 
-    return qs.GetFact(EdgerunnersFacts.Q203OptOut()) >= 1
-      || qs.GetFact(EdgerunnersFacts.Q204OptOut()) >= 1
-      || qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) >= 1
-      || qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) >= 1
-      || qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) >= 2
-      || qs.GetFact(n"q201_done") >= 1
-      || qs.GetFact(n"q202_done") >= 1
-      || qs.GetFact(n"q203_done") >= 1
-      || qs.GetFact(n"q204_done") >= 1;
+    return true;
   }
 
   public func SyncPostMikoshiJohnnySuppression() -> Void {

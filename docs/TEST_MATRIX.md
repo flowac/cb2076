@@ -38,7 +38,7 @@ Authoritative map of which offline gates, archive rebuilds, and live Game-in-the
 
 ## 2. Live GITL Spot-Check Matrix (`S1`–`S5` Frozen Checkpoints)
 
-Every live run uses `.\tools\run_live_tests.ps1 -LaunchGame -SaveFixture <Fixture> -Scenarios <Scenarios> -ExitAfterRun` wrapped through the shared host lock broker (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File ..\cb2078\tools\cp_lock.ps1 run -LockProfile gitl_live_test -Worktree <Worktree> -AcquireTimeoutSeconds 600 -MaxRunSeconds 900 -Command ...`), with zero-overwrite `ManualSave-9xx` staging + anti-freeze hang checker + baseline-diffed log/crash check.
+Every live run uses `.\tools\run_live_tests.ps1 -LaunchGame -SaveFixture <Fixture> -Scenarios <Scenarios> -ExitAfterRun` wrapped through the shared host lock broker (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File ..\cb2078\tools\cp_lock.ps1 run -LockProfile gitl_live_test -Worktree <Worktree> -GameDir <GameDir> -SavedGamesDir <SavedGamesDir> -CetHarnessDir <CetHarnessDir> -AcquireTimeoutSeconds 600 -MaxRunSeconds 900 -Command ...`), with zero-overwrite `ManualSave-9xx` staging + anti-freeze hang checker + baseline-diffed log/crash check.
 
 | Area / Files Changed | Checkpoint(s) | Required Live GITL Scenario(s) | What Is Verified Live |
 | --- | --- | --- | --- |

@@ -1126,8 +1126,8 @@ public abstract class EdgerunnersConfig {
 
   public static func H10DeskPillsAnchorPosition() -> Vector4 {
     let pos: Vector4;
-    pos.X = -1386.80;
-    pos.Y = 1273.80;
+    pos.X = -1385.68;
+    pos.Y = 1275.00;
     pos.Z = 123.865;
     pos.W = 1.0;
     return pos;

@@ -13,9 +13,8 @@ module Edgerunners2076
 // 1. ComputerControllerPS — Inject "2076 CONFIG" Tab Before "internet" (NET)
 // -----------------------------------------------------------------------------
 
-@wrapMethod(ComputerControllerPS)
-public func GetMenuButtonWidgets() -> array<SComputerMenuButtonWidgetPackage> {
-  let pkgs: array<SComputerMenuButtonWidgetPackage> = wrappedMethod();
+@addMethod(ComputerControllerPS)
+private func InjectEr2076ConfigButton(pkgs: array<SComputerMenuButtonWidgetPackage>) -> array<SComputerMenuButtonWidgetPackage> {
   if ArraySize(pkgs) == 0 {
     return pkgs;
   }
@@ -57,6 +56,16 @@ public func GetMenuButtonWidgets() -> array<SComputerMenuButtonWidgetPackage> {
   return pkgs;
 }
 
+@wrapMethod(ComputerControllerPS)
+public func GetMenuButtonWidgets() -> array<SComputerMenuButtonWidgetPackage> {
+  return this.InjectEr2076ConfigButton(wrappedMethod());
+}
+
+@wrapMethod(ComputerControllerPS)
+public func GetMainMenuButtonWidgets() -> array<SComputerMenuButtonWidgetPackage> {
+  return this.InjectEr2076ConfigButton(wrappedMethod());
+}
+
 // -----------------------------------------------------------------------------
 // 2. ComputerMainLayoutWidgetController — Tab Ordering & Panel Window Lifecycle
 // -----------------------------------------------------------------------------
@@ -65,7 +74,7 @@ public func GetMenuButtonWidgets() -> array<SComputerMenuButtonWidgetPackage> {
 private let m_er2076PendingOpen: Bool;
 
 @addField(ComputerMainLayoutWidgetController)
-private let m_er2076Panel: ref<inkCanvas>;
+private let m_er2076Panel: ref<inkFlex>;
 
 @addField(ComputerMainLayoutWidgetController)
 private let m_er2076OwnerController: wref<ComputerInkGameController>;
@@ -137,6 +146,94 @@ public func CleanupEr2076Panel() -> Void {
 }
 
 @addMethod(ComputerMainLayoutWidgetController)
+private func EnsureEr2076WindowExpanded() -> Void {
+  let oneScale: Vector2;
+  oneScale.X = 1.0;
+  oneScale.Y = 1.0;
+  let winW: wref<inkWidget> = this.GetWindowContainer();
+  if !IsDefined(winW) {
+    return;
+  }
+  winW.SetVisible(true);
+  winW.SetOpacity(1.0);
+  winW.SetScale(oneScale);
+  let winComp: wref<inkCompoundWidget> = winW as inkCompoundWidget;
+  if !IsDefined(winComp) {
+    return;
+  }
+  let spacer: wref<inkWidget> = winComp.GetWidgetByPathName(n"verticalSpacer");
+  if IsDefined(spacer) {
+    let spacerSize: Vector2;
+    spacerSize.X = 100.0;
+    spacerSize.Y = 1440.0;
+    spacer.SetSize(spacerSize);
+  }
+  let layoutIdx: wref<inkWidget> = winComp.GetWidgetByPathName(n"windowLayout/windowLayoutIndex");
+  if IsDefined(layoutIdx) {
+    layoutIdx.SetVisible(true);
+    layoutIdx.SetOpacity(1.0);
+    layoutIdx.SetScale(oneScale);
+    let idxComp: wref<inkCompoundWidget> = layoutIdx as inkCompoundWidget;
+    if IsDefined(idxComp) && idxComp.GetNumChildren() > 0 {
+      let flashCover: wref<inkWidget> = idxComp.GetWidgetByIndex(0);
+      if IsDefined(flashCover) && flashCover.GetOpacity() > 0.5 {
+        flashCover.SetOpacity(0.0);
+      }
+      if idxComp.GetNumChildren() > 1 {
+        let bgRect: wref<inkWidget> = idxComp.GetWidgetByIndex(1);
+        if IsDefined(bgRect) {
+          bgRect.SetScale(oneScale);
+        }
+      }
+    }
+  }
+}
+
+@addMethod(ComputerMainLayoutWidgetController)
+public func GetEr2076LayoutDebugState() -> String {
+  let panelVis: Bool = IsDefined(this.m_er2076Panel) && this.m_er2076Panel.IsVisible();
+  let winWidget: wref<inkWidget> = this.GetWindowContainer();
+  let winVis: Bool = IsDefined(winWidget) && winWidget.IsVisible();
+  let container: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_menuContainer) as inkCompoundWidget;
+  let containerChildren: Int32 = IsDefined(container) ? container.GetNumChildren() : -1;
+  let panelIdx: Int32 = -1;
+  if IsDefined(container) && IsDefined(this.m_er2076Panel) {
+    let i: Int32 = 0;
+    while i < containerChildren {
+      if container.GetWidgetByIndex(i) == this.m_er2076Panel {
+        panelIdx = i;
+        break;
+      }
+      i += 1;
+    }
+  }
+  let pSizeStr: String = "0x0";
+  if IsDefined(this.m_er2076Panel) {
+    let ps: Vector2 = this.m_er2076Panel.GetSize();
+    pSizeStr = s"\(Cast<Int32>(ps.X))x\(Cast<Int32>(ps.Y))";
+  }
+  let ancStr: String = "";
+  let cur: wref<inkWidget> = this.m_er2076Panel;
+  let depth: Int32 = 0;
+  while IsDefined(cur) && depth < 5 {
+    let sc: Vector2 = cur.GetScale();
+    let vFlag: Int32 = cur.IsVisible() ? 1 : 0;
+    let opPct: Int32 = Cast<Int32>(cur.GetOpacity() * 100.0);
+    let sxPct: Int32 = Cast<Int32>(sc.X * 100.0);
+    let syPct: Int32 = Cast<Int32>(sc.Y * 100.0);
+    let nodeToken: String = s"\(NameToString(cur.GetName()))(\(vFlag),\(opPct),\(sxPct)x\(syPct))";
+    if NotEquals(ancStr, "") {
+      ancStr = s"\(ancStr)>\(nodeToken)";
+    } else {
+      ancStr = nodeToken;
+    }
+    cur = cur.GetParentWidget();
+    depth += 1;
+  }
+  return s"panelVis=\(panelVis) winVis=\(winVis) winOpen=\(this.m_isWindowOpened) winID=\(this.m_activeWindowID) pending=\(this.m_er2076PendingOpen) panelIdx=\(panelIdx) containerChildren=\(containerChildren) panelSize=\(pSizeStr) anc=\(ancStr)";
+}
+
+@addMethod(ComputerMainLayoutWidgetController)
 public func ShowEr2076Config(ownerCtrl: ref<ComputerInkGameController>) -> Void {
   if !IsDefined(ownerCtrl) {
     return;
@@ -159,29 +256,36 @@ public func ShowEr2076Config(ownerCtrl: ref<ComputerInkGameController>) -> Void 
   if IsDefined(this.m_internetData) { this.m_internetData.SetVisible(false); }
 
   let headerTitle: String = "ER2076 SECURITY OVERRIDE";
-  if this.m_isWindowOpened && NotEquals(this.m_activeWindowID, headerTitle) {
-    this.m_menuToOpen = EComputerMenuType.INVALID;
-    if IsNameValid(this.m_windowCloseAanimation) {
-      // Safeguard A: call HideWindow() first, then set m_er2076PendingOpen = true
-      // so HideWindow() never wipes it before OnWindowClosed -> ResolveWindowClose().
-      this.HideWindow();
-      this.m_er2076PendingOpen = true;
-      return;
-    }
-    this.HideWindow();
+  if IsDefined(this.m_windowAnimProxy) {
+    this.m_windowAnimProxy.UnregisterFromCallback(inkanimEventType.OnFinish, this, n"OnWindowClosed");
+    this.m_windowAnimProxy.UnregisterFromCallback(inkanimEventType.OnFinish, this, n"OnWindowOpened");
+    this.m_windowAnimProxy.GotoEndAndStop();
+    this.m_windowAnimProxy = null;
   }
-
+  this.m_menuToOpen = EComputerMenuType.INVALID;
   this.m_er2076PendingOpen = false;
-  this.ShowWindow(headerTitle, EComputerMenuType.INVALID);
+
+  if !this.m_isWindowOpened {
+    this.ShowWindow(headerTitle, EComputerMenuType.INVALID);
+  } else {
+    this.m_activeWindowID = headerTitle;
+    this.m_isWindowOpened = true;
+    this.EnsureEr2076WindowExpanded();
+    let winHdr: wref<inkText> = this.GetWindowHeader();
+    if IsDefined(winHdr) {
+      winHdr.SetText(headerTitle);
+    }
+  }
   this.MarkManuButtonAsSelected("er2076_config");
 
-  if !IsDefined(this.m_er2076Panel) {
-    let container: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_menuContainer) as inkCompoundWidget;
-    if IsDefined(container) {
-      this.m_er2076Panel = ownerCtrl.BuildEdgerunnersConfigPanel(container);
-    }
+  let container: ref<inkCompoundWidget> = inkWidgetRef.Get(this.m_menuContainer) as inkCompoundWidget;
+  if !IsDefined(this.m_er2076Panel) && IsDefined(container) {
+    this.m_er2076Panel = ownerCtrl.BuildEdgerunnersConfigPanel(container);
   }
   if IsDefined(this.m_er2076Panel) {
+    if IsDefined(container) {
+      container.ReorderChild(this.m_er2076Panel, 0);
+    }
     this.m_er2076Panel.SetVisible(true);
   }
   ownerCtrl.RefreshEdgerunnersConfigUI();
@@ -254,6 +358,9 @@ public func HideWindow() -> Void {
 private let m_er2076ModeLabel: wref<inkText>;
 
 @addField(ComputerInkGameController)
+private let m_er2076Frame: wref<inkFlex>;
+
+@addField(ComputerInkGameController)
 private let m_er2076HitTargets: array<wref<inkRectangle>>;
 
 @addField(ComputerInkGameController)
@@ -303,8 +410,7 @@ private func Er2076ResolveGameInstance(out gi: GameInstance) -> Bool {
 @addMethod(ComputerInkGameController)
 private func Er2076CreateText(parent: ref<inkCompoundWidget>, text: String, fontSize: Int32, style: CName, color: HDRColor, uppercase: Bool) -> ref<inkText> {
   let t: ref<inkText> = new inkText();
-  t.SetFontFamily("base\\gameplay\\gui\\fonts\\blender\\blender.inkfontfamily");
-  t.SetFontStyle(style);
+  t.SetFontFamily("base\\gameplay\\gui\\fonts\\blender\\blender.inkfontfamily", style);
   t.SetFontSize(fontSize);
   t.SetTintColor(color);
   if uppercase {
@@ -332,17 +438,21 @@ private func CleanupEr2076ButtonCallbacks() -> Void {
   ArrayClear(this.m_er2076BtnBorders);
   ArrayClear(this.m_er2076BtnLabels);
   this.m_er2076ModeLabel = null;
+  this.m_er2076Frame = null;
 }
 
 @addMethod(ComputerInkGameController)
-private func Er2076CreatePillButton(parent: ref<inkCompoundWidget>, btnName: CName, labelText: String, width: Float, height: Float) -> ref<inkCanvas> {
-  let pill: ref<inkCanvas> = new inkCanvas();
+private func Er2076CreatePillButton(parent: ref<inkCompoundWidget>, btnName: CName, labelText: String, width: Float, height: Float) -> ref<inkFlex> {
+  let pill: ref<inkFlex> = new inkFlex();
+  pill.SetFitToContent(false);
   pill.SetSize(this.Er2076MakeVec2(width, height));
   pill.SetInteractive(false);
   pill.Reparent(parent);
 
   let border: ref<inkRectangle> = new inkRectangle();
-  border.SetAnchor(inkEAnchor.Fill);
+  border.SetHAlign(inkEHorizontalAlign.Fill);
+  border.SetVAlign(inkEVerticalAlign.Fill);
+  border.SetSize(this.Er2076MakeVec2(width, height));
   border.SetTintColor(this.Er2076MakeColor(0.18, 0.85, 0.92, 0.95));
   border.SetInteractive(false);
   border.Reparent(pill);
@@ -350,15 +460,17 @@ private func Er2076CreatePillButton(parent: ref<inkCompoundWidget>, btnName: CNa
   // Rendered inkRectangle is the interactive hit target (mouse + gamepad virtual cursor).
   let hitBg: ref<inkRectangle> = new inkRectangle();
   hitBg.SetName(btnName);
-  hitBg.SetAnchor(inkEAnchor.Fill);
-  hitBg.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 2.0, 2.0));
+  hitBg.SetHAlign(inkEHorizontalAlign.Fill);
+  hitBg.SetVAlign(inkEVerticalAlign.Fill);
+  hitBg.SetMargin(this.Er2076MakeMargin(3.0, 3.0, 3.0, 3.0));
+  hitBg.SetSize(this.Er2076MakeVec2(width - 6.0, height - 6.0));
   hitBg.SetTintColor(this.Er2076MakeColor(0.04, 0.14, 0.17, 0.96));
   hitBg.SetInteractive(true);
   hitBg.Reparent(pill);
 
-  let lbl: ref<inkText> = this.Er2076CreateText(pill, labelText, 24, n"Bold", this.Er2076MakeColor(0.86, 0.99, 1.0, 1.0), true);
-  lbl.SetAnchor(inkEAnchor.Centered);
-  lbl.SetAnchorPoint(this.Er2076MakeVec2(0.5, 0.5));
+  let lbl: ref<inkText> = this.Er2076CreateText(pill, labelText, 38, n"Bold", this.Er2076MakeColor(0.86, 0.99, 1.0, 1.0), true);
+  lbl.SetHAlign(inkEHorizontalAlign.Center);
+  lbl.SetVAlign(inkEVerticalAlign.Center);
 
   hitBg.RegisterToCallback(n"OnRelease", this, n"OnEr2076TerminalButtonRelease");
   hitBg.RegisterToCallback(n"OnHoverOver", this, n"OnEr2076TerminalButtonHoverOver");
@@ -372,106 +484,133 @@ private func Er2076CreatePillButton(parent: ref<inkCompoundWidget>, btnName: CNa
 
 @addMethod(ComputerInkGameController)
 private func Er2076CreateToggleRow(parent: ref<inkCompoundWidget>, rowIndex: Int32, title: String, subtitle: String, btnName: CName) -> Void {
-  let row: ref<inkCanvas> = new inkCanvas();
-  row.SetSize(this.Er2076MakeVec2(1260.0, 108.0));
-  row.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 0.0, 12.0));
+  let row: ref<inkFlex> = new inkFlex();
+  row.SetHAlign(inkEHorizontalAlign.Fill);
+  row.SetVAlign(inkEVerticalAlign.Top);
+  row.SetFitToContent(false);
+  row.SetSize(this.Er2076MakeVec2(2640.0, 164.0));
+  row.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 0.0, 18.0));
   row.SetInteractive(false);
   row.Reparent(parent);
 
   let rowBorder: ref<inkRectangle> = new inkRectangle();
-  rowBorder.SetAnchor(inkEAnchor.Fill);
+  rowBorder.SetHAlign(inkEHorizontalAlign.Fill);
+  rowBorder.SetVAlign(inkEVerticalAlign.Fill);
+  rowBorder.SetSize(this.Er2076MakeVec2(2640.0, 164.0));
   rowBorder.SetTintColor(this.Er2076MakeColor(0.11, 0.42, 0.48, 0.78));
   rowBorder.SetInteractive(false);
   rowBorder.Reparent(row);
 
   let rowBg: ref<inkRectangle> = new inkRectangle();
-  rowBg.SetAnchor(inkEAnchor.Fill);
-  rowBg.SetMargin(this.Er2076MakeMargin(1.0, 1.0, 1.0, 1.0));
+  rowBg.SetHAlign(inkEHorizontalAlign.Fill);
+  rowBg.SetVAlign(inkEVerticalAlign.Fill);
+  rowBg.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 2.0, 2.0));
+  rowBg.SetSize(this.Er2076MakeVec2(2636.0, 160.0));
   rowBg.SetTintColor(this.Er2076MakeColor(0.03, 0.065, 0.08, 0.96));
   rowBg.SetInteractive(false);
   rowBg.Reparent(row);
 
   let accent: ref<inkRectangle> = new inkRectangle();
-  accent.SetAnchor(inkEAnchor.LeftFillVerticaly);
-  accent.SetMargin(this.Er2076MakeMargin(1.0, 1.0, 0.0, 1.0));
-  accent.SetSize(this.Er2076MakeVec2(7.0, 106.0));
+  accent.SetHAlign(inkEHorizontalAlign.Left);
+  accent.SetVAlign(inkEVerticalAlign.Fill);
+  accent.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 0.0, 2.0));
+  accent.SetSize(this.Er2076MakeVec2(12.0, 160.0));
   accent.SetTintColor(this.Er2076MakeColor(0.16, 0.80, 0.88, 0.95));
   accent.SetInteractive(false);
   accent.Reparent(row);
 
   let textCol: ref<inkVerticalPanel> = new inkVerticalPanel();
-  textCol.SetAnchor(inkEAnchor.CenterLeft);
-  textCol.SetAnchorPoint(this.Er2076MakeVec2(0.0, 0.5));
-  textCol.SetMargin(this.Er2076MakeMargin(26.0, 0.0, 0.0, 0.0));
+  textCol.SetHAlign(inkEHorizontalAlign.Left);
+  textCol.SetVAlign(inkEVerticalAlign.Center);
+  textCol.SetMargin(this.Er2076MakeMargin(44.0, 0.0, 0.0, 0.0));
   textCol.SetFitToContent(true);
   textCol.SetInteractive(false);
   textCol.Reparent(row);
 
   let idxLabel: String = s"0\(rowIndex + 1) // \(title)";
-  this.Er2076CreateText(textCol, idxLabel, 26, n"Bold", this.Er2076MakeColor(0.88, 0.98, 1.0, 1.0), true);
-  let sub: ref<inkText> = this.Er2076CreateText(textCol, subtitle, 20, n"Medium", this.Er2076MakeColor(0.56, 0.78, 0.84, 0.92), false);
-  sub.SetMargin(this.Er2076MakeMargin(0.0, 4.0, 0.0, 0.0));
+  this.Er2076CreateText(textCol, idxLabel, 42, n"Bold", this.Er2076MakeColor(0.88, 0.98, 1.0, 1.0), true);
+  let sub: ref<inkText> = this.Er2076CreateText(textCol, subtitle, 30, n"Medium", this.Er2076MakeColor(0.56, 0.78, 0.84, 0.92), false);
+  sub.SetMargin(this.Er2076MakeMargin(0.0, 8.0, 0.0, 0.0));
+  sub.SetWrapping(true, 1980.0);
 
-  let pill: ref<inkCanvas> = this.Er2076CreatePillButton(row, btnName, "[ ACTIVE ]", 230.0, 56.0);
-  pill.SetAnchor(inkEAnchor.CenterRight);
-  pill.SetAnchorPoint(this.Er2076MakeVec2(1.0, 0.5));
-  pill.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 24.0, 0.0));
+  let pill: ref<inkFlex> = this.Er2076CreatePillButton(row, btnName, "[ ACTIVE ]", 400.0, 88.0);
+  pill.SetHAlign(inkEHorizontalAlign.Right);
+  pill.SetVAlign(inkEVerticalAlign.Center);
+  pill.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 36.0, 0.0));
 }
 
 @addMethod(ComputerInkGameController)
-public func BuildEdgerunnersConfigPanel(container: ref<inkCompoundWidget>) -> ref<inkCanvas> {
+public func BuildEdgerunnersConfigPanel(container: ref<inkCompoundWidget>) -> ref<inkFlex> {
   this.CleanupEr2076ButtonCallbacks();
 
-  let root: ref<inkCanvas> = new inkCanvas();
+  // Mount at index 0 because vanilla indexFrame (m_menuContainer) uses childOrder=Backward (index 0 = foreground).
+  let root: ref<inkFlex> = new inkFlex();
   root.SetName(n"er2076_config_panel");
   root.SetAnchor(inkEAnchor.Fill);
+  root.SetHAlign(inkEHorizontalAlign.Fill);
+  root.SetVAlign(inkEVerticalAlign.Fill);
+  root.SetFitToContent(false);
+  root.SetSize(this.Er2076MakeVec2(3211.0, 1440.0));
   root.SetInteractive(false);
-  root.Reparent(container);
+  root.Reparent(container, 0);
 
   let backdrop: ref<inkRectangle> = new inkRectangle();
-  backdrop.SetAnchor(inkEAnchor.Fill);
+  backdrop.SetHAlign(inkEHorizontalAlign.Fill);
+  backdrop.SetVAlign(inkEVerticalAlign.Fill);
+  backdrop.SetSize(this.Er2076MakeVec2(3211.0, 1440.0));
   backdrop.SetTintColor(this.Er2076MakeColor(0.02, 0.04, 0.05, 0.99));
   backdrop.SetInteractive(false);
   backdrop.Reparent(root);
 
-  // Centered 1320x820 terminal frame (safe for both 16:9 and 21:9 apartment monitors).
-  let frame: ref<inkCanvas> = new inkCanvas();
-  frame.SetAnchor(inkEAnchor.Centered);
-  frame.SetAnchorPoint(this.Er2076MakeVec2(0.5, 0.5));
-  frame.SetSize(this.Er2076MakeVec2(1320.0, 820.0));
+  // Centered 2760x1240 terminal frame (~86% of 3211x1440 monitor, safe for both 16:9 and 21:9).
+  let frame: ref<inkFlex> = new inkFlex();
+  frame.SetHAlign(inkEHorizontalAlign.Center);
+  frame.SetVAlign(inkEVerticalAlign.Center);
+  frame.SetFitToContent(false);
+  frame.SetSize(this.Er2076MakeVec2(2760.0, 1240.0));
   frame.SetInteractive(false);
   frame.Reparent(root);
+  this.m_er2076Frame = frame;
 
   let outerBorder: ref<inkRectangle> = new inkRectangle();
-  outerBorder.SetAnchor(inkEAnchor.Fill);
+  outerBorder.SetHAlign(inkEHorizontalAlign.Fill);
+  outerBorder.SetVAlign(inkEVerticalAlign.Fill);
+  outerBorder.SetSize(this.Er2076MakeVec2(2760.0, 1240.0));
   outerBorder.SetTintColor(this.Er2076MakeColor(0.18, 0.86, 0.94, 0.95));
   outerBorder.SetInteractive(false);
   outerBorder.Reparent(frame);
 
   let innerBg: ref<inkRectangle> = new inkRectangle();
-  innerBg.SetAnchor(inkEAnchor.Fill);
-  innerBg.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 2.0, 2.0));
+  innerBg.SetHAlign(inkEHorizontalAlign.Fill);
+  innerBg.SetVAlign(inkEVerticalAlign.Fill);
+  innerBg.SetMargin(this.Er2076MakeMargin(4.0, 4.0, 4.0, 4.0));
+  innerBg.SetSize(this.Er2076MakeVec2(2752.0, 1232.0));
   innerBg.SetTintColor(this.Er2076MakeColor(0.025, 0.055, 0.068, 0.99));
   innerBg.SetInteractive(false);
   innerBg.Reparent(frame);
 
   let body: ref<inkVerticalPanel> = new inkVerticalPanel();
-  body.SetAnchor(inkEAnchor.TopCenter);
-  body.SetAnchorPoint(this.Er2076MakeVec2(0.5, 0.0));
-  body.SetMargin(this.Er2076MakeMargin(0.0, 20.0, 0.0, 0.0));
+  body.SetHAlign(inkEHorizontalAlign.Center);
+  body.SetVAlign(inkEVerticalAlign.Top);
+  body.SetMargin(this.Er2076MakeMargin(0.0, 32.0, 0.0, 0.0));
   body.SetFitToContent(true);
   body.SetInteractive(false);
   body.Reparent(frame);
 
   // --- Header Bar ---
-  let header: ref<inkCanvas> = new inkCanvas();
-  header.SetSize(this.Er2076MakeVec2(1260.0, 68.0));
-  header.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 0.0, 14.0));
+  let header: ref<inkFlex> = new inkFlex();
+  header.SetHAlign(inkEHorizontalAlign.Fill);
+  header.SetVAlign(inkEVerticalAlign.Top);
+  header.SetFitToContent(false);
+  header.SetSize(this.Er2076MakeVec2(2640.0, 112.0));
+  header.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 0.0, 22.0));
   header.SetInteractive(false);
   header.Reparent(body);
 
   let headerBg: ref<inkRectangle> = new inkRectangle();
-  headerBg.SetAnchor(inkEAnchor.Fill);
+  headerBg.SetHAlign(inkEHorizontalAlign.Fill);
+  headerBg.SetVAlign(inkEVerticalAlign.Fill);
+  headerBg.SetSize(this.Er2076MakeVec2(2640.0, 112.0));
   headerBg.SetTintColor(this.Er2076MakeColor(0.05, 0.16, 0.20, 0.95));
   headerBg.SetInteractive(false);
   headerBg.Reparent(header);
@@ -479,57 +618,64 @@ public func BuildEdgerunnersConfigPanel(container: ref<inkCompoundWidget>) -> re
   let headerTitle: ref<inkText> = this.Er2076CreateText(
     header,
     "SYS://EDGERUNNERS_2076  //  SECURITY OVERRIDE TERMINAL",
-    30,
+    52,
     n"Bold",
     this.Er2076MakeColor(0.45, 0.98, 1.0, 1.0),
     true
   );
-  headerTitle.SetAnchor(inkEAnchor.CenterLeft);
-  headerTitle.SetAnchorPoint(this.Er2076MakeVec2(0.0, 0.5));
-  headerTitle.SetMargin(this.Er2076MakeMargin(22.0, 0.0, 0.0, 0.0));
+  headerTitle.SetHAlign(inkEHorizontalAlign.Left);
+  headerTitle.SetVAlign(inkEVerticalAlign.Center);
+  headerTitle.SetMargin(this.Er2076MakeMargin(36.0, 0.0, 0.0, 0.0));
 
   // --- Master Preset Bar ---
-  let presetBar: ref<inkCanvas> = new inkCanvas();
-  presetBar.SetSize(this.Er2076MakeVec2(1260.0, 84.0));
-  presetBar.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 0.0, 16.0));
+  let presetBar: ref<inkFlex> = new inkFlex();
+  presetBar.SetHAlign(inkEHorizontalAlign.Fill);
+  presetBar.SetVAlign(inkEVerticalAlign.Top);
+  presetBar.SetFitToContent(false);
+  presetBar.SetSize(this.Er2076MakeVec2(2640.0, 138.0));
+  presetBar.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 0.0, 24.0));
   presetBar.SetInteractive(false);
   presetBar.Reparent(body);
 
   let presetBorder: ref<inkRectangle> = new inkRectangle();
-  presetBorder.SetAnchor(inkEAnchor.Fill);
+  presetBorder.SetHAlign(inkEHorizontalAlign.Fill);
+  presetBorder.SetVAlign(inkEVerticalAlign.Fill);
+  presetBorder.SetSize(this.Er2076MakeVec2(2640.0, 138.0));
   presetBorder.SetTintColor(this.Er2076MakeColor(0.14, 0.62, 0.70, 0.85));
   presetBorder.SetInteractive(false);
   presetBorder.Reparent(presetBar);
 
   let presetBg: ref<inkRectangle> = new inkRectangle();
-  presetBg.SetAnchor(inkEAnchor.Fill);
-  presetBg.SetMargin(this.Er2076MakeMargin(1.0, 1.0, 1.0, 1.0));
+  presetBg.SetHAlign(inkEHorizontalAlign.Fill);
+  presetBg.SetVAlign(inkEVerticalAlign.Fill);
+  presetBg.SetMargin(this.Er2076MakeMargin(2.0, 2.0, 2.0, 2.0));
+  presetBg.SetSize(this.Er2076MakeVec2(2636.0, 134.0));
   presetBg.SetTintColor(this.Er2076MakeColor(0.035, 0.09, 0.11, 0.96));
   presetBg.SetInteractive(false);
   presetBg.Reparent(presetBar);
 
   let modeCol: ref<inkVerticalPanel> = new inkVerticalPanel();
-  modeCol.SetAnchor(inkEAnchor.CenterLeft);
-  modeCol.SetAnchorPoint(this.Er2076MakeVec2(0.0, 0.5));
-  modeCol.SetMargin(this.Er2076MakeMargin(22.0, 0.0, 0.0, 0.0));
+  modeCol.SetHAlign(inkEHorizontalAlign.Left);
+  modeCol.SetVAlign(inkEVerticalAlign.Center);
+  modeCol.SetMargin(this.Er2076MakeMargin(36.0, 0.0, 0.0, 0.0));
   modeCol.SetFitToContent(true);
   modeCol.SetInteractive(false);
   modeCol.Reparent(presetBar);
 
-  this.Er2076CreateText(modeCol, "MASTER DIFFICULTY PROFILE", 16, n"Medium", this.Er2076MakeColor(0.55, 0.80, 0.85, 0.90), true);
-  this.m_er2076ModeLabel = this.Er2076CreateText(modeCol, "MODE: MASOCHIST", 28, n"Bold", this.Er2076MakeColor(0.96, 0.36, 0.36, 1.0), true);
+  this.Er2076CreateText(modeCol, "MASTER DIFFICULTY PROFILE", 28, n"Medium", this.Er2076MakeColor(0.55, 0.80, 0.85, 0.90), true);
+  this.m_er2076ModeLabel = this.Er2076CreateText(modeCol, "MODE: MASOCHIST", 46, n"Bold", this.Er2076MakeColor(0.96, 0.36, 0.36, 1.0), true);
 
   let presetBtns: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-  presetBtns.SetAnchor(inkEAnchor.CenterRight);
-  presetBtns.SetAnchorPoint(this.Er2076MakeVec2(1.0, 0.5));
-  presetBtns.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 20.0, 0.0));
+  presetBtns.SetHAlign(inkEHorizontalAlign.Right);
+  presetBtns.SetVAlign(inkEVerticalAlign.Center);
+  presetBtns.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 36.0, 0.0));
   presetBtns.SetFitToContent(true);
   presetBtns.SetInteractive(false);
   presetBtns.Reparent(presetBar);
 
-  let masoBtn: ref<inkCanvas> = this.Er2076CreatePillButton(presetBtns, n"er2076_btn_preset_masochist", "[ MASOCHIST ]", 240.0, 52.0);
-  masoBtn.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 16.0, 0.0));
-  this.Er2076CreatePillButton(presetBtns, n"er2076_btn_preset_casual", "[ FILTHY CASUAL ]", 265.0, 52.0);
+  let masoBtn: ref<inkFlex> = this.Er2076CreatePillButton(presetBtns, n"er2076_btn_preset_masochist", "[ MASOCHIST ]", 420.0, 84.0);
+  masoBtn.SetMargin(this.Er2076MakeMargin(0.0, 0.0, 24.0, 0.0));
+  this.Er2076CreatePillButton(presetBtns, n"er2076_btn_preset_casual", "[ FILTHY CASUAL ]", 470.0, 84.0);
 
   // --- 4 Camera / Turret-Style Subsystem Toggle Rows ---
   this.Er2076CreateToggleRow(
@@ -562,14 +708,19 @@ public func BuildEdgerunnersConfigPanel(container: ref<inkCompoundWidget>) -> re
   );
 
   // --- Honest Footer Notice ---
-  let footer: ref<inkCanvas> = new inkCanvas();
-  footer.SetSize(this.Er2076MakeVec2(1260.0, 76.0));
-  footer.SetMargin(this.Er2076MakeMargin(0.0, 6.0, 0.0, 0.0));
+  let footer: ref<inkFlex> = new inkFlex();
+  footer.SetHAlign(inkEHorizontalAlign.Fill);
+  footer.SetVAlign(inkEVerticalAlign.Top);
+  footer.SetFitToContent(false);
+  footer.SetSize(this.Er2076MakeVec2(2640.0, 116.0));
+  footer.SetMargin(this.Er2076MakeMargin(0.0, 10.0, 0.0, 0.0));
   footer.SetInteractive(false);
   footer.Reparent(body);
 
   let footerBg: ref<inkRectangle> = new inkRectangle();
-  footerBg.SetAnchor(inkEAnchor.Fill);
+  footerBg.SetHAlign(inkEHorizontalAlign.Fill);
+  footerBg.SetVAlign(inkEVerticalAlign.Fill);
+  footerBg.SetSize(this.Er2076MakeVec2(2640.0, 116.0));
   footerBg.SetTintColor(this.Er2076MakeColor(0.02, 0.05, 0.06, 0.90));
   footerBg.SetInteractive(false);
   footerBg.Reparent(footer);
@@ -577,15 +728,15 @@ public func BuildEdgerunnersConfigPanel(container: ref<inkCompoundWidget>) -> re
   let footerText: ref<inkText> = this.Er2076CreateText(
     footer,
     "NOTE: Killed bodies do not stand up in place - leave/revisit area or reload for vendors/Ozob (romances respawn via spawners). Already-Failed quests stay Failed; pre-update deaths lack romance snapshots.",
-    18,
+    28,
     n"Medium",
     this.Er2076MakeColor(0.60, 0.76, 0.80, 0.88),
     false
   );
-  footerText.SetAnchor(inkEAnchor.CenterLeft);
-  footerText.SetAnchorPoint(this.Er2076MakeVec2(0.0, 0.5));
-  footerText.SetMargin(this.Er2076MakeMargin(16.0, 0.0, 16.0, 0.0));
-  footerText.SetWrapping(true, 1228.0);
+  footerText.SetHAlign(inkEHorizontalAlign.Left);
+  footerText.SetVAlign(inkEVerticalAlign.Center);
+  footerText.SetMargin(this.Er2076MakeMargin(28.0, 0.0, 28.0, 0.0));
+  footerText.SetWrapping(true, 2580.0);
 
   return root;
 }
@@ -880,7 +1031,6 @@ private func ShowMenuByName(elementName: String) -> Void {
     let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
     if IsDefined(layout) {
       layout.ShowEr2076Config(this);
-      layout.MarkManuButtonAsSelected("er2076_config");
     }
     return;
   }
@@ -910,11 +1060,56 @@ protected func TurnOff() -> Void {
 }
 
 @addMethod(ComputerInkGameController)
+public func WakeAndShowMails() -> Void {
+  let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
+  if !IsDefined(layout) {
+    return;
+  }
+  layout.HideScreenSaver();
+  layout.ShowWallpaper();
+  this.RequestMenuButtonWidgetsUpdate();
+  this.GoToMenu("mails");
+}
+
+@addMethod(ComputerInkGameController)
+public func ClickEr2076ConfigTab() -> Void {
+  this.GoToMenu("er2076_config");
+}
+
+@addMethod(ComputerInkGameController)
+public func OpenEr2076ConfigTab(switchFromMails: Bool) -> Void {
+  let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
+  if !IsDefined(layout) {
+    return;
+  }
+  layout.HideScreenSaver();
+  layout.ShowWallpaper();
+  this.RequestMenuButtonWidgetsUpdate();
+  if switchFromMails {
+    layout.ShowMails();
+    return;
+  }
+  layout.ShowEr2076Config(this);
+}
+
+@addMethod(ComputerInkGameController)
 public func GetEr2076UiDebugState() -> String {
   let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
-  let panelVis: Bool = IsDefined(layout) && layout.IsEr2076PanelVisible();
-  let modeText: String = IsDefined(this.m_er2076ModeLabel) ? this.m_er2076ModeLabel.GetText() : "";
+  let layoutDbg: String = IsDefined(layout)
+    ? layout.GetEr2076LayoutDebugState()
+    : "panelVis=false winVis=false winOpen=false winID= pending=false panelIdx=-1 containerChildren=-1 panelSize=0x0";
+  let frameSizeStr: String = "0x0";
+  if IsDefined(this.m_er2076Frame) {
+    let fs: Vector2 = this.m_er2076Frame.GetSize();
+    frameSizeStr = s"\(Cast<Int32>(fs.X))x\(Cast<Int32>(fs.Y))";
+  }
+  let hit0SizeStr: String = "0x0";
   let hitCount: Int32 = ArraySize(this.m_er2076HitTargets);
+  if hitCount > 0 && IsDefined(this.m_er2076HitTargets[0]) {
+    let hs: Vector2 = this.m_er2076HitTargets[0].GetSize();
+    hit0SizeStr = s"\(Cast<Int32>(hs.X))x\(Cast<Int32>(hs.Y))";
+  }
+  let modeText: String = IsDefined(this.m_er2076ModeLabel) ? this.m_er2076ModeLabel.GetText() : "";
   let names: String = "";
   let i: Int32 = 0;
   while i < hitCount {
@@ -927,7 +1122,7 @@ public func GetEr2076UiDebugState() -> String {
     }
     i += 1;
   }
-  return s"panelVis=\(panelVis) mode=\(modeText) hitCount=\(hitCount) hits=\(names)";
+  return s"\(layoutDbg) frameSize=\(frameSizeStr) hit0Size=\(hit0SizeStr) hitCount=\(hitCount) mode=\(modeText) hits=\(names)";
 }
 
 @wrapMethod(ComputerInkGameController)

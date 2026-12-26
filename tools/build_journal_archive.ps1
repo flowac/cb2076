@@ -597,19 +597,19 @@ public static class EdgerunnersFnv1a64 {
         nodeFlags = "FLAG_AllowForceStreamIn"
         nodeIdx = "0"
         patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.75; Z = 123.865 }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1385.74; Y = 1275.00; Z = 123.865 }
         proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
         scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
         secondaryRefPointDistance = 0.0
-        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.75; Z = 123.865 }
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1385.74; Y = 1275.00; Z = 123.865 }
         streamingDistance = 80.0
         streamingPriority = "1"
-        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.75; Z = 123.865 }
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1385.74; Y = 1275.00; Z = 123.865 }
         todvisMask = "0"
         transform = [ordered]@{
             '$type' = "Transform"
             orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
-            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1386.80; Y = 1273.75; Z = 123.865 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1385.74; Y = 1275.00; Z = 123.865 }
         }
     }
 
@@ -625,19 +625,19 @@ public static class EdgerunnersFnv1a64 {
         nodeFlags = "FLAG_AllowForceStreamIn"
         nodeIdx = "1"
         patchedNode = [ordered]@{ '$type' = "NodeRef"; '$storage' = "uint64"; '$value' = "0" }
-        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.85; Z = 123.865 }
+        preboostStreamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1385.62; Y = 1275.00; Z = 123.865 }
         proxyMeshId = [ordered]@{ '$type' = "worldGlobalNodeID"; hash = "0" }
         scale = [ordered]@{ '$type' = "Vector3"; X = 1.0; Y = 1.0; Z = 1.0 }
         secondaryRefPointDistance = 0.0
-        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.85; Z = 123.865 }
+        secondaryRefPointPosition = [ordered]@{ '$type' = "Vector3"; X = -1385.62; Y = 1275.00; Z = 123.865 }
         streamingDistance = 80.0
         streamingPriority = "1"
-        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1386.80; Y = 1273.85; Z = 123.865 }
+        streamingRefPoint = [ordered]@{ '$type' = "Vector3"; X = -1385.62; Y = 1275.00; Z = 123.865 }
         todvisMask = "0"
         transform = [ordered]@{
             '$type' = "Transform"
             orientation = [ordered]@{ '$type' = "Quaternion"; i = 0.0; j = 0.0; k = 0.0; r = 1.0 }
-            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1386.80; Y = 1273.85; Z = 123.865 }
+            position = [ordered]@{ '$type' = "Vector4"; W = 0.0; X = -1385.62; Y = 1275.00; Z = 123.865 }
         }
     }
 

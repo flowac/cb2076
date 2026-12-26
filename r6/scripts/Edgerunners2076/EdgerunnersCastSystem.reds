@@ -654,6 +654,9 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
   // ---------------------------------------------------------------------------
 
   public const func IsCastMappinEntity(entityID: EntityID) -> Bool {
+    if ArraySize(this.m_spawnedCast) == 0 {
+      return false;
+    }
     return this.FindSpawnedIndex(entityID) >= 0;
   }
 
@@ -2687,18 +2690,87 @@ public func CreateMappinUIProfile(mappin: wref<IMappin>, mappinVariant: gamedata
 @addField(QuestMappinController)
 private let m_edgerunnersTag: ref<inkText>;
 
+@addField(QuestMappinController)
+private let m_er2076CachedMappin: wref<IMappin>;
+
+@addField(QuestMappinController)
+private let m_er2076PinKind: Int32;
+
+@addField(QuestMappinController)
+private let m_er2076LastEntID: EntityID;
+
+@addField(QuestMappinController)
+private let m_er2076LastLabel: String;
+
+@addField(QuestMappinController)
+private let m_er2076LastHostile: Bool;
+
+@addField(QuestMappinController)
+private let m_er2076LastNameplateVis: Bool;
+
+@addField(QuestMappinController)
+private let m_er2076HasNameplateVis: Bool;
+
+@addField(QuestMappinController)
+private let m_er2076ChromeHidden: Bool;
+
+@addField(QuestMappinController)
+private let m_er2076WorldPinApplied: Bool;
+
 @addMethod(QuestMappinController)
-private func ApplyEdgerunnersCastTag() -> Bool {
+private func ResetEr2076PinCache() -> Void {
+  this.m_er2076CachedMappin = null;
+  this.m_er2076PinKind = 0;
+  let emptyID: EntityID;
+  this.m_er2076LastEntID = emptyID;
+  this.m_er2076LastLabel = "";
+  this.m_er2076LastHostile = false;
+  this.m_er2076LastNameplateVis = false;
+  this.m_er2076HasNameplateVis = false;
+  this.m_er2076ChromeHidden = false;
+  this.m_er2076WorldPinApplied = false;
+}
+
+@addMethod(QuestMappinController)
+private func SyncEr2076PinCacheForCurrentMappin() -> Void {
   if !IsDefined(this.m_mappin) {
-    return false;
+    this.ResetEr2076PinCache();
+    return;
   }
-  if IsDefined(this.m_mappin.GetScriptData() as EdgerunnersWorldPinData) {
+  let entID: EntityID = this.m_mappin.GetEntityID();
+  if this.m_er2076PinKind == 0
+    || this.m_mappin != this.m_er2076CachedMappin
+    || NotEquals(entID, this.m_er2076LastEntID) {
+    this.ResetEr2076PinCache();
+    this.m_er2076CachedMappin = this.m_mappin;
+    this.m_er2076LastEntID = entID;
+    if IsDefined(this.m_mappin.GetScriptData() as EdgerunnersWorldPinData) {
+      this.m_er2076PinKind = 3;
+      return;
+    }
+    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(GetGameInstance());
+    if (IsDefined(castSys) && castSys.IsCastMappinEntity(entID))
+      || IsDefined(this.m_mappin.GetScriptData() as EdgerunnersCastMappinData) {
+      this.m_er2076PinKind = 2;
+      return;
+    }
+    this.m_er2076PinKind = 1;
+  }
+}
+
+@addMethod(QuestMappinController)
+private func ApplyEdgerunnersCastTag(forceChromeHide: Bool) -> Bool {
+  this.SyncEr2076PinCacheForCurrentMappin();
+  if this.m_er2076PinKind != 2 || !IsDefined(this.m_mappin) {
+    if this.m_er2076PinKind == 1 && IsDefined(this.m_edgerunnersTag) && this.m_edgerunnersTag.IsVisible() {
+      this.m_edgerunnersTag.SetVisible(false);
+    }
     return false;
   }
 
   let label: String = "";
   let isHostile: Bool = false;
-  let entID: EntityID = this.m_mappin.GetEntityID();
+  let entID: EntityID = this.m_er2076LastEntID;
   let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(GetGameInstance());
   if IsDefined(castSys) && castSys.IsCastMappinEntity(entID) {
     label = castSys.GetCastLabelByEntityID(entID);
@@ -2718,16 +2790,20 @@ private func ApplyEdgerunnersCastTag() -> Bool {
     return false;
   }
 
-  // Hide ALL default quest-marker chrome so MappinUIUtils 'invalid' sprite & native UpdateDisplayName never appear.
-  if inkWidgetRef.IsValid(this.iconWidget) { inkWidgetRef.SetVisible(this.iconWidget, false); }
-  if inkWidgetRef.IsValid(this.playerTrackedWidget) { inkWidgetRef.SetVisible(this.playerTrackedWidget, false); }
-  if inkWidgetRef.IsValid(this.m_scanningDiamond) { inkWidgetRef.SetVisible(this.m_scanningDiamond, false); }
-  if inkWidgetRef.IsValid(this.m_arrowPart) { inkWidgetRef.SetVisible(this.m_arrowPart, false); }
-  if inkWidgetRef.IsValid(this.m_arrowCanvas) { inkWidgetRef.SetVisible(this.m_arrowCanvas, false); }
-  if inkWidgetRef.IsValid(this.distanceText) { inkWidgetRef.SetVisible(this.distanceText, false); }
-  if inkWidgetRef.IsValid(this.m_portalIcon) { inkWidgetRef.SetVisible(this.m_portalIcon, false); }
-  if inkWidgetRef.IsValid(this.displayName) { inkWidgetRef.SetVisible(this.displayName, false); }
+  // Hide ALL default quest-marker chrome only on first apply or UpdateIcon() so MappinUIUtils 'invalid' sprite never appears.
+  if forceChromeHide || !this.m_er2076ChromeHidden {
+    if inkWidgetRef.IsValid(this.iconWidget) { inkWidgetRef.SetVisible(this.iconWidget, false); }
+    if inkWidgetRef.IsValid(this.playerTrackedWidget) { inkWidgetRef.SetVisible(this.playerTrackedWidget, false); }
+    if inkWidgetRef.IsValid(this.m_scanningDiamond) { inkWidgetRef.SetVisible(this.m_scanningDiamond, false); }
+    if inkWidgetRef.IsValid(this.m_arrowPart) { inkWidgetRef.SetVisible(this.m_arrowPart, false); }
+    if inkWidgetRef.IsValid(this.m_arrowCanvas) { inkWidgetRef.SetVisible(this.m_arrowCanvas, false); }
+    if inkWidgetRef.IsValid(this.distanceText) { inkWidgetRef.SetVisible(this.distanceText, false); }
+    if inkWidgetRef.IsValid(this.m_portalIcon) { inkWidgetRef.SetVisible(this.m_portalIcon, false); }
+    if inkWidgetRef.IsValid(this.displayName) { inkWidgetRef.SetVisible(this.displayName, false); }
+    this.m_er2076ChromeHidden = true;
+  }
 
+  let createdTag: Bool = false;
   if !IsDefined(this.m_edgerunnersTag) {
     let root: ref<inkCompoundWidget> = this.m_root;
     if !IsDefined(root) {
@@ -2745,23 +2821,32 @@ private func ApplyEdgerunnersCastTag() -> Bool {
       tag.SetFitToContent(true);
       tag.Reparent(root);
       this.m_edgerunnersTag = tag;
+      createdTag = true;
     }
   }
 
   if IsDefined(this.m_edgerunnersTag) {
-    this.m_edgerunnersTag.SetText(label);
-    let tint: HDRColor;
-    if StrContains(label, "[DEAD]") {
-      tint.Red = 0.55; tint.Green = 0.55; tint.Blue = 0.58; tint.Alpha = 0.85;
-    } else if isHostile {
-      tint.Red = 1.0; tint.Green = 0.25; tint.Blue = 0.25; tint.Alpha = 1.0;
-    } else if StrContains(label, "[DOWNED") {
-      tint.Red = 1.0; tint.Green = 0.65; tint.Blue = 0.15; tint.Alpha = 1.0;
-    } else {
-      tint.Red = 0.32; tint.Green = 0.92; tint.Blue = 1.0; tint.Alpha = 1.0;
+    if createdTag || NotEquals(label, this.m_er2076LastLabel) || NotEquals(isHostile, this.m_er2076LastHostile) {
+      this.m_edgerunnersTag.SetText(label);
+      let tint: HDRColor;
+      if StrContains(label, "[DEAD]") {
+        tint.Red = 0.55; tint.Green = 0.55; tint.Blue = 0.58; tint.Alpha = 0.85;
+      } else if isHostile {
+        tint.Red = 1.0; tint.Green = 0.25; tint.Blue = 0.25; tint.Alpha = 1.0;
+      } else if StrContains(label, "[DOWNED") {
+        tint.Red = 1.0; tint.Green = 0.65; tint.Blue = 0.15; tint.Alpha = 1.0;
+      } else {
+        tint.Red = 0.32; tint.Green = 0.92; tint.Blue = 1.0; tint.Alpha = 1.0;
+      }
+      this.m_edgerunnersTag.SetTintColor(tint);
+      this.m_er2076LastLabel = label;
+      this.m_er2076LastHostile = isHostile;
     }
-    this.m_edgerunnersTag.SetTintColor(tint);
-    this.m_edgerunnersTag.SetVisible(!this.nameplateVisible);
+    if createdTag || !this.m_er2076HasNameplateVis || NotEquals(this.nameplateVisible, this.m_er2076LastNameplateVis) {
+      this.m_edgerunnersTag.SetVisible(!this.nameplateVisible);
+      this.m_er2076LastNameplateVis = this.nameplateVisible;
+      this.m_er2076HasNameplateVis = true;
+    }
   }
 
   return true;
@@ -2769,11 +2854,14 @@ private func ApplyEdgerunnersCastTag() -> Bool {
 
 @addMethod(QuestMappinController)
 private func ApplyEdgerunnersWorldPin() -> Void {
-  if !IsDefined(this.m_mappin) {
+  if this.m_er2076PinKind != 3 || !IsDefined(this.m_mappin) {
     return;
   }
   let worldPin: ref<EdgerunnersWorldPinData> = this.m_mappin.GetScriptData() as EdgerunnersWorldPinData;
   if !IsDefined(worldPin) {
+    return;
+  }
+  if this.m_er2076WorldPinApplied && !worldPin.m_isPulsing {
     return;
   }
 
@@ -2820,15 +2908,19 @@ private func ApplyEdgerunnersWorldPin() -> Void {
   }
 
   if IsDefined(this.m_edgerunnersTag) {
-    this.m_edgerunnersTag.SetText(worldPin.m_pinLabel);
+    if !this.m_er2076WorldPinApplied || NotEquals(worldPin.m_pinLabel, this.m_er2076LastLabel) {
+      this.m_edgerunnersTag.SetText(worldPin.m_pinLabel);
+      this.m_er2076LastLabel = worldPin.m_pinLabel;
+    }
     this.m_edgerunnersTag.SetTintColor(tint);
     this.m_edgerunnersTag.SetVisible(true);
   }
+  this.m_er2076WorldPinApplied = true;
 }
 
 @wrapMethod(QuestMappinController)
 protected func UpdateIcon() -> Void {
-  if this.ApplyEdgerunnersCastTag() {
+  if this.ApplyEdgerunnersCastTag(true) {
     return;
   }
   wrappedMethod();
@@ -2836,8 +2928,9 @@ protected func UpdateIcon() -> Void {
 
 @wrapMethod(QuestMappinController)
 protected cb func OnIntro() -> Bool {
+  this.ResetEr2076PinCache();
   let res: Bool = wrappedMethod();
-  if !this.ApplyEdgerunnersCastTag() {
+  if !this.ApplyEdgerunnersCastTag(true) {
     this.ApplyEdgerunnersWorldPin();
   }
   return res;
@@ -2846,7 +2939,13 @@ protected cb func OnIntro() -> Bool {
 @wrapMethod(QuestMappinController)
 protected cb func OnUpdate() -> Bool {
   let res: Bool = wrappedMethod();
-  if !this.ApplyEdgerunnersCastTag() {
+  this.SyncEr2076PinCacheForCurrentMappin();
+  if this.m_er2076PinKind == 1 {
+    return res;
+  }
+  if this.m_er2076PinKind == 2 {
+    this.ApplyEdgerunnersCastTag(false);
+  } else if this.m_er2076PinKind == 3 {
     this.ApplyEdgerunnersWorldPin();
   }
   return res;
@@ -2855,7 +2954,8 @@ protected cb func OnUpdate() -> Bool {
 @wrapMethod(QuestMappinController)
 protected cb func OnNameplate(isNameplateVisible: Bool, nameplateController: wref<NpcNameplateGameController>) -> Bool {
   let res: Bool = wrappedMethod(isNameplateVisible, nameplateController);
-  this.ApplyEdgerunnersCastTag();
+  this.m_er2076HasNameplateVis = false;
+  this.ApplyEdgerunnersCastTag(false);
   return res;
 }
 

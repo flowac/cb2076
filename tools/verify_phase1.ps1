@@ -165,9 +165,22 @@ if ($IndoorGuardHits.Count -gt 0) {
 # -----------------------------------------------------------------------------
 Write-Host "`n--- Check 1: Shadow-Root 2.51 REDscript Compile ---"
 
-$SccLibPath = Join-Path $GameDir "engine\tools\scc_lib.dll"
+$BrokerRoot = if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_BROKER_ROOT)) { $env:CP_LOCK_BROKER_ROOT } else { Join-Path $env:LOCALAPPDATA "cp_broker" }
+$BrokerVanillaDir = Join-Path $BrokerRoot "vanilla_251_cache"
+$BrokerSccLibPath = Join-Path $BrokerVanillaDir "scc_lib.dll"
+$BrokerVanillaCachePath = Join-Path $BrokerVanillaDir "final.redscripts.bk"
+
+$SccLibPath = if (Test-Path -LiteralPath $BrokerSccLibPath) { $BrokerSccLibPath } else { Join-Path $GameDir "engine\tools\scc_lib.dll" }
 $VanillaBackupCachePath = Join-Path $GameDir "r6\cache\final.redscripts.bk"
-$VanillaCachePath = if (Test-Path -LiteralPath $VanillaBackupCachePath) { $VanillaBackupCachePath } else { Join-Path $GameDir "r6\cache\final.redscripts" }
+$VanillaCachePath = if (Test-Path -LiteralPath $BrokerVanillaCachePath) {
+    $BrokerVanillaCachePath
+} elseif (Test-Path -LiteralPath $VanillaBackupCachePath) {
+    $VanillaBackupCachePath
+} else {
+    Join-Path $GameDir "r6\cache\final.redscripts"
+}
+Write-Host "Using scc_lib.dll: $SccLibPath"
+Write-Host "Using vanilla 2.51 cache: $VanillaCachePath"
 $GameCacheDir = Join-Path $GameDir "r6\cache"
 $GameLogsDir = Join-Path $GameDir "r6\logs"
 $WorkspaceScriptsDir = Join-Path $RepoRoot "r6\scripts"

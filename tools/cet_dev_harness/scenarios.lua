@@ -1134,16 +1134,35 @@ function Scenarios.build(name, helpers, params)
   if name == "johnny_pill_vanilla_spotcheck" then
     return {
       {
-        name = "teleport_h10_desk",
+        name = "teleport_h10_computer_desk_negative_check",
         run = function(ctx)
           local player = Game.GetPlayer()
           local tp = Game.GetTeleportationFacility()
           if not player or not tp then return "abort", "Player/TeleportationFacility unavailable" end
-          tp:Teleport(player, Vector4.new(-1385.8, 1273.2, 123.07, 1.0), EulerAngles.new(0.0, 0.0, -60.0))
+          tp:Teleport(player, Vector4.new(-1386.20, 1273.10, 123.07, 1.0), EulerAngles.new(0.0, 0.0, 90.0))
           return "done"
         end
       },
-      waitTeleportArrivalStep(helpers, function() return -1385.8, 1273.2 end, 25.0, 25.0),
+      waitTeleportArrivalStep(helpers, function() return -1386.20, 1273.10 end, 25.0, 25.0),
+      waitDelayStep("settle_h10_computer_desk", 1.5, 15),
+      {
+        name = "verify_computer_desk_does_not_trigger_pills_and_move_to_counter",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          if not e or not player or not tp then return "abort", "Missing EncounterSystem/Player/TP" end
+          local okNeg, negDbg = pcall(function() return e:GetH10DeskPillsDebugState() end)
+          local negStr = okNeg and tostring(negDbg) or ("err:" .. tostring(negDbg))
+          addCheck(ctx, "h10_computer_desk_no_pills_hub",
+            okNeg and string.find(negStr, "hubLive=false", 1, true) ~= nil,
+            negStr)
+          -- Stand directly in front of open kitchen counter right of chair / left of soda can & microwave facing North (+Y)
+          tp:Teleport(player, Vector4.new(-1385.65, 1274.05, 123.07, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
+          return "done"
+        end
+      },
+      waitTeleportArrivalStep(helpers, function() return -1385.65, 1274.05 end, 10.0, 15.0),
       {
         name = "wait_h10_desk_stream_and_pills",
         timeout = 12.0,
@@ -1157,6 +1176,38 @@ function Scenarios.build(name, helpers, params)
             return "done"
           end
           return "wait", pillsStr
+        end
+      },
+      {
+        name = "lower_cam_for_pills_counter_shot",
+        run = function(ctx)
+          local player = Game.GetPlayer()
+          if player then
+            pcall(function()
+              local cam = player:GetFPPCameraComponent()
+              if cam then
+                cam:SetLocalPosition(Vector4.new(0.0, 0.0, -0.45, 1.0))
+              end
+            end)
+          end
+          return "done"
+        end
+      },
+      waitDelayStep("settle_pills_counter_cam", 0.25, 3),
+      capturePhaseScreenshotStep(helpers, "johnny_pill_vanilla_spotcheck", "pills_counter"),
+      {
+        name = "restore_cam_after_pills_counter_shot",
+        run = function(ctx)
+          local player = Game.GetPlayer()
+          if player then
+            pcall(function()
+              local cam = player:GetFPPCameraComponent()
+              if cam then
+                cam:SetLocalPosition(Vector4.new(0.0, 0.0, 0.0, 1.0))
+              end
+            end)
+          end
+          return "done"
         end
       },
       {
@@ -1395,11 +1446,11 @@ function Scenarios.build(name, helpers, params)
             okVendor and vendorObj ~= nil,
             "vendor=" .. tostring(vendorObj ~= nil))
 
-          tp:Teleport(player, Vector4.new(-1385.8, 1273.2, 123.07, 1.0), EulerAngles.new(0.0, 0.0, -60.0))
+          tp:Teleport(player, Vector4.new(-1385.65, 1274.05, 123.07, 1.0), EulerAngles.new(0.0, 0.0, 0.0))
           return "done"
         end
       },
-      waitTeleportArrivalStep(helpers, function() return -1385.8, 1273.2 end, 25.0, 25.0),
+      waitTeleportArrivalStep(helpers, function() return -1385.65, 1274.05 end, 25.0, 25.0),
       waitDelayStep("settle_q204_h10", 4.0, 40),
       {
         name = "verify_h10_pills_hidden_post_q204",
@@ -1929,6 +1980,26 @@ function Scenarios.build(name, helpers, params)
       waitDelayStep("settle_visual_frame", 1.2, 12),
       preCleanupScreenshotStep(helpers, scenarioName),
       {
+        name = "frame_visual_target_back",
+        run = function(ctx)
+          if scenarioName ~= "char_visual_kiwi" then
+            return "done"
+          end
+          local c = helpers.getCastSystem()
+          if not c then return "done" end
+          local okNpc, npc = pcall(function() return c[puppetGetterName](c) end)
+          if okNpc and npc then
+            framePlayerBehindNpc(npc, 3.0)
+          end
+          return "done"
+        end
+      },
+      waitDelayStep("settle_visual_back_frame", 0.8, 8),
+      (scenarioName == "char_visual_kiwi") and capturePhaseScreenshotStep(helpers, scenarioName, "back") or {
+        name = "skip_visual_back_non_kiwi",
+        run = function() return "done" end
+      },
+      {
         name = "cleanup_visual_target",
         run = function(ctx)
           if cleanupFn then
@@ -1949,7 +2020,7 @@ function Scenarios.build(name, helpers, params)
 
   -- 17. char_visual_kiwi (destructive: sunlit outdoor visual check on S1)
   if name == "char_visual_kiwi" then
-    return buildCastVisualScenario("char_visual_kiwi", 2, "kiwi_edgerunner", "SpawnKiwi", "GetLiveKiwiPuppet", 2.05, nil)
+    return buildCastVisualScenario("char_visual_kiwi", 2, "kiwi_edgerunner", "SpawnKiwi", "GetLiveKiwiPuppet", 2.95, nil)
   end
 
   -- 18. char_visual_lucy (destructive: sunlit outdoor Netrunner suit visual check on S1)
@@ -2225,13 +2296,24 @@ function Scenarios.build(name, helpers, params)
           ctx.data.lastMoveDist = dist
           if (elapsed >= 1.1 and dist >= 2.0) or elapsed >= 4.5 then
             addCheck(ctx, scenarioName .. "_moved_locomotion", dist >= 2.0, string.format("distMoved=%.2fm elapsed=%.2fs", dist, elapsed))
-            framePlayerFacingNpc(npc, 2.5)
+            framePlayerFacingNpc(npc, 3.0)
             return "done"
           end
           return "wait", string.format("moving dist=%.2fm", dist)
         end
       },
-      waitDelayStep("settle_move_frame", 0.35, 4),
+      waitDelayStep("settle_move_frame", 0.12, 3),
+      {
+        name = "reframe_move_centered_before_capture",
+        run = function(ctx)
+          local npc = ctx.data.targetNpc
+          if npc then
+            framePlayerFacingNpc(npc, 3.0)
+          end
+          return "done"
+        end
+      },
+      waitDelayStep("settle_move_reframe", 0.08, 2),
       capturePhaseScreenshotStep(helpers, scenarioName, "move"),
       {
         name = "position_behind_and_calm_for_takedown",
@@ -3936,22 +4018,7 @@ function Scenarios.build(name, helpers, params)
               rStr .. " | " .. bStr)
 
             local okTab, hasConfigTab = pcall(function() return e:HasNearbyApartmentConfigTab(15.0) end)
-            local uiNote = "tab=" .. tostring(hasConfigTab)
-            local lastCtrl = helpers.getLastComputerCtrl and helpers.getLastComputerCtrl() or nil
-            if lastCtrl then
-              local okUi, uiDbg = pcall(function() return lastCtrl:GetEr2076UiDebugState() end)
-              if okUi then uiNote = uiNote .. " " .. tostring(uiDbg) end
-            end
-            addCheck(ctx, "h10_computer_2076_config_tab_exposed", okTab and hasConfigTab == true, uiNote)
-
-            -- Turn CfgAptMaxTacOff ON, arm Ozob Stage-2 invite for H10, step out & back in
-            pcall(function() e:ApplyAptMaxTacToggle(true) end)
-            setFact("edgerunners_ozob_dead", 0)
-            setFact("edgerunners_ozob_romance_unlocked", 1)
-            setFact("edgerunners_ozob_romance_active", 1)
-            setFact("edgerunners_ozob_apt_idx", 0)
-            setFact("edgerunners_ozob_hangout_stage", 2)
-            c:TeleportToIndoorSafe(-1395.0, 1265.0, 123.06, 0.0)
+            addCheck(ctx, "h10_computer_2076_config_tab_exposed", okTab and hasConfigTab == true, "tab=" .. tostring(hasConfigTab))
             return "done"
           end
           if elapsed >= 14.0 then
@@ -3959,6 +4026,126 @@ function Scenarios.build(name, helpers, params)
             return "abort", "H10 boxing bot did not spawn inside strict interior"
           end
           return "wait", rStr .. " | " .. bStr
+        end
+      },
+      {
+        name = "open_h10_computer_2076_config_from_mails",
+        timeout = 10.0,
+        run = function(ctx, elapsed)
+          local player = Game.GetPlayer()
+          local tp = Game.GetTeleportationFacility()
+          local lastCtrl = helpers.getLastComputerCtrl and helpers.getLastComputerCtrl() or nil
+          if not lastCtrl then
+            if elapsed >= 9.0 then
+              addCheck(ctx, "h10_computer_2076_config_panel_rendered", false, "lastComputerCtrl=nil")
+              return "done"
+            end
+            return "wait", "waiting_computer_ctrl"
+          end
+          ctx.data.origCfgEmbers = getFact("edgerunners_cfg_embers_trap_off")
+          ctx.data.origCfgVendors = getFact("edgerunners_cfg_mortal_vendors_off")
+          -- Frame V directly facing H10's desk computer monitor
+          if player and tp then
+            local framed = false
+            pcall(function()
+              local owner = lastCtrl:GetOwner()
+              if owner then
+                local cPos = owner:GetWorldPosition()
+                local camX, camY, camZ = -1385.95, cPos.y, 123.07
+                local dx = cPos.x - camX
+                local dy = cPos.y - camY
+                local atan2 = math.atan2 or math.atan
+                local yawDeg = math.deg(atan2(-dx, dy))
+                tp:Teleport(player, Vector4.new(camX, camY, camZ, 1.0), EulerAngles.new(0.0, 0.0, yawDeg))
+                local cam = player:GetFPPCameraComponent()
+                if cam then
+                  cam:SetLocalOrientation(EulerAngles.new(0.0, -8.0, 0.0):ToQuat())
+                end
+                framed = true
+              end
+            end)
+            if not framed then
+              tp:Teleport(player, Vector4.new(-1385.95, 1273.15, 123.07, 1.0), EulerAngles.new(0.0, 0.0, 90.0))
+            end
+          end
+          -- Wake H10 computer and open MESSAGES first, then let windowOpen_16x9 complete naturally
+          pcall(function() lastCtrl:WakeAndShowMails() end)
+          return "done"
+        end
+      },
+      waitDelayStep("wait_mails_window_open_anim", 1.0, 10),
+      {
+        name = "click_2076_config_tab_from_open_mails",
+        run = function(ctx)
+          local lastCtrl = helpers.getLastComputerCtrl and helpers.getLastComputerCtrl() or nil
+          if lastCtrl then
+            pcall(function() lastCtrl:ClickEr2076ConfigTab() end)
+          end
+          return "done"
+        end
+      },
+      waitDelayStep("wait_2076_config_window_anim", 1.2, 12),
+      {
+        name = "verify_2076_config_panel_state",
+        run = function(ctx)
+          local lastCtrl = helpers.getLastComputerCtrl and helpers.getLastComputerCtrl() or nil
+          if not lastCtrl then
+            addCheck(ctx, "h10_computer_2076_config_panel_rendered", false, "lastComputerCtrl=nil")
+            return "done"
+          end
+          local okUi, uiDbg = pcall(function() return lastCtrl:GetEr2076UiDebugState() end)
+          local uiStr = okUi and tostring(uiDbg) or ("err:" .. tostring(uiDbg))
+          local rendered = okUi
+            and hasAnchoredToken(uiStr, "panelVis=true")
+            and hasAnchoredToken(uiStr, "winVis=true")
+            and hasAnchoredToken(uiStr, "winOpen=true")
+            and hasAnchoredToken(uiStr, "pending=false")
+            and hasAnchoredToken(uiStr, "hitCount=6")
+            and hasAnchoredToken(uiStr, "panelIdx=0")
+            and string.find(uiStr, "panelSize=0x0", 1, true) == nil
+            and string.find(uiStr, "frameSize=0x0", 1, true) == nil
+            and string.find(uiStr, "hit0Size=0x0", 1, true) == nil
+          addCheck(ctx, "h10_computer_2076_config_panel_rendered", rendered, uiStr)
+          return "done"
+        end
+      },
+      capturePhaseScreenshotStep(helpers, "apartment_raid_and_config_edgecases", "computer_2076_config"),
+      {
+        name = "verify_2076_config_live_preset_toggle_and_arm_ozob",
+        run = function(ctx)
+          local e = helpers.getEncounterSystem()
+          local c = helpers.getCastSystem()
+          local lastCtrl = helpers.getLastComputerCtrl and helpers.getLastComputerCtrl() or nil
+          if lastCtrl then
+            setFact("edgerunners_cfg_embers_trap_off", 1)
+            setFact("edgerunners_cfg_mortal_romances_off", 1)
+            setFact("edgerunners_cfg_apt_maxtac_off", 1)
+            setFact("edgerunners_cfg_mortal_vendors_off", 1)
+            pcall(function() lastCtrl:RefreshEdgerunnersConfigUI() end)
+            local okCas, casDbg = pcall(function() return lastCtrl:GetEr2076UiDebugState() end)
+            local casStr = okCas and tostring(casDbg) or ("err:" .. tostring(casDbg))
+            -- Restore baseline facts
+            setFact("edgerunners_cfg_embers_trap_off", ctx.data.origCfgEmbers or 0)
+            setFact("edgerunners_cfg_mortal_romances_off", ctx.data.origMortalRomOff or 0)
+            setFact("edgerunners_cfg_apt_maxtac_off", ctx.data.origAptMaxTacOff or 0)
+            setFact("edgerunners_cfg_mortal_vendors_off", ctx.data.origCfgVendors or 0)
+            pcall(function() lastCtrl:RefreshEdgerunnersConfigUI() end)
+            addCheck(ctx, "h10_computer_2076_config_preset_live_refresh",
+              okCas and string.find(casStr, "MODE: FILTHY CASUAL", 1, true) ~= nil,
+              casStr)
+          else
+            addCheck(ctx, "h10_computer_2076_config_preset_live_refresh", false, "lastComputerCtrl=nil")
+          end
+          if not e or not c then return "abort", "Missing systems" end
+          -- Turn CfgAptMaxTacOff ON, arm Ozob Stage-2 invite for H10, step out & back in
+          pcall(function() e:ApplyAptMaxTacToggle(true) end)
+          setFact("edgerunners_ozob_dead", 0)
+          setFact("edgerunners_ozob_romance_unlocked", 1)
+          setFact("edgerunners_ozob_romance_active", 1)
+          setFact("edgerunners_ozob_apt_idx", 0)
+          setFact("edgerunners_ozob_hangout_stage", 2)
+          c:TeleportToIndoorSafe(-1395.0, 1265.0, 123.06, 0.0)
+          return "done"
         end
       },
       waitTeleportArrivalStep(helpers, function() return -1395.0, 1265.0 end, 25.0, 15.0),

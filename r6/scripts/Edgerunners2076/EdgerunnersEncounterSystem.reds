@@ -600,10 +600,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   private let m_pendingAptRaidRequests: array<ref<EdgerunnersPendingWaveSpawn>>;
   private let m_aptRaidMaxTac: array<ref<EdgerunnersWaveEnemy>>;
 
-  // Vendor shop safe-zone bypass state (transient only; zero persistent fields).
+  // Vendor shop safe-zone bypass & monitor throttle state (transient only; zero persistent fields).
   private let m_inVendorShop: Bool;
   private let m_hasLastVendorShopPos: Bool;
   private let m_lastVendorShopPos: Vector4;
+  private let m_monitorTickCount: Int32;
+  private let m_safeZoneBypassCached: Bool;
+  private let m_safeZoneBypassCacheValid: Bool;
 
   // Mikoshi custom music playback state (transient only; zero persistent fields).
   private let m_mikoshiMusicPlaying: Bool;
@@ -945,6 +948,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_inVendorShop = false;
     this.m_hasLastVendorShopPos = false;
     this.m_lastVendorShopPos = Vector4(0.0, 0.0, 0.0, 1.0);
+    this.m_monitorTickCount = 0;
+    this.m_safeZoneBypassCached = false;
+    this.m_safeZoneBypassCacheValid = false;
     this.m_mikoshiMusicPlaying = false;
     this.m_mikoshiMusicDevOverride = false;
     this.m_mikoshiMusicStartSimTime = 0.0;
@@ -3116,6 +3122,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_inVendorShop = false;
     this.m_hasLastVendorShopPos = false;
     this.m_lastVendorShopPos = Vector4(0.0, 0.0, 0.0, 1.0);
+    this.m_safeZoneBypassCached = false;
+    this.m_safeZoneBypassCacheValid = false;
     this.DebugLog("Cleaned up all active Phase 3 encounters, waves, cast, and pins.");
   }
 
@@ -3319,6 +3327,33 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         return true;
       }
       i += 1;
+    }
+    return false;
+  }
+
+  // Consolidated single-lookup check for ScriptedPuppet.IsPrevention() with O(1) empty-array guards.
+  public const func IsAnyNonPreventionTrackedEntity(entID: EntityID) -> Bool {
+    if !EntityID.IsDefined(entID) {
+      return false;
+    }
+    if (ArraySize(this.m_waveEnemies) > 0 || ArraySize(this.m_corpoPlazaNinjas) > 0 || ArraySize(this.m_scavAmbushEnemies) > 0)
+      && this.HasWaveEnemyEntity(entID) {
+      return true;
+    }
+    if ArraySize(this.m_maineMaxTac) > 0 && this.HasMaineMaxTacEntity(entID) {
+      return true;
+    }
+    if ArraySize(this.m_lucyNetWatch) > 0 && this.HasLucyApartmentNetWatchEntity(entID) {
+      return true;
+    }
+    if ArraySize(this.m_aptRaidMaxTac) > 0 && this.HasAptMaxTacEntity(entID) {
+      return true;
+    }
+    if EntityID.IsDefined(this.m_h10BoxingBotID) && Equals(this.m_h10BoxingBotID, entID) {
+      return true;
+    }
+    if ArraySize(this.m_mikoshiGuards) > 0 && this.HasMikoshiGuardEntity(entID) {
+      return true;
     }
     return false;
   }
@@ -3571,12 +3606,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
 
     let vPos: Vector4 = player.GetWorldPosition();
+    let tickIdx: Int32 = this.m_monitorTickCount;
+    this.m_monitorTickCount += 1;
     // Always keep monitor alive while V is in-world so V's apartment & vendor shop safe-zone bypass tick unconditionally.
     let keepRunning: Bool = true;
     this.TickOzobRomance(gi, player, vPos, qs, castSys, fb);
     this.TickStevePostQ204(gi, vPos, qs, castSys);
     this.TickApartmentSystem(gi, player, vPos, fb);
-    this.TickVendorShopSafeZoneBypass(gi, player, vPos);
+    this.TickVendorShopSafeZoneBypass(gi, player, vPos, tickIdx);
+    this.RefreshSafeZoneBypassCache(gi, player);
 
     // Epilogue opt-out (q203 Mr. Blue Eyes / q204 Johnny Bus) Tier1-settled free-roam restoration watch.
     if IsDefined(fb) && qs.GetFact(EdgerunnersFacts.EpilogueFreeroamRestored()) == 0 {
@@ -4151,7 +4189,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.UnregisterActWaypointMappin();
       this.StartBadlandsDoubleGauntlet();
     }
-    this.SyncAllActiveNativeQuestMappinPositions();
+    if tickIdx % 10 == 0 {
+      this.SyncAllActiveNativeQuestMappinPositions();
+    }
     if this.m_hasActWaypointMappin {
       if this.HasActiveNativeJournalPinPosition() {
         this.UnregisterActWaypointMappin();
@@ -4202,7 +4242,8 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if this.m_mikoshiMusicPlaying {
       keepRunning = true;
     }
-    if IsDefined(qs) && IsDefined(player)
+    if tickIdx % 10 == 0
+      && IsDefined(qs) && IsDefined(player)
       && qs.GetFact(EdgerunnersFacts.MikoshiFirstDone()) == 0
       && qs.GetFact(EdgerunnersFacts.FirstEscapePhase()) == 0
       && qs.GetFact(EdgerunnersFacts.Q116CyberspaceActive()) == 0 {
@@ -5664,49 +5705,54 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let positions: array<Vector4>;
     let faceEast: Vector4 = Vector4(1.0, 0.0, 0.0, 0.0);
 
-    // 1st-run escape = 12 main-floor units; Repeat raid = 16 main-floor units (Z=-26.65, ProbeIndoorGroundZ settled)
+    // 1st-run escape = 12 main-floor units; Repeat raid = 16 main-floor units (Z=-26.65, 4 zone-representative ProbeIndoorGroundZ probes)
     // covering the initial Nest chokepoint, shared west corridor, Van branch, and Door branch.
+    let zChoke: Float = this.ProbeIndoorGroundZ(-1415.0, 147.0, -26.65);
+    let zWest: Float = this.ProbeIndoorGroundZ(-1446.0, 146.0, -26.65);
+    let zVan: Float = this.ProbeIndoorGroundZ(-1472.0, 155.0, -26.65);
+    let zDoor: Float = this.ProbeIndoorGroundZ(-1463.0, 116.0, -26.65);
+
     // 1) Initial Nest chokepoint (X = -1412..-1428)
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
-    ArrayPush(positions, Vector4(-1412.0, 147.0, this.ProbeIndoorGroundZ(-1412.0, 147.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1412.0, 147.0, zChoke, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
-    ArrayPush(positions, Vector4(-1415.0, 143.0, this.ProbeIndoorGroundZ(-1415.0, 143.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1415.0, 143.0, zChoke, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Ma");
-    ArrayPush(positions, Vector4(-1420.0, 150.0, this.ProbeIndoorGroundZ(-1420.0, 150.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1420.0, 150.0, zChoke, 1.0));
 
     // 2) Shared west corridor (X = -1436..-1452)
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
-    ArrayPush(positions, Vector4(-1438.0, 146.0, this.ProbeIndoorGroundZ(-1438.0, 146.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1438.0, 146.0, zWest, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
-    ArrayPush(positions, Vector4(-1446.0, 150.0, this.ProbeIndoorGroundZ(-1446.0, 150.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1446.0, 150.0, zWest, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Ma");
-    ArrayPush(positions, Vector4(-1452.0, 142.0, this.ProbeIndoorGroundZ(-1452.0, 142.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1452.0, 142.0, zWest, 1.0));
 
     // 3) Van branch (X = -1462..-1480, Y = 150..158)
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
-    ArrayPush(positions, Vector4(-1464.0, 152.0, this.ProbeIndoorGroundZ(-1464.0, 152.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1464.0, 152.0, zVan, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
-    ArrayPush(positions, Vector4(-1472.0, 155.0, this.ProbeIndoorGroundZ(-1472.0, 155.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1472.0, 155.0, zVan, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
-    ArrayPush(positions, Vector4(-1478.0, 157.0, this.ProbeIndoorGroundZ(-1478.0, 157.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1478.0, 157.0, zVan, 1.0));
 
     // 4) Door branch (X = -1454..-1470, Y = 104..132)
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_Terminator");
-    ArrayPush(positions, Vector4(-1456.0, 128.0, this.ProbeIndoorGroundZ(-1456.0, 128.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1456.0, 128.0, zDoor, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Mantis");
-    ArrayPush(positions, Vector4(-1463.0, 116.0, this.ProbeIndoorGroundZ(-1463.0, 116.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1463.0, 116.0, zDoor, 1.0));
     ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
-    ArrayPush(positions, Vector4(-1469.0, 106.0, this.ProbeIndoorGroundZ(-1469.0, 106.0, -26.65), 1.0));
+    ArrayPush(positions, Vector4(-1469.0, 106.0, zDoor, 1.0));
 
     if isRepeat {
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
-      ArrayPush(positions, Vector4(-1424.0, 147.0, this.ProbeIndoorGroundZ(-1424.0, 147.0, -26.65), 1.0));
+      ArrayPush(positions, Vector4(-1424.0, 147.0, zChoke, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNinja_Katana");
-      ArrayPush(positions, Vector4(-1428.0, 144.0, this.ProbeIndoorGroundZ(-1428.0, 144.0, -26.65), 1.0));
+      ArrayPush(positions, Vector4(-1428.0, 144.0, zChoke, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiNetrunner_Wa");
-      ArrayPush(positions, Vector4(-1475.0, 154.0, this.ProbeIndoorGroundZ(-1475.0, 154.0, -26.65), 1.0));
+      ArrayPush(positions, Vector4(-1475.0, 154.0, zVan, 1.0));
       ArrayPush(records, t"Character.Edgerunners2076_MikoshiHeavy_HMG");
-      ArrayPush(positions, Vector4(-1466.0, 110.0, this.ProbeIndoorGroundZ(-1466.0, 110.0, -26.65), 1.0));
+      ArrayPush(positions, Vector4(-1466.0, 110.0, zDoor, 1.0));
     }
 
     let ok: Bool = this.QueueMikoshiGuardSpawns(gi, records, positions, faceEast);
@@ -9410,6 +9456,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.m_inVendorShop = false;
     this.m_hasLastVendorShopPos = false;
     this.m_lastVendorShopPos = Vector4(0.0, 0.0, 0.0, 1.0);
+    this.m_monitorTickCount = 0;
+    this.m_safeZoneBypassCached = false;
+    this.m_safeZoneBypassCacheValid = false;
     this.m_mikoshiMusicPlaying = false;
     this.m_mikoshiMusicDevOverride = false;
     this.m_mikoshiMusicStartSimTime = 0.0;
@@ -14279,6 +14328,29 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
 
   public func SetVendorShopBypassActive(active: Bool) -> Void {
     this.m_inVendorShop = active;
+    this.m_safeZoneBypassCacheValid = false;
+  }
+
+  public func InvalidateSafeZoneBypassCache() -> Void {
+    this.m_safeZoneBypassCacheValid = false;
+  }
+
+  public func RefreshSafeZoneBypassCache(gi: GameInstance, player: ref<GameObject>) -> Bool {
+    let val: Bool = false;
+    if GameInstance.IsValid(gi) && IsDefined(player) && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi) {
+      let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+      if IsDefined(playerPuppet) && PlayerPuppet.GetSceneTier(playerPuppet) <= EnumInt(GameplayTier.Tier2_StagedGameplay) {
+        if EdgerunnersEncounterSystem.IsPlayerInMikoshiEscapeCombat(gi)
+          || EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, player)
+          || EdgerunnersEncounterSystem.IsPlayerInStaticShopAnchor(player)
+          || this.m_inVendorShop {
+          val = true;
+        }
+      }
+    }
+    this.m_safeZoneBypassCached = val;
+    this.m_safeZoneBypassCacheValid = true;
+    return val;
   }
 
   public static func IsPlayerInVendorShop(gi: GameInstance, player: ref<GameObject>) -> Bool {
@@ -14456,22 +14528,24 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     if !GameInstance.IsValid(gi) || !IsDefined(player) {
       return false;
     }
-    if EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi) {
-      return false;
-    }
-    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
-    if !IsDefined(playerPuppet) || PlayerPuppet.GetSceneTier(playerPuppet) > EnumInt(GameplayTier.Tier2_StagedGameplay) {
-      return false;
-    }
-    if EdgerunnersEncounterSystem.IsPlayerInMikoshiEscapeCombat(gi) {
-      return true;
-    }
-    if EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, player)
-      || EdgerunnersEncounterSystem.IsPlayerInStaticShopAnchor(player) {
-      return true;
-    }
     let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-    return IsDefined(encSys) && encSys.m_inVendorShop;
+    if !IsDefined(encSys) {
+      return false;
+    }
+    if encSys.m_safeZoneBypassCacheValid {
+      if !encSys.m_safeZoneBypassCached {
+        return false;
+      }
+      if encSys.m_spikedBdKnockoutActive {
+        return false;
+      }
+      let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+      if !IsDefined(playerPuppet) || PlayerPuppet.GetSceneTier(playerPuppet) > EnumInt(GameplayTier.Tier2_StagedGameplay) {
+        return false;
+      }
+      return true;
+    }
+    return encSys.RefreshSafeZoneBypassCache(gi, player);
   }
 
   public static func ClearSafeZoneRestrictions(gi: GameInstance, player: ref<GameObject>) -> Void {
@@ -14554,16 +14628,73 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     EdgerunnersEncounterSystem.ClearSafeZoneRestrictions(gi, player);
   }
 
-  private func TickVendorShopSafeZoneBypass(gi: GameInstance, player: ref<GameObject>, vPos: Vector4) -> Void {
-    let inShop: Bool = EdgerunnersEncounterSystem.IsPlayerInVendorShop(gi, player);
+  private static func PlayerNeedsSafeZoneCleanupSignal(gi: GameInstance, player: ref<GameObject>, playerPuppet: ref<PlayerPuppet>) -> Bool {
+    if PlayerPuppet.GetSceneTier(playerPuppet) == 2 {
+      return true;
+    }
+    let psmBB: ref<IBlackboard> = GameInstance.GetBlackboardSystem(gi).GetLocalInstanced(player.GetEntityID(), GetAllBlackboardDefs().PlayerStateMachine);
+    if IsDefined(psmBB) && psmBB.GetInt(GetAllBlackboardDefs().PlayerStateMachine.Zones) == EnumInt(gamePSMZones.Safe) {
+      return true;
+    }
+    if StatusEffectSystem.ObjectHasStatusEffect(player, t"GameplayRestriction.NoWeapons")
+      || StatusEffectSystem.ObjectHasStatusEffect(player, t"GameplayRestriction.NoCombat")
+      || StatusEffectSystem.ObjectHasStatusEffect(player, t"GameplayRestriction.Tier2Locomotion")
+      || StatusEffectSystem.ObjectHasStatusEffect(player, t"GameplayRestriction.Tier2LocomotionSlow")
+      || StatusEffectSystem.ObjectHasStatusEffect(player, t"GameplayRestriction.Tier2LocomotionFast") {
+      return true;
+    }
+    let uiSafe: ref<UISystem> = GameInstance.GetUISystem(gi);
+    if IsDefined(uiSafe) && Equals(uiSafe.GetHudEntryForcedVisibility(n"player_health_bar"), worlduiEntryVisibility.ForceHide) {
+      return true;
+    }
+    return false;
+  }
+
+  private func TickVendorShopSafeZoneBypass(gi: GameInstance, player: ref<GameObject>, vPos: Vector4, tickIdx: Int32) -> Void {
+    let playerPuppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    if !IsDefined(playerPuppet)
+      || EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi)
+      || PlayerPuppet.GetSceneTier(playerPuppet) > EnumInt(GameplayTier.Tier2_StagedGameplay) {
+      if this.m_inVendorShop {
+        this.m_inVendorShop = false;
+        this.m_safeZoneBypassCacheValid = false;
+      }
+      return;
+    }
+
+    let needsSignal: Bool = EdgerunnersEncounterSystem.PlayerNeedsSafeZoneCleanupSignal(gi, player, playerPuppet);
+    let inShop: Bool = false;
+
+    // 1) Fast O(1) static shop anchors (Vik/Misty) & cached last vendor shop bubble (zero TargetingSystem sweep).
+    if EdgerunnersEncounterSystem.IsPlayerInStaticShopAnchor(player) {
+      inShop = true;
+    } else if this.m_hasLastVendorShopPos {
+      if Vector4.Distance2D(vPos, this.m_lastVendorShopPos) <= 22.0
+        && AbsF(vPos.Z - this.m_lastVendorShopPos.Z) <= 5.5 {
+        inShop = true;
+      } else {
+        this.m_hasLastVendorShopPos = false;
+        this.m_lastVendorShopPos = Vector4(0.0, 0.0, 0.0, 1.0);
+      }
+    }
+
+    // 2) Only run the 22m TargetingSystem sweep when V actually shows a safe-zone/restriction signal OR on a 2.5s re-check while in a shop.
+    if !inShop && (needsSignal || (this.m_inVendorShop && (tickIdx % 5 == 0))) {
+      inShop = EdgerunnersEncounterSystem.IsPlayerInVendorShop(gi, player);
+    }
+
     if inShop {
-      EdgerunnersEncounterSystem.ClearSafeZoneRestrictions(gi, player);
+      if !this.m_inVendorShop || needsSignal {
+        EdgerunnersEncounterSystem.ClearSafeZoneRestrictions(gi, player);
+      }
       if !this.m_inVendorShop {
         this.m_inVendorShop = true;
+        this.m_safeZoneBypassCacheValid = false;
         this.DebugLog(s"Entered vendor shop safe-zone bypass at (\(vPos.X), \(vPos.Y), \(vPos.Z)).");
       }
     } else if this.m_inVendorShop {
       this.m_inVendorShop = false;
+      this.m_safeZoneBypassCacheValid = false;
       this.DebugLog("Exited vendor shop safe-zone bypass.");
     }
   }
@@ -15318,7 +15449,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     let obj: ref<GameObject> = request.obj;
     let pos: Vector4 = obj.GetWorldPosition();
-    if pos.Y < 1273.80 {
+    if pos.X < -1385.68 {
       this.m_h10OmegaBottleObj = obj;
     } else {
       this.m_h10PseudoBottleObj = obj;
@@ -15427,9 +15558,9 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let deskPos: Vector4 = EdgerunnersConfig.H10DeskPillsAnchorPosition();
     let distDesk: Float = Vector4.Distance2D(vPos, deskPos);
     let dzDesk: Float = AbsF(vPos.Z - 123.07);
-    if distDesk <= 2.2 && dzDesk <= 2.5 {
+    if distDesk <= 1.45 && dzDesk <= 1.6 {
       this.ShowH10DeskPillsPrompt();
-    } else if distDesk > 2.8 || dzDesk > 2.5 {
+    } else if distDesk > 1.70 || dzDesk > 1.6 {
       this.ClearScrollableDialogHub(207609);
     }
   }
@@ -19414,7 +19545,13 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let hubLive: Bool = this.IsCustomDialogLiveOnBlackboard(207609);
     let possessed: Int32 = IsDefined(qs) ? qs.GetFact(n"isPlayerPossessedByJohnny") : -1;
     let postSup: Bool = EdgerunnersStateSystem.IsPostMikoshiJohnnySuppressed(gi);
-    return s"omegaEnt=\(omegaEnt) pseudoEnt=\(pseudoEnt) omegaVis=\(omegaVis) pseudoVis=\(pseudoVis) hubLive=\(hubLive) possessed=\(possessed) postSup=\(postSup)";
+    let dist2D: Float = -1.0;
+    let ps: ref<PlayerSystem> = GameInstance.GetPlayerSystem(gi);
+    let player: ref<GameObject> = IsDefined(ps) ? ps.GetLocalPlayerMainGameObject() : null;
+    if IsDefined(player) {
+      dist2D = Vector4.Distance2D(player.GetWorldPosition(), EdgerunnersConfig.H10DeskPillsAnchorPosition());
+    }
+    return s"omegaEnt=\(omegaEnt) pseudoEnt=\(pseudoEnt) omegaVis=\(omegaVis) pseudoVis=\(pseudoVis) hubLive=\(hubLive) possessed=\(possessed) postSup=\(postSup) dist2D=\(dist2D)";
   }
 
   public func GetPlayabilityAndQuestSpotCheckState() -> String {

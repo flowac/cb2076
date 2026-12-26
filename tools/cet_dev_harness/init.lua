@@ -1069,6 +1069,12 @@ local function registerSaveLoadObservers()
   end)
 
   -- Read-only 2076 CONFIG apartment computer UI observer (cleared on OnUninitialize)
+  ObserveAfter("ComputerInkGameController", "OnMainLayoutSpawned", function(self)
+    EdgerunnersDev.rpc.lastComputerCtrl = self
+  end)
+  ObserveAfter("ComputerInkGameController", "TurnOn", function(self)
+    EdgerunnersDev.rpc.lastComputerCtrl = self
+  end)
   ObserveAfter("ComputerInkGameController", "BuildEdgerunnersConfigPanel", function(self)
     EdgerunnersDev.rpc.lastComputerCtrl = self
   end)

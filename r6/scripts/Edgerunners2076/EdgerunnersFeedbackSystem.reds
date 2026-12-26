@@ -539,6 +539,10 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     if IsDefined(qs) {
       qs.SetFact(EdgerunnersFacts.RelicSeizureActive(), 1);
     }
+    let encSysLock: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+    if IsDefined(encSysLock) {
+      encSysLock.InvalidateSafeZoneBypassCache();
+    }
 
     let pid: EntityID = player.GetEntityID();
     ses.ApplyStatusEffect(pid, t"BaseStatusEffect.JohnnySicknessHeavy");
@@ -572,6 +576,10 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   public func ClearRelicSeizureEffects() -> Void {
     this.CancelRelicClearTimer();
     this.RemoveRelicSeizureStatusEffects();
+    let encSysUnlock: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    if IsDefined(encSysUnlock) {
+      encSysUnlock.InvalidateSafeZoneBypassCache();
+    }
 
     let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(this.GetGameInstance());
     if IsDefined(stateSys) {

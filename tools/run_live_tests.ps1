@@ -19,11 +19,17 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $script:RunnerStartUtc = (Get-Date).ToUniversalTime()
 
+if ($null -ne $Scenarios -and $Scenarios.Count -gt 0) {
+    $Scenarios = @($Scenarios | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+}
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $ResultsRoot = Join-Path $RepoRoot "tools\test_results"
-$BrokerSavesRoot = Join-Path $env:LOCALAPPDATA "cp_broker\saves"
+$BrokerRoot = if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_BROKER_ROOT)) { $env:CP_LOCK_BROKER_ROOT } else { Join-Path $env:LOCALAPPDATA "cp_broker" }
+$BrokerSavesRoot = Join-Path $BrokerRoot "saves"
 $SaveBackupsRoot = Join-Path $BrokerSavesRoot "backups"
 $ActiveJournalPath = Join-Path $BrokerSavesRoot "active_save_journal.json"
+$ManagedGamePath = Join-Path (Join-Path $BrokerRoot "state") "managed_game.json"
 $LegacyActiveJournalPath = Join-Path $ResultsRoot "active_save_journal.json"
 $SavesFixtureRoot = Join-Path $RepoRoot "tools\test_saves"
 $HarnessSourceLua = Join-Path $RepoRoot "tools\cet_dev_harness\init.lua"
@@ -33,7 +39,6 @@ $ReportQueueDir = Join-Path $env:LOCALAPPDATA "REDEngine\ReportQueue"
 
 # Checked-in allowlist for known pre-existing benign log lines
 $BenignLogErrorPatterns = @(
-    'Character\.Edgerunners2076_.*Unknown property isPrevention',
     'Character\.Edgerunners2078_.*Unknown property isPrevention',
     '\[Journal\] Can''t resolve mappin #\d+ \(quests/(side_quest/(edgerunners_2076|edgerunners_ozob_hangout)|meta/02_sickness/q115)/[^)]+\) reference\.'
 )
@@ -619,6 +624,124 @@ function Invoke-SaveJournalRecovery {
     return $true
 }
 
+function Get-ProcessFileTimeTicks {
+    param([System.Diagnostics.Process]$Process)
+    if ($null -eq $Process) { return [int64]0 }
+    return [int64]$Process.StartTime.ToUniversalTime().ToFileTimeUtc()
+}
+
+function Write-ManagedGameRecord {
+    param(
+        [string]$RecordPath,
+        [int]$GamePid,
+        [int64]$StartFileTimeTicks,
+        [string]$ExePath,
+        [string]$CurrentRunId
+    )
+    $parent = Split-Path -Path $RecordPath -Parent
+    if (-not (Test-Path -LiteralPath $parent)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    }
+    $startUtcIso = [DateTime]::FromFileTimeUtc($StartFileTimeTicks).ToString("o")
+    $rec = [ordered]@{
+        pid                  = $GamePid
+        start_time_utc_ticks = $StartFileTimeTicks
+        start_time_utc       = $startUtcIso
+        exe_path             = $ExePath
+        run_id               = $CurrentRunId
+    }
+    $tmpPath = "$RecordPath.tmp.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    [System.IO.File]::WriteAllText($tmpPath, ($rec | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    try {
+        if (Test-Path -LiteralPath $RecordPath) {
+            [System.IO.File]::Replace($tmpPath, $RecordPath, [NullString]::Value)
+        } else {
+            [System.IO.File]::Move($tmpPath, $RecordPath)
+        }
+    } finally {
+        if (Test-Path -LiteralPath $tmpPath) {
+            Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Remove-ManagedGameRecord {
+    param([string]$RecordPath)
+    if (-not [string]::IsNullOrWhiteSpace($RecordPath) -and (Test-Path -LiteralPath $RecordPath)) {
+        Remove-Item -LiteralPath $RecordPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Stop-ManagedCyberpunkProcess {
+    param(
+        [int]$ExpectedPid,
+        [int64]$ExpectedFileTimeTicks,
+        [string]$RecordPath,
+        [string]$Reason = "managed cleanup"
+    )
+    $p = $null
+    try {
+        $p = Get-Process -Id $ExpectedPid -ErrorAction SilentlyContinue
+    } catch {}
+    if ($null -ne $p -and -not $p.HasExited) {
+        $actualTicks = Get-ProcessFileTimeTicks -Process $p
+        if ($ExpectedFileTimeTicks -gt 0 -and $actualTicks -ne $ExpectedFileTimeTicks) {
+            throw "Refusing to stop PID ${ExpectedPid}: start_time_utc_ticks mismatch (expected $ExpectedFileTimeTicks, got $actualTicks)."
+        }
+        Write-Host "[MANAGED-GAME] Stopping Cyberpunk2077.exe PID=$ExpectedPid ($Reason)..." -ForegroundColor Yellow
+        try { Stop-Process -Id $ExpectedPid -Force -ErrorAction SilentlyContinue } catch {}
+        try { Wait-Process -Id $ExpectedPid -Timeout 15 -ErrorAction SilentlyContinue } catch {}
+    }
+    Remove-ManagedGameRecord -RecordPath $RecordPath
+}
+
+function Prune-SaveBackupZips {
+    param(
+        [string]$BackupsDir,
+        [string]$JournalPath = "",
+        [int]$KeepLatest = 8,
+        [string[]]$ProtectPaths = @()
+    )
+    $deleted = 0
+    if ([string]::IsNullOrWhiteSpace($BackupsDir) -or -not (Test-Path -LiteralPath $BackupsDir)) {
+        return $deleted
+    }
+    $protected = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($pp in @($ProtectPaths)) {
+        if (-not [string]::IsNullOrWhiteSpace($pp)) {
+            $protected.Add([System.IO.Path]::GetFullPath($pp)) | Out-Null
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($JournalPath) -and (Test-Path -LiteralPath $JournalPath)) {
+        try {
+            $jObj = Get-Content -LiteralPath $JournalPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -ne $jObj -and $null -ne $jObj.PSObject.Properties["backupZipPath"] -and -not [string]::IsNullOrWhiteSpace([string]$jObj.backupZipPath)) {
+                $protected.Add([System.IO.Path]::GetFullPath([string]$jObj.backupZipPath)) | Out-Null
+            }
+        } catch {}
+    }
+    $zips = @(Get-ChildItem -LiteralPath $BackupsDir -Filter "*.zip" -File -ErrorAction SilentlyContinue |
+        Sort-Object -Property @{ Expression = { $_.LastWriteTimeUtc }; Descending = $true }, @{ Expression = { $_.Name }; Descending = $true })
+    $kept = 0
+    foreach ($z in $zips) {
+        $fullPath = [System.IO.Path]::GetFullPath($z.FullName)
+        if ($kept -lt $KeepLatest) {
+            $kept++
+            continue
+        }
+        if ($protected.Contains($fullPath)) {
+            continue
+        }
+        try {
+            Remove-Item -LiteralPath $z.FullName -Force -ErrorAction Stop
+            $deleted++
+        } catch {
+            Write-Warning ("Prune-SaveBackupZips: could not delete '{0}': {1}" -f $z.Name, $_.Exception.Message)
+        }
+    }
+    return $deleted
+}
+
 # -----------------------------------------------------------------------------
 # CET Harness Mod Folder Resolver (CRITICAL-1: uses $harnessDirs, never $matches)
 # -----------------------------------------------------------------------------
@@ -1139,23 +1262,30 @@ if ($SelfTest) {
         if ($r2.ModName -ne "Edgerunners2076Dev") { throw "SelfTest(1d): explicit -CetModName failed." }
         Write-Host "[PASS] Resolve-CetHarnessModDir verified for 0, 1, and 2 harness folders (no `$Matches collision)." -ForegroundColor Green
 
-        # 2. Log baseline-diff across recreated/truncated files + benign isPrevention allowlist + ReportQueue detection
+        # 2. Log baseline-diff across recreated/truncated files + benign allowlist + Edgerunners2076 isPrevention rejection + ReportQueue detection
         $fakeGameLog = Join-Path $tmp "fake_game_log"
         $fakeTweakDir = Join-Path $fakeGameLog "red4ext\plugins\TweakXL"
         $fakeRqDir = Join-Path $tmp "fake_rq"
         New-Item -ItemType Directory -Path $fakeTweakDir, $fakeRqDir -Force | Out-Null
 
         $tweakLog = Join-Path $fakeTweakDir "TweakXL-2026-12-24-10-08-36.log"
-        [System.IO.File]::WriteAllText($tweakLog, "HEADER_RUN_1`r`n[error] Character.Edgerunners2076_David: Unknown property isPrevention.`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($tweakLog, "HEADER_RUN_1`r`n[error] Character.Edgerunners2078_David: Unknown property isPrevention.`r`n", (New-Object System.Text.UTF8Encoding($false)))
         $preCrash = Join-Path $fakeRqDir "Cyberpunk2077-20261201-000000-111-222"
         New-Item -ItemType Directory -Path $preCrash -Force | Out-Null
 
         $baseSnap = Get-LogBaselineSnapshot -TargetGameDir $fakeGameLog -TargetModName "" -TargetReportQueueDir $fakeRqDir
-        # Append benign allowlisted line -> must still produce 0 errors
-        [System.IO.File]::AppendAllText($tweakLog, "[error] Character.Edgerunners2076_Lucy: Unknown property isPrevention.`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        # Append benign allowlisted sibling line -> must still produce 0 errors
+        [System.IO.File]::AppendAllText($tweakLog, "[error] Character.Edgerunners2078_Lucy: Unknown property isPrevention.`r`n", (New-Object System.Text.UTF8Encoding($false)))
         $cleanDiff = Get-LogAndCrashDiff -Baseline $baseSnap -TargetGameDir $fakeGameLog -TargetModName "" -TargetReportQueueDir $fakeRqDir
         if ($cleanDiff.LogErrors.Count -ne 0 -or $cleanDiff.NewCrashes.Count -ne 0) {
-            throw "SelfTest(2a): benign isPrevention line or pre-existing crash was falsely flagged."
+            throw "SelfTest(2a): benign allowlisted line or pre-existing crash was falsely flagged."
+        }
+
+        # Append Character.Edgerunners2076_* Unknown property isPrevention -> MUST now be flagged as a real error!
+        [System.IO.File]::AppendAllText($tweakLog, "[error] Character.Edgerunners2076_Lucy: Unknown property isPrevention.`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $isPrevDiff = Get-LogAndCrashDiff -Baseline $baseSnap -TargetGameDir $fakeGameLog -TargetModName "" -TargetReportQueueDir $fakeRqDir
+        if ($isPrevDiff.LogErrors.Count -ne 1) {
+            throw "SelfTest(2a-2076): expected Edgerunners2076 isPrevention error to be flagged (got $($isPrevDiff.LogErrors.Count))."
         }
 
         # Truncate & rewrite file with shorter content + different first line -> must scan from byte 0 and catch new error!
@@ -1168,7 +1298,7 @@ if ($SelfTest) {
         if ($dirtyDiff.LogErrors.Count -ne 1 -or $dirtyDiff.NewCrashes.Count -ne 1) {
             throw "SelfTest(2b): expected 1 new log error & 1 new crash after truncation/recreation, got $($dirtyDiff.LogErrors.Count) / $($dirtyDiff.NewCrashes.Count)."
         }
-        Write-Host "[PASS] Log diff (truncation/first-line hash reset + benign isPrevention allowlist + ReportQueue) verified." -ForegroundColor Green
+        Write-Host "[PASS] Log diff (truncation/first-line hash reset + allowlist + Edgerunners2076 isPrevention rejection + ReportQueue) verified." -ForegroundColor Green
 
         # 3. Zero-overwrite unused ManualSave-9xx selection, AutoSave zip backup, new-autosave deletion, rotated-out restore, & stale journal replay
         $fakeSavedGames = Join-Path $tmp "fake_saved_games"
@@ -1308,6 +1438,51 @@ if ($SelfTest) {
         if (-not $hUnresp.IsHung) { throw "SelfTest(7c): unresponsive process not detected as hung." }
         Write-Host "[PASS] Hang detector (Test-ProcessHangState) verified for fresh, stale-heartbeat, and unresponsive states." -ForegroundColor Green
 
+        # 8. managed_game.json atomic write/schema + clean removal
+        $fakeManagedPath = Join-Path $tmp "state\managed_game.json"
+        $selfProc = Get-Process -Id $PID
+        $selfTicks = Get-ProcessFileTimeTicks -Process $selfProc
+        Write-ManagedGameRecord -RecordPath $fakeManagedPath -GamePid $PID -StartFileTimeTicks $selfTicks -ExePath "C:\Fake\Cyberpunk2077.exe" -CurrentRunId "selftest_mg"
+        if (-not (Test-Path -LiteralPath $fakeManagedPath)) {
+            throw "SelfTest(8a): managed_game.json was not written."
+        }
+        $mgObj = Get-Content -LiteralPath $fakeManagedPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ([int]$mgObj.pid -ne $PID -or [int64]$mgObj.start_time_utc_ticks -ne $selfTicks -or [string]$mgObj.exe_path -ne "C:\Fake\Cyberpunk2077.exe" -or [string]$mgObj.run_id -ne "selftest_mg" -or [string]::IsNullOrWhiteSpace([string]$mgObj.start_time_utc)) {
+            throw "SelfTest(8b): managed_game.json schema/field mismatch."
+        }
+        Remove-ManagedGameRecord -RecordPath $fakeManagedPath
+        if (Test-Path -LiteralPath $fakeManagedPath) {
+            throw "SelfTest(8c): managed_game.json was not removed."
+        }
+        Write-Host "[PASS] managed_game.json atomic write/schema & cleanup (SelfTest 8) verified." -ForegroundColor Green
+
+        # 9. Prune-SaveBackupZips retention + active-journal protection
+        $fakeBackupsDir = Join-Path $tmp "backups_prune"
+        New-Item -ItemType Directory -Path $fakeBackupsDir -Force | Out-Null
+        $baseTime = (Get-Date).ToUniversalTime().AddHours(-12)
+        $zipPaths = New-Object System.Collections.Generic.List[string]
+        for ($zi = 1; $zi -le 11; $zi++) {
+            $zp = Join-Path $fakeBackupsDir ("backup_{0:D2}.zip" -f $zi)
+            [System.IO.File]::WriteAllText($zp, "ZIP_$zi", (New-Object System.Text.UTF8Encoding($false)))
+            [System.IO.File]::SetLastWriteTimeUtc($zp, $baseTime.AddMinutes($zi * 10))
+            $zipPaths.Add($zp) | Out-Null
+        }
+        $fakePruneJournal = Join-Path $tmp "prune_active_journal.json"
+        $pjObj = [ordered]@{ schemaVersion = 1; backupZipPath = $zipPaths[0] }
+        [System.IO.File]::WriteAllText($fakePruneJournal, ($pjObj | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+        $prunedCount = Prune-SaveBackupZips -BackupsDir $fakeBackupsDir -JournalPath $fakePruneJournal -KeepLatest 8
+        $remainingZips = @(Get-ChildItem -LiteralPath $fakeBackupsDir -Filter "*.zip" -File | Sort-Object Name)
+        if ($prunedCount -ne 2 -or $remainingZips.Count -ne 9) {
+            throw "SelfTest(9a): expected 2 deleted & 9 surviving zips (8 newest + 1 journal-protected oldest), got deleted=$prunedCount remaining=$($remainingZips.Count)."
+        }
+        if (-not (Test-Path -LiteralPath $zipPaths[0])) {
+            throw "SelfTest(9b): journal-protected oldest backup zip was deleted."
+        }
+        if ((Test-Path -LiteralPath $zipPaths[1]) -or (Test-Path -LiteralPath $zipPaths[2])) {
+            throw "SelfTest(9c): unprotected old backup zips (02/03) were not pruned."
+        }
+        Write-Host "[PASS] Prune-SaveBackupZips retention & active-journal protection (SelfTest 9) verified." -ForegroundColor Green
+
         Write-Host "ALL GITL RUNNER SELF-TESTS PASSED." -ForegroundColor Green
         exit 0
     } finally {
@@ -1360,6 +1535,10 @@ New-Item -ItemType Directory -Path $runOutDir -Force | Out-Null
 $baseline = Get-LogBaselineSnapshot -TargetGameDir $GameDir -TargetModName $cetModNameResolved -TargetReportQueueDir $ReportQueueDir
 $stagedJournal = $null
 $launchedByRunner = $false
+$managedProc = $null
+$managedStartTicks = [int64]0
+$managedRecordWritten = $false
+$zipBackupPath = ""
 $scenarioResults = New-Object System.Collections.Generic.List[object]
 $overallPass = $true
 if ($MaxRunSeconds -le 0) {
@@ -1391,7 +1570,10 @@ try {
                 throw "Cyberpunk2077.exe not found at '$exePath'."
             }
             Write-Host "[INFO] Launching Cyberpunk2077.exe (-skipStartScreen --launcher-skip)..."
-            Start-Process -FilePath $exePath -ArgumentList @("-skipStartScreen", "--launcher-skip") -WorkingDirectory (Split-Path $exePath -Parent)
+            $managedProc = Start-Process -FilePath $exePath -ArgumentList @("-skipStartScreen", "--launcher-skip") -WorkingDirectory (Split-Path $exePath -Parent) -PassThru
+            $managedStartTicks = Get-ProcessFileTimeTicks -Process $managedProc
+            Write-ManagedGameRecord -RecordPath $ManagedGamePath -GamePid $managedProc.Id -StartFileTimeTicks $managedStartTicks -ExePath $exePath -CurrentRunId $runId
+            $managedRecordWritten = $true
             $launchedByRunner = $true
         }
     } else {
@@ -1551,10 +1733,15 @@ try {
         $cpStill = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
         if ($cpStill.Count -gt 0 -and $null -ne $stagedJournal) {
             Write-Host "[WARN] Cyberpunk2077.exe still alive after 20s ExitGame wait; terminating fixture session so save recovery completes cleanly..." -ForegroundColor Yellow
-            foreach ($p in $cpStill) {
-                try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+            if ($null -ne $managedProc) {
+                Stop-ManagedCyberpunkProcess -ExpectedPid $managedProc.Id -ExpectedFileTimeTicks $managedStartTicks -RecordPath $ManagedGamePath -Reason "ExitAfterRun fallback"
+                $managedRecordWritten = $false
+            } else {
+                foreach ($p in $cpStill) {
+                    try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
+                }
+                try { Wait-Process -Name "Cyberpunk2077" -Timeout 10 -ErrorAction SilentlyContinue } catch {}
             }
-            try { Wait-Process -Name "Cyberpunk2077" -Timeout 10 -ErrorAction SilentlyContinue } catch {}
         }
     }
 } catch {
@@ -1562,14 +1749,33 @@ try {
     Write-Host "[ERROR] Runner aborted: $($_.Exception.Message)" -ForegroundColor Red
 } finally {
     if ($launchedByRunner -or $ExitAfterRun) {
-        $cpLeftover = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
-        if ($cpLeftover.Count -gt 0) {
-            Stop-CyberpunkProcessForced -Reason "finally overnight-freeze safety net"
+        if ($null -ne $managedProc) {
+            try {
+                Stop-ManagedCyberpunkProcess -ExpectedPid $managedProc.Id -ExpectedFileTimeTicks $managedStartTicks -RecordPath $ManagedGamePath -Reason "finally safety net"
+            } catch {
+                Write-Warning $_.Exception.Message
+            }
+            $managedRecordWritten = $false
+        } else {
+            $cpLeftover = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
+            if ($cpLeftover.Count -gt 0) {
+                Stop-CyberpunkProcessForced -Reason "finally overnight-freeze safety net"
+            }
         }
+    }
+    if ($managedRecordWritten) {
+        Remove-ManagedGameRecord -RecordPath $ManagedGamePath
     }
     if (Test-Path -LiteralPath $ActiveJournalPath) {
         $stillRunning = ($null -ne (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue))
         $null = Invoke-SaveJournalRecovery -JournalPath $ActiveJournalPath -GameIsRunning $stillRunning
+    }
+    if (-not (Test-Path -LiteralPath $ActiveJournalPath)) {
+        $protect = if (-not [string]::IsNullOrWhiteSpace($zipBackupPath)) { @($zipBackupPath) } else { @() }
+        $pruned = Prune-SaveBackupZips -BackupsDir $SaveBackupsRoot -JournalPath $ActiveJournalPath -KeepLatest 8 -ProtectPaths $protect
+        if ($pruned -gt 0) {
+            Write-Host "[INFO] Pruned $pruned old save backup zip(s) from '$SaveBackupsRoot' (kept latest 8)."
+        }
     }
 }
 

@@ -1250,6 +1250,9 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if !IsDefined(npc) || npc.IsPlayer() {
       return false;
     }
+    if npc.IsCrowd() && !npc.IsVendor() {
+      return false;
+    }
     let recID: TweakDBID = npc.GetRecordID();
     if EdgerunnersRecords.IsMortalRomanceRecord(recID)
       || EdgerunnersRecords.IsAnyOzobRecord(recID)
@@ -1281,7 +1284,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
   }
 
   public static func QueueJohnnyHologramSuppressRequest(npc: ref<NPCPuppet>) -> Void {
-    if !IsDefined(npc) || npc.IsPlayer() {
+    if !IsDefined(npc) || npc.IsPlayer() || npc.IsCrowd() {
       return;
     }
     if !EdgerunnersRecords.IsJohnnyHologramRecord(npc.GetRecordID()) {
@@ -3011,22 +3014,8 @@ private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
 public const func IsPrevention() -> Bool {
   let gi: GameInstance = this.GetGame();
   let entID: EntityID = this.GetEntityID();
-  if EdgerunnersEncounterSystem.IsTrackedWaveEnemyEntity(gi, entID) {
-    return false;
-  }
-  if EdgerunnersEncounterSystem.IsTrackedMaineMaxTacEntity(gi, entID) {
-    return false;
-  }
-  if EdgerunnersEncounterSystem.IsTrackedLucyApartmentNetWatchEntity(gi, entID) {
-    return false;
-  }
-  if EdgerunnersEncounterSystem.IsTrackedAptMaxTacEntity(gi, entID) {
-    return false;
-  }
-  if EdgerunnersEncounterSystem.IsTrackedH10BoxingBotEntity(gi, entID) {
-    return false;
-  }
-  if EdgerunnersEncounterSystem.IsTrackedMikoshiGuardEntity(gi, entID) {
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  if IsDefined(encSys) && encSys.IsAnyNonPreventionTrackedEntity(entID) {
     return false;
   }
   let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
@@ -3058,17 +3047,23 @@ public static func UpdateThreatsValue(puppet: ref<NPCPuppet>, newTargetObject: r
 @wrapMethod(PlayerPuppet)
 public func OnZoneFactChanged(val: Int32) -> Void {
   let gi: GameInstance = this.GetGame();
+  let encSysZone: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  if IsDefined(encSysZone) {
+    encSysZone.InvalidateSafeZoneBypassCache();
+  }
   if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassArea(gi, this)
     && Equals(this.GetCurrentZoneType(val), gameCityAreaType.SafeZone) {
     if !EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, this) {
-      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-      if IsDefined(encSys) {
-        encSys.SetVendorShopBypassActive(true);
+      if IsDefined(encSysZone) {
+        encSysZone.SetVendorShopBypassActive(true);
       }
     }
     this.OnExitSafeZone();
     this.OnEnterPublicZone();
     EdgerunnersEncounterSystem.ClearSafeZoneRestrictions(gi, this);
+    if IsDefined(encSysZone) {
+      encSysZone.RefreshSafeZoneBypassCache(gi, this);
+    }
     return;
   }
   wrappedMethod(val);
@@ -3077,16 +3072,22 @@ public func OnZoneFactChanged(val: Int32) -> Void {
 @wrapMethod(PlayerPuppet)
 private func OnEnterSafeZone() -> Void {
   let gi: GameInstance = this.GetGame();
+  let encSysSafe: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
+  if IsDefined(encSysSafe) {
+    encSysSafe.InvalidateSafeZoneBypassCache();
+  }
   if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassArea(gi, this) {
     if !EdgerunnersEncounterSystem.IsPlayerInAnyApartment(gi, this) {
-      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-      if IsDefined(encSys) {
-        encSys.SetVendorShopBypassActive(true);
+      if IsDefined(encSysSafe) {
+        encSysSafe.SetVendorShopBypassActive(true);
       }
     }
     this.OnExitSafeZone();
     this.OnEnterPublicZone();
     EdgerunnersEncounterSystem.ClearSafeZoneRestrictions(gi, this);
+    if IsDefined(encSysSafe) {
+      encSysSafe.RefreshSafeZoneBypassCache(gi, this);
+    }
     return;
   }
   wrappedMethod();
@@ -3391,7 +3392,11 @@ protected cb func OnGameAttached() -> Bool {
   if !this.IsPlayer() && !this.IsPuppet() && !this.IsVehicle() {
     let pos: Vector4 = this.GetWorldPosition();
     let anchor: Vector4 = EdgerunnersConfig.H10DeskPillsAnchorPosition();
-    if Vector4.Distance(pos, anchor) <= 2.0 && IsDefined(this.FindComponentByName(n"Mesh8120")) {
+    if AbsF(pos.X - anchor.X) <= 0.6
+      && AbsF(pos.Y - anchor.Y) <= 0.6
+      && AbsF(pos.Z - anchor.Z) <= 0.6
+      && Vector4.Distance(pos, anchor) <= 0.5
+      && IsDefined(this.FindComponentByName(n"Mesh8120")) {
       let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGame());
       if IsDefined(encSys) {
         let req: ref<EdgerunnersH10PillBottleAttachedRequest> = new EdgerunnersH10PillBottleAttachedRequest();

@@ -5,6 +5,7 @@ param(
     [switch]$DryRun,
     [switch]$SkipOffline,
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077",
+    [string]$SavedGamesDir = (Join-Path $env:USERPROFILE "Saved Games\CD Projekt Red\Cyberpunk 2077"),
     [string]$CetModName = ""
 )
 
@@ -157,20 +158,64 @@ if (-not $SkipOffline) {
 
 if ($RunLive -and $liveBatches.Count -gt 0) {
     $runnerPath = Join-Path $PSScriptRoot "run_live_tests.ps1"
+    $cetModNameResolved = if (-not [string]::IsNullOrWhiteSpace($CetModName)) { $CetModName } else { "Edgerunners2076Dev" }
+    $cetHarnessDir = Join-Path $GameDir ("bin\x64\plugins\cyber_engine_tweaks\mods\" + $cetModNameResolved)
+    $heldResources = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_HELD_RESOURCES)) {
+        $heldResources = @($env:CP_LOCK_HELD_RESOURCES -split "," | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -ne "" })
+    }
+    $alreadyHoldingRuntimeLock = ($heldResources -contains "game_runtime")
+    $cpLockPath = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot "..\cb2078\tools\cp_lock.ps1"))
+    if (-not $alreadyHoldingRuntimeLock -and -not (Test-Path -LiteralPath $cpLockPath)) {
+        throw "Shared host lock broker not found at '$cpLockPath'. Cannot run -RunLive without game_runtime lock."
+    }
+
     foreach ($fx in $liveBatches.Keys) {
         $scList = @($liveBatches[$fx])
         Write-Host ("`n[LIVE] Running fixture '{0}' scenarios: {1}" -f $fx, ($scList -join ", ")) -ForegroundColor Cyan
-        $invokeArgs = @{
-            LaunchGame   = $true
-            SaveFixture  = $fx
-            Scenarios    = $scList
-            ExitAfterRun = $true
-            GameDir      = $GameDir
+        if ($alreadyHoldingRuntimeLock) {
+            $invokeArgs = @{
+                LaunchGame   = $true
+                SaveFixture  = $fx
+                Scenarios    = $scList
+                ExitAfterRun = $true
+                GameDir      = $GameDir
+            }
+            if (-not [string]::IsNullOrWhiteSpace($CetModName)) {
+                $invokeArgs["CetModName"] = $CetModName
+            }
+            & $runnerPath @invokeArgs
+        } else {
+            $cmdArgs = New-Object System.Collections.Generic.List[string]
+            $cmdArgs.Add("C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe") | Out-Null
+            $cmdArgs.Add("-NoProfile") | Out-Null
+            $cmdArgs.Add("-NonInteractive") | Out-Null
+            $cmdArgs.Add("-ExecutionPolicy") | Out-Null
+            $cmdArgs.Add("Bypass") | Out-Null
+            $cmdArgs.Add("-File") | Out-Null
+            $cmdArgs.Add($runnerPath) | Out-Null
+            $cmdArgs.Add("-LaunchGame") | Out-Null
+            $cmdArgs.Add("-SaveFixture") | Out-Null
+            $cmdArgs.Add($fx) | Out-Null
+            $cmdArgs.Add("-Scenarios") | Out-Null
+            $cmdArgs.Add(($scList -join ",")) | Out-Null
+            $cmdArgs.Add("-ExitAfterRun") | Out-Null
+            $cmdArgs.Add("-GameDir") | Out-Null
+            $cmdArgs.Add($GameDir) | Out-Null
+            if (-not [string]::IsNullOrWhiteSpace($CetModName)) {
+                $cmdArgs.Add("-CetModName") | Out-Null
+                $cmdArgs.Add($CetModName) | Out-Null
+            }
+            & $cpLockPath run `
+                -LockProfile "gitl_live_test" `
+                -Worktree $RepoRoot `
+                -GameDir $GameDir `
+                -SavedGamesDir $SavedGamesDir `
+                -CetHarnessDir $cetHarnessDir `
+                -AcquireTimeoutSeconds 600 `
+                -MaxRunSeconds 900 `
+                -Command @($cmdArgs)
         }
-        if (-not [string]::IsNullOrWhiteSpace($CetModName)) {
-            $invokeArgs["CetModName"] = $CetModName
-        }
-        & $runnerPath @invokeArgs
         if ($LASTEXITCODE -ne 0) {
             Write-Host ("[FAIL] Live batch failed for fixture '{0}' (exit {1})." -f $fx, $LASTEXITCODE) -ForegroundColor Red
             exit $LASTEXITCODE
