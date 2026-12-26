@@ -1152,17 +1152,11 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     ps.SetIsDead(false);
     ps.SetWasIncapacitated(false);
     ps.SetIsIncapacitated(false);
-    let entID: EntityID = npc.GetEntityID();
-    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
-    if IsDefined(ses) {
-      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Dead");
-      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Defeated");
-      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Unconscious");
-      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.DefeatedWithRecover");
-    }
-    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
-    if IsDefined(sps) {
-      sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(entID), gamedataStatPoolType.Health, 100.0, null, true);
+    let mortSys: ref<EdgerunnersMortalitySystem> = EdgerunnersMortalitySystem.GetInstance(gi);
+    if IsDefined(mortSys) {
+      let req: ref<EdgerunnersPreAttachReviveRequest> = new EdgerunnersPreAttachReviveRequest();
+      req.puppet = npc;
+      mortSys.QueueRequest(req);
     }
   }
 
@@ -1279,6 +1273,26 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     let npc: ref<NPCPuppet> = IsDefined(request) ? request.puppet : null;
     if IsDefined(npc) && npc.IsAttached() {
       EdgerunnersMortalitySystem.TrySuppressPostMikoshiJohnnyHologram(npc);
+    }
+  }
+
+  private func OnEdgerunnersPreAttachReviveRequest(request: ref<EdgerunnersPreAttachReviveRequest>) -> Void {
+    let npc: ref<NPCPuppet> = IsDefined(request) ? request.puppet : null;
+    if !IsDefined(npc) || !npc.IsAttached() {
+      return;
+    }
+    let gi: GameInstance = npc.GetGame();
+    let entID: EntityID = npc.GetEntityID();
+    let ses: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(gi);
+    if IsDefined(ses) {
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Dead");
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Defeated");
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.Unconscious");
+      ses.RemoveStatusEffect(entID, t"BaseStatusEffect.DefeatedWithRecover");
+    }
+    let sps: ref<StatPoolsSystem> = GameInstance.GetStatPoolsSystem(gi);
+    if IsDefined(sps) {
+      sps.RequestSettingStatPoolValue(Cast<StatsObjectID>(entID), gamedataStatPoolType.Health, 100.0, null, true);
     }
   }
 
@@ -2914,12 +2928,14 @@ private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
   let targetPuppet: ref<ScriptedPuppet> = target as ScriptedPuppet;
   let statusEffectSystem: ref<StatusEffectSystem> = GameInstance.GetStatusEffectSystem(target.GetGame());
   let instigator: ref<GameObject> = attackData.GetInstigator();
-  let hasPerkPurchased: Bool = RPGManager.HasStatFlag(instigator, gamedataStatType.CanDoGrandFinaleWithMantisBlades);
-  let playerJustLeaped: Bool = StatusEffectSystem.ObjectHasStatusEffectWithTag(instigator, n"JustLeaped");
+  let hasInstigator: Bool = IsDefined(instigator);
+  let instigatorIsPlayer: Bool = hasInstigator && instigator.IsPlayer();
+  let hasPerkPurchased: Bool = hasInstigator && RPGManager.HasStatFlag(instigator, gamedataStatType.CanDoGrandFinaleWithMantisBlades);
+  let playerJustLeaped: Bool = hasInstigator && StatusEffectSystem.ObjectHasStatusEffectWithTag(instigator, n"JustLeaped");
   let isMechanical: Bool = IsDefined(targetPuppet) && targetPuppet.IsMechanical();
   let isExo: Bool = IsDefined(targetPuppet) && AIActionHelper.CheckAbility(targetPuppet, TweakDBInterface.GetGameplayAbilityRecord(t"Ability.IsExo"));
 
-  if (attackData.WasBlocked() || (!instigator.IsPlayer() && attackData.WasDeflectedAny())) || attackData.HasFlag(hitFlag.FriendlyFireIgnored) {
+  if (attackData.WasBlocked() || (!instigatorIsPlayer && attackData.WasDeflectedAny())) || attackData.HasFlag(hitFlag.FriendlyFireIgnored) {
     return;
   }
   if GameObject.IsVehicle(hitEvent.target) && !this.ShouldProcessStatusEffectsOnVehicleDriver(hitEvent, targetId) {
@@ -2932,11 +2948,17 @@ private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
     }
     EdgerunnersMortalitySystem.TryStripGodModeForPuppet(statusEffectTargetNpc);
   }
-  if !target.IsPlayer() && instigator.IsPlayer() && Equals(GameObject.GetAttitudeTowards(target, instigator), EAIAttitude.AIA_Friendly) {
+  if !target.IsPlayer() && instigatorIsPlayer && Equals(GameObject.GetAttitudeTowards(target, instigator), EAIAttitude.AIA_Friendly) {
     let targetNpc: ref<NPCPuppet> = target as NPCPuppet;
     if !IsDefined(targetNpc) || !EdgerunnersMortalitySystem.IsFriendlyFireAllowedOnNpc(targetNpc) {
       return;
     }
+  }
+
+  let instigatorTdbId: TweakDBID = hasInstigator ? GameObject.GetTDBID(instigator) : t"";
+  let instigatorEntityId: EntityID;
+  if hasInstigator {
+    instigatorEntityId = instigator.GetEntityID();
   }
 
   let instantEffects: array<SHitStatusEffect> = hitEvent.attackData.GetStatusEffects();
@@ -2944,7 +2966,7 @@ private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
   while i < ArraySize(instantEffects) {
     let statusEffectID: TweakDBID = instantEffects[i].id;
     if !this.IsImmune(target, statusEffectID, attackData) {
-      statusEffectSystem.ApplyStatusEffect(targetId, statusEffectID, GameObject.GetTDBID(instigator), instigator.GetEntityID(), Cast<Uint32>(instantEffects[i].stacks), hitEvent.hitDirection);
+      statusEffectSystem.ApplyStatusEffect(targetId, statusEffectID, instigatorTdbId, instigatorEntityId, Cast<Uint32>(instantEffects[i].stacks), hitEvent.hitDirection);
     }
     i += 1;
   }
@@ -2956,7 +2978,7 @@ private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
     let statusEffectID2: TweakDBID = effectDamages[i].StatusEffect().GetID();
     if !this.IsImmune(target, statusEffectID2, attackData) {
       if effectDamages[i].ApplyImmediately() {
-        statusEffectSystem.ApplyStatusEffect(targetId, statusEffectID2, GameObject.GetTDBID(instigator), instigator.GetEntityID(), 1u, hitEvent.hitDirection);
+        statusEffectSystem.ApplyStatusEffect(targetId, statusEffectID2, instigatorTdbId, instigatorEntityId, 1u, hitEvent.hitDirection);
       } else {
         StatPoolsManager.ApplyStatusEffectDamage(hitEvent, effectDamages[i].ResistPool(), statusEffectID2);
       }
@@ -2964,11 +2986,11 @@ private func ProcessStatusEffects(hitEvent: ref<gameHitEvent>) -> Void {
     i += 1;
   }
 
-  if instigator.IsPlayer() && statusEffectSystem.HasStatusEffectWithTag(targetId, n"GagOpportunity") {
+  if instigatorIsPlayer && statusEffectSystem.HasStatusEffectWithTag(targetId, n"GagOpportunity") {
     statusEffectSystem.RemoveStatusEffect(targetId, t"BaseStatusEffect.GagOpportunity");
     statusEffectSystem.ApplyStatusEffect(targetId, t"BaseStatusEffect.Gag");
   }
-  if !target.IsPlayer() && instigator.IsPlayer() && hasPerkPurchased && playerJustLeaped && !isMechanical && !isExo {
+  if !target.IsPlayer() && instigatorIsPlayer && hasPerkPurchased && playerJustLeaped && !isMechanical && !isExo {
     StatusEffectHelper.ApplyStatusEffect(target, t"BaseStatusEffect.MantisBladesRelicDismemberment");
   }
   this.ProcessStatusEffectApplicationStats(hitEvent);
@@ -3144,7 +3166,9 @@ protected func QueueActionBlocked(scriptInterface: ref<StateGameScriptInterface>
 protected const func IsNoCombatActionsForced(const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
   if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
     let owner: ref<GameObject> = scriptInterface.executionOwner;
-    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner) {
+    let gi: GameInstance = owner.GetGame();
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, owner)
+      && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi) {
       if StatusEffectSystem.ObjectHasStatusEffect(owner, t"BaseStatusEffect.Braindance")
         || StatusEffectSystem.ObjectHasStatusEffect(owner, t"BaseStatusEffect.CyberspacePresence")
         || StatusEffectSystem.ObjectHasStatusEffectWithTag(owner, n"VehicleScene") {
@@ -3206,7 +3230,9 @@ protected const func IsInSafeSceneTier(const scriptInterface: ref<StateGameScrip
 public const func IsEmptyHandsForced(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
   if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
     let owner: ref<GameObject> = scriptInterface.executionOwner;
-    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner)
+    let gi: GameInstance = owner.GetGame();
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, owner)
+      && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi)
       && !this.IsNoCombatActionsForced(scriptInterface) {
       return false;
     }
@@ -3218,7 +3244,9 @@ public const func IsEmptyHandsForced(const stateContext: ref<StateContext>, cons
 public const func IsSafeStateForced(const stateContext: ref<StateContext>, const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
   if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
     let owner: ref<GameObject> = scriptInterface.executionOwner;
-    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner) {
+    let gi: GameInstance = owner.GetGame();
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, owner)
+      && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi) {
       return false;
     }
   }
@@ -3229,7 +3257,9 @@ public const func IsSafeStateForced(const stateContext: ref<StateContext>, const
 protected const func IsInSafeZone(const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
   if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
     let owner: ref<GameObject> = scriptInterface.executionOwner;
-    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner) {
+    let gi: GameInstance = owner.GetGame();
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, owner)
+      && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi) {
       return false;
     }
   }
@@ -3240,7 +3270,9 @@ protected const func IsInSafeZone(const scriptInterface: ref<StateGameScriptInte
 protected const func ShouldIgnoreWeaponSafe(const scriptInterface: ref<StateGameScriptInterface>) -> Bool {
   if IsDefined(scriptInterface) && IsDefined(scriptInterface.executionOwner) {
     let owner: ref<GameObject> = scriptInterface.executionOwner;
-    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(owner.GetGame(), owner) {
+    let gi: GameInstance = owner.GetGame();
+    if EdgerunnersEncounterSystem.IsPlayerInSafeZoneBypassAreaCached(gi, owner)
+      && !EdgerunnersEncounterSystem.IsModWeaponLockoutActive(gi) {
       return true;
     }
   }

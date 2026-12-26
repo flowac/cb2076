@@ -92,16 +92,23 @@ Write-Host "GameDir : $GameDir"
 # Check 0: REDscript 1.0.5 Migration-Popup Pre-Check (Struct `new` / Private Enums)
 # -----------------------------------------------------------------------------
 Write-Host "`n--- Check 0: REDscript 1.0.5 No-Migration Syntax Check ---"
-$StructNewPattern = '\bnew\s+(Vector[234]|EulerAngles|Quaternion|WorldPosition|WorldTransform|MountingSlotId|AIPositionSpec|MappinData|ListChoiceHubData|ListChoiceData|DialogChoiceHubs|SimpleScreenMessage|EntityID|StatsObjectID|ItemID|DelayID|GameTime|SHitStatusEffect|SItemStack|NodeRef)\s*\('
+$StructNewPattern = '\bnew\s+(inkMargin|HDRColor|Vector[234]|EulerAngles|Quaternion|WorldPosition|WorldTransform|MountingSlotId|AIPositionSpec|MappinData|ListChoiceHubData|ListChoiceData|DialogChoiceHubs|SimpleScreenMessage|EntityID|StatsObjectID|ItemID|DelayID|GameTime|SHitStatusEffect|SItemStack|NodeRef)\s*\('
 $IndoorTeleportFuncPattern = '(?i)(Clinic|Indoor|Apartment|Apt|Room|Lucy|Afterlife)'
 $IndoorProbeFuncPattern = '(?i)(Apt|Apartment|Indoor|Clinic|Room|Afterlife)'
+$UnsafeGetGameClassPattern = '^(MenuScenario_|CreditsGameController$|inkHUDGameController$|QuestTracker)'
 $MigrationHits = New-Object System.Collections.Generic.List[string]
 $IndoorGuardHits = New-Object System.Collections.Generic.List[string]
+$Check0ExtraHits = New-Object System.Collections.Generic.List[string]
+$DelayCallbackCount = 0
 Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -Filter "*.reds" | ForEach-Object {
     $lines = Get-Content -LiteralPath $_.FullName
     $currentFunc = ""
     $inFuncBody = $false
     $funcBraceDepth = 0
+    $pendingAnnotationClass = ""
+    $currentClass = ""
+    $classBraceDepth = 0
+    $inClassBody = $false
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line -match '^\s*//') { continue }
@@ -111,6 +118,25 @@ Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -F
         if ($commentIdx -ge 0) {
             $codeOnly = $codeOnly.Substring(0, $commentIdx)
         }
+        if ($codeOnly -match '@(?:wrapMethod|addMethod|replaceMethod)\s*\(\s*([A-Za-z0-9_]+)\s*\)') {
+            $pendingAnnotationClass = $Matches[1]
+        }
+        if ($codeOnly -match '@addMethod\s*\(\s*Edgerunners[A-Za-z0-9_]*\s*\)') {
+            $Check0ExtraHits.Add("$($_.Name):$($i + 1) @addMethod on user-defined Edgerunners* class is forbidden -> $($line.Trim())") | Out-Null
+        }
+        if ($codeOnly -match '\bclass\s+([A-Za-z0-9_]+)(?:\s+extends\s+([A-Za-z0-9_]+))?') {
+            $currentClass = $Matches[1]
+            $baseClass = if ($Matches.Count -ge 3 -and -not [string]::IsNullOrEmpty($Matches[2])) { $Matches[2] } else { "" }
+            if ($baseClass -match $UnsafeGetGameClassPattern) {
+                $currentClass = $baseClass
+            }
+            if ($baseClass -eq "DelayCallback") {
+                $DelayCallbackCount++
+            }
+            $inClassBody = $false
+            $classBraceDepth = 0
+            $pendingAnnotationClass = ""
+        }
         if ($codeOnly -match '\bfunc\s+([A-Za-z0-9_]+)\s*\(') {
             $currentFunc = $Matches[1]
             $inFuncBody = $false
@@ -119,8 +145,18 @@ Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -F
         if ($line -match $StructNewPattern) {
             $MigrationHits.Add("$($_.Name):$($i + 1) struct 'new' triggers REDscript 1.0.5 migration popup -> $($line.Trim())") | Out-Null
         }
+        if ($codeOnly -match '\bnew\s+inkBorder\s*\(') {
+            $Check0ExtraHits.Add("$($_.Name):$($i + 1) abstract 'new inkBorder()' is forbidden -> $($line.Trim())") | Out-Null
+        }
         if ($line -match '^\s*(private|protected)?\s*enum\s+\w+') {
             $MigrationHits.Add("$($_.Name):$($i + 1) non-public enum can trigger REDscript 1.0.5 migration popup -> $($line.Trim())") | Out-Null
+        }
+        $effectiveClass = if (-not [string]::IsNullOrEmpty($pendingAnnotationClass)) { $pendingAnnotationClass } else { $currentClass }
+        if ($effectiveClass -match $UnsafeGetGameClassPattern -and $codeOnly -match '(?<![A-Za-z0-9_.])GetGameInstance\s*\(') {
+            $Check0ExtraHits.Add("$($_.Name):$($i + 1) bare GetGameInstance() inside '$effectiveClass' -> use playerObj.GetGame() / OnPlayerAttach") | Out-Null
+        }
+        if ($currentFunc -eq 'OnDetach' -and $codeOnly -match '\b(RequestDespawn|CancelSpawnRequest)\s*\(') {
+            $Check0ExtraHits.Add("$($_.Name):$($i + 1) PreventionSpawnSystem $($Matches[1]) inside OnDetach() causes teardown crash") | Out-Null
         }
         if (-not [string]::IsNullOrEmpty($currentFunc)) {
             if ($currentFunc -match $IndoorTeleportFuncPattern) {
@@ -143,8 +179,57 @@ Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -F
                 $currentFunc = ""
                 $inFuncBody = $false
                 $funcBraceDepth = 0
+                $pendingAnnotationClass = ""
             }
         }
+        if (-not [string]::IsNullOrEmpty($currentClass)) {
+            $cOpen = ([regex]::Matches($codeOnly, '\{')).Count
+            $cClose = ([regex]::Matches($codeOnly, '\}')).Count
+            if ($cOpen -gt 0) { $inClassBody = $true }
+            $classBraceDepth += ($cOpen - $cClose)
+            if ($inClassBody -and $classBraceDepth -le 0) {
+                $currentClass = ""
+                $inClassBody = $false
+                $classBraceDepth = 0
+            }
+        }
+    }
+}
+if ($DelayCallbackCount -gt 5) {
+    $Check0ExtraHits.Add("DelayCallback subclass count is $DelayCallbackCount (> 5 limit); consolidate callbacks.") | Out-Null
+}
+Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\tweaks\Edgerunners2076") -Filter "*.yaml" -File -ErrorAction SilentlyContinue | ForEach-Object {
+    $yLines = Get-Content -LiteralPath $_.FullName
+    for ($yi = 0; $yi -lt $yLines.Count; $yi++) {
+        $yl = $yLines[$yi]
+        if ($yl -match '^\s*#') { continue }
+        $yCode = ($yl -split '#', 2)[0]
+        if ($yCode -match '\bisPrevention\s*:') {
+            $Check0ExtraHits.Add("$($_.Name):$($yi + 1) forbidden 'isPrevention:' TweakXL property (unknown in Patch 2.51)") | Out-Null
+        }
+    }
+}
+$userPathPattern = '(?i)C:' + '\\' + 'Users' + '\\'
+$hygieneFiles = @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -Filter "*.reds" -File) + @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot "tools") -Filter "*.ps1" -File)
+foreach ($hf in $hygieneFiles) {
+    $rawBytes = [System.IO.File]::ReadAllBytes($hf.FullName)
+    if ($rawBytes.Length -ge 3 -and $rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB -and $rawBytes[2] -eq 0xBF) {
+        $Check0ExtraHits.Add("$($hf.Name): UTF-8 BOM detected (must be UTF-8 without BOM)") | Out-Null
+    }
+    if ($hf.Extension -ieq ".ps1") {
+        foreach ($rb in $rawBytes) {
+            if ($rb -ge 0x80) {
+                $Check0ExtraHits.Add("$($hf.Name): non-ASCII byte 0x$($rb.ToString('X2')) detected in tools/*.ps1 (must be strict 7-bit ASCII)") | Out-Null
+                break
+            }
+        }
+    }
+    $hfText = [System.Text.Encoding]::UTF8.GetString($rawBytes)
+    if ($hfText -match $userPathPattern) {
+        $Check0ExtraHits.Add("$($hf.Name): hardcoded local user-profile path leak detected") | Out-Null
+    }
+    if ($hfText -match ([string][char]0xFFFD) -or $hfText -match '[\u00C3][\u0080-\u00BF]' -or $hfText -match '\u00E2\u20AC') {
+        $Check0ExtraHits.Add("$($hf.Name): UTF-8 mojibake sequence detected") | Out-Null
     }
 }
 if ($MigrationHits.Count -gt 0) {
@@ -158,6 +243,11 @@ if ($IndoorGuardHits.Count -gt 0) {
     foreach ($hit in $IndoorGuardHits) { Add-Failure $hit }
 } else {
     Write-Pass "Zero outdoor TeleportToGroundSafe / ProbeGroundZ calls inside indoor/multi-tier functions."
+}
+if ($Check0ExtraHits.Count -gt 0) {
+    foreach ($hit in $Check0ExtraHits) { Add-Failure "Check 0 guard: $hit" }
+} else {
+    Write-Pass "Check 0 extended guards passed (inkBorder, @addMethod, bare GetGameInstance, OnDetach despawn, DelayCallback=$DelayCallbackCount<=5, isPrevention, BOM/ASCII/mojibake/path-leak)."
 }
 
 # -----------------------------------------------------------------------------
@@ -986,6 +1076,95 @@ if ($WolvenKitCheck) {
 
 if (Test-Path -LiteralPath $TempRoot) {
     Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# -----------------------------------------------------------------------------
+# Check 4: Targeted-Test & Scenario Catalog Parity
+# -----------------------------------------------------------------------------
+Write-Host "`n--- Check 4: Targeted-Test & Scenario Catalog Parity ---"
+$ScenariosLuaPath = Join-Path $RepoRoot "tools\cet_dev_harness\scenarios.lua"
+$TargetedPs1Path = Join-Path $RepoRoot "tools\run_targeted_tests.ps1"
+$LiveTestsPs1Path = Join-Path $RepoRoot "tools\run_live_tests.ps1"
+
+$catalogSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+if (-not (Test-Path -LiteralPath $ScenariosLuaPath)) {
+    Add-Failure "Check 4: Missing '$ScenariosLuaPath'."
+} else {
+    $scLuaText = Get-Content -LiteralPath $ScenariosLuaPath -Raw -Encoding UTF8
+    $catMatch = [regex]::Match($scLuaText, 'Scenarios\.catalog\s*=\s*\{(?<body>[\s\S]*?)\r?\n\}')
+    if (-not $catMatch.Success) {
+        Add-Failure "Check 4: Could not locate Scenarios.catalog in scenarios.lua."
+    } else {
+        foreach ($cm in [regex]::Matches($catMatch.Groups['body'].Value, '^\s*([a-z0-9_]+)\s*=\s*\{', [System.Text.RegularExpressions.RegexOptions]::Multiline)) {
+            $catalogSet.Add($cm.Groups[1].Value) | Out-Null
+        }
+    }
+}
+
+if ($catalogSet.Count -gt 0 -and (Test-Path -LiteralPath $TargetedPs1Path) -and (Test-Path -LiteralPath $LiveTestsPs1Path)) {
+    $targetedText = Get-Content -LiteralPath $TargetedPs1Path -Raw -Encoding UTF8
+    $liveText = Get-Content -LiteralPath $LiveTestsPs1Path -Raw -Encoding UTF8
+
+    # 4a. Every r6/scripts/Edgerunners2076/*.reds file must match a live-batch rule in run_targeted_tests.ps1
+    $targetedRules = New-Object System.Collections.Generic.List[string]
+    foreach ($rm in [regex]::Matches($targetedText, 'if\s*\(\$fl\s+-match\s+"([^"]+)"\)\s*\{\s*\r?\n\s*Add-BatchScenarios')) {
+        $targetedRules.Add($rm.Groups[1].Value) | Out-Null
+    }
+    $unmappedReds = New-Object System.Collections.Generic.List[string]
+    foreach ($rf in @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -Filter "*.reds" -File)) {
+        $relLower = ("r6/scripts/edgerunners2076/" + $rf.Name).ToLowerInvariant()
+        $matchedAny = $false
+        foreach ($rulePat in $targetedRules) {
+            if ($relLower -match $rulePat) {
+                $matchedAny = $true
+                break
+            }
+        }
+        if (-not $matchedAny) {
+            $unmappedReds.Add($rf.Name) | Out-Null
+        }
+    }
+    if ($unmappedReds.Count -gt 0) {
+        Add-Failure "Check 4a: REDscript file(s) missing live-batch rule in run_targeted_tests.ps1: $($unmappedReds -join ', ')."
+    } else {
+        Write-Pass "Check 4a: All r6/scripts/Edgerunners2076/*.reds files map to live-batch rules in run_targeted_tests.ps1."
+    }
+
+    # 4b. Every scenario referenced in run_targeted_tests.ps1 and run_live_tests.ps1 must exist in Scenarios.catalog
+    $unknownScenarios = New-Object System.Collections.Generic.List[string]
+    foreach ($bm in [regex]::Matches($targetedText, '-Scenarios\s+@\(([^)]+)\)')) {
+        foreach ($sm in [regex]::Matches($bm.Groups[1].Value, '"([a-z0-9_]+)"')) {
+            $scName = $sm.Groups[1].Value
+            if (-not $catalogSet.Contains($scName)) {
+                $unknownScenarios.Add("run_targeted_tests.ps1:$scName") | Out-Null
+            }
+        }
+    }
+    $destMapMatch = [regex]::Match($liveText, '\$ScenarioDestructiveMap\s*=\s*@\{(?<body>[\s\S]*?)\r?\n\}')
+    if ($destMapMatch.Success) {
+        foreach ($dm in [regex]::Matches($destMapMatch.Groups['body'].Value, '"([a-z0-9_]+)"\s*=')) {
+            $scName = $dm.Groups[1].Value
+            if (-not $catalogSet.Contains($scName)) {
+                $unknownScenarios.Add("run_live_tests.ps1(DestructiveMap):$scName") | Out-Null
+            }
+        }
+    }
+    $suiteFnMatch = [regex]::Match($liveText, 'function\s+Get-SuiteScenarios\s*\{(?<body>[\s\S]*?)\r?\n\}')
+    if ($suiteFnMatch.Success) {
+        foreach ($retm in [regex]::Matches($suiteFnMatch.Groups['body'].Value, 'return\s+@\(([\s\S]*?)\)')) {
+            foreach ($sm in [regex]::Matches($retm.Groups[1].Value, '"([a-z0-9_]+)"')) {
+                $scName = $sm.Groups[1].Value
+                if (-not $catalogSet.Contains($scName)) {
+                    $unknownScenarios.Add("run_live_tests.ps1(Suite):$scName") | Out-Null
+                }
+            }
+        }
+    }
+    if ($unknownScenarios.Count -gt 0) {
+        Add-Failure "Check 4b: Unknown scenario(s) not in Scenarios.catalog: $(($unknownScenarios | Select-Object -Unique) -join ', ')."
+    } else {
+        Write-Pass "Check 4b: All scenarios in run_targeted_tests.ps1 and run_live_tests.ps1 exist in Scenarios.catalog ($($catalogSet.Count) scenarios)."
+    }
 }
 
 Write-Host "`n=== Summary ==="

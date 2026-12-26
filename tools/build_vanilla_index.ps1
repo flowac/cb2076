@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$GameDir = "",
     [string]$WkitCli = "",
     [string]$OutDir = ""
@@ -966,7 +966,7 @@ public static class Cb2076VanillaIndexerV2 {
         foreach (string layer in new[] { "base", "ep1" }) {
             ScanTweakPath(tweaksRoot, layer, Path.Combine("characters", "npcs", "records"), meta, fileFilter, recFilter, sections, stats);
         }
-        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 — Vanilla NPC Records by Faction / Category (Character.*)", sections, stats);
+        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 - Vanilla NPC Records by Faction / Category (Character.*)", sections, stats);
         return stats;
     }
 
@@ -984,7 +984,7 @@ public static class Cb2076VanillaIndexerV2 {
             ScanTweakPath(tweaksRoot, layer, "status_effect", meta, null, null, sections, stats);
             ScanTweakPath(tweaksRoot, layer, "object_actions", meta, null, actionFilter, sections, stats);
         }
-        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 — Vanilla Status Effects & Quickhacks Index", sections, stats);
+        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 - Vanilla Status Effects & Quickhacks Index", sections, stats);
         return stats;
     }
 
@@ -998,7 +998,7 @@ public static class Cb2076VanillaIndexerV2 {
                 ScanTweakPath(tweaksRoot, layer, sub, meta, null, null, sections, stats);
             }
         }
-        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 — Vanilla Items, Weapons, Clothing, Loot & Props Index", sections, stats);
+        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 - Vanilla Items, Weapons, Clothing, Loot & Props Index", sections, stats);
         return stats;
     }
 
@@ -1013,7 +1013,7 @@ public static class Cb2076VanillaIndexerV2 {
             ScanTweakPath(tweaksRoot, layer, Path.Combine("characters", "rigs.tweak"), meta, null, null, sections, stats);
             ScanTweakPath(tweaksRoot, layer, Path.Combine("characters", "npcs", "stats"), meta, null, null, sections, stats);
         }
-        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 — Vanilla Abilities, Archetypes, Rigs & NPC Stats Index", sections, stats);
+        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 - Vanilla Abilities, Archetypes, Rigs & NPC Stats Index", sections, stats);
         return stats;
     }
 
@@ -1027,7 +1027,7 @@ public static class Cb2076VanillaIndexerV2 {
                 ScanTweakPath(tweaksRoot, layer, sub, meta, null, null, sections, stats);
             }
         }
-        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 — Vanilla Mappins, Factions, FastTravel, Vehicles, Attack, Effectors, Prereqs & Stats Index", sections, stats);
+        WriteSectionIndex(outPath, "Cyberpunk 2077 2.51 - Vanilla Mappins, Factions, FastTravel, Vehicles, Attack, Effectors, Prereqs & Stats Index", sections, stats);
         return stats;
     }
 }

@@ -69,9 +69,12 @@ end
 
 local function waitTeleportArrivalStep(helpers, getTargetFn, maxDist2D, timeoutSec)
   local limitDist = maxDist2D or 120.0
+  local effTimeout = timeoutSec or 25.0
+  local retriedVoid = false
+  local retryAtElapsed = -1.0
   return {
     name = "wait_teleport_arrival",
-    timeout = timeoutSec or 25.0,
+    timeout = effTimeout,
     run = function(ctx, elapsed, dt, ticks)
       if elapsed < 0.5 or ticks < 15 then
         return "wait", "tp_grace"
@@ -84,7 +87,22 @@ local function waitTeleportArrivalStep(helpers, getTargetFn, maxDist2D, timeoutS
       local dx = pos.x - tx
       local dy = pos.y - ty
       local dist2D = math.sqrt(dx * dx + dy * dy)
+      local targetOriginDist = math.sqrt((tx - 2.0) * (tx - 2.0) + ty * ty)
+      local posOriginDist = math.sqrt((pos.x - 2.0) * (pos.x - 2.0) + pos.y * pos.y + pos.z * pos.z)
+      if targetOriginDist > 100.0 and posOriginDist < 10.0 then
+        if not retriedVoid then
+          retriedVoid = true
+          retryAtElapsed = elapsed
+          pcall(function() c:TeleportToGroundSafe(tx, ty, 50.0, 0.0) end)
+          return "wait", string.format("void_origin_retry pos=(%.2f,%.2f,%.2f) target=(%.2f,%.2f)", pos.x, pos.y, pos.z, tx, ty)
+        elseif elapsed - retryAtElapsed >= 2.0 then
+          return "abort", string.format("void_origin_snap_persisted pos=(%.2f,%.2f,%.2f) target=(%.2f,%.2f)", pos.x, pos.y, pos.z, tx, ty)
+        end
+      end
       if dist2D > limitDist then
+        if elapsed >= (effTimeout - 0.5) then
+          return "abort", string.format("teleport_arrival_timeout dist2D=%.1fm pos=(%.2f,%.2f,%.2f) target=(%.2f,%.2f)", dist2D, pos.x, pos.y, pos.z, tx, ty)
+        end
         return "wait", string.format("streaming_dist2D=%.1fm", dist2D)
       end
       local okSnap, snapActive = pcall(function() return c:IsGroundSnapActive() end)
@@ -303,6 +321,26 @@ function Scenarios.build(name, helpers, params)
             addCheck(ctx, "native_journal_gps_pin", false, "pcall error: " .. tostring(gpsPassed))
           else
             addCheck(ctx, "native_journal_gps_pin", gpsPassed == true, tostring(gpsDetail))
+          end
+
+          local okSnap, snapStr = pcall(function() return e:BuildLiveDebugSnapshot() end)
+          if not okSnap or type(snapStr) ~= "string" then
+            addCheck(ctx, "monitor_running", false, "BuildLiveDebugSnapshot error: " .. tostring(snapStr))
+          else
+            local monOk = string.find(snapStr, "monitorRunning=true", 1, true) ~= nil
+            addCheck(ctx, "monitor_running", monOk, monOk and "monitorRunning=true" or "monitorRunning!=true")
+          end
+
+          local c = helpers.getCastSystem()
+          if not c then
+            addCheck(ctx, "spawned_cast_count_bounded", false, "CastSystem unavailable")
+          else
+            local okCast, castCount = pcall(function() return c:GetSpawnedCastCount() end)
+            if not okCast or type(castCount) ~= "number" then
+              addCheck(ctx, "spawned_cast_count_bounded", false, "GetSpawnedCastCount error: " .. tostring(castCount))
+            else
+              addCheck(ctx, "spawned_cast_count_bounded", castCount <= 20, "GetSpawnedCastCount=" .. tostring(castCount))
+            end
           end
           return "done"
         end

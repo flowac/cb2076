@@ -477,42 +477,7 @@ public func UpdateEdgerunnersTimerBar(visible: Bool, displayText: String, fillRa
 @wrapMethod(QuestTrackerObjectiveLogicController)
 public func SetData(const objectiveTitle: script_ref<String>, isTracked: Bool, isOptional: Bool, currentCounter: Int32, totalCounter: Int32, objectiveEntry: wref<JournalQuestObjective>, isQuestType: Bool) -> Void {
   wrappedMethod(objectiveTitle, isTracked, isOptional, currentCounter, totalCounter, objectiveEntry, isQuestType);
-  let showBar: Bool = false;
-  let barLabel: String = "";
-  let hpPct: Int32 = 0;
-  let secsLeft: Int32 = 0;
-  if IsDefined(objectiveEntry) {
-    let objId: String = objectiveEntry.GetId();
-    if Equals(objId, "04_corpo_plaza") {
-      barLabel = "David";
-      let gi: GameInstance = GetGameInstance();
-      let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-      if IsDefined(qs)
-        && qs.GetFact(EdgerunnersFacts.DavidCountdownActive()) == 1
-        && qs.GetFact(EdgerunnersFacts.DavidDead()) == 0
-        && (!IsDefined(encSys) || !encSys.IsCorpoPlazaActive()) {
-        showBar = true;
-        hpPct = qs.GetFact(EdgerunnersFacts.DavidStartingHpPct());
-        secsLeft = qs.GetFact(EdgerunnersFacts.DavidSecondsLeft());
-      }
-    } else if Equals(objId, "03b_save_kiwi") {
-      barLabel = "Kiwi";
-      let gi: GameInstance = GetGameInstance();
-      let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
-      let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-      if IsDefined(qs)
-        && qs.GetFact(EdgerunnersFacts.KiwiCountdownActive()) == 1
-        && qs.GetFact(EdgerunnersFacts.KiwiDead()) == 0
-        && qs.GetFact(EdgerunnersFacts.KiwiSaved()) == 0
-        && (!IsDefined(encSys) || !encSys.IsGasStationAmbushRunning()) {
-        showBar = true;
-        hpPct = qs.GetFact(EdgerunnersFacts.KiwiStartingHpPct());
-        secsLeft = qs.GetFact(EdgerunnersFacts.KiwiSecondsLeft());
-      }
-    }
-  }
-  this.UpdateEdgerunnersHealthBar(showBar, barLabel, hpPct, secsLeft);
+  this.UpdateEdgerunnersHealthBar(false, "", 0, 0);
 }
 
 @addField(QuestTrackerGameController)
@@ -555,10 +520,11 @@ public func OnEdgerunnersTrackerSeqChanged(value: Int32) -> Void {
 
 @addMethod(QuestTrackerGameController)
 public func OnEdgerunnersDavidTimerChanged(value: Int32) -> Void {
-  if !IsDefined(this.m_player) {
+  let playerObj: ref<GameObject> = this.GetEdgerunnersPlayerObject();
+  if !IsDefined(playerObj) {
     return;
   }
-  let gi: GameInstance = this.m_player.GetGame();
+  let gi: GameInstance = playerObj.GetGame();
   let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   let showBar: Bool = IsDefined(qs)
@@ -591,10 +557,11 @@ public func OnEdgerunnersDavidTimerChanged(value: Int32) -> Void {
 
 @addMethod(QuestTrackerGameController)
 public func OnEdgerunnersKiwiTimerChanged(value: Int32) -> Void {
-  if !IsDefined(this.m_player) {
+  let playerObj: ref<GameObject> = this.GetEdgerunnersPlayerObject();
+  if !IsDefined(playerObj) {
     return;
   }
-  let gi: GameInstance = this.m_player.GetGame();
+  let gi: GameInstance = playerObj.GetGame();
   let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   let showBar: Bool = IsDefined(qs)
@@ -713,20 +680,21 @@ private func UpdateEdgerunnersFaradayCombatBar(gi: GameInstance, showBar: Bool, 
 }
 
 @addMethod(QuestTrackerGameController)
-private func GetEdgerunnersGameInstance() -> GameInstance {
+private func GetEdgerunnersPlayerObject() -> ref<GameObject> {
   let playerObj: ref<GameObject> = this.m_player;
   if !IsDefined(playerObj) {
     playerObj = this.GetPlayerControlledObject();
   }
-  if IsDefined(playerObj) {
-    return playerObj.GetGame();
-  }
-  return GetGameInstance();
+  return playerObj;
 }
 
 @addMethod(QuestTrackerGameController)
 private func EnsureEdgerunnersListenersRegistered() -> Void {
-  let gi: GameInstance = this.GetEdgerunnersGameInstance();
+  let playerObj: ref<GameObject> = this.GetEdgerunnersPlayerObject();
+  if !IsDefined(playerObj) {
+    return;
+  }
+  let gi: GameInstance = playerObj.GetGame();
   let encSysReg: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   if IsDefined(encSysReg) {
     encSysReg.RegisterQuestTrackerController(this);
@@ -760,7 +728,11 @@ private func EnsureEdgerunnersListenersRegistered() -> Void {
 
 @addMethod(QuestTrackerGameController)
 public func OnEdgerunnersFaradayTimerChanged(value: Int32) -> Void {
-  let gi: GameInstance = this.GetEdgerunnersGameInstance();
+  let playerObj: ref<GameObject> = this.GetEdgerunnersPlayerObject();
+  if !IsDefined(playerObj) {
+    return;
+  }
+  let gi: GameInstance = playerObj.GetGame();
   let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(gi);
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   let evacActive: Int32 = IsDefined(qs) ? qs.GetFact(EdgerunnersFacts.FaradayEvacActive()) : 0;
@@ -821,14 +793,22 @@ public func OnEdgerunnersFaradayTimerChanged(value: Int32) -> Void {
 
 @addMethod(QuestTrackerGameController)
 private func IsEdgerunnersHudStageActive() -> Bool {
-  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetEdgerunnersGameInstance());
+  let playerObj: ref<GameObject> = this.GetEdgerunnersPlayerObject();
+  if !IsDefined(playerObj) {
+    return false;
+  }
+  let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(playerObj.GetGame());
   return IsDefined(encSys) && encSys.HasActiveHudTrackerStage();
 }
 
 @addMethod(QuestTrackerGameController)
 private func ApplyEdgerunnersHudTracker() -> Bool {
   this.EnsureEdgerunnersListenersRegistered();
-  let gi: GameInstance = this.GetEdgerunnersGameInstance();
+  let playerObj: ref<GameObject> = this.GetEdgerunnersPlayerObject();
+  if !IsDefined(playerObj) {
+    return false;
+  }
+  let gi: GameInstance = playerObj.GetGame();
   let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
   if !IsDefined(encSys) {
     return false;
@@ -915,6 +895,8 @@ public func OnEdgerunnersPlayerAttach(playerPuppet: ref<GameObject>) -> Void {
     this.m_player = playerPuppet;
   }
   this.EnsureEdgerunnersListenersRegistered();
+  this.OnEdgerunnersDavidTimerChanged(0);
+  this.OnEdgerunnersKiwiTimerChanged(0);
   let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(playerPuppet.GetGame());
   if IsDefined(qs) && qs.GetFact(EdgerunnersFacts.FaradayEvacActive()) > 0 {
     this.OnEdgerunnersFaradayTimerChanged(0);
@@ -937,40 +919,43 @@ protected cb func OnInitialize() -> Bool {
 
 @wrapMethod(QuestTrackerGameController)
 protected cb func OnUninitialize() -> Bool {
-  let giUninit: GameInstance = this.GetEdgerunnersGameInstance();
-  let encSysUninit: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(giUninit);
-  if IsDefined(encSysUninit) {
-    encSysUninit.UnregisterQuestTrackerController(this);
-  }
-  let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(giUninit);
-  if IsDefined(qs) {
-    if this.m_edgerunnersTrackerListenerID != 0u {
-      qs.UnregisterListener(EdgerunnersFacts.HudTrackerSeq(), this.m_edgerunnersTrackerListenerID);
-      this.m_edgerunnersTrackerListenerID = 0u;
+  let playerObj: ref<GameObject> = this.GetEdgerunnersPlayerObject();
+  if IsDefined(playerObj) {
+    let giUninit: GameInstance = playerObj.GetGame();
+    let encSysUninit: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(giUninit);
+    if IsDefined(encSysUninit) {
+      encSysUninit.UnregisterQuestTrackerController(this);
     }
-    if this.m_edgerunnersDavidTimerListenerID != 0u {
-      qs.UnregisterListener(EdgerunnersFacts.DavidSecondsLeft(), this.m_edgerunnersDavidTimerListenerID);
-      this.m_edgerunnersDavidTimerListenerID = 0u;
-    }
-    if this.m_edgerunnersDavidActiveListenerID != 0u {
-      qs.UnregisterListener(EdgerunnersFacts.DavidCountdownActive(), this.m_edgerunnersDavidActiveListenerID);
-      this.m_edgerunnersDavidActiveListenerID = 0u;
-    }
-    if this.m_edgerunnersKiwiTimerListenerID != 0u {
-      qs.UnregisterListener(EdgerunnersFacts.KiwiSecondsLeft(), this.m_edgerunnersKiwiTimerListenerID);
-      this.m_edgerunnersKiwiTimerListenerID = 0u;
-    }
-    if this.m_edgerunnersKiwiActiveListenerID != 0u {
-      qs.UnregisterListener(EdgerunnersFacts.KiwiCountdownActive(), this.m_edgerunnersKiwiActiveListenerID);
-      this.m_edgerunnersKiwiActiveListenerID = 0u;
-    }
-    if this.m_edgerunnersFaradayActiveListenerID != 0u {
-      qs.UnregisterListener(EdgerunnersFacts.FaradayEvacActive(), this.m_edgerunnersFaradayActiveListenerID);
-      this.m_edgerunnersFaradayActiveListenerID = 0u;
-    }
-    if this.m_edgerunnersFaradaySecListenerID != 0u {
-      qs.UnregisterListener(EdgerunnersFacts.FaradayEvacSecondsLeft(), this.m_edgerunnersFaradaySecListenerID);
-      this.m_edgerunnersFaradaySecListenerID = 0u;
+    let qs: ref<QuestsSystem> = GameInstance.GetQuestsSystem(giUninit);
+    if IsDefined(qs) {
+      if this.m_edgerunnersTrackerListenerID != 0u {
+        qs.UnregisterListener(EdgerunnersFacts.HudTrackerSeq(), this.m_edgerunnersTrackerListenerID);
+        this.m_edgerunnersTrackerListenerID = 0u;
+      }
+      if this.m_edgerunnersDavidTimerListenerID != 0u {
+        qs.UnregisterListener(EdgerunnersFacts.DavidSecondsLeft(), this.m_edgerunnersDavidTimerListenerID);
+        this.m_edgerunnersDavidTimerListenerID = 0u;
+      }
+      if this.m_edgerunnersDavidActiveListenerID != 0u {
+        qs.UnregisterListener(EdgerunnersFacts.DavidCountdownActive(), this.m_edgerunnersDavidActiveListenerID);
+        this.m_edgerunnersDavidActiveListenerID = 0u;
+      }
+      if this.m_edgerunnersKiwiTimerListenerID != 0u {
+        qs.UnregisterListener(EdgerunnersFacts.KiwiSecondsLeft(), this.m_edgerunnersKiwiTimerListenerID);
+        this.m_edgerunnersKiwiTimerListenerID = 0u;
+      }
+      if this.m_edgerunnersKiwiActiveListenerID != 0u {
+        qs.UnregisterListener(EdgerunnersFacts.KiwiCountdownActive(), this.m_edgerunnersKiwiActiveListenerID);
+        this.m_edgerunnersKiwiActiveListenerID = 0u;
+      }
+      if this.m_edgerunnersFaradayActiveListenerID != 0u {
+        qs.UnregisterListener(EdgerunnersFacts.FaradayEvacActive(), this.m_edgerunnersFaradayActiveListenerID);
+        this.m_edgerunnersFaradayActiveListenerID = 0u;
+      }
+      if this.m_edgerunnersFaradaySecListenerID != 0u {
+        qs.UnregisterListener(EdgerunnersFacts.FaradayEvacSecondsLeft(), this.m_edgerunnersFaradaySecListenerID);
+        this.m_edgerunnersFaradaySecListenerID = 0u;
+      }
     }
   }
   return wrappedMethod();

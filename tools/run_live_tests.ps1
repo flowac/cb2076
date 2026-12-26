@@ -10,6 +10,7 @@ param(
     [string]$Suite = "smoke",
     [string]$CetModName = "",
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077",
+    [string]$SavedGamesDir = (Join-Path $env:USERPROFILE "Saved Games\CD Projekt Red\Cyberpunk 2077"),
     [int]$TimeoutSec = 120,
     [int]$HangThresholdSec = 25,
     [int]$MaxRunSeconds = 0
@@ -29,12 +30,12 @@ $BrokerRoot = if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_BROKER_ROOT)) {
 $BrokerSavesRoot = Join-Path $BrokerRoot "saves"
 $SaveBackupsRoot = Join-Path $BrokerSavesRoot "backups"
 $ActiveJournalPath = Join-Path $BrokerSavesRoot "active_save_journal.json"
-$ManagedGamePath = Join-Path (Join-Path $BrokerRoot "state") "managed_game.json"
+$script:ManagedGamePath = Join-Path (Join-Path $BrokerRoot "state") "managed_game.json"
+$ManagedGamePath = $script:ManagedGamePath
 $LegacyActiveJournalPath = Join-Path $ResultsRoot "active_save_journal.json"
 $SavesFixtureRoot = Join-Path $RepoRoot "tools\test_saves"
 $HarnessSourceLua = Join-Path $RepoRoot "tools\cet_dev_harness\init.lua"
 $ScenariosSourceLua = Join-Path $RepoRoot "tools\cet_dev_harness\scenarios.lua"
-$SavedGamesDir = Join-Path $env:USERPROFILE "Saved Games\CD Projekt Red\Cyberpunk 2077"
 $ReportQueueDir = Join-Path $env:LOCALAPPDATA "REDEngine\ReportQueue"
 
 # Checked-in allowlist for known pre-existing benign log lines
@@ -543,7 +544,8 @@ function Stage-DisposableSaveFixtureSafe {
 function Invoke-SaveJournalRecovery {
     param(
         [string]$JournalPath,
-        [bool]$GameIsRunning = $false
+        [bool]$GameIsRunning = $false,
+        [string]$ExpectedSavedGamesDir = ""
     )
     if (-not (Test-Path -LiteralPath $JournalPath)) {
         return $false
@@ -553,10 +555,39 @@ function Invoke-SaveJournalRecovery {
         return $false
     }
     $jObj = Get-Content -LiteralPath $JournalPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $targetDir = [string]$jObj.savedGamesDir
-    $stagedDir = [string]$jObj.stagedSlotDir
-    $backupZip = [string]$jObj.backupZipPath
+    if ($null -eq $jObj -or $null -eq $jObj.PSObject.Properties["schemaVersion"] -or ([int]$jObj.schemaVersion -ne 1)) {
+        throw "Fail-closed save journal recovery: invalid or missing schemaVersion (expected 1) in '$JournalPath'."
+    }
+    $targetDir = if ($null -ne $jObj.PSObject.Properties["savedGamesDir"]) { [string]$jObj.savedGamesDir } else { "" }
+    $stagedSlotName = if ($null -ne $jObj.PSObject.Properties["stagedSlotName"]) { [string]$jObj.stagedSlotName } else { "" }
+    $stagedDir = if ($null -ne $jObj.PSObject.Properties["stagedSlotDir"]) { [string]$jObj.stagedSlotDir } else { "" }
+    $backupZip = if ($null -ne $jObj.PSObject.Properties["backupZipPath"]) { [string]$jObj.backupZipPath } else { "" }
     $runStartTicks = if ($null -ne $jObj.PSObject.Properties["runStartUtcTicks"]) { [int64]$jObj.runStartUtcTicks } else { [int64]0 }
+
+    if ([string]::IsNullOrWhiteSpace($targetDir)) {
+        throw "Fail-closed save journal recovery: empty savedGamesDir in '$JournalPath'."
+    }
+    $targetDirNorm = [System.IO.Path]::GetFullPath($targetDir).TrimEnd('\', '/')
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedSavedGamesDir)) {
+        $expectedNorm = [System.IO.Path]::GetFullPath($ExpectedSavedGamesDir).TrimEnd('\', '/')
+        if (-not $targetDirNorm.Equals($expectedNorm, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Fail-closed save journal recovery: savedGamesDir '$targetDirNorm' does not match expected '$expectedNorm'."
+        }
+    }
+    if ($stagedSlotName -notmatch '^ManualSave-9\d\d$') {
+        throw "Fail-closed save journal recovery: invalid stagedSlotName '$stagedSlotName' (must match ^ManualSave-9\d\d$)."
+    }
+    if ([string]::IsNullOrWhiteSpace($stagedDir)) {
+        throw "Fail-closed save journal recovery: empty stagedSlotDir in '$JournalPath'."
+    }
+    $stagedDirNorm = [System.IO.Path]::GetFullPath($stagedDir).TrimEnd('\', '/')
+    $stagedParentNorm = [System.IO.Path]::GetFullPath([System.IO.Path]::GetDirectoryName($stagedDirNorm)).TrimEnd('\', '/')
+    $stagedLeaf = [System.IO.Path]::GetFileName($stagedDirNorm)
+    if (-not $stagedParentNorm.Equals($targetDirNorm, [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not $stagedLeaf.Equals($stagedSlotName, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Fail-closed save journal recovery: stagedSlotDir '$stagedDirNorm' is not strict direct child '$stagedSlotName' of '$targetDirNorm'."
+    }
+
     $preSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($n in @($jObj.preExistingVolatileSaves)) {
         if (-not [string]::IsNullOrWhiteSpace([string]$n)) {
@@ -564,64 +595,103 @@ function Invoke-SaveJournalRecovery {
         }
     }
 
-    # 1. Remove staged ManualSave-9xx slot
-    $stagedRemoved = $true
-    if (-not [string]::IsNullOrWhiteSpace($stagedDir) -and (Test-Path -LiteralPath $stagedDir)) {
-        $stagedRemoved = Remove-DirectoryWithRetry -Path $stagedDir
-    }
-
-    # 2. Remove volatile AutoSave/QuickSave/EndGameSave folders created during the run (not in preSet)
-    if (-not [string]::IsNullOrWhiteSpace($targetDir) -and (Test-Path -LiteralPath $targetDir)) {
-        foreach ($vd in @(Get-VolatileSaveDirs -TargetSavedGamesDir $targetDir)) {
-            if (-not $preSet.Contains($vd.Name)) {
-                $null = Remove-DirectoryWithRetry -Path $vd.FullName
+    $restoreList = New-Object System.Collections.Generic.List[string]
+    $extractTmp = $null
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($backupZip)) {
+            if (-not (Test-Path -LiteralPath $backupZip)) {
+                throw "Fail-closed save journal recovery: backupZipPath '$backupZip' does not exist."
             }
-        }
-    }
-
-    # 3. Restore any pre-existing volatile saves that were rotated out OR overwritten in place (LastWriteTimeUtc.Ticks > runStartTicks)
-    if (-not [string]::IsNullOrWhiteSpace($backupZip) -and (Test-Path -LiteralPath $backupZip)) {
-        $restoreList = New-Object System.Collections.Generic.List[string]
-        foreach ($preName in $preSet) {
-            $preDir = Join-Path $targetDir $preName
-            if (-not (Test-Path -LiteralPath $preDir)) {
-                $restoreList.Add($preName) | Out-Null
-            } elseif ($runStartTicks -gt 0) {
-                $newestTicks = [int64]0
-                foreach ($f in @(Get-ChildItem -LiteralPath $preDir -File -Recurse -ErrorAction SilentlyContinue)) {
-                    if ($f.LastWriteTimeUtc.Ticks -gt $newestTicks) {
-                        $newestTicks = $f.LastWriteTimeUtc.Ticks
-                    }
-                }
-                if ($newestTicks -gt $runStartTicks) {
-                    $null = Remove-DirectoryWithRetry -Path $preDir
-                    $restoreList.Add($preName) | Out-Null
-                }
+            $zipInfo = Get-Item -LiteralPath $backupZip -ErrorAction Stop
+            if ($zipInfo.Length -le 0) {
+                throw "Fail-closed save journal recovery: backupZipPath '$backupZip' is empty (0 bytes)."
             }
-        }
-        if ($restoreList.Count -gt 0) {
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             $extractTmp = Join-Path $env:TEMP ("cb2076_ziprestore_" + [guid]::NewGuid().ToString("N"))
+            $extractTmpPrefix = [System.IO.Path]::GetFullPath($extractTmp).TrimEnd('\', '/') + '\'
+            $zipHandle = $null
             try {
-                [System.IO.Compression.ZipFile]::ExtractToDirectory($backupZip, $extractTmp)
-                foreach ($mName in $restoreList) {
-                    $src = Join-Path $extractTmp $mName
-                    if (Test-Path -LiteralPath $src) {
-                        Copy-Item -LiteralPath $src -Destination (Join-Path $targetDir $mName) -Recurse -Force
+                $zipHandle = [System.IO.Compression.ZipFile]::OpenRead($backupZip)
+                if ($zipHandle.Entries.Count -eq 0) {
+                    throw "Fail-closed save journal recovery: backupZipPath '$backupZip' has 0 entries."
+                }
+                foreach ($entry in $zipHandle.Entries) {
+                    $destFull = [System.IO.Path]::GetFullPath((Join-Path $extractTmp $entry.FullName))
+                    if (-not $destFull.StartsWith($extractTmpPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                        throw "Fail-closed save journal recovery: zip-slip entry '$($entry.FullName)' escapes extraction root."
                     }
                 }
             } finally {
-                if (Test-Path -LiteralPath $extractTmp) {
-                    Remove-Item -LiteralPath $extractTmp -Recurse -Force -ErrorAction SilentlyContinue
+                if ($null -ne $zipHandle) {
+                    $zipHandle.Dispose()
+                }
+            }
+
+            # Determine restoreList WITHOUT deleting any pre-existing user saves yet
+            foreach ($preName in $preSet) {
+                $preDir = Join-Path $targetDirNorm $preName
+                if (-not (Test-Path -LiteralPath $preDir)) {
+                    $restoreList.Add($preName) | Out-Null
+                } elseif ($runStartTicks -gt 0) {
+                    $newestTicks = [int64]0
+                    foreach ($f in @(Get-ChildItem -LiteralPath $preDir -File -Recurse -ErrorAction SilentlyContinue)) {
+                        if ($f.LastWriteTimeUtc.Ticks -gt $newestTicks) {
+                            $newestTicks = $f.LastWriteTimeUtc.Ticks
+                        }
+                    }
+                    if ($newestTicks -gt $runStartTicks) {
+                        $restoreList.Add($preName) | Out-Null
+                    }
+                }
+            }
+
+            # Extract & verify EVERY restoreList entry exists inside $extractTmp BEFORE mutating any saves
+            if ($restoreList.Count -gt 0) {
+                [System.IO.Compression.ZipFile]::ExtractToDirectory($backupZip, $extractTmp)
+                foreach ($mName in $restoreList) {
+                    $src = Join-Path $extractTmp $mName
+                    if (-not (Test-Path -LiteralPath $src)) {
+                        throw "Fail-closed save journal recovery: expected pre-existing save '$mName' missing from backup zip '$backupZip'."
+                    }
                 }
             }
         }
-    }
 
-    if ($stagedRemoved) {
-        Remove-Item -LiteralPath $JournalPath -Force -ErrorAction SilentlyContinue
+        # All validations & extractions succeeded: now mutate saves safely
+        # 1. Restore modified/rotated-out pre-existing volatile saves
+        foreach ($mName in $restoreList) {
+            $preDir = Join-Path $targetDirNorm $mName
+            $src = Join-Path $extractTmp $mName
+            if (Test-Path -LiteralPath $preDir) {
+                $null = Remove-DirectoryWithRetry -Path $preDir
+            }
+            Copy-Item -LiteralPath $src -Destination $preDir -Recurse -Force
+        }
+
+        # 2. Remove volatile AutoSave/QuickSave/EndGameSave folders created during the run (not in preSet)
+        if (Test-Path -LiteralPath $targetDirNorm) {
+            foreach ($vd in @(Get-VolatileSaveDirs -TargetSavedGamesDir $targetDirNorm)) {
+                if (-not $preSet.Contains($vd.Name)) {
+                    $null = Remove-DirectoryWithRetry -Path $vd.FullName
+                }
+            }
+        }
+
+        # 3. Remove staged ManualSave-9xx slot
+        $stagedRemoved = $true
+        if (Test-Path -LiteralPath $stagedDirNorm) {
+            $stagedRemoved = Remove-DirectoryWithRetry -Path $stagedDirNorm
+        }
+
+        if ($stagedRemoved) {
+            Remove-Item -LiteralPath $JournalPath -Force -ErrorAction SilentlyContinue
+        }
+        return $true
+    } finally {
+        if (-not [string]::IsNullOrWhiteSpace($extractTmp) -and (Test-Path -LiteralPath $extractTmp)) {
+            Remove-Item -LiteralPath $extractTmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
-    return $true
 }
 
 function Get-ProcessFileTimeTicks {
@@ -715,10 +785,16 @@ function Prune-SaveBackupZips {
     if (-not [string]::IsNullOrWhiteSpace($JournalPath) -and (Test-Path -LiteralPath $JournalPath)) {
         try {
             $jObj = Get-Content -LiteralPath $JournalPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($null -ne $jObj -and $null -ne $jObj.PSObject.Properties["backupZipPath"] -and -not [string]::IsNullOrWhiteSpace([string]$jObj.backupZipPath)) {
+            if ($null -eq $jObj) {
+                return 0
+            }
+            if ($null -ne $jObj.PSObject.Properties["backupZipPath"] -and -not [string]::IsNullOrWhiteSpace([string]$jObj.backupZipPath)) {
                 $protected.Add([System.IO.Path]::GetFullPath([string]$jObj.backupZipPath)) | Out-Null
             }
-        } catch {}
+        } catch {
+            Write-Warning ("Prune-SaveBackupZips: unreadable journal '{0}'; refusing to prune backups (fail-closed)." -f $JournalPath)
+            return 0
+        }
     }
     $zips = @(Get-ChildItem -LiteralPath $BackupsDir -Filter "*.zip" -File -ErrorAction SilentlyContinue |
         Sort-Object -Property @{ Expression = { $_.LastWriteTimeUtc }; Descending = $true }, @{ Expression = { $_.Name }; Descending = $true })
@@ -814,7 +890,10 @@ public static class $typeName {
     public static extern bool IsIconic(IntPtr hWnd);
 
     [DllImport("user32.dll")]
-    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -868,10 +947,16 @@ public static class $typeName {
     public static bool ForceForegroundWindow(IntPtr hWnd) {
         if (hWnd == IntPtr.Zero) return false;
         if (GetForegroundWindow() == hWnd) return true;
+        const uint WM_NULL = 0x0000;
+        const uint SMTO_ABORTIFHUNG = 0x0002;
+        UIntPtr probeRes;
+        if (SendMessageTimeout(hWnd, WM_NULL, UIntPtr.Zero, IntPtr.Zero, SMTO_ABORTIFHUNG, 150, out probeRes) == IntPtr.Zero) {
+            return false;
+        }
         if (IsIconic(hWnd)) {
-            ShowWindow(hWnd, 9); // SW_RESTORE
+            ShowWindowAsync(hWnd, 9); // SW_RESTORE
         } else {
-            ShowWindow(hWnd, 5); // SW_SHOW
+            ShowWindowAsync(hWnd, 5); // SW_SHOW
         }
 
         uint curThread = GetCurrentThreadId();
@@ -904,16 +989,6 @@ public static class $typeName {
 
         if (GetForegroundWindow() != hWnd) {
             SwitchToThisWindow(hWnd, true);
-            const uint INPUT_KEYBOARD = 1;
-            const ushort VK_MENU = 0x12;
-            const uint KEYEVENTF_KEYUP = 0x0002;
-            INPUT[] altTap = new INPUT[2];
-            altTap[0].type = INPUT_KEYBOARD;
-            altTap[0].u.ki.wVk = VK_MENU;
-            altTap[1].type = INPUT_KEYBOARD;
-            altTap[1].u.ki.wVk = VK_MENU;
-            altTap[1].u.ki.dwFlags = KEYEVENTF_KEYUP;
-            SendInput(2, altTap, Marshal.SizeOf(typeof(INPUT)));
             BringWindowToTop(hWnd);
             SetForegroundWindow(hWnd);
             System.Threading.Thread.Sleep(50);
@@ -938,7 +1013,9 @@ public static class $typeName {
         down[0].u.ki.wVk = VK_SPACE;
         down[0].u.ki.wScan = SCAN_SPACE;
         down[0].u.ki.dwFlags = KEYEVENTF_SCANCODE;
-        SendInput(1, down, Marshal.SizeOf(typeof(INPUT)));
+        if (SendInput(1, down, Marshal.SizeOf(typeof(INPUT))) != 1) {
+            return false;
+        }
 
         System.Threading.Thread.Sleep(50);
 
@@ -947,7 +1024,9 @@ public static class $typeName {
         up[0].u.ki.wVk = VK_SPACE;
         up[0].u.ki.wScan = SCAN_SPACE;
         up[0].u.ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
-        SendInput(1, up, Marshal.SizeOf(typeof(INPUT)));
+        if (SendInput(1, up, Marshal.SizeOf(typeof(INPUT))) != 1) {
+            return false;
+        }
         return true;
     }
 
@@ -1153,21 +1232,58 @@ function Test-ProcessHangState {
 }
 
 function Stop-CyberpunkProcessForced {
-    param([string]$Reason = "hang/cleanup safety")
-    $procs = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
-    if ($procs.Count -gt 0) {
-        Write-Host "[HANG-GUARD] Force-terminating Cyberpunk2077.exe ($Reason)..." -ForegroundColor Red
-        foreach ($p in $procs) {
-            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {}
-        }
-        try { Wait-Process -Name "Cyberpunk2077" -Timeout 10 -ErrorAction SilentlyContinue } catch {}
+    param(
+        [string]$Reason = "hang/cleanup safety",
+        [string]$RecordPath = $script:ManagedGamePath
+    )
+    if ([string]::IsNullOrWhiteSpace($RecordPath) -or -not (Test-Path -LiteralPath $RecordPath)) {
+        Write-Host "[WARN] Stop-CyberpunkProcessForced refused ($Reason): managed_game.json not found at '$RecordPath' (never killing unmanaged human session)." -ForegroundColor Yellow
+        return $false
     }
+    $recPid = 0
+    $recTicks = [int64]0
+    try {
+        $recObj = Get-Content -LiteralPath $RecordPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($null -eq $recObj -or $null -eq $recObj.PSObject.Properties["pid"] -or $null -eq $recObj.PSObject.Properties["start_time_utc_ticks"]) {
+            throw "missing pid or start_time_utc_ticks"
+        }
+        $recPid = [int]$recObj.pid
+        $recTicks = [int64]$recObj.start_time_utc_ticks
+        if ($recPid -le 0 -or $recTicks -le 0) {
+            throw "invalid pid=$recPid or start_time_utc_ticks=$recTicks"
+        }
+    } catch {
+        Write-Host "[WARN] Stop-CyberpunkProcessForced refused ($Reason): corrupt managed_game.json '$RecordPath' ($($_.Exception.Message))." -ForegroundColor Yellow
+        return $false
+    }
+
+    $matchedProc = $null
+    foreach ($p in @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
+        if ($p.Id -eq $recPid) {
+            $actualTicks = [int64]0
+            try { $actualTicks = Get-ProcessFileTimeTicks -Process $p } catch {}
+            if ($actualTicks -eq $recTicks) {
+                $matchedProc = $p
+                break
+            }
+        }
+    }
+    if ($null -eq $matchedProc) {
+        Write-Host "[WARN] Stop-CyberpunkProcessForced refused ($Reason): no Cyberpunk2077.exe matches managed PID=$recPid ticks=$recTicks." -ForegroundColor Yellow
+        return $false
+    }
+
+    Write-Host "[HANG-GUARD] Force-terminating managed Cyberpunk2077.exe PID=$recPid ($Reason)..." -ForegroundColor Red
+    try { Stop-Process -Id $recPid -Force -ErrorAction SilentlyContinue } catch {}
+    try { Wait-Process -Id $recPid -Timeout 10 -ErrorAction SilentlyContinue } catch {}
     foreach ($repName in @("REDEngineErrorReporter", "CrashReporter")) {
         $repProcs = @(Get-Process -Name $repName -ErrorAction SilentlyContinue)
         foreach ($rp in $repProcs) {
             try { Stop-Process -Id $rp.Id -Force -ErrorAction SilentlyContinue } catch {}
         }
     }
+    Remove-ManagedGameRecord -RecordPath $RecordPath
+    return $true
 }
 
 function Invoke-CetRpc {
@@ -1406,13 +1522,13 @@ if ($SelfTest) {
         [System.IO.File]::WriteAllText((Join-Path $preQuick0 "orig_quick.txt"), "OVERWRITTEN_QUICK_BY_FIXTURE", (New-Object System.Text.UTF8Encoding($false)))
 
         # NEW-3 check: when game process is still running, journal MUST be preserved (no premature recovery)
-        $deferredRec = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $true
+        $deferredRec = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $true -ExpectedSavedGamesDir $fakeSavedGames
         if ($deferredRec -or -not (Test-Path -LiteralPath $journalFile)) {
             throw "SelfTest(3c-alive): journal was prematurely deleted while game was running."
         }
 
         # Replay recovery once game exits (NEW-4: must restore in-place overwritten AutoSave-0 & QuickSave-0 from zip!)
-        $recovered = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $false
+        $recovered = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $false -ExpectedSavedGamesDir $fakeSavedGames
         if (-not $recovered) { throw "SelfTest(3c): journal recovery returned false." }
         if (Test-Path -LiteralPath $jStage.stagedSlotDir) { throw "SelfTest(3d): staged ManualSave-901 was not deleted." }
         if (Test-Path -LiteralPath $newAuto1) { throw "SelfTest(3e): newly created AutoSave-1 was not deleted." }
@@ -1434,7 +1550,62 @@ if ($SelfTest) {
         }
         Remove-Item -LiteralPath $journalFile -Force -ErrorAction SilentlyContinue
         if (-not $journalRefused) { throw "SelfTest(3i): Stage-DisposableSaveFixtureSafe did not refuse when active journal exists." }
-        Write-Host "[PASS] Zero-overwrite ManualSave-9xx, alive-game journal preservation, in-place AutoSave overwrite restore, crash-journal replay, and active-journal refusal (3i) verified." -ForegroundColor Green
+
+        # SelfTest(3j): fail-closed recovery on missing, corrupt, and zip-slip backupZipPath (user saves & journal untouched)
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $fcStageDir = Join-Path $fakeSavedGames "ManualSave-902"
+        New-Item -ItemType Directory -Path $fcStageDir -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $fcStageDir "sav.dat"), "STAGED_902", (New-Object System.Text.UTF8Encoding($false)))
+        $corruptZip = Join-Path $tmp "corrupt_backup.zip"
+        [System.IO.File]::WriteAllText($corruptZip, "NOT_A_VALID_ZIP", (New-Object System.Text.UTF8Encoding($false)))
+        $slipZip = Join-Path $tmp "zipslip_backup.zip"
+        $slipArch = [System.IO.Compression.ZipFile]::Open($slipZip, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $slipEntry = $slipArch.CreateEntry("..\escaped_zipslip.txt")
+            $swSlip = New-Object System.IO.StreamWriter($slipEntry.Open())
+            $swSlip.Write("EVIL")
+            $swSlip.Dispose()
+        } finally {
+            $slipArch.Dispose()
+        }
+        foreach ($badCase in @(
+            @{ Label = "missing_zip"; Path = (Join-Path $tmp "does_not_exist.zip") },
+            @{ Label = "corrupt_zip"; Path = $corruptZip },
+            @{ Label = "zip_slip";    Path = $slipZip }
+        )) {
+            $fcJournalObj = [ordered]@{
+                schemaVersion            = 1
+                runId                    = "fc_" + $badCase.Label
+                savedGamesDir            = $fakeSavedGames
+                stagedSlotName           = "ManualSave-902"
+                stagedSlotDir            = $fcStageDir
+                preExistingVolatileSaves = @("AutoSave-0")
+                backupZipPath            = $badCase.Path
+                runStartUtcTicks         = [int64]1
+            }
+            [System.IO.File]::WriteAllText($journalFile, ($fcJournalObj | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+            $fcThrew = $false
+            try {
+                $null = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $false -ExpectedSavedGamesDir $fakeSavedGames
+            } catch {
+                $fcThrew = $true
+            }
+            if (-not $fcThrew) {
+                throw "SelfTest(3j-$($badCase.Label)): Invoke-SaveJournalRecovery did not fail closed."
+            }
+            if (-not (Test-Path -LiteralPath $journalFile)) {
+                throw "SelfTest(3j-$($badCase.Label)): journal was deleted on fail-closed error!"
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $preAuto0 "orig_auto.txt"))) {
+                throw "SelfTest(3j-$($badCase.Label)): user AutoSave-0 was deleted on fail-closed error!"
+            }
+            if (-not (Test-Path -LiteralPath $fcStageDir)) {
+                throw "SelfTest(3j-$($badCase.Label)): staged dir was deleted before backup validation!"
+            }
+        }
+        Remove-Item -LiteralPath $journalFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $fcStageDir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "[PASS] Zero-overwrite ManualSave-9xx, alive-game journal preservation, in-place AutoSave overwrite restore, fail-closed missing/corrupt/zip-slip recovery (3j), and active-journal refusal (3i) verified." -ForegroundColor Green
 
         # 4. Destructive scenario gate refusal when unfixtured (both -Attach AND -LaunchGame without -SaveFixture)
         $gateBlocked = $false
@@ -1518,9 +1689,22 @@ if ($SelfTest) {
         if (Test-Path -LiteralPath $fakeManagedPath) {
             throw "SelfTest(8c): managed_game.json was not removed."
         }
-        Write-Host "[PASS] managed_game.json atomic write/schema & cleanup (SelfTest 8) verified." -ForegroundColor Green
+        # SelfTest(8d): Stop-CyberpunkProcessForced must refuse when managed_game.json is missing, corrupt, or mismatched
+        if (Stop-CyberpunkProcessForced -Reason "selftest missing" -RecordPath $fakeManagedPath) {
+            throw "SelfTest(8d-missing): Stop-CyberpunkProcessForced should return false when record is missing."
+        }
+        [System.IO.File]::WriteAllText($fakeManagedPath, "{bad json", (New-Object System.Text.UTF8Encoding($false)))
+        if (Stop-CyberpunkProcessForced -Reason "selftest corrupt" -RecordPath $fakeManagedPath) {
+            throw "SelfTest(8d-corrupt): Stop-CyberpunkProcessForced should return false when record is corrupt."
+        }
+        Write-ManagedGameRecord -RecordPath $fakeManagedPath -GamePid 999999 -StartFileTimeTicks 123456789 -ExePath "C:\Fake\Cyberpunk2077.exe" -CurrentRunId "selftest_mismatch"
+        if (Stop-CyberpunkProcessForced -Reason "selftest mismatch" -RecordPath $fakeManagedPath) {
+            throw "SelfTest(8d-mismatch): Stop-CyberpunkProcessForced should return false when PID/ticks do not match."
+        }
+        Remove-ManagedGameRecord -RecordPath $fakeManagedPath
+        Write-Host "[PASS] managed_game.json atomic write/schema, cleanup, & Stop-CyberpunkProcessForced guard (SelfTest 8) verified." -ForegroundColor Green
 
-        # 9. Prune-SaveBackupZips retention + active-journal protection
+        # 9. Prune-SaveBackupZips retention + active-journal protection + fail-closed on corrupt journal
         $fakeBackupsDir = Join-Path $tmp "backups_prune"
         New-Item -ItemType Directory -Path $fakeBackupsDir -Force | Out-Null
         $baseTime = (Get-Date).ToUniversalTime().AddHours(-12)
@@ -1532,6 +1716,12 @@ if ($SelfTest) {
             $zipPaths.Add($zp) | Out-Null
         }
         $fakePruneJournal = Join-Path $tmp "prune_active_journal.json"
+        # Corrupt journal MUST fail closed (return 0 and delete 0 zips)
+        [System.IO.File]::WriteAllText($fakePruneJournal, "{CORRUPT_JSON", (New-Object System.Text.UTF8Encoding($false)))
+        $corruptPruned = Prune-SaveBackupZips -BackupsDir $fakeBackupsDir -JournalPath $fakePruneJournal -KeepLatest 8
+        if ($corruptPruned -ne 0 -or @(Get-ChildItem -LiteralPath $fakeBackupsDir -Filter "*.zip" -File).Count -ne 11) {
+            throw "SelfTest(9-corrupt): Prune-SaveBackupZips did not fail closed on corrupt journal (deleted=$corruptPruned)."
+        }
         $pjObj = [ordered]@{ schemaVersion = 1; backupZipPath = $zipPaths[0] }
         [System.IO.File]::WriteAllText($fakePruneJournal, ($pjObj | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
         $prunedCount = Prune-SaveBackupZips -BackupsDir $fakeBackupsDir -JournalPath $fakePruneJournal -KeepLatest 8
@@ -1545,7 +1735,88 @@ if ($SelfTest) {
         if ((Test-Path -LiteralPath $zipPaths[1]) -or (Test-Path -LiteralPath $zipPaths[2])) {
             throw "SelfTest(9c): unprotected old backup zips (02/03) were not pruned."
         }
-        Write-Host "[PASS] Prune-SaveBackupZips retention & active-journal protection (SelfTest 9) verified." -ForegroundColor Green
+        Write-Host "[PASS] Prune-SaveBackupZips retention, active-journal protection, & corrupt-journal fail-closed (SelfTest 9) verified." -ForegroundColor Green
+
+        # 10. deploy_to_gamedir.ps1 end-to-end verification in throwaway temp dirs
+        $deployScript = Join-Path $PSScriptRoot "deploy_to_gamedir.ps1"
+        $fakeSrc = Join-Path $tmp "deploy_src"
+        $fakeDst = Join-Path $tmp "deploy_dst"
+        New-Item -ItemType Directory -Path (Join-Path $fakeSrc "r6\scripts\Edgerunners2076"), (Join-Path $fakeSrc "r6\tweaks\Edgerunners2076"), (Join-Path $fakeSrc "archive\pc\mod"), (Join-Path $fakeSrc "tools\cet_dev_harness"), $fakeDst -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $fakeSrc "r6\scripts\Edgerunners2076\TestA.reds"), "module Edgerunners2076`n// A", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $fakeSrc "r6\tweaks\Edgerunners2076\test.yaml"), "Test.Key: 1`n", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $fakeSrc "archive\pc\mod\Edgerunners2076_Core.archive"), "ARC_CORE", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $fakeSrc "archive\pc\mod\Edgerunners2076_Voices_FrenchVanilla.archive"), "ARC_VO_1", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $fakeSrc "archive\pc\mod\Edgerunners2076.xl"), "journal: []`n", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $fakeSrc "tools\cet_dev_harness\init.lua"), "-- init", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $fakeSrc "tools\cet_dev_harness\scenarios.lua"), "-- scenarios", (New-Object System.Text.UTF8Encoding($false)))
+
+        # 10a. Mandatory -GameDir enforcement (via non-interactive child powershell.exe)
+        $p10a = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", $deployScript, "-SourceDir", $fakeSrc, "-GameProcessName", "NoSuchProc_Cb2076") -WindowStyle Hidden -Wait -PassThru
+        if ($p10a.ExitCode -eq 0) {
+            throw "SelfTest(10a): deploy_to_gamedir.ps1 succeeded without mandatory -GameDir!"
+        }
+
+        # 10b. Initial deploy -> DEPLOY_OK
+        $out1 = (& $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $out1 -notmatch '^DEPLOY_OK ') {
+            throw "SelfTest(10b): expected DEPLOY_OK, got exit=$LASTEXITCODE out='$out1'."
+        }
+
+        # 10c. Unchanged re-deploy -> DEPLOY_SKIPPED
+        $out2 = (& $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $out2 -notmatch '^DEPLOY_SKIPPED ') {
+            throw "SelfTest(10c): expected DEPLOY_SKIPPED, got exit=$LASTEXITCODE out='$out2'."
+        }
+
+        # 10d. Deleted destination file triggers re-deploy (no stale skip)
+        $dstRedsA = Join-Path $fakeDst "r6\scripts\Edgerunners2076\TestA.reds"
+        Remove-Item -LiteralPath $dstRedsA -Force
+        $out3 = (& $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $out3 -notmatch '^DEPLOY_OK ' -or -not (Test-Path -LiteralPath $dstRedsA)) {
+            throw "SelfTest(10d): deleted destination file did not trigger re-deploy (out='$out3')."
+        }
+
+        # 10e. Modified destination file (same length!) triggers re-deploy via SHA-256 verification
+        [System.IO.File]::WriteAllText($dstRedsA, "module Edgerunners2076`n// X", (New-Object System.Text.UTF8Encoding($false)))
+        $out4 = (& $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $out4 -notmatch '^DEPLOY_OK ' -or (Get-Content -LiteralPath $dstRedsA -Raw) -ne "module Edgerunners2076`n// A") {
+            throw "SelfTest(10e): modified destination file did not trigger re-deploy (out='$out4')."
+        }
+
+        # 10f. Stale .reds/.archive/.xl cleanup without touching sibling Edgerunners2078* files
+        $staleReds = Join-Path $fakeDst "r6\scripts\Edgerunners2076\StaleOld.reds"
+        $staleArc = Join-Path $fakeDst "archive\pc\mod\Edgerunners2076_Stale.archive"
+        $staleXl = Join-Path $fakeDst "archive\pc\mod\Edgerunners2076_Stale.xl"
+        $sibArc = Join-Path $fakeDst "archive\pc\mod\Edgerunners2078_Core.archive"
+        $sibXl = Join-Path $fakeDst "archive\pc\mod\Edgerunners2078.xl"
+        [System.IO.File]::WriteAllText($staleReds, "// stale", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($staleArc, "STALE_ARC", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($staleXl, "stale: true", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($sibArc, "SIBLING_ARC", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($sibXl, "sibling: true", (New-Object System.Text.UTF8Encoding($false)))
+        $out5 = (& $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $out5 -notmatch '^DEPLOY_OK ') {
+            throw "SelfTest(10f): stale files did not trigger re-deploy (out='$out5')."
+        }
+        if ((Test-Path -LiteralPath $staleReds) -or (Test-Path -LiteralPath $staleArc) -or (Test-Path -LiteralPath $staleXl)) {
+            throw "SelfTest(10f): stale .reds/.archive/.xl files were not cleaned up."
+        }
+        if (-not (Test-Path -LiteralPath $sibArc) -or -not (Test-Path -LiteralPath $sibXl)) {
+            throw "SelfTest(10f): sibling Edgerunners2078* files were touched!"
+        }
+
+        # 10g. Competing voice-pack refusal
+        [System.IO.File]::WriteAllText((Join-Path $fakeSrc "archive\pc\mod\Edgerunners2076_Voices_Chatterbox.archive"), "ARC_VO_2", (New-Object System.Text.UTF8Encoding($false)))
+        $competingThrew = $false
+        try {
+            $null = & $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" -Force
+        } catch {
+            if ($_.Exception.Message -match "multiple competing voice packs") { $competingThrew = $true }
+        }
+        if (-not $competingThrew) {
+            throw "SelfTest(10g): deploy_to_gamedir.ps1 did not refuse competing voice packs."
+        }
+        Write-Host "[PASS] deploy_to_gamedir.ps1 (mandatory -GameDir, DEPLOY_OK/SKIPPED, delete/modify re-deploy, stale .reds/.archive/.xl cleanup, sibling preservation, competing voice-pack refusal) (SelfTest 10) verified." -ForegroundColor Green
 
         Write-Host "ALL GITL RUNNER SELF-TESTS PASSED." -ForegroundColor Green
         exit 0
@@ -1571,7 +1842,7 @@ foreach ($jPath in @($ActiveJournalPath, $LegacyActiveJournalPath)) {
     if (Test-Path -LiteralPath $jPath) {
         $runningAtStart = ($null -ne (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue))
         Write-Host "[WARN] Leftover save recovery journal detected ($jPath)..." -ForegroundColor Yellow
-        $null = Invoke-SaveJournalRecovery -JournalPath $jPath -GameIsRunning $runningAtStart
+        $null = Invoke-SaveJournalRecovery -JournalPath $jPath -GameIsRunning $runningAtStart -ExpectedSavedGamesDir $SavedGamesDir
     }
 }
 
@@ -1832,7 +2103,7 @@ try {
     }
     if (Test-Path -LiteralPath $ActiveJournalPath) {
         $stillRunning = ($null -ne (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue))
-        $null = Invoke-SaveJournalRecovery -JournalPath $ActiveJournalPath -GameIsRunning $stillRunning
+        $null = Invoke-SaveJournalRecovery -JournalPath $ActiveJournalPath -GameIsRunning $stillRunning -ExpectedSavedGamesDir $SavedGamesDir
     }
     if (-not (Test-Path -LiteralPath $ActiveJournalPath)) {
         $protect = if (-not [string]::IsNullOrWhiteSpace($zipBackupPath)) { @($zipBackupPath) } else { @() }

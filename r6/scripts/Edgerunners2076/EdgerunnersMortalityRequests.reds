@@ -17,3 +17,7 @@ public class EdgerunnersTraumaAvAttachedRequest extends ScriptableSystemRequest 
 public class EdgerunnersH10PillBottleAttachedRequest extends ScriptableSystemRequest {
   public let obj: wref<GameObject>;
 }
+
+public class EdgerunnersPreAttachReviveRequest extends ScriptableSystemRequest {
+  public let puppet: wref<NPCPuppet>;
+}

@@ -184,61 +184,76 @@ if ($RunLive -and $liveBatches.Count -gt 0) {
     if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_HELD_RESOURCES)) {
         $heldResources = @($env:CP_LOCK_HELD_RESOURCES -split "," | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -ne "" })
     }
-    $alreadyHoldingRuntimeLock = ($heldResources -contains "game_runtime")
+    $requiredLiveLocks = @("game_runtime", "saved_games", "gpu_exclusive", "desktop_ui")
+    $alreadyHoldingAllLiveLocks = (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_BROKER_ROOT))
+    if ($alreadyHoldingAllLiveLocks) {
+        foreach ($reqLock in $requiredLiveLocks) {
+            if (-not ($heldResources -contains $reqLock)) {
+                $alreadyHoldingAllLiveLocks = $false
+                break
+            }
+        }
+    }
     $cpLockPath = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot "..\cb2078\tools\cp_lock.ps1"))
-    if (-not $alreadyHoldingRuntimeLock -and -not (Test-Path -LiteralPath $cpLockPath)) {
-        throw "Shared host lock broker not found at '$cpLockPath'. Cannot run -RunLive without game_runtime lock."
+    if (-not $alreadyHoldingAllLiveLocks -and -not (Test-Path -LiteralPath $cpLockPath)) {
+        throw "Shared host lock broker not found at '$cpLockPath'. Cannot run -RunLive without gitl_live_test locks."
     }
 
-    foreach ($fx in $liveBatches.Keys) {
-        $scList = @($liveBatches[$fx])
-        Write-Host ("`n[LIVE] Running fixture '{0}' scenarios: {1}" -f $fx, ($scList -join ", ")) -ForegroundColor Cyan
-        if ($alreadyHoldingRuntimeLock) {
+    if (-not $alreadyHoldingAllLiveLocks) {
+        $cmdArgs = New-Object System.Collections.Generic.List[string]
+        $cmdArgs.Add("C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe") | Out-Null
+        $cmdArgs.Add("-NoProfile") | Out-Null
+        $cmdArgs.Add("-NonInteractive") | Out-Null
+        $cmdArgs.Add("-ExecutionPolicy") | Out-Null
+        $cmdArgs.Add("Bypass") | Out-Null
+        $cmdArgs.Add("-File") | Out-Null
+        $cmdArgs.Add($PSCommandPath) | Out-Null
+        $cmdArgs.Add("-RunLive") | Out-Null
+        $cmdArgs.Add("-SkipOffline") | Out-Null
+        $cmdArgs.Add("-GameDir") | Out-Null
+        $cmdArgs.Add($GameDir) | Out-Null
+        $cmdArgs.Add("-SavedGamesDir") | Out-Null
+        $cmdArgs.Add($SavedGamesDir) | Out-Null
+        $cmdArgs.Add("-Files") | Out-Null
+        $cmdArgs.Add(($changedFiles -join ",")) | Out-Null
+        if (-not [string]::IsNullOrWhiteSpace($CetModName)) {
+            $cmdArgs.Add("-CetModName") | Out-Null
+            $cmdArgs.Add($CetModName) | Out-Null
+        }
+        Write-Host ("`n[LIVE] Acquiring gitl_live_test lock once for {0} fixture batch(es)..." -f $liveBatches.Count) -ForegroundColor Cyan
+        & $cpLockPath run `
+            -LockProfile "gitl_live_test" `
+            -Worktree $RepoRoot `
+            -GameDir $GameDir `
+            -SavedGamesDir $SavedGamesDir `
+            -CetHarnessDir $cetHarnessDir `
+            -AcquireTimeoutSeconds 600 `
+            -MaxRunSeconds 900 `
+            -Command @($cmdArgs)
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ("[FAIL] Locked live test run failed (exit {0})." -f $LASTEXITCODE) -ForegroundColor Red
+            exit $LASTEXITCODE
+        }
+    } else {
+        foreach ($fx in $liveBatches.Keys) {
+            $scList = @($liveBatches[$fx])
+            Write-Host ("`n[LIVE] Running fixture '{0}' scenarios: {1}" -f $fx, ($scList -join ", ")) -ForegroundColor Cyan
             $invokeArgs = @{
-                LaunchGame   = $true
-                SaveFixture  = $fx
-                Scenarios    = $scList
-                ExitAfterRun = $true
-                GameDir      = $GameDir
+                LaunchGame    = $true
+                SaveFixture   = $fx
+                Scenarios     = $scList
+                ExitAfterRun  = $true
+                GameDir       = $GameDir
+                SavedGamesDir = $SavedGamesDir
             }
             if (-not [string]::IsNullOrWhiteSpace($CetModName)) {
                 $invokeArgs["CetModName"] = $CetModName
             }
             & $runnerPath @invokeArgs
-        } else {
-            $cmdArgs = New-Object System.Collections.Generic.List[string]
-            $cmdArgs.Add("C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe") | Out-Null
-            $cmdArgs.Add("-NoProfile") | Out-Null
-            $cmdArgs.Add("-NonInteractive") | Out-Null
-            $cmdArgs.Add("-ExecutionPolicy") | Out-Null
-            $cmdArgs.Add("Bypass") | Out-Null
-            $cmdArgs.Add("-File") | Out-Null
-            $cmdArgs.Add($runnerPath) | Out-Null
-            $cmdArgs.Add("-LaunchGame") | Out-Null
-            $cmdArgs.Add("-SaveFixture") | Out-Null
-            $cmdArgs.Add($fx) | Out-Null
-            $cmdArgs.Add("-Scenarios") | Out-Null
-            $cmdArgs.Add(($scList -join ",")) | Out-Null
-            $cmdArgs.Add("-ExitAfterRun") | Out-Null
-            $cmdArgs.Add("-GameDir") | Out-Null
-            $cmdArgs.Add($GameDir) | Out-Null
-            if (-not [string]::IsNullOrWhiteSpace($CetModName)) {
-                $cmdArgs.Add("-CetModName") | Out-Null
-                $cmdArgs.Add($CetModName) | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host ("[FAIL] Live batch failed for fixture '{0}' (exit {1})." -f $fx, $LASTEXITCODE) -ForegroundColor Red
+                exit $LASTEXITCODE
             }
-            & $cpLockPath run `
-                -LockProfile "gitl_live_test" `
-                -Worktree $RepoRoot `
-                -GameDir $GameDir `
-                -SavedGamesDir $SavedGamesDir `
-                -CetHarnessDir $cetHarnessDir `
-                -AcquireTimeoutSeconds 600 `
-                -MaxRunSeconds 900 `
-                -Command @($cmdArgs)
-        }
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host ("[FAIL] Live batch failed for fixture '{0}' (exit {1})." -f $fx, $LASTEXITCODE) -ForegroundColor Red
-            exit $LASTEXITCODE
         }
     }
 }

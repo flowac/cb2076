@@ -14,7 +14,8 @@
 param(
     [string]$SourceDir = (Split-Path -Parent $PSScriptRoot),
 
-    [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077',
+    [Parameter(Mandatory = $true)]
+    [string]$GameDir,
 
     [string]$ModFolderName = 'Edgerunners2076',
     [string]$CetModName = 'Edgerunners2076Dev',
@@ -220,10 +221,12 @@ $SrcCetDir     = Join-Path (Join-Path $SourceFull 'tools') 'cet_dev_harness'
 # ---------------------------------------------------------------------------
 $manifestLines = New-Object System.Collections.ArrayList
 $expectedDestFiles = New-Object System.Collections.ArrayList
+$expectedScriptsSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+$expectedTweaksSet  = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 
 foreach ($pair in @(
-    @{ Root = $SrcScriptsDir; DstRoot = $DstScriptsDir; Tag = "scripts/$ModFolderName" },
-    @{ Root = $SrcTweaksDir;  DstRoot = $DstTweaksDir;  Tag = "tweaks/$ModFolderName" }
+    @{ Root = $SrcScriptsDir; DstRoot = $DstScriptsDir; Tag = "scripts/$ModFolderName"; RelSet = $expectedScriptsSet },
+    @{ Root = $SrcTweaksDir;  DstRoot = $DstTweaksDir;  Tag = "tweaks/$ModFolderName";  RelSet = $expectedTweaksSet }
 )) {
     if ([System.IO.Directory]::Exists($pair.Root)) {
         $rootPrefix = (Normalize-FullDir $pair.Root) + '\'
@@ -233,26 +236,30 @@ foreach ($pair in @(
             $rel = $relWin.Replace('\', '/')
             $h = Get-FileSha256Hex $f.FullName
             [void]$manifestLines.Add(("{0}/{1}:{2}" -f $pair.Tag, $rel, $h))
-            [void]$expectedDestFiles.Add((Join-Path $pair.DstRoot $relWin))
+            $dstPath = Join-Path $pair.DstRoot $relWin
+            [void]$pair.RelSet.Add($relWin)
+            [void]$expectedDestFiles.Add(@{ Path = $dstPath; Size = $f.Length; Sha256 = $h })
         }
     }
 }
 
 $allowlistedArchives = New-Object System.Collections.ArrayList
+$allowSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 $voicePackArchives = New-Object System.Collections.ArrayList
 if ([System.IO.Directory]::Exists($SrcArchiveDir)) {
     $archCandidates = @(Get-ChildItem -LiteralPath $SrcArchiveDir -File | Sort-Object Name)
     foreach ($af in $archCandidates) {
         $isMatchingArchive = ($af.Name -like ($ArchivePrefix + '*.archive'))
-        $isMatchingXl      = ($af.Name -ieq ($ArchivePrefix + '.xl'))
+        $isMatchingXl      = ($af.Name -like ($ArchivePrefix + '*.xl'))
         if ($isMatchingArchive -or $isMatchingXl) {
             if ($af.Name -like ($ArchivePrefix + '_Voices_*.archive')) {
                 [void]$voicePackArchives.Add($af.Name)
             }
             [void]$allowlistedArchives.Add($af)
+            [void]$allowSet.Add($af.Name)
             $h = Get-FileSha256Hex $af.FullName
             [void]$manifestLines.Add(("archive/{0}:{1}" -f $af.Name.ToLowerInvariant(), $h))
-            [void]$expectedDestFiles.Add((Join-Path $DstArchiveDir $af.Name))
+            [void]$expectedDestFiles.Add(@{ Path = (Join-Path $DstArchiveDir $af.Name); Size = $af.Length; Sha256 = $h })
         }
     }
 }
@@ -266,9 +273,10 @@ if ([System.IO.Directory]::Exists($SrcCetDir)) {
         $cfPath = Join-Path $SrcCetDir $cfName
         if ([System.IO.File]::Exists($cfPath)) {
             [void]$cetFilesToCopy.Add($cfPath)
+            $cfInfo = Get-Item -LiteralPath $cfPath
             $h = Get-FileSha256Hex $cfPath
             [void]$manifestLines.Add(("cet/{0}:{1}" -f $cfName, $h))
-            [void]$expectedDestFiles.Add((Join-Path $DstCetDir $cfName))
+            [void]$expectedDestFiles.Add(@{ Path = (Join-Path $DstCetDir $cfName); Size = $cfInfo.Length; Sha256 = $h })
         }
     }
 }
@@ -284,14 +292,54 @@ if (-not $Force -and [System.IO.File]::Exists($markerPath)) {
         $prevHash = [string](Get-JsonProp $existingMarker 'content_sha256' '')
         $prevMod  = [string](Get-JsonProp $existingMarker 'mod_folder_name' '')
         if ($prevHash.Equals($contentHash, [StringComparison]::OrdinalIgnoreCase) -and $prevMod.Equals($ModFolderName, [StringComparison]::OrdinalIgnoreCase)) {
-            $allDestExist = $true
-            foreach ($expPath in $expectedDestFiles) {
-                if (-not [System.IO.File]::Exists($expPath)) {
-                    $allDestExist = $false
+            $allDestValid = $true
+            foreach ($exp in $expectedDestFiles) {
+                if (-not [System.IO.File]::Exists($exp.Path)) {
+                    $allDestValid = $false
+                    break
+                }
+                $dstItem = Get-Item -LiteralPath $exp.Path
+                if ($dstItem.Length -ne $exp.Size) {
+                    $allDestValid = $false
+                    break
+                }
+                if (-not (Get-FileSha256Hex $exp.Path).Equals($exp.Sha256, [StringComparison]::OrdinalIgnoreCase)) {
+                    $allDestValid = $false
                     break
                 }
             }
-            if ($allDestExist) {
+            if ($allDestValid -and [System.IO.Directory]::Exists($DstScriptsDir)) {
+                $dstScriptsPrefix = (Normalize-FullDir $DstScriptsDir) + '\'
+                foreach ($df in @(Get-ChildItem -LiteralPath $DstScriptsDir -Recurse -File -ErrorAction SilentlyContinue)) {
+                    $relWin = $df.FullName.Substring($dstScriptsPrefix.Length)
+                    if (-not $expectedScriptsSet.Contains($relWin)) {
+                        $allDestValid = $false
+                        break
+                    }
+                }
+            }
+            if ($allDestValid -and [System.IO.Directory]::Exists($DstTweaksDir)) {
+                $dstTweaksPrefix = (Normalize-FullDir $DstTweaksDir) + '\'
+                foreach ($df in @(Get-ChildItem -LiteralPath $DstTweaksDir -Recurse -File -ErrorAction SilentlyContinue)) {
+                    $relWin = $df.FullName.Substring($dstTweaksPrefix.Length)
+                    if (-not $expectedTweaksSet.Contains($relWin)) {
+                        $allDestValid = $false
+                        break
+                    }
+                }
+            }
+            if ($allDestValid -and [System.IO.Directory]::Exists($DstArchiveDir)) {
+                foreach ($pat in @(($ArchivePrefix + '*.archive'), ($ArchivePrefix + '*.xl'))) {
+                    foreach ($ef in @(Get-ChildItem -LiteralPath $DstArchiveDir -Filter $pat -File -ErrorAction SilentlyContinue)) {
+                        if (-not $allowSet.Contains($ef.Name)) {
+                            $allDestValid = $false
+                            break
+                        }
+                    }
+                    if (-not $allDestValid) { break }
+                }
+            }
+            if ($allDestValid) {
                 Write-Output "DEPLOY_SKIPPED content_sha256=$contentHash copies=0"
                 exit 0
             }
@@ -302,6 +350,11 @@ if (-not $Force -and [System.IO.File]::Exists($markerPath)) {
 if ($DryRun) {
     Write-Output "DEPLOY_DRYRUN content_sha256=$contentHash archives=$($allowlistedArchives.Count) cet_files=$($cetFilesToCopy.Count)"
     exit 0
+}
+
+# Delete any stale marker BEFORE mutating <GameDir> so an interrupted deploy never leaves a valid marker
+if ([System.IO.File]::Exists($markerPath)) {
+    [System.IO.File]::Delete($markerPath)
 }
 
 # ---------------------------------------------------------------------------
@@ -324,9 +377,7 @@ if (-not [System.IO.Directory]::Exists($DstArchiveDir)) {
     [System.IO.Directory]::CreateDirectory($DstArchiveDir) | Out-Null
 }
 
-$allowSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 foreach ($af in $allowlistedArchives) {
-    [void]$allowSet.Add($af.Name)
     $dstFile = Join-Path $DstArchiveDir $af.Name
     $needsCopy = $true
     if ([System.IO.File]::Exists($dstFile)) {
@@ -342,11 +393,13 @@ foreach ($af in $allowlistedArchives) {
     }
 }
 
-# Remove stale <ArchivePrefix>*.archive not in allowlist (other mods untouched)
-$existingArchives = @(Get-ChildItem -LiteralPath $DstArchiveDir -Filter ($ArchivePrefix + '*.archive') -File -ErrorAction SilentlyContinue)
-foreach ($ef in $existingArchives) {
-    if (-not $allowSet.Contains($ef.Name)) {
-        [System.IO.File]::Delete($ef.FullName)
+# Remove stale <ArchivePrefix>*.archive and <ArchivePrefix>*.xl not in allowlist (other mods untouched)
+foreach ($stalePat in @(($ArchivePrefix + '*.archive'), ($ArchivePrefix + '*.xl'))) {
+    $existingStale = @(Get-ChildItem -LiteralPath $DstArchiveDir -Filter $stalePat -File -ErrorAction SilentlyContinue)
+    foreach ($ef in $existingStale) {
+        if (-not $allowSet.Contains($ef.Name)) {
+            [System.IO.File]::Delete($ef.FullName)
+        }
     }
 }
 
