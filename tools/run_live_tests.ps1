@@ -21,8 +21,10 @@ $script:RunnerStartUtc = (Get-Date).ToUniversalTime()
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $ResultsRoot = Join-Path $RepoRoot "tools\test_results"
-$SaveBackupsRoot = Join-Path $ResultsRoot "save_backups"
-$ActiveJournalPath = Join-Path $ResultsRoot "active_save_journal.json"
+$BrokerSavesRoot = Join-Path $env:LOCALAPPDATA "cp_broker\saves"
+$SaveBackupsRoot = Join-Path $BrokerSavesRoot "backups"
+$ActiveJournalPath = Join-Path $BrokerSavesRoot "active_save_journal.json"
+$LegacyActiveJournalPath = Join-Path $ResultsRoot "active_save_journal.json"
 $SavesFixtureRoot = Join-Path $RepoRoot "tools\test_saves"
 $HarnessSourceLua = Join-Path $RepoRoot "tools\cet_dev_harness\init.lua"
 $ScenariosSourceLua = Join-Path $RepoRoot "tools\cet_dev_harness\scenarios.lua"
@@ -32,6 +34,7 @@ $ReportQueueDir = Join-Path $env:LOCALAPPDATA "REDEngine\ReportQueue"
 # Checked-in allowlist for known pre-existing benign log lines
 $BenignLogErrorPatterns = @(
     'Character\.Edgerunners2076_.*Unknown property isPrevention',
+    'Character\.Edgerunners2078_.*Unknown property isPrevention',
     '\[Journal\] Can''t resolve mappin #\d+ \(quests/(side_quest/(edgerunners_2076|edgerunners_ozob_hangout)|meta/02_sickness/q115)/[^)]+\) reference\.'
 )
 
@@ -56,11 +59,26 @@ $ScenarioDestructiveMap = @{
     "char_visual_rebecca"             = $true
     "char_visual_kiwi"                = $true
     "char_visual_lucy"                = $true
+    "char_visual_lucy_hoodie"         = $true
     "char_visual_david_cybskel"       = $true
     "char_anim_rebecca"               = $true
     "char_anim_kiwi"                  = $true
     "char_anim_lucy"                  = $true
+    "char_anim_lucy_hoodie"           = $true
     "char_anim_david_cybskel"         = $true
+    "kiwi_afterlife_to_vik_loop"      = $true
+    "badlands_gauntlet_to_s3_loop"    = $true
+    "corpo_plaza_full_resolution_loop" = $true
+    "motel_romance_traps_edgecases"   = $true
+    "psycho_nonlethal_and_walk_edgecases" = $true
+    "apartment_raid_and_config_edgecases" = $true
+    "save_reload_mid_encounter_resilience" = $true
+    "embers_trap_and_steve_branches"  = $true
+}
+
+# Scenarios that perform an in-scenario save reload (require loading-skip pulse & wider hang/timeout budget)
+$ScenarioReloadsSaveMap = @{
+    "save_reload_mid_encounter_resilience" = $true
 }
 
 # -----------------------------------------------------------------------------
@@ -77,19 +95,59 @@ function Get-SuiteScenarios {
             return @("weapon_lockout_hygiene", "voice_pack_parity")
         }
         "act1" {
-            return @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "config_toggles_and_resurrection", "johnny_pill_vanilla_spotcheck")
+            return @(
+                "weapon_lockout_hygiene",
+                "lucy_tp_clearance",
+                "h10_bot_and_raid",
+                "rebecca_guts_and_revenge",
+                "config_toggles_and_resurrection",
+                "johnny_pill_vanilla_spotcheck",
+                "kiwi_afterlife_to_vik_loop",
+                "psycho_nonlethal_and_walk_edgecases",
+                "apartment_raid_and_config_edgecases"
+            )
         }
         "post_kiwi" {
-            return @("weapon_lockout_hygiene", "ozob_apt_sandwich", "badlands_extraction_timers")
+            return @(
+                "weapon_lockout_hygiene",
+                "ozob_apt_sandwich",
+                "badlands_extraction_timers",
+                "badlands_gauntlet_to_s3_loop"
+            )
         }
         "reunion" {
-            return @("weapon_lockout_hygiene", "s3_timer_bars", "faraday_trauma_av", "corpo_plaza_organic_arrival", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps")
+            return @(
+                "weapon_lockout_hygiene",
+                "s3_timer_bars",
+                "faraday_trauma_av",
+                "corpo_plaza_organic_arrival",
+                "corpo_plaza_crowd_throttle",
+                "motel_reunion_and_traps",
+                "corpo_plaza_full_resolution_loop",
+                "motel_romance_traps_edgecases",
+                "save_reload_mid_encounter_resilience"
+            )
         }
         "endgame" {
-            return @("weapon_lockout_hygiene", "epilogue_optout_restore")
+            return @("weapon_lockout_hygiene", "epilogue_optout_restore", "embers_trap_and_steve_branches")
         }
         "q204" {
-            return @("weapon_lockout_hygiene", "post_ending_playability_spotcheck")
+            return @("weapon_lockout_hygiene", "post_ending_playability_spotcheck", "embers_trap_and_steve_branches")
+        }
+        "e2e_act1" {
+            return @("kiwi_afterlife_to_vik_loop", "psycho_nonlethal_and_walk_edgecases", "apartment_raid_and_config_edgecases")
+        }
+        "e2e_post_kiwi" {
+            return @("badlands_gauntlet_to_s3_loop")
+        }
+        "e2e_reunion" {
+            return @("corpo_plaza_full_resolution_loop", "motel_romance_traps_edgecases", "save_reload_mid_encounter_resilience")
+        }
+        "e2e_endgame" {
+            return @("embers_trap_and_steve_branches")
+        }
+        "e2e_q204" {
+            return @("embers_trap_and_steve_branches")
         }
         "all" {
             return @(
@@ -105,13 +163,29 @@ function Get-SuiteScenarios {
                 "badlands_extraction_timers",
                 "faraday_trauma_av",
                 "corpo_plaza_organic_arrival",
-                "corpo_plaza_crowd_throttle"
+                "corpo_plaza_crowd_throttle",
+                "kiwi_afterlife_to_vik_loop",
+                "badlands_gauntlet_to_s3_loop",
+                "corpo_plaza_full_resolution_loop",
+                "motel_romance_traps_edgecases",
+                "psycho_nonlethal_and_walk_edgecases",
+                "apartment_raid_and_config_edgecases",
+                "save_reload_mid_encounter_resilience",
+                "embers_trap_and_steve_branches"
             )
         }
         default {
-            throw "Unknown -Suite '$SuiteName'. Valid suites: smoke, readonly, act1, post_kiwi, reunion, endgame, q204, all."
+            throw "Unknown -Suite '$SuiteName'. Valid suites: smoke, readonly, act1, post_kiwi, reunion, endgame, q204, e2e_act1, e2e_post_kiwi, e2e_reunion, e2e_endgame, e2e_q204, all."
         }
     }
+}
+
+function Test-ScenarioReloadsSave {
+    param([string]$ScenarioName)
+    if ($ScenarioReloadsSaveMap.ContainsKey($ScenarioName)) {
+        return [bool]$ScenarioReloadsSaveMap[$ScenarioName]
+    }
+    return $false
 }
 
 function Test-ScenarioIsDestructive {
@@ -442,6 +516,7 @@ function Stage-DisposableSaveFixtureSafe {
         New-Item -ItemType Directory -Path $journalParent -Force | Out-Null
     }
     $journalObj = [ordered]@{
+        schemaVersion            = 1
         runId                    = $RunId
         savedGamesDir            = $TargetSavedGamesDir
         stagedSlotName           = $slotName
@@ -450,7 +525,9 @@ function Stage-DisposableSaveFixtureSafe {
         backupZipPath            = if ($preVolatile.Count -gt 0) { $BackupZipPath } else { "" }
         runStartUtcTicks         = $runStartUtcTicks
     }
-    [System.IO.File]::WriteAllText($JournalPath, ($journalObj | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
+    $tmpJournalPath = "$JournalPath.tmp.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    [System.IO.File]::WriteAllText($tmpJournalPath, ($journalObj | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::Move($tmpJournalPath, $JournalPath)
 
     # Copy fixture verbatim (zero metadata.9.json JSON rewriting)
     Copy-Item -LiteralPath $FixtureDir -Destination $destSlotDir -Recurse -Force
@@ -620,6 +697,9 @@ public static class $typeName {
     public static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -652,6 +732,14 @@ public static class $typeName {
         ShowWindow(hWnd, 9); // SW_RESTORE
         SetForegroundWindow(hWnd);
         System.Threading.Thread.Sleep(50);
+        if (GetForegroundWindow() != hWnd) {
+            ShowWindow(hWnd, 9);
+            SetForegroundWindow(hWnd);
+            System.Threading.Thread.Sleep(50);
+        }
+        if (GetForegroundWindow() != hWnd) {
+            return false;
+        }
         const uint INPUT_KEYBOARD = 1;
         const ushort VK_SPACE = 0x20;
         const ushort SCAN_SPACE = 0x39;
@@ -815,16 +903,47 @@ function Invoke-AutoSkipSpaceIfNeeded {
     }
 }
 
+function Remove-FileWithRetry {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return }
+    for ($attempt = 1; $attempt -le 6; $attempt++) {
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        try {
+            Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
+            return
+        } catch {
+            Start-Sleep -Milliseconds (100 * $attempt)
+        }
+    }
+    try { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue } catch {}
+}
+
 function Write-JsonAtomicHost {
     param(
         [string]$Path,
         [hashtable]$Obj
     )
-    $tmpPath = $Path + ".tmp"
     $jsonText = $Obj | ConvertTo-Json -Depth 15 -Compress
-    [System.IO.File]::WriteAllText($tmpPath, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
-    if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue }
-    Move-Item -LiteralPath $tmpPath -Destination $Path -Force
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $lastErr = $null
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
+        $tmpPath = "{0}.{1}.tmp" -f $Path, ([guid]::NewGuid().ToString("N"))
+        try {
+            [System.IO.File]::WriteAllText($tmpPath, $jsonText, $utf8NoBom)
+            if (Test-Path -LiteralPath $Path) {
+                Remove-FileWithRetry -Path $Path
+            }
+            Move-Item -LiteralPath $tmpPath -Destination $Path -Force -ErrorAction Stop
+            return
+        } catch {
+            $lastErr = $_
+            if (Test-Path -LiteralPath $tmpPath) {
+                Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
+            }
+            Start-Sleep -Milliseconds (120 * $attempt)
+        }
+    }
+    throw ("Write-JsonAtomicHost failed for '{0}': {1}" -f $Path, $lastErr.Exception.Message)
 }
 
 function Test-ProcessHangState {
@@ -887,9 +1006,9 @@ function Invoke-CetRpc {
     }
     $reqId = [string]$CommandObj["id"]
 
-    if (Test-Path -LiteralPath $resPath) { Remove-Item -LiteralPath $resPath -Force -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $shotReqPath) { Remove-Item -LiteralPath $shotReqPath -Force -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $shotAckPath) { Remove-Item -LiteralPath $shotAckPath -Force -ErrorAction SilentlyContinue }
+    Remove-FileWithRetry -Path $resPath
+    Remove-FileWithRetry -Path $shotReqPath
+    Remove-FileWithRetry -Path $shotAckPath
 
     Write-JsonAtomicHost -Path $cmdPath -Obj $CommandObj
 
@@ -970,7 +1089,7 @@ function Invoke-CetRpc {
                 if (-not [string]::IsNullOrWhiteSpace($raw)) {
                     $parsed = $raw | ConvertFrom-Json
                     if ($null -ne $parsed -and $null -ne $parsed.PSObject.Properties["id"] -and [string]$parsed.id -eq $reqId) {
-                        Remove-Item -LiteralPath $resPath -Force -ErrorAction SilentlyContinue
+                        Remove-FileWithRetry -Path $resPath
                         $parsed | Add-Member -NotePropertyName "_preCleanupScreenshot" -NotePropertyValue $capturedPreCleanupShot -Force
                         $parsed | Add-Member -NotePropertyName "_screenshots" -NotePropertyValue @($capturedScreenshots) -Force
                         return $parsed
@@ -1055,17 +1174,26 @@ if ($SelfTest) {
         $fakeSavedGames = Join-Path $tmp "fake_saved_games"
         $occupied900 = Join-Path $fakeSavedGames "ManualSave-900"
         $preAuto0 = Join-Path $fakeSavedGames "AutoSave-0"
+        $preQuick0 = Join-Path $fakeSavedGames "QuickSave-0"
         $fixtureDir = Join-Path $tmp "fixture_S1"
         $journalFile = Join-Path $tmp "active_save_journal.json"
         $zipFile = Join-Path $tmp "backup.zip"
-        New-Item -ItemType Directory -Path $occupied900, $preAuto0, $fixtureDir -Force | Out-Null
+        New-Item -ItemType Directory -Path $occupied900, $preAuto0, $preQuick0, $fixtureDir -Force | Out-Null
         [System.IO.File]::WriteAllText((Join-Path $occupied900 "keep.txt"), "USER_900", (New-Object System.Text.UTF8Encoding($false)))
         [System.IO.File]::WriteAllText((Join-Path $preAuto0 "orig_auto.txt"), "USER_AUTO_0", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $preQuick0 "orig_quick.txt"), "USER_QUICK_0", (New-Object System.Text.UTF8Encoding($false)))
         [System.IO.File]::WriteAllText((Join-Path $fixtureDir "sav.dat"), "FIXTURE_SAV", (New-Object System.Text.UTF8Encoding($false)))
         $rawMeta = '{"Data":{"metadata":{"name":"ManualSave-29","timestamp":1234567890123456789}}}'
         [System.IO.File]::WriteAllText((Join-Path $fixtureDir "metadata.9.json"), $rawMeta, (New-Object System.Text.UTF8Encoding($false)))
 
         $jStage = Stage-DisposableSaveFixtureSafe -FixtureDir $fixtureDir -TargetSavedGamesDir $fakeSavedGames -JournalPath $journalFile -BackupZipPath $zipFile -RunId "selftest"
+        if ($jStage.schemaVersion -ne 1) {
+            throw "SelfTest(3a-schema): expected schemaVersion=1 on returned journal object, got $($jStage.schemaVersion)."
+        }
+        $parsedJournal = Get-Content -LiteralPath $journalFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ([int]$parsedJournal.schemaVersion -ne 1) {
+            throw "SelfTest(3a-schema-json): expected written active_save_journal.json schemaVersion=1, got $($parsedJournal.schemaVersion)."
+        }
         if ($jStage.stagedSlotName -ne "ManualSave-901") {
             throw "SelfTest(3a): expected unused ManualSave-901 when 900 is occupied, got $($jStage.stagedSlotName)."
         }
@@ -1074,14 +1202,15 @@ if ($SelfTest) {
         if ($copiedMeta -ne $rawMeta) {
             throw "SelfTest(3b): metadata.9.json was modified instead of copied verbatim."
         }
-        # Simulate game creating AutoSave-1, rotating out AutoSave-0, AND overwriting QuickSave-0 in place!
-        $preQuick0 = Join-Path $fakeSavedGames "QuickSave-0"
-        # First test in-place overwrite on AutoSave-0 by recreating it with a newer timestamp and corrupted fixture content
+        # Simulate game creating AutoSave-1 & QuickSave-2, and overwriting AutoSave-0 & QuickSave-0 in place
         Start-Sleep -Milliseconds 50
         $newAuto1 = Join-Path $fakeSavedGames "AutoSave-1"
-        New-Item -ItemType Directory -Path $newAuto1 -Force | Out-Null
+        $newQuick2 = Join-Path $fakeSavedGames "QuickSave-2"
+        New-Item -ItemType Directory -Path $newAuto1, $newQuick2 -Force | Out-Null
         [System.IO.File]::WriteAllText((Join-Path $newAuto1 "new_auto.txt"), "FIXTURE_AUTO_1", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $newQuick2 "new_quick.txt"), "FIXTURE_QUICK_2", (New-Object System.Text.UTF8Encoding($false)))
         [System.IO.File]::WriteAllText((Join-Path $preAuto0 "orig_auto.txt"), "OVERWRITTEN_BY_FIXTURE", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText((Join-Path $preQuick0 "orig_quick.txt"), "OVERWRITTEN_QUICK_BY_FIXTURE", (New-Object System.Text.UTF8Encoding($false)))
 
         # NEW-3 check: when game process is still running, journal MUST be preserved (no premature recovery)
         $deferredRec = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $true
@@ -1089,13 +1218,16 @@ if ($SelfTest) {
             throw "SelfTest(3c-alive): journal was prematurely deleted while game was running."
         }
 
-        # Replay recovery once game exits (NEW-4: must restore in-place overwritten AutoSave-0 from zip!)
+        # Replay recovery once game exits (NEW-4: must restore in-place overwritten AutoSave-0 & QuickSave-0 from zip!)
         $recovered = Invoke-SaveJournalRecovery -JournalPath $journalFile -GameIsRunning $false
         if (-not $recovered) { throw "SelfTest(3c): journal recovery returned false." }
         if (Test-Path -LiteralPath $jStage.stagedSlotDir) { throw "SelfTest(3d): staged ManualSave-901 was not deleted." }
         if (Test-Path -LiteralPath $newAuto1) { throw "SelfTest(3e): newly created AutoSave-1 was not deleted." }
+        if (Test-Path -LiteralPath $newQuick2) { throw "SelfTest(3e-qs): newly created QuickSave-2 was not deleted." }
         $restoredAutoTxt = Get-Content -LiteralPath (Join-Path $preAuto0 "orig_auto.txt") -Raw
         if ($restoredAutoTxt -ne "USER_AUTO_0") { throw "SelfTest(3f): in-place overwritten AutoSave-0 was not restored from zip backup (got '$restoredAutoTxt')." }
+        $restoredQuickTxt = Get-Content -LiteralPath (Join-Path $preQuick0 "orig_quick.txt") -Raw
+        if ($restoredQuickTxt -ne "USER_QUICK_0") { throw "SelfTest(3f-qs): in-place overwritten QuickSave-0 was not restored from zip backup (got '$restoredQuickTxt')." }
         if (-not (Test-Path -LiteralPath (Join-Path $occupied900 "keep.txt"))) { throw "SelfTest(3g): existing ManualSave-900 was touched!" }
         if (Test-Path -LiteralPath $journalFile) { throw "SelfTest(3h): recovery journal was not removed after clean recovery." }
 
@@ -1196,10 +1328,12 @@ if (-not $Attach -and -not $LaunchGame) {
 }
 
 # Auto-replay any leftover save recovery journal from a previously interrupted run (only if game is not running)
-if (Test-Path -LiteralPath $ActiveJournalPath) {
-    $runningAtStart = ($null -ne (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue))
-    Write-Host "[WARN] Leftover save recovery journal detected..." -ForegroundColor Yellow
-    $null = Invoke-SaveJournalRecovery -JournalPath $ActiveJournalPath -GameIsRunning $runningAtStart
+foreach ($jPath in @($ActiveJournalPath, $LegacyActiveJournalPath)) {
+    if (Test-Path -LiteralPath $jPath) {
+        $runningAtStart = ($null -ne (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue))
+        Write-Host "[WARN] Leftover save recovery journal detected ($jPath)..." -ForegroundColor Yellow
+        $null = Invoke-SaveJournalRecovery -JournalPath $jPath -GameIsRunning $runningAtStart
+    }
 }
 
 $scenarioList = if ($Scenarios.Count -gt 0) { $Scenarios } else { Get-SuiteScenarios -SuiteName $Suite }
@@ -1352,7 +1486,10 @@ try {
 
         Write-Host "`n--- Running scenario: $sc ---"
         try {
-            $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $TimeoutSec -ScreenshotOutDir $runOutDir -RequireProcessAlive $true -EnableHeartbeatHangCheck $true
+            $reloadsSave = Test-ScenarioReloadsSave -ScenarioName $sc
+            $scWaitTimeout = if ($reloadsSave) { [Math]::Max($TimeoutSec, 180) } else { $TimeoutSec }
+            $scHangOverride = if ($reloadsSave) { [Math]::Max($HangThresholdSec, 60) } else { 0 }
+            $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $scWaitTimeout -ScreenshotOutDir $runOutDir -RequireProcessAlive $true -EnableHeartbeatHangCheck $true -AllowLoadingSkipPulse $reloadsSave -HangThresholdOverrideSec $scHangOverride
             $shotPath = $res._preCleanupScreenshot
             if ([string]::IsNullOrWhiteSpace($shotPath)) {
                 $fallbackShot = Join-Path $runOutDir ("${sc}_end.png")

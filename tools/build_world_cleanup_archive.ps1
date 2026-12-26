@@ -13,7 +13,7 @@ if ([string]::IsNullOrWhiteSpace($OutArchiveDir)) {
     $OutArchiveDir = Join-Path $RepoRoot "archive\pc\mod"
 }
 $OutArchivePath = Join-Path $OutArchiveDir "Edgerunners2076_WorldCleanup.archive"
-$WorkDir = Join-Path $env:TEMP "cb2076_world_cleanup_build"
+$WorkDir = Join-Path $env:TEMP ("cb2076_world_cleanup_build_{0}_{1}" -f $PID, [guid]::NewGuid().ToString("N").Substring(0, 8))
 
 if (-not (Test-Path -LiteralPath $WkitCli)) {
     throw "Missing WolvenKit.CLI.exe at '$WkitCli'."

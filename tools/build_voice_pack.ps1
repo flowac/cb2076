@@ -44,35 +44,74 @@ if ([string]::IsNullOrWhiteSpace($OutArchiveDir)) {
 
 $ArchiveStem = "${ArchivePrefix}Edgerunners2076_Voices_${PackName}"
 $OutArchivePath = Join-Path $OutArchiveDir "${ArchiveStem}.archive"
-$WorkDir = Join-Path $env:TEMP ("cb2076_voice_pack_" + $PackName)
+$WorkDir = Join-Path $env:TEMP ("cb2076_voice_pack_{0}_{1}_{2}" -f $PackName, $PID, [guid]::NewGuid().ToString("N").Substring(0, 8))
 
-# Authoritative 24-slot mapping (matches cp_music.bnk HIRC tail-append CAkSound IDs 207600001..207600024)
+# Authoritative 61-slot mapping (24 Wave-1 direct events + 37 Wave-2 CAkSwitchCntr state slots 207600025..207600061)
 $VoiceSlots = @(
-    @{ ClipId = "kiwi_001";    SourceId = 207600001; EventName = "cp_bumpers_temp_sfx_music_start" },
-    @{ ClipId = "kiwi_002";    SourceId = 207600002; EventName = "cp_intro_temp_sfx_music_start" },
-    @{ ClipId = "lucy_001";    SourceId = 207600003; EventName = "mus_e3_asian_market_01" },
-    @{ ClipId = "lucy_002";    SourceId = 207600004; EventName = "mus_e3_asian_market_02" },
-    @{ ClipId = "lucy_003";    SourceId = 207600005; EventName = "mus_e3_gomorrah_club_01" },
-    @{ ClipId = "lucy_004";    SourceId = 207600006; EventName = "mus_e3_gomorrah_club_01_inside_cut" },
-    @{ ClipId = "rebecca_001"; SourceId = 207600007; EventName = "mus_e3_spa_place" },
-    @{ ClipId = "rebecca_002"; SourceId = 207600008; EventName = "mus_custom_radio_off_the_leash" },
-    @{ ClipId = "rebecca_003"; SourceId = 207600009; EventName = "mus_custom_radio_ratatata" },
-    @{ ClipId = "ozob_001";    SourceId = 207600010; EventName = "mus_custom_radio_user_friendly" },
-    @{ ClipId = "ozob_002";    SourceId = 207600011; EventName = "mus_custom_radio_when_its_war" },
-    @{ ClipId = "ozob_003";    SourceId = 207600012; EventName = "q014_sc_02a_drift" },
-    @{ ClipId = "ozob_004";    SourceId = 207600013; EventName = "amb_ext_street_busy_quad_test_I" },
-    @{ ClipId = "ozob_005";    SourceId = 207600014; EventName = "mq049_braindance_start" },
-    @{ ClipId = "ozob_006";    SourceId = 207600015; EventName = "q014_sc_02a_destroy_gate" },
-    @{ ClipId = "ozob_007";    SourceId = 207600016; EventName = "dev_drone_q302_sc_01_octant_arrival" },
-    @{ ClipId = "ozob_008";    SourceId = 207600017; EventName = "mus_e3demo_end_long_START" },
-    @{ ClipId = "ozob_009";    SourceId = 207600018; EventName = "mus_e3demo_end_START" },
-    @{ ClipId = "ozob_010";    SourceId = 207600019; EventName = "mus_q305_planning_START_TEMP" },
-    @{ ClipId = "ozob_011";    SourceId = 207600020; EventName = "mus_radio_track1" },
-    @{ ClipId = "ozob_012";    SourceId = 207600021; EventName = "mus_radio_track2" },
-    @{ ClipId = "ozob_013";    SourceId = 207600022; EventName = "mus_Miles_Davis_Generique_1" },
-    @{ ClipId = "v_f_001";     SourceId = 207600023; EventName = "mus_radio_init" },
-    @{ ClipId = "v_m_001";     SourceId = 207600024; EventName = "mus_radio_mute" }
+    @{ ClipId = "kiwi_001";    SourceId = 207600001; EventName = "cp_bumpers_temp_sfx_music_start"; StateName = "" },
+    @{ ClipId = "kiwi_002";    SourceId = 207600002; EventName = "cp_intro_temp_sfx_music_start"; StateName = "" },
+    @{ ClipId = "lucy_001";    SourceId = 207600003; EventName = "mus_e3_asian_market_01"; StateName = "" },
+    @{ ClipId = "lucy_002";    SourceId = 207600004; EventName = "mus_e3_asian_market_02"; StateName = "" },
+    @{ ClipId = "lucy_003";    SourceId = 207600005; EventName = "mus_e3_gomorrah_club_01"; StateName = "" },
+    @{ ClipId = "lucy_004";    SourceId = 207600006; EventName = "mus_e3_gomorrah_club_01_inside_cut"; StateName = "" },
+    @{ ClipId = "rebecca_001"; SourceId = 207600007; EventName = "mus_e3_spa_place"; StateName = "" },
+    @{ ClipId = "rebecca_002"; SourceId = 207600008; EventName = "mus_custom_radio_off_the_leash"; StateName = "" },
+    @{ ClipId = "rebecca_003"; SourceId = 207600009; EventName = "mus_custom_radio_ratatata"; StateName = "" },
+    @{ ClipId = "ozob_001";    SourceId = 207600010; EventName = "mus_custom_radio_user_friendly"; StateName = "" },
+    @{ ClipId = "ozob_002";    SourceId = 207600011; EventName = "mus_custom_radio_when_its_war"; StateName = "" },
+    @{ ClipId = "ozob_003";    SourceId = 207600012; EventName = "q014_sc_02a_drift"; StateName = "" },
+    @{ ClipId = "ozob_004";    SourceId = 207600013; EventName = "amb_ext_street_busy_quad_test_I"; StateName = "" },
+    @{ ClipId = "ozob_005";    SourceId = 207600014; EventName = "mq049_braindance_start"; StateName = "" },
+    @{ ClipId = "ozob_006";    SourceId = 207600015; EventName = "q014_sc_02a_destroy_gate"; StateName = "" },
+    @{ ClipId = "ozob_007";    SourceId = 207600016; EventName = "dev_drone_q302_sc_01_octant_arrival"; StateName = "" },
+    @{ ClipId = "ozob_008";    SourceId = 207600017; EventName = "mus_e3demo_end_long_START"; StateName = "" },
+    @{ ClipId = "ozob_009";    SourceId = 207600018; EventName = "mus_e3demo_end_START"; StateName = "" },
+    @{ ClipId = "ozob_010";    SourceId = 207600019; EventName = "mus_q305_planning_START_TEMP"; StateName = "" },
+    @{ ClipId = "ozob_011";    SourceId = 207600020; EventName = "mus_radio_track1"; StateName = "" },
+    @{ ClipId = "ozob_012";    SourceId = 207600021; EventName = "mus_radio_track2"; StateName = "" },
+    @{ ClipId = "ozob_013";    SourceId = 207600022; EventName = "mus_Miles_Davis_Generique_1"; StateName = "" },
+    @{ ClipId = "v_f_001";     SourceId = 207600023; EventName = "mus_radio_init"; StateName = "" },
+    @{ ClipId = "v_m_001";     SourceId = 207600024; EventName = "mus_radio_mute"; StateName = "" },
+    # Wave-2 multiplexed slots (State group er2076_vo_slot -> Play cp_bumpers_temp_sfx_music_stop)
+    @{ ClipId = "david_001";   SourceId = 207600025; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_025" },
+    @{ ClipId = "david_002";   SourceId = 207600026; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_026" },
+    @{ ClipId = "david_003";   SourceId = 207600027; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_027" },
+    @{ ClipId = "david_004";   SourceId = 207600028; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_028" },
+    @{ ClipId = "david_005";   SourceId = 207600029; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_029" },
+    @{ ClipId = "david_006";   SourceId = 207600030; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_030" },
+    @{ ClipId = "david_007";   SourceId = 207600031; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_031" },
+    @{ ClipId = "lucy_005";    SourceId = 207600032; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_032" },
+    @{ ClipId = "lucy_006";    SourceId = 207600033; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_033" },
+    @{ ClipId = "lucy_007";    SourceId = 207600034; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_034" },
+    @{ ClipId = "kiwi_003";    SourceId = 207600035; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_035" },
+    @{ ClipId = "kiwi_004";    SourceId = 207600036; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_036" },
+    @{ ClipId = "kiwi_005";    SourceId = 207600037; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_037" },
+    @{ ClipId = "kiwi_006";    SourceId = 207600038; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_038" },
+    @{ ClipId = "rebecca_004"; SourceId = 207600039; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_039" },
+    @{ ClipId = "rebecca_005"; SourceId = 207600040; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_040" },
+    @{ ClipId = "maine_001";   SourceId = 207600041; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_041" },
+    @{ ClipId = "maine_002";   SourceId = 207600042; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_042" },
+    @{ ClipId = "falco_001";   SourceId = 207600043; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_043" },
+    @{ ClipId = "falco_002";   SourceId = 207600044; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_044" },
+    @{ ClipId = "faraday_001"; SourceId = 207600045; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_045" },
+    @{ ClipId = "faraday_002"; SourceId = 207600046; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_046" },
+    @{ ClipId = "faraday_003"; SourceId = 207600047; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_047" },
+    @{ ClipId = "smasher_001"; SourceId = 207600048; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_048" },
+    @{ ClipId = "smasher_002"; SourceId = 207600049; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_049" },
+    @{ ClipId = "ozob_014";    SourceId = 207600050; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_050" },
+    @{ ClipId = "panam_001";   SourceId = 207600051; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_051" },
+    @{ ClipId = "panam_002";   SourceId = 207600052; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_052" },
+    @{ ClipId = "mitch_001";   SourceId = 207600053; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_053" },
+    @{ ClipId = "mitch_002";   SourceId = 207600054; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_054" },
+    @{ ClipId = "johnny_001";  SourceId = 207600055; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_055" },
+    @{ ClipId = "steve_001";   SourceId = 207600056; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_056" },
+    @{ ClipId = "steve_002";   SourceId = 207600057; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_057" },
+    @{ ClipId = "v_f_002";     SourceId = 207600058; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_058" },
+    @{ ClipId = "v_m_002";     SourceId = 207600059; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_059" },
+    @{ ClipId = "v_f_003";     SourceId = 207600060; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_060" },
+    @{ ClipId = "v_m_003";     SourceId = 207600061; EventName = "cp_bumpers_temp_sfx_music_stop"; StateName = "er2076_061" }
 )
+$ExpectedLocKeyCount = $VoiceSlots.Count + 2 # 61 clips + Edgerunners2076_VO_v_001 + Edgerunners2076_VO_pack_id
 
 $localDotnet = Join-Path $env:LOCALAPPDATA "Microsoft\dotnet"
 $prevDotnetRoot = $env:DOTNET_ROOT
@@ -201,7 +240,16 @@ function Parse-VoiceTxtDir {
         @{ File = "lucy.txt";       Prefix = "lucy" },
         @{ File = "rebecca.txt";    Prefix = "rebecca" },
         @{ File = "ozob.txt";       Prefix = "ozob" },
-        @{ File = "v_optional.txt"; Prefix = "v" }
+        @{ File = "v_optional.txt"; Prefix = "v" },
+        @{ File = "david.txt";      Prefix = "david" },
+        @{ File = "falco.txt";      Prefix = "falco" },
+        @{ File = "faraday.txt";    Prefix = "faraday" },
+        @{ File = "johnny.txt";     Prefix = "johnny" },
+        @{ File = "maine.txt";      Prefix = "maine" },
+        @{ File = "mitch.txt";      Prefix = "mitch" },
+        @{ File = "panam.txt";      Prefix = "panam" },
+        @{ File = "smasher.txt";    Prefix = "smasher" },
+        @{ File = "steve.txt";      Prefix = "steve" }
     )
     foreach ($cf in $charFiles) {
         $p = Join-Path $TxtDir $cf.File
@@ -525,7 +573,7 @@ try {
     if (-not $subMap.ContainsKey("v_001") -or [string]::IsNullOrWhiteSpace($subMap["v_001"])) {
         $subMap["v_001"] = $subMap["v_f_001"]
     }
-    Write-Host "[2/5] Validated all 24 MP3 clips and 26 subtitle entries (pack_id='$PackName')."
+    Write-Host "[2/5] Validated all $($VoiceSlots.Count) MP3 clips and $ExpectedLocKeyCount subtitle entries (pack_id='$PackName')."
 
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force
@@ -538,7 +586,7 @@ try {
     $VerifyDir = Join-Path $WorkDir "verify"
     New-Item -ItemType Directory -Path $WavDir, $InJsonDir, $StageMediaDir, $StageLocDir, $VerifyDir -Force | Out-Null
 
-    Write-Host "[3/5] Decoding 24 MP3s -> 48kHz dual-mono stereo S16LE WAV -> 0x60-aligned AkPCM .wem..."
+    Write-Host "[3/5] Decoding $($VoiceSlots.Count) MP3s -> 48kHz dual-mono stereo S16LE WAV -> 0x60-aligned AkPCM .wem..."
     $totalWemBytes = 0L
     foreach ($slot in $VoiceSlots) {
         $cid = $slot.ClipId
@@ -553,8 +601,8 @@ try {
         Write-Host ("      {0,-12} -> {1}.wem | {2:F2}s | Peak {3:F2} dBFS | {4,9} B" -f $cid, $sid, $res.DurationSec, $res.PeakDbfs, $res.WemBytes)
     }
 
-    # Build 26-entry CR2W JsonResource onscreens_voice.json
-    Write-Host "[4/5] Cooking CR2W onscreens_voice.json (26 Edgerunners2076_VO_* entries)..."
+    # Build CR2W JsonResource onscreens_voice.json
+    Write-Host "[4/5] Cooking CR2W onscreens_voice.json ($ExpectedLocKeyCount Edgerunners2076_VO_* entries)..."
     $wkitEntries = New-Object System.Collections.ArrayList
     foreach ($slot in $VoiceSlots) {
         $cid = $slot.ClipId
@@ -663,8 +711,8 @@ try {
     $rtJsonPath = Join-Path $rtDir "onscreens_voice.json.json"
     $rtObj = Get-Content -LiteralPath $rtJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $rtEntries = @($rtObj.Data.RootChunk.root.Data.entries)
-    if ($rtEntries.Count -ne 26) {
-        throw "Round-trip onscreens_voice.json entry count mismatch: $($rtEntries.Count) != 26."
+    if ($rtEntries.Count -ne $ExpectedLocKeyCount) {
+        throw "Round-trip onscreens_voice.json entry count mismatch: $($rtEntries.Count) != $ExpectedLocKeyCount."
     }
     $packIdEntry = $rtEntries | Where-Object { $_.secondaryKey -eq "Edgerunners2076_VO_pack_id" } | Select-Object -First 1
     if ($null -eq $packIdEntry -or $packIdEntry.femaleVariant -ne $PackName) {
@@ -672,8 +720,8 @@ try {
     }
 
     $archSize = (Get-Item -LiteralPath $OutArchivePath).Length
-    Write-Host ("SUCCESS: Built & verified '{0}' ({1} B, 24 WEMs [{2} B raw], 26 LocKeys, pack_id='{3}')." -f `
-        $OutArchivePath, $archSize, $totalWemBytes, $PackName) -ForegroundColor Green
+    Write-Host ("SUCCESS: Built & verified '{0}' ({1} B, {4} WEMs [{2} B raw], {5} LocKeys, pack_id='{3}')." -f `
+        $OutArchivePath, $archSize, $totalWemBytes, $PackName, $VoiceSlots.Count, $ExpectedLocKeyCount) -ForegroundColor Green
 } finally {
     if (Test-Path -LiteralPath $WorkDir) {
         Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue

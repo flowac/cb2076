@@ -154,7 +154,7 @@ if (-not (Test-Path -LiteralPath $TweaksRoot -PathType Container)) {
     throw "Missing REDmod tweaks directory '$TweaksRoot'. Install the Cyberpunk 2077 REDmod DLC to index vanilla .tweak records."
 }
 
-$WorkDir = Join-Path $env:TEMP "cb2076_vanilla_index"
+$WorkDir = Join-Path $env:TEMP ("cb2076_vanilla_index_{0}_{1}" -f $PID, [guid]::NewGuid().ToString("N").Substring(0, 8))
 $localDotnet = Join-Path $env:LOCALAPPDATA "Microsoft\dotnet"
 $prevDotnetRoot = $env:DOTNET_ROOT
 if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT) -and (Test-Path -LiteralPath $localDotnet -PathType Container)) {

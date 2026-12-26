@@ -1956,6 +1956,74 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     return this.m_lastGutsDropEntityID;
   }
 
+  private const func CountNearbyItemDropsByTDBID(targetTdbid: TweakDBID, radius: Float) -> Int32 {
+    let gi: GameInstance = this.GetGameInstance();
+    let player: ref<GameObject> = GameInstance.GetPlayerSystem(gi).GetLocalPlayerMainGameObject();
+    let tgtSys: ref<TargetingSystem> = GameInstance.GetTargetingSystem(gi);
+    let ts: ref<TransactionSystem> = GameInstance.GetTransactionSystem(gi);
+    if !IsDefined(player) || !IsDefined(tgtSys) {
+      return 0;
+    }
+    let query: TargetSearchQuery = TSQ_ALL();
+    query.testedSet = TargetingSet.Complete;
+    query.maxDistance = radius > 0.5 ? radius : 12.0;
+    query.filterObjectByDistance = true;
+    query.includeSecondaryTargets = true;
+    query.ignoreInstigator = true;
+    let parts: array<TS_TargetPartInfo>;
+    tgtSys.GetTargetParts(player, query, parts);
+    let seenIds: array<EntityID>;
+    let count: Int32 = 0;
+    let i: Int32 = 0;
+    while i < ArraySize(parts) {
+      let comp: ref<TargetingComponent> = TS_TargetPartInfo.GetComponent(parts[i]);
+      if IsDefined(comp) {
+        let ent: ref<Entity> = comp.GetEntity();
+        if IsDefined(ent) && !ArrayContains(seenIds, ent.GetEntityID()) {
+          ArrayPush(seenIds, ent.GetEntityID());
+          let matched: Bool = false;
+          let dropObj: ref<gameItemDropObject> = ent as gameItemDropObject;
+          if IsDefined(dropObj) {
+            let innerItem: wref<ItemObject> = dropObj.GetItemObject();
+            if IsDefined(innerItem) && ItemID.GetTDBID(innerItem.GetItemID()) == targetTdbid {
+              matched = true;
+            }
+            if !matched && IsDefined(ts) {
+              let dropItems: array<wref<gameItemData>>;
+              ts.GetItemList(dropObj, dropItems);
+              let di: Int32 = 0;
+              while di < ArraySize(dropItems) {
+                if IsDefined(dropItems[di]) && ItemID.GetTDBID(dropItems[di].GetID()) == targetTdbid {
+                  matched = true;
+                  break;
+                }
+                di += 1;
+              }
+            }
+          } else {
+            let itemObj: ref<ItemObject> = ent as ItemObject;
+            if IsDefined(itemObj) && ItemID.GetTDBID(itemObj.GetItemID()) == targetTdbid {
+              matched = true;
+            }
+          }
+          if matched {
+            count += 1;
+          }
+        }
+      }
+      i += 1;
+    }
+    return count;
+  }
+
+  public const func CountNearbyGutsDrops(radius: Float) -> Int32 {
+    return this.CountNearbyItemDropsByTDBID(t"Items.Preset_Carnage_Edgerunners", radius);
+  }
+
+  public const func CountNearbyDavidJacketDrops(radius: Float) -> Int32 {
+    return this.CountNearbyItemDropsByTDBID(t"Items.MQ049_martinez_jacket", radius);
+  }
+
   public const func IsNpcProtectedByMortality(npc: ref<NPCPuppet>) -> Bool {
     if !IsDefined(npc) || !npc.IsAttached() {
       return false;

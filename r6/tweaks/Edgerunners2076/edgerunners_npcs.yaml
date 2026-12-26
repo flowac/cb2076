@@ -306,7 +306,7 @@ Character.Edgerunners2076_Lucy:
   displayName: LocKey#Edgerunners2076_NPC_Lucy_Name
   fullDisplayName: LocKey#Edgerunners2076_NPC_Lucy_Name
   alternativeDisplayName: LocKey#Edgerunners2076_NPC_Lucy_Name
-  appearanceName: lucy_edgerunner
+  appearanceName: lucy_netrunner
   uiNameplate: UINameplate.QuestSettings
   baseAttitudeGroup: follower
   reactionPreset: ReactionPresets.Ganger_Aggressive
@@ -692,6 +692,7 @@ Character.Edgerunners2076_H10BoxingBot:
 
 Character.Edgerunners2076_Faraday:
   $base: Character.q000_corpo_jenkins
+  entityTemplatePath: base\characters\appearances\edgerunners2076\faraday.ent
   appearanceName: faraday_edgerunner
   displayName: LocKey#Edgerunners2076_NPC_Faraday_Name
   fullDisplayName: LocKey#Edgerunners2076_NPC_Faraday_Name

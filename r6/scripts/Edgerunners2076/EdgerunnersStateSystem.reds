@@ -240,6 +240,7 @@ public final class EdgerunnersFacts {
   public static func FaradayCreditsTrigger() -> CName { return n"edgerunners_faraday_credits_trigger"; }
   public static func MikoshiChoicePending() -> CName { return n"edgerunners_mikoshi_choice_pending"; }
   public static func MikoshiChoice() -> CName { return n"edgerunners_mikoshi_choice"; }
+  public static func MikoshiAltVo() -> CName { return n"edgerunners_mikoshi_alt_vo"; }
 
   // --- Post-Smasher Motel Romance Traps & Lucy David's Jacket ---
   public static func LucyTookDavidJacket() -> CName { return n"edgerunners_lucy_took_david_jacket"; }
@@ -3176,6 +3177,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
     this.SetFact(EdgerunnersFacts.FaradayCreditsTrigger(), 0);
     this.SetFact(EdgerunnersFacts.MikoshiChoicePending(), 0);
     this.SetFact(EdgerunnersFacts.MikoshiChoice(), 0);
+    this.SetFact(EdgerunnersFacts.MikoshiAltVo(), 0);
     this.SetFact(EdgerunnersFacts.LucyTookDavidJacket(), 0);
     this.SetFact(EdgerunnersFacts.LucyDavidJacketDropped(), 0);
     this.SetFact(EdgerunnersFacts.LucyMotelRejected(), 0);
@@ -3267,8 +3269,8 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
   }
 
   public const func ShouldLucyWearNetrunnerSuit() -> Bool {
-    // Lucy Netrunner suit is WIP — disabled until the custom mesh/textures are finalized.
-    return false;
+    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(this.GetGameInstance());
+    return !IsDefined(encSys) || !encSys.IsLucyHoodieEncounterActive();
   }
 
   public const func ShouldDavidWearFullCyberskeleton() -> Bool {

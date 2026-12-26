@@ -12,7 +12,7 @@ if ([string]::IsNullOrWhiteSpace($OutArchiveDir)) {
     $OutArchiveDir = Join-Path $RepoRoot "archive\pc\mod"
 }
 $OutArchivePath = Join-Path $OutArchiveDir "Edgerunners2076_Endgame.archive"
-$WorkDir = Join-Path $env:TEMP "cb2076_endgame"
+$WorkDir = Join-Path $env:TEMP ("cb2076_endgame_{0}_{1}" -f $PID, [guid]::NewGuid().ToString("N").Substring(0, 8))
 
 if (-not (Test-Path -LiteralPath $WkitCli)) {
     throw "Missing WolvenKit.CLI.exe at '$WkitCli'."
@@ -4511,20 +4511,26 @@ try {
     Add-SceneScreenplayOption $nestSCtx $nestOptB2Id $nestOptB2Ruid $nestOptB2VarRuid $nestOptB1Text
     Add-SceneScreenplayLine $nestSCtx $nestJohnnyLineId 0 14 $nestJohnnyLineRuid $nestJohnnyLineVarRuid $nestJohnnyLineText
 
-    # Clone [62] to build new Johnny subtitle-only reaction section (2500ms) -> [76](0,0)
+    # Clone [62] to build new Johnny reaction section (3100ms) -> [76](0,0)
     $nestJohnnySec = Clone-SceneNodeWithFreshIds $nestSCtx $nest62
     $nestJohnnySecId = [int]$nestJohnnySec["Data"]["nodeId"]["id"]
-    $nestJohnnySec["Data"]["sectionDuration"]["stu"] = 2500
+    $nestJohnnySec["Data"]["sectionDuration"]["stu"] = 3100
     $nestJohnnySec["Data"]["events"][0]["Data"]["startTime"] = 0
-    $nestJohnnySec["Data"]["events"][0]["Data"]["duration"] = 2500
+    $nestJohnnySec["Data"]["events"][0]["Data"]["duration"] = 3100
     $nestJohnnySec["Data"]["events"][0]["Data"]["id"]["id"] = "20760011512000099"
     $nestJohnnySec["Data"]["events"][0]["Data"]["screenplayLineId"]["id"] = $nestJohnnyLineId
     $nestJohnnySec["Data"]["outputSockets"][0]["destinations"] = @((New-SceneInputSocketId 76 0 0))
 
-    # Clone [182] -> [182'] and [189] -> [189'] for Option B1 -> $nestJohnnySecId -> [76]
+    # Insert SetFact (edgerunners_mikoshi_alt_vo = 1) directly before $nestJohnnySecId to trigger Wave-2 johnny_001 audio-only VO
+    $nestJohnnyVoType = New-StrDict; $nestJohnnyVoType['$type'] = "questSetVar_NodeType"; $nestJohnnyVoType["factName"] = "edgerunners_mikoshi_alt_vo"; $nestJohnnyVoType["setExactValue"] = 1; $nestJohnnyVoType["value"] = 1
+    $nestJohnnyVoWrap = New-StrDict; $nestJohnnyVoWrap["HandleId"] = (Alloc-SceneHandleId $nestSCtx); $nestJohnnyVoWrap["Data"] = $nestJohnnyVoType
+    $nestJohnnyVoQData = New-StrDict; $nestJohnnyVoQData['$type'] = "questFactsDBManagerNodeDefinition"; $nestJohnnyVoQData["type"] = $nestJohnnyVoWrap
+    $nestJohnnyVoFactNodeId = Add-SceneQuestNode $nestSCtx $nestJohnnyVoQData @((New-SceneInputSocketId $nestJohnnySecId 0 0))
+
+    # Clone [182] -> [182'] and [189] -> [189'] for Option B1 -> SetFact -> $nestJohnnySecId -> [76]
     $nest189Clone = Clone-SceneNodeWithFreshIds $nestSCtx $nest189
     $nest189CloneId = [int]$nest189Clone["Data"]["nodeId"]["id"]
-    $nest189Clone["Data"]["outputSockets"][0]["destinations"] = @((New-SceneInputSocketId $nestJohnnySecId 0 0))
+    $nest189Clone["Data"]["outputSockets"][0]["destinations"] = @((New-SceneInputSocketId $nestJohnnyVoFactNodeId 0 1))
 
     $nest182Clone = Clone-SceneNodeWithFreshIds $nestSCtx $nest182
     $nest182CloneId = [int]$nest182Clone["Data"]["nodeId"]["id"]
@@ -6050,8 +6056,15 @@ try {
         }
     }
     $rt12cJohnnySec = Get-SceneNodeById $rt12cCtx $nestJohnnySecId
-    if ($null -eq $rt12cJohnnySec -or [int]$rt12cJohnnySec["Data"]["sectionDuration"]["stu"] -ne 2500) {
-        throw "Round-trip q115_12c_tower_nest Johnny reaction section [$nestJohnnySecId] mismatch."
+    if ($null -eq $rt12cJohnnySec -or [int]$rt12cJohnnySec["Data"]["sectionDuration"]["stu"] -ne 3100) {
+        throw "Round-trip q115_12c_tower_nest Johnny reaction section [$nestJohnnySecId] mismatch (expected 3100ms)."
+    }
+    $rt12cJohnnyVoFact = Get-SceneNodeById $rt12cCtx $nestJohnnyVoFactNodeId
+    if ($null -eq $rt12cJohnnyVoFact -or
+        $rt12cJohnnyVoFact["Data"]["questNode"]["Data"]['$type'] -ne "questFactsDBManagerNodeDefinition" -or
+        $rt12cJohnnyVoFact["Data"]["questNode"]["Data"]["type"]["Data"]["factName"] -ne "edgerunners_mikoshi_alt_vo" -or
+        [int]$rt12cJohnnyVoFact["Data"]["questNode"]["Data"]["type"]["Data"]["value"] -ne 1) {
+        throw "Round-trip q115_12c_tower_nest Johnny VO SetFact node [$nestJohnnyVoFactNodeId] mismatch."
     }
     $rt12cSubRaw = [System.IO.File]::ReadAllText((Join-Path $rtSer "q115_12c_tower_nest.json.json"), [System.Text.Encoding]::UTF8)
     if ($rt12cSubRaw -notmatch "Insert System Collapse daemon into mainframe" -or $rt12cSubRaw -notmatch "Looks like we have summoned Alt\.") {

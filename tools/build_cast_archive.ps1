@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Cyberpunk 2077"
 )
 
@@ -14,7 +14,7 @@ $Ep1GameDataArchive = Join-Path $GameDir "archive\pc\ep1\ep1_2_gamedata.archive"
 $ContentArchiveDir = Join-Path $GameDir "archive\pc\content"
 $OutArchiveDir = Join-Path $RepoRoot "archive\pc\mod"
 $OutArchivePath = Join-Path $OutArchiveDir "Edgerunners2076.archive"
-$WorkDir = Join-Path $env:TEMP "cb2076_cast_build"
+$WorkDir = Join-Path $env:TEMP ("cb2076_cast_build_{0}_{1}" -f $PID, [guid]::NewGuid().ToString("N").Substring(0, 8))
 
 if (-not (Test-Path -LiteralPath $WkitCli)) {
     throw "Missing WolvenKit.CLI.exe at '$WkitCli'."
@@ -1227,7 +1227,8 @@ function Build-DavidAppJson {
     [uint64]$bodySkinMask = 0
     if ($AppearanceMode -eq "cyberskeleton_full") {
         # Option 3 legless anti-grav Cyberskeleton: keep ONLY neck (bit 1 across all 4 LODs) so arms/torso/legs never clip the armored cradle or grav-gauntlets!
-        foreach ($bit in @(1, 12, 23, 34)) {
+        # Option 3 full Cyberskeleton: keep bare muscular chest, neck & abs (0, 1, 2) across all 4 LODs!
+        foreach ($bit in @(0,1,2, 11,12,13, 22,23,24, 33,34,35)) {
             $bodySkinMask = $bodySkinMask -bor ([uint64]1 -shl $bit)
         }
     } elseif ($AppearanceMode -eq "cyberskeleton_exo") {
@@ -1722,6 +1723,8 @@ function Build-KiwiCyberjawMeshJson {
     $matPins  = New-MetalBaseMaterialInstance -R 0.340 -G 0.280 -B 0.320 -MetalnessScale 0.78 -RoughnessScale 0.30
 
     $rc.localMaterialBuffer.materials = @($matCoral, $matSeam, $matPins)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
     $rc.materialEntries = @(
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "kiwi_jaw_coral" } },
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "kiwi_jaw_seam" } },
@@ -1753,6 +1756,8 @@ function Build-FaradayTripleEyeMeshJson {
     $matIris   = New-MetalBaseMaterialInstance -R 0.960 -G 0.680 -B 0.040 -MetalnessScale 0.05 -RoughnessScale 0.10
 
     $rc.localMaterialBuffer.materials = @($matPlate, $matDark, $matSclera, $matIris)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
     $rc.materialEntries = @(
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "faraday_optic_plate" } },
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "faraday_optic_dark" } },
@@ -1780,6 +1785,8 @@ function Build-MatteBlackHairBandsMeshJson {
 
     $matBlack = New-MetalBaseMaterialInstance -R 0.035 -G 0.035 -B 0.040 -MetalnessScale 0.05 -RoughnessScale 0.72
     $rc.localMaterialBuffer.materials = @($matBlack)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
     $rc.materialEntries = @(
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "rebecca_band_black" } }
     )
@@ -1794,21 +1801,80 @@ function Build-MatteBlackHairBandsMeshJson {
     [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
 }
 
+function Build-LucyNetrunSuitMeshJson {
+    param([string]$SourceMeshJsonPath, [string]$OutMeshJsonPath)
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
+
+    # Slot 0: Matte jet-black sleeveless leotard + open-front collar; Slot 1: Anime crimson collar trim & chest/back accents!
+    $matBlack   = New-MetalBaseMaterialInstance -R 0.032 -G 0.032 -B 0.038 -MetalnessScale 0.06 -RoughnessScale 0.58
+    $matCrimson = New-MetalBaseMaterialInstance -R 0.780 -G 0.032 -B 0.055 -MetalnessScale 0.12 -RoughnessScale 0.30
+    $rc.localMaterialBuffer.materials = @($matBlack, $matCrimson)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
+    $rc.materialEntries = @(
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_leotard_black" } },
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_leotard_crimson" } }
+    )
+    $app0 = $rc.appearances[0]
+    $app0.Data.name.'$value' = "black"
+    $app0.Data.chunkMaterials = @(
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_leotard_black" },
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_leotard_crimson" }
+    )
+    $rc.appearances = @($app0)
+
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function Build-LucyNetrunTightsMeshJson {
     param([string]$SourceMeshJsonPath, [string]$OutMeshJsonPath)
     $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $rc = $meshObj.Data.RootChunk
 
-    # Anime Studio Trigger muted slate-purple opaque thigh-high tights (zero-clipping trimmed at Z=0.44 inside boots!)
-    $matTights = New-MetalBaseMaterialInstance -R 0.215 -G 0.165 -B 0.285 -MetalnessScale 0.04 -RoughnessScale 0.62
-    $rc.localMaterialBuffer.materials = @($matTights)
+    # Slot 0: Crisp off-white high-cut shorts; Slot 1: Deeper Studio Trigger slate-violet opaque leggings tucked cleanly inside shorts!
+    $matShorts = New-MetalBaseMaterialInstance -R 0.930 -G 0.930 -B 0.950 -MetalnessScale 0.02 -RoughnessScale 0.56
+    $matTights = New-MetalBaseMaterialInstance -R 0.145 -G 0.118 -B 0.225 -MetalnessScale 0.04 -RoughnessScale 0.60
+    $rc.localMaterialBuffer.materials = @($matShorts, $matTights)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
     $rc.materialEntries = @(
-        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_tights_purple" } }
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_shorts_white" } },
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_tights_purple" } }
     )
     $app0 = $rc.appearances[0]
     $app0.Data.name.'$value' = "default"
     $app0.Data.chunkMaterials = @(
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_shorts_white" },
         [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_tights_purple" }
+    )
+    $rc.appearances = @($app0)
+
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-LucyNetrunBoleroMeshJson {
+    param([string]$SourceMeshJsonPath, [string]$OutMeshJsonPath)
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
+
+    # Slot 0: Crisp matte white cropped off-shoulder bolero; Slot 1: Dark charcoal inner cuffs/collar trim!
+    $matWhite = New-MetalBaseMaterialInstance -R 0.930 -G 0.930 -B 0.950 -MetalnessScale 0.02 -RoughnessScale 0.56
+    $matBlack = New-MetalBaseMaterialInstance -R 0.042 -G 0.042 -B 0.048 -MetalnessScale 0.06 -RoughnessScale 0.64
+    $rc.localMaterialBuffer.materials = @($matWhite, $matBlack)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
+    $rc.materialEntries = @(
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_bolero_white" } },
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_bolero_black" } }
+    )
+    $app0 = $rc.appearances[0]
+    $app0.Data.name.'$value' = "white"
+    $app0.Data.chunkMaterials = @(
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_bolero_white" },
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_bolero_black" }
     )
     $rc.appearances = @($app0)
 
@@ -1825,6 +1891,8 @@ function Build-LucyNetrunAccMeshJson {
     $matDark    = New-MetalBaseMaterialInstance -R 0.038 -G 0.038 -B 0.046 -MetalnessScale 0.14 -RoughnessScale 0.56
     $matCrimson = New-MetalBaseMaterialInstance -R 0.780 -G 0.032 -B 0.055 -MetalnessScale 0.12 -RoughnessScale 0.30
     $rc.localMaterialBuffer.materials = @($matDark, $matCrimson)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
     $rc.materialEntries = @(
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_acc_dark" } },
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_acc_crimson" } }
@@ -1868,6 +1936,8 @@ function Build-CybskelPartMeshJson {
         $useChunks  += [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = $allNames[$i] }
     }
     $rc.localMaterialBuffer.materials = $useMats
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
     $rc.materialEntries = $useEntries
     $app0 = $rc.appearances[0]
     $app0.Data.name.'$value' = "default"
@@ -1893,6 +1963,8 @@ function Build-LucyNightrunHoodieMeshJson {
     $matTrim   = New-MetalBaseMaterialInstance -R 0.360 -G 0.300 -B 0.620 -MetalnessScale 0.04 -RoughnessScale 0.65
 
     $rc.localMaterialBuffer.materials = @($matCloth, $matDecals, $matTrim)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
     $rc.materialEntries = @(
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_hoodie_cloth" } },
         [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_hoodie_decals" } },
@@ -1915,17 +1987,80 @@ function Build-LucyNightrunTrackpantsMeshJson {
     param(
         [string]$SourceMeshJsonPath,
         [string]$OutMeshJsonPath,
-        [int]$MaterialIndex = 2,
         [string]$AlbedoDepotPath = "base\characters\appearances\edgerunners2076\lucy_trackpants_d01.xbm"
     )
     $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $rc = $meshObj.Data.RootChunk
+
+    # Custom high-waisted fitted neon-green leggings with unbroken light-purple waistband + outer vertical stripes (1 submesh)!
+    $matLeg = New-MetalBaseMaterialInstance -R 1.000 -G 1.000 -B 1.000 -MetalnessScale 0.02 -RoughnessScale 0.72 -BaseColorDepotPath $AlbedoDepotPath
+    $rc.localMaterialBuffer.materials = @($matLeg)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
+    $rc.materialEntries = @(
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_trackpants_cloth" } }
+    )
+    $app0 = $rc.appearances[0]
+    $app0.Data.name.'$value' = "white"
+    $app0.Data.chunkMaterials = @(
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "lucy_trackpants_cloth" }
+    )
+    $rc.appearances = @($app0)
+
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-LucyNightrunShoesMeshJson {
+    param(
+        [string]$SourceMeshJsonPath,
+        [string]$OutMeshJsonPath,
+        [string]$AlbedoDepotPath = "base\characters\appearances\edgerunners2076\lucy_shoes_d01.xbm"
+    )
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
     $mats = @($rc.localMaterialBuffer.materials)
-    if ($MaterialIndex -ge $mats.Count) {
-        throw "MaterialIndex $MaterialIndex out of range ($($mats.Count)) in '$SourceMeshJsonPath'."
+    if ($mats.Count -le 6) {
+        throw "Expected >= 7 local materials in '$SourceMeshJsonPath', got $($mats.Count)."
     }
-    $mats[$MaterialIndex] = New-MetalBaseMaterialInstance -R 1.000 -G 1.000 -B 1.000 -MetalnessScale 0.02 -RoughnessScale 0.76 -BaseColorDepotPath $AlbedoDepotPath
+    # Index 6 = 'white' shoe shell -> custom neon-green + 360-deg light-purple ankle collar & sole albedo; Index 4 = 'dec_stitches_white'
+    $mats[6] = New-MetalBaseMaterialInstance -R 1.000 -G 1.000 -B 1.000 -MetalnessScale 0.04 -RoughnessScale 0.62 -BaseColorDepotPath $AlbedoDepotPath
+    $mats[4] = New-MetalBaseMaterialInstance -R 0.720 -G 0.640 -B 0.900 -MetalnessScale 0.02 -RoughnessScale 0.74
     $rc.localMaterialBuffer.materials = $mats
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
+
+    $jsonOut = $meshObj | ConvertTo-Json -Depth 100
+    [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Build-KiwiCoatMeshJson {
+    param(
+        [string]$SourceMeshJsonPath,
+        [string]$OutMeshJsonPath,
+        [string]$AlbedoDepotPath = "base\characters\appearances\edgerunners2076\kiwi_coat_d01.xbm"
+    )
+    $meshObj = Get-Content -LiteralPath $SourceMeshJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rc = $meshObj.Data.RootChunk
+
+    # Slot 0: Deep matte wine-crimson wool/trench coat fabric (MetalnessScale=0.0, RoughnessScale=0.92 — true cloth, never plastic!);
+    # Slot 1: Sleek dark wine-gunmetal vertical center zipper!
+    $matFabric = New-MetalBaseMaterialInstance -R 1.000 -G 1.000 -B 1.000 -MetalnessScale 0.00 -RoughnessScale 0.92 -BaseColorDepotPath $AlbedoDepotPath
+    $matZipper = New-MetalBaseMaterialInstance -R 0.100 -G 0.030 -B 0.060 -MetalnessScale 0.20 -RoughnessScale 0.55
+    $rc.localMaterialBuffer.materials = @($matFabric, $matZipper)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
+    $rc.materialEntries = @(
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 0; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "kiwi_coat_fabric" } },
+        [ordered]@{ '$type' = "CMeshMaterialEntry"; index = 1; isLocalInstance = 1; name = [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "kiwi_coat_zipper" } }
+    )
+    $app0 = $rc.appearances[0]
+    $app0.Data.name.'$value' = "default"
+    $app0.Data.chunkMaterials = @(
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "kiwi_coat_fabric" },
+        [ordered]@{ '$type' = "CName"; '$storage' = "string"; '$value' = "kiwi_coat_zipper" }
+    )
+    $rc.appearances = @($app0)
 
     $jsonOut = $meshObj | ConvertTo-Json -Depth 100
     [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
@@ -1974,6 +2109,8 @@ function Build-CustomHairMeshJson {
     }
 
     $rc.localMaterialBuffer.materials = @($mats)
+    $rc.preloadLocalMaterialInstances = @()
+    $rc.preloadExternalMaterials = @()
 
     $jsonOut = $meshObj | ConvertTo-Json -Depth 100
     [System.IO.File]::WriteAllText($OutMeshJsonPath, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
@@ -2686,8 +2823,15 @@ function Build-LucyAppJson {
                         $nrMask = $nrMask -bor ([uint64]1 -shl $b)
                     }
                     $o.chunkMask = $nrMask.ToString()
+                } elseif ($AppearanceMode -eq "edgerunner") {
+                    # Zero-clipping Episode 4 Night Run body mask: keeps chest (0), neck (1), bare belly/waist (2), and hands (10) across all 4 LODs!
+                    [uint64]$ep4Mask = 0
+                    foreach ($b in @(0,1,2,10, 11,12,13,21, 22,23,24,32, 33,34,35,43)) {
+                        $ep4Mask = $ep4Mask -bor ([uint64]1 -shl $b)
+                    }
+                    $o.chunkMask = $ep4Mask.ToString()
                 } else {
-                    # Zero-clipping Night Run body mask: keeps ONLY neck (1) + hands (10) across all 4 LODs.
+                    # Zero-clipping David Jacket body mask: keeps ONLY neck (1) + hands (10) across all 4 LODs.
                     $o.chunkMask = "18446735299101856770"
                 }
             }
@@ -2754,30 +2898,29 @@ function Build-LucyAppJson {
             @{ Name = "lucy_sneakers";     Mesh = "base\characters\garment\citizen_casual\feet\s1_068_shoe__sneakers\s1_068_wa_shoe__sneakers.mesh";               App = "white";   Mask = "18446744073709551615"; Cruid = "920760000000000205" }
         )
     } elseif ($AppearanceMode -eq "netrunner") {
-        # Lucy Finale Anime Netrunner v4: white high-cut shorts + fitted black leotard V-front overlapping cleanly on top,
-        # slate-purple thigh-high tights, off-shoulder smooth white bolero, high-collar crimson-trimmed mock-neck + tactical belt/pouch, black high boots!
+        # Lucy Finale Anime Netrunner v50: 2-slot black leotard + crimson open collar, 2-slot integrated white shorts + deep slate-violet leggings,
+        # 2-slot white/charcoal off-shoulder bolero, 2-slot hip belt/pouch/kneeguards + red boot accents, black high boots!
         $garments = @(
             @{ Name = "lucy_netrun_bodysuit"; Mesh = "base\characters\appearances\edgerunners2076\lucy_netrun_suit.mesh";             App = "black";         Mask = "18446744073709551615"; Cruid = "920760000000000221" },
-            @{ Name = "lucy_netrun_shorts";   Mesh = "base\characters\garment\citizen_casual\legs\l1_019_shorts__teen\l1_019_wa_shorts__teen.mesh"; App = "white"; Mask = "18446744073709551615"; Cruid = "920760000000000222" },
             @{ Name = "lucy_netrun_tights";   Mesh = "base\characters\appearances\edgerunners2076\lucy_netrun_tights.mesh";           App = "default";       Mask = "18446744073709551615"; Cruid = "920760000000000225" },
             @{ Name = "lucy_netrun_bolero";   Mesh = "base\characters\appearances\edgerunners2076\lucy_netrun_bolero.mesh";           App = "white";         Mask = "18446744073709551615"; Cruid = "920760000000000223" },
             @{ Name = "lucy_netrun_acc";      Mesh = "base\characters\appearances\edgerunners2076\lucy_netrun_acc.mesh";              App = "default";       Mask = "18446744073709551615"; Cruid = "920760000000000226" },
             @{ Name = "lucy_netrun_boots";    Mesh = "base\characters\garment\citizen_prostitute\feet\s1_042_boot__high\s1_042_wa_boot__high.mesh"; App = "black_arasaka"; Mask = "18446744073709551615"; Cruid = "920760000000000224" }
         )
     } else {
-        # Lucy Side-Missions Season 1 Night Run look: pastel lavender hood-up loose pullover + matching pastel lavender track pants + clean white sneakers.
+        # Lucy Side-Missions Season 1 Episode 4 Night Run look: cropped color-block hoodie + high-waisted neon-green/purple leggings + neon-green/purple sneakers!
         $garments = @(
-            @{ Name = "lucy_hoodie";     Mesh = "base\characters\appearances\edgerunners2076\lucy_hoodie.mesh";                                             App = "purple"; Mask = "18446744073709550445"; Cruid = "920760000000000202" },
-            @{ Name = "lucy_trackpants"; Mesh = "base\characters\appearances\edgerunners2076\lucy_trackpants.mesh";                                         App = "white";  Mask = "18446744073709551615"; Cruid = "920760000000000203" },
-            @{ Name = "lucy_sneakers";   Mesh = "base\characters\garment\citizen_casual\feet\s1_068_shoe__sneakers\s1_068_wa_shoe__sneakers.mesh";          App = "white";  Mask = "18446744073709551615"; Cruid = "920760000000000205" }
+            @{ Name = "lucy_hoodie";     Mesh = "base\characters\appearances\edgerunners2076\lucy_hoodie.mesh";     App = "purple"; Mask = "18446744073709550445"; Cruid = "920760000000000202" },
+            @{ Name = "lucy_trackpants"; Mesh = "base\characters\appearances\edgerunners2076\lucy_trackpants.mesh"; App = "white";  Mask = "18446744073709551615"; Cruid = "920760000000000203" },
+            @{ Name = "lucy_sneakers";   Mesh = "base\characters\appearances\edgerunners2076\lucy_shoes.mesh";      App = "white";  Mask = "18446744073709551615"; Cruid = "920760000000000205" }
         )
     }
 
     foreach ($g in $garments) {
         $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
             -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
-        if ($g.Name -eq "lucy_hoodie") {
-            # lucy_hoodie_nightrun.glb has LOD0 chunks only (lodMask=1); force AlwaysVisible / LOD0 so it never vanishes at distance.
+        if ($g.Name -in @("lucy_hoodie", "lucy_trackpants", "lucy_netrun_bodysuit", "lucy_netrun_tights", "lucy_netrun_bolero", "lucy_netrun_acc")) {
+            # Custom Blender LOD0-only garments (lodMask=1); force AlwaysVisible / LOD0 so they never vanish at distance!
             Set-MeshVisibilityProps -Comp $pair[0] -Chunk $pair[1] -AutoHideDistance 80 -LODMode "AlwaysVisible" -ForceLODLevel 0
         }
         $keptComponents.Add($pair[0]) | Out-Null
@@ -2963,10 +3106,10 @@ function Build-KiwiAppJson {
 
         if ($cname -eq "hair_dangle") {
             foreach ($o in @($comp, $chunk)) {
-                $o.rig.DepotPath.'$value' = "base\characters\common\hair\hh_078_wa__evelyn\hh_078_wa__evelyn_dangle_skeleton.rig"
+                $o.rig.DepotPath.'$value' = "base\characters\common\hair\hh_043_wa__modern_bob\hh_043_wa__modern_bob_dangle_skeleton.rig"
                 $o.rig.DepotPath.'$storage' = "string"
                 $o.rig.Flags = "Obligatory"
-                $o.graph.DepotPath.'$value' = "base\characters\common\hair\hh_078_wa__evelyn\hh_078_wa__evelyn_dangle.animgraph"
+                $o.graph.DepotPath.'$value' = "base\characters\common\hair\hh_043_wa__modern_bob\hh_043_wa__modern_bob_dangle.animgraph"
                 $o.graph.DepotPath.'$storage' = "string"
                 $o.graph.Flags = "Obligatory"
                 if ($null -ne $o.PSObject.Properties["parentTransform"]) { Set-BindNameRoot -Wrapper $o.parentTransform }
@@ -3018,11 +3161,11 @@ function Build-KiwiAppJson {
             }
         }
 
-        # Keep Kiwi's existing Evelyn hair (user requested mask-only upgrade for Kiwi!).
+        # Custom Blender kitbashed anime blunt bob hair (hh_043 base + mirrored continuous bangs + pale cream-blonde kiwi_hair_blonde.hp)!
         if ($meshPath -match "hh_051_wa__judy_common") {
             foreach ($o in @($comp, $chunk)) {
                 $o.name.'$value' = "kiwi_hair_evelyn"
-                $o.mesh.DepotPath.'$value' = "base\characters\common\hair\hh_078_wa__evelyn\hh_078_wa__evelyn_common.mesh"
+                $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\kiwi_hair.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
                 $o.meshAppearance.'$value' = "blonde_golden"
                 if ($null -ne $o.PSObject.Properties["parentTransform"]) { Set-BindName -Wrapper $o.parentTransform -TargetBindName "hair_dangle" }
@@ -3031,13 +3174,13 @@ function Build-KiwiAppJson {
             Set-MeshVisibilityProps -Comp $comp -Chunk $chunk -AutoHideDistance 50 -LODMode "AlwaysVisible" -ForceLODLevel 0
         }
 
-        # Standard woman_average body + porcelain-pale skin; hide chest/torso/legs under t1_091 catsuit (keep neck + ankle seam + hands).
+        # Standard woman_average body + porcelain-pale skin; keep ONLY neck (1) + hands (10) across all 4 LODs (zero skin clipping under zipped coat & pants!).
         if ($meshPath -match "t0_000_wa_base__full\.mesh") {
             foreach ($o in @($comp, $chunk)) {
                 $o.mesh.DepotPath.'$value' = "base\characters\appearances\edgerunners2076\edgerunners_wa_body_pale.mesh"
                 $o.mesh.DepotPath.'$storage' = "string"
                 $o.meshAppearance.'$value' = "01_ca_pale"
-                $o.chunkMask = "18446735849126237250"
+                $o.chunkMask = "18446735299101856770"
             }
         }
 
@@ -3073,19 +3216,19 @@ function Build-KiwiAppJson {
     $keptComponents.Add($seamPair[0]) | Out-Null
     $keptChunks.Add($seamPair[1]) | Out-Null
 
-    # Kiwi custom hard-surface cybernetic lower jaw (replaces Tyger Claws pink samurai mask!) + RED outfit (bound to real animated root).
+    # Kiwi custom hard-surface cybernetic lower jaw + deep matte wine-crimson zipped anime coat + dark fitted high-boot pants + black ninja boots!
     $garments = @(
-        @{ Name = "kiwi_cyberjaw";     Mesh = "base\characters\appearances\edgerunners2076\kiwi_cyberjaw.mesh";                                         App = "default";     Mask = "18446744073709551615"; Cruid = "920760000000000301" },
-        @{ Name = "kiwi_red_bodysuit"; Mesh = "base\characters\garment\gang_tyger_claws\torso\t1_091_full__jumpsuit\t1_091_wa_full__jumpsuit.mesh";     App = "red2";        Mask = "18446744073709551615"; Cruid = "920760000000000302" },
-        @{ Name = "kiwi_red_coat";     Mesh = "base\characters\garment\citizen_casual\torso\t2_127_jacket__evelyn\t2_127_wa_jacket__evelyn.mesh";       App = "red_leather"; Mask = "18446744073709551615"; Cruid = "920760000000000303" },
-        @{ Name = "kiwi_red_boots";    Mesh = "base\characters\garment\corp_arasaka\feet\s1_072_boot__ninja_boots\s1_072_wa_boot__ninja_boots.mesh";    App = "black_TC";    Mask = "18446744073709551615"; Cruid = "920760000000000304" }
+        @{ Name = "kiwi_cyberjaw";     Mesh = "base\characters\appearances\edgerunners2076\kiwi_cyberjaw.mesh";                                      App = "default";  Mask = "18446744073709551615"; Cruid = "920760000000000301" },
+        @{ Name = "kiwi_red_bodysuit"; Mesh = "base\characters\garment\citizen_formal\legs\l1_050_pants__high_boots\l1_050_wa_pants__high_boots.mesh"; App = "default"; Mask = "18446744073709551615"; Cruid = "920760000000000302" },
+        @{ Name = "kiwi_red_coat";     Mesh = "base\characters\appearances\edgerunners2076\kiwi_coat.mesh";                                          App = "default";  Mask = "18446744073709551615"; Cruid = "920760000000000303" },
+        @{ Name = "kiwi_red_boots";    Mesh = "base\characters\garment\corp_arasaka\feet\s1_072_boot__ninja_boots\s1_072_wa_boot__ninja_boots.mesh"; App = "black_TC"; Mask = "18446744073709551615"; Cruid = "920760000000000304" }
     )
 
     foreach ($g in $garments) {
         $pair = New-ClonedGarmentPair -TemplateComp $garmentTemplateComp -TemplateChunk $garmentTemplateChunk `
             -CompName $g.Name -MeshPath $g.Mesh -MeshApp $g.App -ChunkMask $g.Mask -Cruid $g.Cruid -NextHandleId ([ref]$nextHandleId) -BindToRoot $true
-        if ($g.Name -eq "lucy_hoodie") {
-            # lucy_hoodie_nightrun.glb has LOD0 chunks only (lodMask=1); force AlwaysVisible / LOD0 so it never vanishes at distance.
+        if ($g.Name -in @("kiwi_cyberjaw", "kiwi_red_coat")) {
+            # Custom Blender LOD0-only meshes (lodMask=1); force AlwaysVisible / LOD0 so they never vanish at distance!
             Set-MeshVisibilityProps -Comp $pair[0] -Chunk $pair[1] -AutoHideDistance 80 -LODMode "AlwaysVisible" -ForceLODLevel 0
         }
         $keptComponents.Add($pair[0]) | Out-Null
@@ -3390,15 +3533,14 @@ try {
     $StageKiwiDir = Join-Path $StageRoot "base\quest\main_quests\part1\q112\characters"
     $StagePlacideDir = Join-Path $StageRoot "base\quest\tertiary_characters"
     $StageRebeccaDir = Join-Path $StageRoot "ep1\characters\entities\gang"
-    $StageFaradayDir = Join-Path $StageRoot "base\quest\main_quests\prologue\q000\characters"
     $StageAppDir = Join-Path $StageRoot "base\characters\appearances\edgerunners2076"
     $RoundTripExtractDir = Join-Path $WorkDir "roundtrip_extract"
     $RoundTripJsonDir = Join-Path $WorkDir "roundtrip_json"
 
-    New-Item -ItemType Directory -Path $ExtractDir, $JsonDir, $StageCesarDir, $StageSongbirdDir, $StageKiwiDir, $StagePlacideDir, $StageRebeccaDir, $StageFaradayDir, $StageAppDir, $RoundTripExtractDir, $RoundTripJsonDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $ExtractDir, $JsonDir, $StageCesarDir, $StageSongbirdDir, $StageKiwiDir, $StagePlacideDir, $StageRebeccaDir, $StageAppDir, $RoundTripExtractDir, $RoundTripJsonDir -Force | Out-Null
 
     Write-Host "[1/6] Extracting 6 base .ent files, 4 template .app files, shared pwa/pma morph/skin/hair/texture/garment templates (read-only)..."
-    $appExtractRegex = "((gang__valentinos_ma|corpo__arasaka_wa|corpo__generic_mb|citizen__arasaka_corpo_ma)\.app|(woman_base\\woman_base|woman_small\\woman_small)\.rig|(woman_average\\t0_000_wa_base__full|player_female_average\\t0_000_pwa_base__full_seamfix|h0_000_pwa_c__basehead|he_000_pwa_c__basehead|heb_000_pwa_c__basehead|ht_000_pwa_c__basehead|hx_000_pwa_c__basehead_makeup_eyes_01|hx_000_pwa_c__basehead_makeup_lips_01|hh_011_wa__demo|hh_106_wa__ponytails|t2_064_mb_jacket__t2_player_heavy|t2_064_pwa_jacket__t2_player_heavy|t2_139_wa_jacket__bolero|t1_082_wa_tank__casual|t2_006_wa_hood__loose|l1_004_wa_pants__sweatpants)\.mesh|(h0_000_pwa__morphs|he_000_pwa__morphs|heb_000_pwa__morphs|ht_000_pwa__morphs|hx_000_pwa__morphs_makeup_eyes_01|hx_000_pwa__morphs_makeup_lips_01)\.morphtarget|(silver_rose|teal_ombre)\.hp|(ml_t2_064_pma_jacket__t2_player_heavy|ml_t2_064_pma_jacket__t2_player_heavy_green_blue|ml_t2_139_wa_jacket__white|ml_t1_082_wa_tank__casual|t2_006_hood__loose\\textures\\purple|ml_l1_004_ma_pants__sweatpants_white)\.mlsetup|(he_000_base_d02|hx_eyes_makeup_01_d05|t0_000_wa__c_base_d02)\.xbm)$"
+    $appExtractRegex = "((gang__valentinos_ma|corpo__arasaka_wa|corpo__generic_mb|citizen__arasaka_corpo_ma)\.app|(woman_base\\woman_base|woman_small\\woman_small)\.rig|(woman_average\\t0_000_wa_base__full|player_female_average\\t0_000_pwa_base__full_seamfix|h0_000_pwa_c__basehead|he_000_pwa_c__basehead|heb_000_pwa_c__basehead|ht_000_pwa_c__basehead|hx_000_pwa_c__basehead_makeup_eyes_01|hx_000_pwa_c__basehead_makeup_lips_01|hh_011_wa__demo|hh_106_wa__ponytails|t2_064_mb_jacket__t2_player_heavy|t2_064_pwa_jacket__t2_player_heavy|t2_139_wa_jacket__bolero|t1_082_wa_tank__casual|t2_006_wa_hood__loose|l1_004_wa_pants__sweatpants|s1_068_wa_shoe__sneakers)\.mesh|(h0_000_pwa__morphs|he_000_pwa__morphs|heb_000_pwa__morphs|ht_000_pwa__morphs|hx_000_pwa__morphs_makeup_eyes_01|hx_000_pwa__morphs_makeup_lips_01)\.morphtarget|(silver_rose|teal_ombre)\.hp|(ml_t2_064_pma_jacket__t2_player_heavy|ml_t2_064_pma_jacket__t2_player_heavy_green_blue|ml_t2_139_wa_jacket__white|ml_t1_082_wa_tank__casual|t2_006_hood__loose\\textures\\purple|ml_l1_004_ma_pants__sweatpants_white)\.mlsetup|(he_000_base_d02|hx_eyes_makeup_01_d05|t0_000_wa__c_base_d02)\.xbm)$"
     Invoke-Wkit -Arguments @("unbundle", $BaseAppArchive, "-o", $ExtractDir, "-r", $appExtractRegex) | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $BaseGameDataArchive, "-o", $ExtractDir, "-r", "(mq025_cesar|q112_arasaka_netrunner|tertiary_characters\\placide|q000_corpo_jenkins)\.ent$") | Out-Null
     Invoke-Wkit -Arguments @("unbundle", $Ep1GameDataArchive, "-o", $ExtractDir, "-r", "(ep1\\quest\\primary_characters\\songbird|ep1\\characters\\entities\\gang\\gang__ep1_tyger_wa)\.ent$") | Out-Null
@@ -3441,6 +3583,7 @@ try {
     $LucyHoodieMlPath = Join-Path $ExtractDir "base\characters\garment\citizen_casual\torso\t2_006_hood__loose\textures\purple.mlsetup"
     $LucyTrackpantsMeshPath = Join-Path $ExtractDir "base\characters\garment\citizen_casual\legs\l1_004_pants__sweatpants\l1_004_wa_pants__sweatpants.mesh"
     $LucyTrackpantsMlPath = Join-Path $ExtractDir "base\characters\garment\citizen_casual\legs\l1_004_pants__sweatpants\textures\ml_l1_004_ma_pants__sweatpants_white.mlsetup"
+    $LucyShoesMeshPath = Join-Path $ExtractDir "base\characters\garment\citizen_casual\feet\s1_068_shoe__sneakers\s1_068_wa_shoe__sneakers.mesh"
     $WaBodyMeshPath = Join-Path $ExtractDir "base\characters\common\base_bodies\woman_average\t0_000_wa_base__full.mesh"
     $PwaSeamfixMeshPath = Join-Path $ExtractDir "base\characters\common\player_base_bodies\player_female_average\t0_000_pwa_base__full_seamfix.mesh"
     $LucyHairMeshPath = Join-Path $ExtractDir "base\characters\common\hair\hh_011_wa__demo\hh_011_wa__demo.mesh"
@@ -3470,7 +3613,8 @@ try {
         $LucyBoleroMeshPath, $LucyBoleroMlPath,
         $LucyTopMeshPath, $LucyTopMlPath,
         $LucyHoodieMeshPath, $LucyHoodieMlPath,
-        $LucyTrackpantsMeshPath, $LucyTrackpantsMlPath
+        $LucyTrackpantsMeshPath, $LucyTrackpantsMlPath,
+        $LucyShoesMeshPath
     )
     $requiredXbmExtracted = @($BaseEyeXbmPath, $BaseEyeMakeupXbmPath, $BaseWaBodyXbmPath)
     foreach ($req in ($requiredExtracted + $requiredXbmExtracted)) {
@@ -3487,9 +3631,9 @@ try {
     $CustomJsonDir = Join-Path $WorkDir "custom_json"
     New-Item -ItemType Directory -Path $CustomJsonDir -Force | Out-Null
     $requiredCustomMeshes = @(
-        "kiwi_head.mesh", "kiwi_cyberjaw.mesh",
+        "kiwi_head.mesh", "kiwi_cyberjaw.mesh", "kiwi_hair.mesh", "kiwi_coat.mesh",
         "lucy_head.mesh", "lucy_brows.mesh", "lucy_makeup_eyes.mesh", "lucy_makeup_lips.mesh", "lucy_hair.mesh", "lucy_hair_open.mesh",
-        "lucy_hoodie_nightrun.mesh",
+        "lucy_hoodie_nightrun.mesh", "lucy_trackpants_nightrun.mesh",
         "lucy_netrun_suit.mesh", "lucy_netrun_tights.mesh", "lucy_netrun_bolero.mesh", "lucy_netrun_acc.mesh",
         "rebecca_head.mesh", "rebecca_eyes.mesh", "rebecca_brows.mesh", "rebecca_teeth.mesh", "rebecca_makeup_eyes.mesh", "rebecca_makeup_lips.mesh", "rebecca_hair.mesh", "rebecca_hair_bands.mesh",
         "faraday_head.mesh", "faraday_eyes.mesh", "faraday_brows.mesh", "faraday_triple_eye.mesh",
@@ -3509,7 +3653,7 @@ try {
         @{ Src = (Join-Path $JsonDir "q112_arasaka_netrunner.ent.json"); Out = (Join-Path $JsonDir "q112_arasaka_netrunner_patched.ent.json"); StageDir = $StageKiwiDir;     FinalName = "q112_arasaka_netrunner.ent"; AppName = "kiwi_edgerunner";    AppPath = "base\characters\appearances\edgerunners2076\kiwi_edgerunner.app" },
         @{ Src = (Join-Path $JsonDir "placide.ent.json");                Out = (Join-Path $JsonDir "placide_patched.ent.json");                StageDir = $StagePlacideDir;  FinalName = "placide.ent";                AppName = "maine_edgerunner";   AppPath = "base\characters\appearances\edgerunners2076\maine_edgerunner.app" },
         @{ Src = (Join-Path $JsonDir "gang__ep1_tyger_wa.ent.json");     Out = (Join-Path $JsonDir "gang__ep1_tyger_wa_patched.ent.json");     StageDir = $StageRebeccaDir;  FinalName = "gang__ep1_tyger_wa.ent";     AppName = "rebecca_edgerunner"; AppPath = "base\characters\appearances\edgerunners2076\rebecca_edgerunner.app" },
-        @{ Src = (Join-Path $JsonDir "q000_corpo_jenkins.ent.json");     Out = (Join-Path $JsonDir "q000_corpo_jenkins_patched.ent.json");     StageDir = $StageFaradayDir;  FinalName = "q000_corpo_jenkins.ent";     AppName = "faraday_edgerunner"; AppPath = "base\characters\appearances\edgerunners2076\faraday_edgerunner.app" }
+        @{ Src = (Join-Path $JsonDir "q000_corpo_jenkins.ent.json");     Out = (Join-Path $JsonDir "q000_corpo_jenkins_patched.ent.json");     StageDir = $StageAppDir;      FinalName = "faraday.ent";                AppName = "faraday_edgerunner"; AppPath = "base\characters\appearances\edgerunners2076\faraday_edgerunner.app" }
     )
 
     $expectedEntTotals = @{}
@@ -3587,9 +3731,13 @@ try {
     $LucyHoodieMeshJson = Join-Path $JsonDir "lucy_hoodie.mesh.json"
     $LucyTrackpantsMlJson = Join-Path $JsonDir "lucy_trackpants_lavender.mlsetup.json"
     $LucyTrackpantsMeshJson = Join-Path $JsonDir "lucy_trackpants.mesh.json"
+    $LucyShoesMeshJson = Join-Path $JsonDir "lucy_shoes.mesh.json"
     $PaleBodyMeshJson = Join-Path $JsonDir "edgerunners_wa_body_pale.mesh.json"
     $PaleSeamfixMeshJson = Join-Path $JsonDir "edgerunners_wa_seamfix_pale.mesh.json"
     $KiwiCyberjawMeshJson = Join-Path $JsonDir "kiwi_cyberjaw.mesh.json"
+    $KiwiHairHpJson = Join-Path $JsonDir "kiwi_hair_blonde.hp.json"
+    $KiwiHairMeshJson = Join-Path $JsonDir "kiwi_hair.mesh.json"
+    $KiwiCoatMeshJson = Join-Path $JsonDir "kiwi_coat.mesh.json"
     $LucyHairHpJson = Join-Path $JsonDir "lucy_hair_pastel.hp.json"
     $LucyHairMeshJson = Join-Path $JsonDir "lucy_hair.mesh.json"
     $LucyHairOpenMeshJson = Join-Path $JsonDir "lucy_hair_open.mesh.json"
@@ -3761,6 +3909,8 @@ try {
                     )
                 }) | Out-Null
                 $rc.localMaterialBuffer.materials = @($mats)
+                $rc.preloadLocalMaterialInstances = @()
+                $rc.preloadExternalMaterials = @()
                 $eyeMe.isLocalInstance = 1
                 $eyeMe.index = $newIdx
             }
@@ -3807,6 +3957,8 @@ try {
                 )
             }) | Out-Null
             $rc.localMaterialBuffer.materials = @($mats)
+            $rc.preloadLocalMaterialInstances = @()
+            $rc.preloadExternalMaterials = @()
             $eyeMe.isLocalInstance = 1
             $eyeMe.index = $newIdx
         }
@@ -3825,12 +3977,10 @@ try {
         -OutMeshJsonPath $LucyBoleroMeshJson -MaterialIndex 2 `
         -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_bolero_white.mlsetup"
 
-    # Lucy Finale Netrunner v4 custom fitted pieces (zero-clipping bodysuit, slate-purple tights, off-shoulder white bolero, crimson-trimmed collar/belt/pouch)
-    Patch-CustomMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_netrun_suit.mesh.json") -OutMeshJsonPath $LucyNetrunSuitMeshJson
+    # Lucy Finale Netrunner v50 custom 2-slot fitted pieces (leotard+crimson collar, white shorts+deep violet leggings, white/charcoal bolero, belt/pouch/boot accents)
+    Build-LucyNetrunSuitMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_netrun_suit.mesh.json") -OutMeshJsonPath $LucyNetrunSuitMeshJson
     Build-LucyNetrunTightsMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_netrun_tights.mesh.json") -OutMeshJsonPath $LucyNetrunTightsMeshJson
-    Build-PatchedMlsetupMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_netrun_bolero.mesh.json") `
-        -OutMeshJsonPath $LucyNetrunBoleroMeshJson -MaterialIndex 2 `
-        -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_bolero_white.mlsetup"
+    Build-LucyNetrunBoleroMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_netrun_bolero.mesh.json") -OutMeshJsonPath $LucyNetrunBoleroMeshJson
     Build-LucyNetrunAccMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_netrun_acc.mesh.json") -OutMeshJsonPath $LucyNetrunAccMeshJson
 
     # David Cyberskeleton v7 (5-slot Core & Exo + 4 Independently Destructible 3-slot Anti-Grav Thrusters!)
@@ -3847,14 +3997,36 @@ try {
         -OutMeshJsonPath $LucyTopMeshJson -MaterialIndex 0 `
         -NewMlsetupDepotPath "base\characters\appearances\edgerunners2076\lucy_top_white.mlsetup"
 
-    # Lucy Nightrun v3 hoodie (pre-inflated custom Blender mesh + custom color-block albedo) & trackpants (vanilla 4-LOD mesh + custom albedo)
+    # Lucy Nightrun v22 cropped hoodie + custom high-waisted fitted leggings + neon-green/purple sneakers!
     Build-LucyNightrunHoodieMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_hoodie_nightrun.mesh.json") `
         -OutMeshJsonPath $LucyHoodieMeshJson `
         -AlbedoDepotPath "base\characters\appearances\edgerunners2076\lucy_hoodie_d01.xbm"
 
-    Build-LucyNightrunTrackpantsMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "l1_004_wa_pants__sweatpants.mesh.json") `
-        -OutMeshJsonPath $LucyTrackpantsMeshJson -MaterialIndex 2 `
+    Build-LucyNightrunTrackpantsMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "lucy_trackpants_nightrun.mesh.json") `
+        -OutMeshJsonPath $LucyTrackpantsMeshJson `
         -AlbedoDepotPath "base\characters\appearances\edgerunners2076\lucy_trackpants_d01.xbm"
+
+    Build-LucyNightrunShoesMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "s1_068_wa_shoe__sneakers.mesh.json") `
+        -OutMeshJsonPath $LucyShoesMeshJson `
+        -AlbedoDepotPath "base\characters\appearances\edgerunners2076\lucy_shoes_d01.xbm"
+
+    # Kiwi v24 deep matte wine-crimson zipped anime coat (2-slot cloth + zipper) & pale cream-blonde blunt bob hair!
+    Build-KiwiCoatMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "kiwi_coat.mesh.json") `
+        -OutMeshJsonPath $KiwiCoatMeshJson `
+        -AlbedoDepotPath "base\characters\appearances\edgerunners2076\kiwi_coat_d01.xbm"
+    Build-HairProfileJson -SourceHpJsonPath (Join-Path $JsonDir "silver_rose.hp.json") -OutHpJsonPath $KiwiHairHpJson `
+        -RootToTipStops @(
+            @{ V = 0.00; R = 248; G = 228; B = 178 },
+            @{ V = 0.45; R = 246; G = 218; B = 158 },
+            @{ V = 1.00; R = 236; G = 202; B = 142 }
+        ) `
+        -IdStops @(
+            @{ V = 0.00; R = 250; G = 230; B = 182 },
+            @{ V = 0.50; R = 245; G = 216; B = 156 },
+            @{ V = 1.00; R = 238; G = 204; B = 144 }
+        )
+    Build-CustomHairMeshJson -SourceMeshJsonPath (Join-Path $CustomJsonDir "kiwi_hair.mesh.json") -OutMeshJsonPath $KiwiHairMeshJson `
+        -MaterialEntryNames @("blonde_golden_cards") -HairProfileDepotPath "base\characters\appearances\edgerunners2076\kiwi_hair_blonde.hp"
 
     Build-PaleBodyMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t0_000_wa_base__full.mesh.json") -OutMeshJsonPath $PaleBodyMeshJson
     Build-PaleSeamfixMeshJson -SourceMeshJsonPath (Join-Path $JsonDir "t0_000_pwa_base__full_seamfix.mesh.json") -OutMeshJsonPath $PaleSeamfixMeshJson
@@ -3919,6 +4091,8 @@ try {
     Build-FaradayEyesTextureXbm -SourceXbmPath $BaseEyeXbmPath -TexWorkDir (Join-Path $TexWorkRoot "faraday_eyes") -OutXbmPath (Join-Path $StageAppDir "faraday_eyes_d01.xbm")
     Build-CustomPngTextureXbm -DonorXbmPath $BaseWaBodyXbmPath -SourcePngPath (Join-Path $CastCustomDir "lucy_hoodie_d01.png") -TexWorkDir (Join-Path $TexWorkRoot "lucy_hoodie_tex") -OutXbmPath (Join-Path $StageAppDir "lucy_hoodie_d01.xbm") -BaseName "lucy_hoodie_d01"
     Build-CustomPngTextureXbm -DonorXbmPath $BaseWaBodyXbmPath -SourcePngPath (Join-Path $CastCustomDir "lucy_trackpants_d01.png") -TexWorkDir (Join-Path $TexWorkRoot "lucy_trackpants_tex") -OutXbmPath (Join-Path $StageAppDir "lucy_trackpants_d01.xbm") -BaseName "lucy_trackpants_d01"
+    Build-CustomPngTextureXbm -DonorXbmPath $BaseWaBodyXbmPath -SourcePngPath (Join-Path $CastCustomDir "lucy_shoes_d01.png") -TexWorkDir (Join-Path $TexWorkRoot "lucy_shoes_tex") -OutXbmPath (Join-Path $StageAppDir "lucy_shoes_d01.xbm") -BaseName "lucy_shoes_d01"
+    Build-CustomPngTextureXbm -DonorXbmPath $BaseWaBodyXbmPath -SourcePngPath (Join-Path $CastCustomDir "kiwi_coat_d01.png") -TexWorkDir (Join-Path $TexWorkRoot "kiwi_coat_tex") -OutXbmPath (Join-Path $StageAppDir "kiwi_coat_d01.xbm") -BaseName "kiwi_coat_d01"
 
     Write-Host "[5/6] Deserializing all CR2W files & packing 54 files into archive/pc/mod/Edgerunners2076.archive..."
     foreach ($spec in $entSpecs) {
@@ -3942,7 +4116,7 @@ try {
         $RebeccaHeadMeshJson, $RebeccaEyesMeshJson, $RebeccaBrowsMeshJson, $RebeccaTeethMeshJson, $RebeccaMakeupEyesMeshJson, $RebeccaMakeupLipsMeshJson,
         $FaradayHeadMeshJson, $FaradayEyesMeshJson, $FaradayBrowsMeshJson, $FaradayTripleEyeMeshJson,
         $PaleBodyMeshJson, $PaleSeamfixMeshJson,
-        $KiwiCyberjawMeshJson,
+        $KiwiCyberjawMeshJson, $KiwiHairHpJson, $KiwiHairMeshJson, $KiwiCoatMeshJson,
         $LucyHairHpJson, $LucyHairMeshJson, $LucyHairOpenMeshJson,
         $RebeccaHairHpJson, $RebeccaHairMeshJson, $RebeccaHairBandsMeshJson,
         $RebeccaBodyMeshJson,
@@ -3951,7 +4125,8 @@ try {
         $LucyBoleroMlJson, $LucyBoleroMeshJson,
         $LucyTopMlJson, $LucyTopMeshJson,
         $LucyHoodieMeshJson,
-        $LucyTrackpantsMeshJson
+        $LucyTrackpantsMeshJson,
+        $LucyShoesMeshJson
     )
     foreach ($assetJson in $customAssetJsons) {
         Invoke-Wkit -Arguments @("convert", "deserialize", $assetJson, "-o", $StageAppDir) | Out-Null
@@ -4038,7 +4213,7 @@ try {
         "base\quest\main_quests\part1\q112\characters\q112_arasaka_netrunner.ent",
         "base\quest\tertiary_characters\placide.ent",
         "ep1\characters\entities\gang\gang__ep1_tyger_wa.ent",
-        "base\quest\main_quests\prologue\q000\characters\q000_corpo_jenkins.ent",
+        "base\characters\appearances\edgerunners2076\faraday.ent",
         "base\characters\appearances\edgerunners2076\rebecca.ent",
         "base\characters\appearances\edgerunners2076\rebecca_woman_small.rig",
         "base\characters\appearances\edgerunners2076\david_martinez.app",
@@ -4088,6 +4263,10 @@ try {
         "base\characters\appearances\edgerunners2076\edgerunners_wa_body_pale.mesh",
         "base\characters\appearances\edgerunners2076\edgerunners_wa_seamfix_pale.mesh",
         "base\characters\appearances\edgerunners2076\kiwi_cyberjaw.mesh",
+        "base\characters\appearances\edgerunners2076\kiwi_hair.mesh",
+        "base\characters\appearances\edgerunners2076\kiwi_hair_blonde.hp",
+        "base\characters\appearances\edgerunners2076\kiwi_coat.mesh",
+        "base\characters\appearances\edgerunners2076\kiwi_coat_d01.xbm",
         "base\characters\appearances\edgerunners2076\lucy_hair.mesh",
         "base\characters\appearances\edgerunners2076\lucy_hair_open.mesh",
         "base\characters\appearances\edgerunners2076\lucy_hair_pastel.hp",
@@ -4110,7 +4289,9 @@ try {
         "base\characters\appearances\edgerunners2076\lucy_hoodie.mesh",
         "base\characters\appearances\edgerunners2076\lucy_hoodie_d01.xbm",
         "base\characters\appearances\edgerunners2076\lucy_trackpants.mesh",
-        "base\characters\appearances\edgerunners2076\lucy_trackpants_d01.xbm"
+        "base\characters\appearances\edgerunners2076\lucy_trackpants_d01.xbm",
+        "base\characters\appearances\edgerunners2076\lucy_shoes.mesh",
+        "base\characters\appearances\edgerunners2076\lucy_shoes_d01.xbm"
     ) + @($patchedWorkspotDepotPaths)
     foreach ($dp in $expectedDepotPaths) {
         if ($archiveListOut -notmatch [regex]::Escape($dp)) {
@@ -4190,7 +4371,7 @@ try {
                 }
             }
             if ($ef.Name -eq "lucy_edgerunner.app") {
-                foreach ($req in @("hh_043_wa__modern_bob_dangle_skeleton.rig", "hh_043_wa__modern_bob_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "lucy_head.mesh", "01_ca_pale", "lucy_eyes.mesh", "gradient_grey", "lucy_brows.mesh", "blue_sapphire__03", "lucy_teeth.mesh", "teeth_001", "lucy_makeup_eyes.mesh", "red_05", "lucy_makeup_lips.mesh", "pink_01", "edgerunners_wa_seamfix_pale.mesh", "edgerunners_wa_body_pale.mesh", "18446735299101856770", "18446744073709550445", "lucy_hair.mesh", "silver_rose", "lucy_hoodie.mesh", "lucy_trackpants.mesh", "s1_068_wa_shoe__sneakers.mesh")) {
+                foreach ($req in @("hh_043_wa__modern_bob_dangle_skeleton.rig", "hh_043_wa__modern_bob_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "lucy_head.mesh", "01_ca_pale", "lucy_eyes.mesh", "gradient_grey", "lucy_brows.mesh", "blue_sapphire__03", "lucy_teeth.mesh", "teeth_001", "lucy_makeup_eyes.mesh", "red_05", "lucy_makeup_lips.mesh", "pink_01", "edgerunners_wa_seamfix_pale.mesh", "edgerunners_wa_body_pale.mesh", "18446744073709550445", "lucy_hair.mesh", "silver_rose", "lucy_hoodie.mesh", "lucy_trackpants.mesh", "lucy_shoes.mesh")) {
                     if ($rtRaw -notmatch [regex]::Escape($req)) { throw "Round-trip lucy_edgerunner.app missing expected token '$req'." }
                 }
                 foreach ($forbid in @("t0_000_wa_base__full_breast_big.mesh", "t1_091_wa_full__jumpsuit.mesh", "l1_047_wa_shorts__panties.mesh", "l0_001_wa_tights__stockings.mesh")) {
@@ -4199,8 +4380,11 @@ try {
                     }
                 }
             } elseif ($ef.Name -eq "lucy_netrunner.app") {
-                foreach ($req in @("hh_043_wa__modern_bob_dangle_skeleton.rig", "hh_043_wa__modern_bob_dangle.animgraph", "lucy_head.mesh", "lucy_hair_open.mesh", "lucy_netrun_suit.mesh", "l1_019_wa_shorts__teen.mesh", "lucy_netrun_tights.mesh", "lucy_netrun_bolero.mesh", "lucy_netrun_acc.mesh", "s1_042_wa_boot__high.mesh", "black_arasaka")) {
+                foreach ($req in @("hh_043_wa__modern_bob_dangle_skeleton.rig", "hh_043_wa__modern_bob_dangle.animgraph", "lucy_head.mesh", "lucy_hair_open.mesh", "lucy_netrun_suit.mesh", "lucy_netrun_tights.mesh", "lucy_netrun_bolero.mesh", "lucy_netrun_acc.mesh", "s1_042_wa_boot__high.mesh", "black_arasaka")) {
                     if ($rtRaw -notmatch [regex]::Escape($req)) { throw "Round-trip lucy_netrunner.app missing expected token '$req'." }
+                }
+                if ($rtRaw -match [regex]::Escape("l1_019_wa_shorts__teen.mesh")) {
+                    throw "Round-trip lucy_netrunner.app still references vanilla shorts mesh (replaced by 2-slot lucy_netrun_tights.mesh)."
                 }
             } elseif ($ef.Name -eq "david_cyberskeleton_full.app") {
                 foreach ($req in @("david_cybskel_core.mesh", "david_cybskel_thruster_ul.mesh", "david_cybskel_thruster_ur.mesh", "david_cybskel_thruster_ll.mesh", "david_cybskel_thruster_lr.mesh", "cybskel_thruster_ul", "cybskel_thruster_ur", "cybskel_thruster_ll", "cybskel_thruster_lr", "hh_045_ma__short_spiked.mesh")) {
@@ -4224,7 +4408,7 @@ try {
                     }
                 }
             } elseif ($ef.Name -eq "kiwi_edgerunner.app") {
-                foreach ($req in @("hh_078_wa__evelyn_dangle_skeleton.rig", "hh_078_wa__evelyn_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "kiwi_head.mesh", "01_ca_pale", "kiwi_eyes.mesh", "gradient_red", "kiwi_brows.mesh", "ginger_copper__03", "kiwi_teeth.mesh", "teeth_001", "kiwi_makeup_eyes.mesh", "black_19", "kiwi_makeup_lips.mesh", "violet_01", "edgerunners_wa_seamfix_pale.mesh", "edgerunners_wa_body_pale.mesh", "18446735849126237250", "blonde_golden", "kiwi_cyberjaw.mesh", "t2_127_wa_jacket__evelyn.mesh", "red_leather", "t1_091_wa_full__jumpsuit.mesh", "red2")) {
+                foreach ($req in @("hh_043_wa__modern_bob_dangle_skeleton.rig", "hh_043_wa__modern_bob_dangle.animgraph", "h0_000_pwa_c__basehead_skeleton.rig", "h0_001_ma_c__player_rigsetup.facialsetup", "kiwi_head.mesh", "01_ca_pale", "kiwi_eyes.mesh", "gradient_red", "kiwi_brows.mesh", "ginger_copper__03", "kiwi_teeth.mesh", "teeth_001", "kiwi_makeup_eyes.mesh", "black_19", "kiwi_makeup_lips.mesh", "violet_01", "edgerunners_wa_seamfix_pale.mesh", "edgerunners_wa_body_pale.mesh", "18446735299101856770", "kiwi_hair.mesh", "blonde_golden", "kiwi_cyberjaw.mesh", "kiwi_coat.mesh", "l1_050_wa_pants__high_boots.mesh")) {
                     if ($rtRaw -notmatch [regex]::Escape($req)) { throw "Round-trip kiwi_edgerunner.app missing expected token '$req'." }
                 }
                 if ($rtRaw -match [regex]::Escape("h1_056_wa_mask__samurai.mesh")) {
@@ -4248,6 +4432,18 @@ try {
             }
         } elseif ($ef.Extension -eq ".mesh") {
             $rtRaw = Get-Content -LiteralPath $rtJsonPath -Raw -Encoding UTF8
+            $rtRc = $rtObj.Data.RootChunk
+            $rtPreloadLocal = @($rtRc.preloadLocalMaterialInstances)
+            if ($rtPreloadLocal.Count -gt 0) {
+                foreach ($me in @($rtRc.materialEntries)) {
+                    if ([int]$me.isLocalInstance -eq 1 -and [int]$me.index -ge $rtPreloadLocal.Count) {
+                        throw "Round-trip $($ef.Name) OOB preloadLocalMaterialInstances: materialEntry '$($me.name.'$value')' has index $($me.index) >= preloadLocalMaterialInstances.Count ($($rtPreloadLocal.Count))."
+                    }
+                }
+            }
+            if ($ef.Name -eq "faraday_triple_eye.mesh" -and $rtPreloadLocal.Count -ne 0) {
+                throw "Round-trip faraday_triple_eye.mesh must have preloadLocalMaterialInstances.Count == 0 (got $($rtPreloadLocal.Count))."
+            }
             if ($ef.Name -in @("lucy_head.mesh", "kiwi_head.mesh", "rebecca_head.mesh", "edgerunners_wa_body_pale.mesh", "edgerunners_wa_seamfix_pale.mesh", "rebecca_body.mesh")) {
                 if ($rtRaw -notmatch '"TintScale"\s*:\s*-0\.72' -or $rtRaw -notmatch '"Blue"\s*:\s*236') {
                     throw "Round-trip $($ef.Name) missing porcelain TintScale=-0.72 or TintColor(255,242,236)."
@@ -4275,11 +4471,23 @@ try {
                     throw "Round-trip $($ef.Name) missing v7 slot 4 cybskel_orange_metal."
                 }
             }
-            if ($ef.Name -eq "lucy_netrun_tights.mesh" -and $rtRaw -notmatch [regex]::Escape("lucy_tights_purple")) {
-                throw "Round-trip lucy_netrun_tights.mesh missing lucy_tights_purple material."
+            if ($ef.Name -eq "lucy_netrun_suit.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_leotard_black") -or $rtRaw -notmatch [regex]::Escape("lucy_leotard_crimson"))) {
+                throw "Round-trip lucy_netrun_suit.mesh missing 2-slot lucy_leotard_black or lucy_leotard_crimson materials."
+            }
+            if ($ef.Name -eq "lucy_netrun_tights.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_shorts_white") -or $rtRaw -notmatch [regex]::Escape("lucy_tights_purple"))) {
+                throw "Round-trip lucy_netrun_tights.mesh missing 2-slot lucy_shorts_white or lucy_tights_purple materials."
+            }
+            if ($ef.Name -eq "lucy_netrun_bolero.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_bolero_white") -or $rtRaw -notmatch [regex]::Escape("lucy_bolero_black"))) {
+                throw "Round-trip lucy_netrun_bolero.mesh missing 2-slot lucy_bolero_white or lucy_bolero_black materials."
             }
             if ($ef.Name -eq "lucy_netrun_acc.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_acc_dark") -or $rtRaw -notmatch [regex]::Escape("lucy_acc_crimson"))) {
                 throw "Round-trip lucy_netrun_acc.mesh missing lucy_acc_dark or lucy_acc_crimson materials."
+            }
+            if ($ef.Name -eq "kiwi_hair.mesh" -and ($rtRaw -notmatch [regex]::Escape("kiwi_hair_blonde.hp") -or $rtRaw -notmatch [regex]::Escape("_master__long_bright.mi"))) {
+                throw "Round-trip kiwi_hair.mesh missing kiwi_hair_blonde.hp or _master__long_bright.mi."
+            }
+            if ($ef.Name -eq "kiwi_coat.mesh" -and ($rtRaw -notmatch [regex]::Escape("kiwi_coat_d01.xbm") -or $rtRaw -notmatch [regex]::Escape("kiwi_coat_zipper") -or $rtRaw -notmatch [regex]::Escape("metal_base.remt"))) {
+                throw "Round-trip kiwi_coat.mesh missing 2-slot kiwi_coat_d01.xbm / kiwi_coat_zipper / metal_base.remt."
             }
             if ($ef.Name -eq "faraday_eyes.mesh" -and $rtRaw -notmatch [regex]::Escape("faraday_eyes_d01.xbm")) {
                 throw "Round-trip faraday_eyes.mesh missing faraday_eyes_d01.xbm."
@@ -4328,6 +4536,9 @@ try {
             }
             if ($ef.Name -eq "lucy_trackpants.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_trackpants_d01.xbm") -or $rtRaw -notmatch [regex]::Escape("metal_base.remt"))) {
                 throw "Round-trip lucy_trackpants.mesh missing lucy_trackpants_d01.xbm or metal_base.remt."
+            }
+            if ($ef.Name -eq "lucy_shoes.mesh" -and ($rtRaw -notmatch [regex]::Escape("lucy_shoes_d01.xbm") -or $rtRaw -notmatch [regex]::Escape("metal_base.remt"))) {
+                throw "Round-trip lucy_shoes.mesh missing lucy_shoes_d01.xbm or metal_base.remt."
             }
         } elseif ($ef.Extension -eq ".mlsetup") {
             $rtRaw = Get-Content -LiteralPath $rtJsonPath -Raw -Encoding UTF8
@@ -4381,4 +4592,7 @@ try {
     Write-Host "[PASS] Built & round-trip verified '$OutArchivePath' ($len bytes, $($expectedDepotPaths.Count)/$($expectedDepotPaths.Count) CR2W files valid)." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
+    if (Test-Path -LiteralPath $WorkDir) {
+        Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

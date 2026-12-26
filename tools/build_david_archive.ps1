@@ -10,7 +10,7 @@ $WkitCli = Join-Path $RepoRoot "tools\WolvenKit.Console\WolvenKit.CLI.exe"
 $BaseAppArchive = Join-Path $GameDir "archive\pc\content\basegame_4_appearance.archive"
 $OutArchiveDir = Join-Path $RepoRoot "archive\pc\mod"
 $OutArchivePath = Join-Path $OutArchiveDir "Edgerunners2076.archive"
-$WorkDir = Join-Path $env:TEMP "cb2076_david_build"
+$WorkDir = Join-Path $env:TEMP ("cb2076_david_build_{0}_{1}" -f $PID, [guid]::NewGuid().ToString("N").Substring(0, 8))
 
 if (-not (Test-Path -LiteralPath $WkitCli)) {
     throw "Missing WolvenKit.CLI.exe at '$WkitCli'."
@@ -444,4 +444,7 @@ try {
     Write-Host "[PASS] Built '$OutArchivePath' ($len bytes)." -ForegroundColor Green
 } finally {
     $env:DOTNET_ROOT = $prevDotnetRoot
+    if (Test-Path -LiteralPath $WorkDir) {
+        Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

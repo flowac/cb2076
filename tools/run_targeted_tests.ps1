@@ -87,33 +87,41 @@ foreach ($f in $changedFiles) {
     }
 
     if ($fl -match "edgerunnersencountersystem\.reds$|edgerunnersconfig\.reds$|edgerunners2076_h10_desk") {
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "johnny_pill_vanilla_spotcheck")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("ozob_apt_sandwich", "badlands_extraction_timers")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_organic_arrival", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "johnny_pill_vanilla_spotcheck", "kiwi_afterlife_to_vik_loop", "psycho_nonlethal_and_walk_edgecases", "apartment_raid_and_config_edgecases")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("ozob_apt_sandwich", "badlands_extraction_timers", "badlands_gauntlet_to_s3_loop")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_organic_arrival", "corpo_plaza_crowd_throttle", "motel_reunion_and_traps", "corpo_plaza_full_resolution_loop", "motel_romance_traps_edgecases", "save_reload_mid_encounter_resilience")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S4_PreEmbers_q115" -Scenarios @("embers_trap_and_steve_branches")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("embers_trap_and_steve_branches")
+    }
+    if ($fl -match "edgerunnersterminalconfigui\.reds$") {
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "config_toggles_and_resurrection", "apartment_raid_and_config_edgecases")
     }
     if ($fl -match "edgerunnerscastsystem\.reds$|build_cast_archive\.ps1$|edgerunners_npcs\.yaml$") {
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "motel_reunion_and_traps")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "lucy_tp_clearance", "h10_bot_and_raid", "rebecca_guts_and_revenge", "psycho_nonlethal_and_walk_edgecases")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "motel_reunion_and_traps", "corpo_plaza_full_resolution_loop", "motel_romance_traps_edgecases")
     }
     if ($fl -match "edgerunnersfeedbacksystem\.reds$|edgerunnersstatesystem\.reds$|edgerunnersmortalitysystem\.reds$|edgerunnersmortalityrequests\.reds$|build_endgame_archive\.ps1$") {
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "voice_pack_parity", "config_toggles_and_resurrection", "johnny_pill_vanilla_spotcheck")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("badlands_extraction_timers")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_crowd_throttle")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S4_PreEmbers_q115" -Scenarios @("weapon_lockout_hygiene", "epilogue_optout_restore")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("weapon_lockout_hygiene", "post_ending_playability_spotcheck")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "voice_pack_parity", "config_toggles_and_resurrection", "johnny_pill_vanilla_spotcheck", "kiwi_afterlife_to_vik_loop", "apartment_raid_and_config_edgecases")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("badlands_extraction_timers", "badlands_gauntlet_to_s3_loop")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_crowd_throttle", "corpo_plaza_full_resolution_loop", "motel_romance_traps_edgecases", "save_reload_mid_encounter_resilience")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S4_PreEmbers_q115" -Scenarios @("weapon_lockout_hygiene", "epilogue_optout_restore", "embers_trap_and_steve_branches")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("weapon_lockout_hygiene", "post_ending_playability_spotcheck", "embers_trap_and_steve_branches")
     }
     if ($fl -match "build_audio_archive\.ps1$|build_voice_pack\.ps1$|edgerunners2076_voices_.*\.archive$|french-vanilla/|voice_mp3/|voice_txt/") {
         Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "voice_pack_parity")
     }
     if ($fl -match "build_journal_archive\.ps1$|edgerunners2076\.journal\.json$|onscreens\.json$|build_loc_archive\.ps1$|edgerunners2076\.xl$") {
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("lucy_tp_clearance", "johnny_pill_vanilla_spotcheck")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("lucy_tp_clearance", "johnny_pill_vanilla_spotcheck", "kiwi_afterlife_to_vik_loop")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("badlands_gauntlet_to_s3_loop")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("s3_timer_bars", "faraday_trauma_av", "corpo_plaza_organic_arrival")
         Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("post_ending_playability_spotcheck")
     }
     if ($fl -match "cet_dev_harness/scenarios\.lua$|cet_dev_harness/init\.lua$") {
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "johnny_pill_vanilla_spotcheck")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "corpo_plaza_organic_arrival", "corpo_plaza_crowd_throttle")
-        Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("post_ending_playability_spotcheck")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S1_Act1_PreAfterlife" -Scenarios @("weapon_lockout_hygiene", "johnny_pill_vanilla_spotcheck", "kiwi_afterlife_to_vik_loop", "psycho_nonlethal_and_walk_edgecases", "apartment_raid_and_config_edgecases")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S2_PostKiwi_PreBadlands" -Scenarios @("badlands_gauntlet_to_s3_loop")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S3_PreCorpoPlaza_PostBadlands" -Scenarios @("faraday_trauma_av", "corpo_plaza_organic_arrival", "corpo_plaza_crowd_throttle", "corpo_plaza_full_resolution_loop", "motel_romance_traps_edgecases", "save_reload_mid_encounter_resilience")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S4_PreEmbers_q115" -Scenarios @("embers_trap_and_steve_branches")
+        Add-BatchScenarios -Batches $liveBatches -Fixture "S5_Q204_Bus_Or_StevesDad" -Scenarios @("post_ending_playability_spotcheck", "embers_trap_and_steve_branches")
     }
 }
 

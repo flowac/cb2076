@@ -303,16 +303,23 @@ local function isGameplayFullyReady()
   return true
 end
 
--- Strict exact-name resolution against SingleplayerMenu/LoadGameMenu savesList.
+-- Strict exact-name (or "latest_quicksave") resolution against SingleplayerMenu/LoadGameMenu savesList.
 local function resolveSaveTarget(saveName)
   local rpc = EdgerunnersDev.rpc
   if type(saveName) ~= "string" or saveName == "" then
     return nil, false, nil
   end
+  local wantLatestQuick = (saveName == "latest_quicksave")
   for idx, name in ipairs(rpc.savesList) do
-    if name == saveName then
+    local matched = false
+    if wantLatestQuick then
+      matched = (type(name) == "string" and string.match(name, "^QuickSave%-") ~= nil)
+    else
+      matched = (name == saveName)
+    end
+    if matched then
       local zeroIdx = idx - 1
-      local meta = rpc.saveMetaByName[saveName] or rpc.saveMetaByIndex[zeroIdx]
+      local meta = rpc.saveMetaByName[name] or rpc.saveMetaByIndex[zeroIdx]
       local isModded = true
       if meta ~= nil then
         isModded = (meta.isModded == true)
@@ -357,6 +364,199 @@ local function addCheck(ctx, name, ok, detail)
   end
 end
 
+local function buildLoadSaveSteps(targetSelector, readyTimeout)
+  local timeoutSec = tonumber(readyTimeout) or 90.0
+  return {
+    {
+      name = "request_and_dispatch_load",
+      timeout = 45.0,
+      abortOnTimeout = true,
+      run = function(ctx, elapsed)
+        local rpc = EdgerunnersDev.rpc
+        if not ctx.data._lsInit then
+          ctx.data._lsInit = true
+          ctx.data._lsPreLoadPlayerId = getPlayerEntityIdStr()
+          ctx.data._lsGoingToMenu = false
+          ctx.data._lsRequestedSaves = false
+          rpc.savesList = {}
+          rpc.saveMetaByName = {}
+          rpc.saveMetaByIndex = {}
+          ctx.data._lsRequestedGen = rpc.savesGen
+        end
+        -- Always exit to Main Menu whenever not in pre-game (do NOT gate on saveController, which can be stale).
+        if not isPreGameNow() then
+          if not ctx.data._lsGoingToMenu then
+            ctx.data._lsGoingToMenu = true
+            ctx.data._lsRequestedSaves = false
+            rpc.saveController = nil
+            rpc.savesList = {}
+            rpc.saveMetaByName = {}
+            rpc.saveMetaByIndex = {}
+            ctx.data._lsRequestedGen = rpc.savesGen
+            local hMenu = getLiveRequestsHandler()
+            if hMenu then
+              pcall(function() hMenu:GotoMainMenu() end)
+            end
+          end
+          return "wait", "waiting_main_menu_transition"
+        end
+
+        -- Wait until main menu saveController has initialized in pre-game
+        if not rpc.saveController then
+          return "wait", "waiting_save_controller"
+        end
+
+        -- Once saveController is available in pre-game, request saves if not yet requested in this menu session.
+        if not ctx.data._lsRequestedSaves then
+          ctx.data._lsRequestedSaves = true
+          rpc.savesList = {}
+          rpc.saveMetaByName = {}
+          rpc.saveMetaByIndex = {}
+          ctx.data._lsRequestedGen = rpc.savesGen
+          local hSaves = getLiveRequestsHandler()
+          if hSaves then
+            pcall(function() hSaves:RequestSavesForLoad() end)
+          end
+          return "wait", "requested_fresh_save_list"
+        end
+
+        -- Only resolve after OnSavesForLoadReady has bumped savesGen > requestedGen.
+        if rpc.savesGen <= ctx.data._lsRequestedGen then
+          return "wait", "waiting_fresh_save_list_gen"
+        end
+
+        if targetSelector == "latest_quicksave" then
+          -- Collect all QuickSave-* indices and request metadata so we pick the truly newest QuickSave by timestamp (or highest QuickSave-N if metadata unavailable).
+          local qsEntries = {}
+          for i, name in ipairs(rpc.savesList) do
+            if type(name) == "string" and string.match(name, "^QuickSave%-") ~= nil then
+              table.insert(qsEntries, { zeroIdx = i - 1, name = name, num = tonumber(string.match(name, "^QuickSave%-(%d+)$")) or -1 })
+            end
+          end
+          if #qsEntries == 0 then
+            return "wait", "waiting_for_quicksave_in_fresh_list"
+          end
+          if not ctx.data._lsMetaRequested then
+            ctx.data._lsMetaRequested = true
+            ctx.data._lsMetaReqAt = elapsed
+            local hMeta = getLiveRequestsHandler()
+            for _, qse in ipairs(qsEntries) do
+              if hMeta then
+                pcall(function() hMeta:RequestSavedGameScreenshot(qse.zeroIdx) end)
+              end
+            end
+            return "wait", "requesting_quicksave_metadata"
+          end
+          local allHaveMeta = true
+          for _, qse in ipairs(qsEntries) do
+            if not rpc.saveMetaByIndex[qse.zeroIdx] then
+              allHaveMeta = false
+              break
+            end
+          end
+          if (not allHaveMeta) and (elapsed - (ctx.data._lsMetaReqAt or 0) < 2.0) then
+            return "wait", "waiting_quicksave_metadata"
+          end
+          local best = qsEntries[1]
+          local bestTs = -1
+          local bestNum = -1
+          local qsSummary = {}
+          for _, qse in ipairs(qsEntries) do
+            local meta = rpc.saveMetaByIndex[qse.zeroIdx]
+            local ts = (meta and tonumber(meta.timestamp)) or -1
+            table.insert(qsSummary, string.format("%s@%d(ts=%s)", qse.name, qse.zeroIdx, tostring(ts)))
+            if ts > bestTs or (ts == bestTs and bestTs < 0 and (qse.zeroIdx == 0 or qse.num > bestNum)) then
+              best = qse
+              bestTs = ts
+              bestNum = qse.num
+            end
+          end
+          ctx.metrics.quickSaves = table.concat(qsSummary, ",")
+          if best.zeroIdx > 3 then
+            local msg = string.format("no_fresh_quicksave_found best=%s@%d all=[%s]", tostring(best.name), tonumber(best.zeroIdx) or -1, ctx.metrics.quickSaves)
+            addCheck(ctx, "load_dispatched", false, msg)
+            return "abort", msg
+          end
+          local metaBest = rpc.saveMetaByIndex[best.zeroIdx]
+          local isModdedBest = (metaBest == nil) or (metaBest.isModded == true)
+          local okDisp, method = dispatchLoadSaveIndex(best.zeroIdx, isModdedBest)
+          if okDisp then
+            rpc.simAdvancingTicks = 0
+            rpc.lastSimStamp = -1.0
+            ctx.data._lsSawTransition = false
+            ctx.data._lsSettleAccum = 0.0
+            ctx.data._lsReadyTicks = 0
+            ctx.metrics.saveIndex = best.zeroIdx
+            ctx.metrics.saveName = best.name
+            ctx.metrics.isModded = isModdedBest
+            ctx.metrics.dispatchMethod = method
+            addCheck(ctx, "load_dispatched", true, string.format("%s idx=%d name=%s ts=%s all=[%s]", method, best.zeroIdx, best.name, tostring(bestTs), ctx.metrics.quickSaves))
+            return "done"
+          end
+          return "wait", "dispatch_latest_quicksave_retry"
+        end
+
+        local idx, isModded, resolvedName = resolveSaveTarget(targetSelector)
+        if idx ~= nil then
+          local okDisp, method = dispatchLoadSaveIndex(idx, isModded)
+          if okDisp then
+            rpc.simAdvancingTicks = 0
+            rpc.lastSimStamp = -1.0
+            ctx.data._lsSawTransition = false
+            ctx.data._lsSettleAccum = 0.0
+            ctx.data._lsReadyTicks = 0
+            ctx.metrics.saveIndex = idx
+            ctx.metrics.saveName = resolvedName
+            ctx.metrics.isModded = isModded
+            ctx.metrics.dispatchMethod = method
+            addCheck(ctx, "load_dispatched", true, string.format("%s idx=%d name=%s modded=%s", method, idx, tostring(resolvedName), tostring(isModded)))
+            return "done"
+          end
+        end
+        return "wait", "waiting_for_save_name_in_fresh_list"
+      end
+    },
+    {
+      name = "require_session_transition",
+      timeout = 20.0,
+      abortOnTimeout = true,
+      run = function(ctx, elapsed)
+        local curId = getPlayerEntityIdStr()
+        if isPreGameNow() or isInMenuNow() or Game.GetPlayer() == nil or (ctx.data._lsPreLoadPlayerId ~= "" and curId ~= ctx.data._lsPreLoadPlayerId) then
+          ctx.data._lsSawTransition = true
+          addCheck(ctx, "session_transition_observed", true, string.format("preGame=%s inMenu=%s", tostring(isPreGameNow()), tostring(isInMenuNow())))
+          return "done"
+        end
+        return "wait", "waiting_session_transition"
+      end
+    },
+    {
+      name = "post_load_readiness_barrier",
+      timeout = timeoutSec,
+      abortOnTimeout = true,
+      run = function(ctx, elapsed, dt)
+        if isGameplayFullyReady() then
+          ctx.data._lsSettleAccum = (ctx.data._lsSettleAccum or 0.0) + dt
+          ctx.data._lsReadyTicks = (ctx.data._lsReadyTicks or 0) + 1
+          if ctx.data._lsSettleAccum >= 1.5 and ctx.data._lsReadyTicks >= 30 then
+            local p = Game.GetPlayer()
+            local pos = p and p:GetWorldPosition() or nil
+            ctx.metrics.pos = pos and { x = pos.x, y = pos.y, z = pos.z } or nil
+            addCheck(ctx, "gameplay_ready_barrier", true, string.format("settled_%.2fs_%dticks", ctx.data._lsSettleAccum, ctx.data._lsReadyTicks))
+            ctx.data._lsInit = nil
+            return "done"
+          end
+          return "wait", "settling_coords"
+        else
+          ctx.data._lsSettleAccum = 0.0
+          ctx.data._lsReadyTicks = 0
+          return "wait", "waiting_gameplay_ready"
+        end
+      end
+    }
+  }
+end
+
 local scenarioHelpers = {
   addCheck = addCheck,
   getFact = getFact,
@@ -367,6 +567,65 @@ local scenarioHelpers = {
   getFeedbackSystem = function() return getSystem(EdgerunnersDev.feedbackSystemName) end,
   getCastSystem = function() return getSystem(EdgerunnersDev.castSystemName) end,
   getEncounterSystem = function() return getSystem(EdgerunnersDev.encounterSystemName) end,
+  getLastComputerCtrl = function() return EdgerunnersDev.rpc.lastComputerCtrl end,
+  triggerQuickSave = function()
+    if isPreGameNow() then
+      return false, "pregame"
+    end
+    local player = Game.GetPlayer()
+    if not player then
+      return false, "no_player"
+    end
+    local okC, inCombat = pcall(function() return player:IsInCombat() end)
+    if not okC or inCombat then
+      return false, "in_combat"
+    end
+    local st = getSystem(EdgerunnersDev.stateSystemName)
+    if st then
+      local okLock, locked = pcall(function() return st:IsSavingLocked() end)
+      if not okLock or locked then
+        return false, "saving_locked"
+      end
+    end
+    local okNativeLock, nativeLocked = pcall(function() return Game.IsSavingLocked() == true end)
+    if okNativeLock and nativeLocked then
+      return false, "engine_save_locked"
+    end
+    local okSlm, slmLocked = pcall(function()
+      local slm = getSystem("SaveLocksManager")
+      return slm ~= nil and slm:IsSavingLocked() == true
+    end)
+    if okSlm and slmLocked then
+      return false, "engine_save_locked"
+    end
+    local okAir, isAirborne = pcall(function()
+      local bb = Game.GetBlackboardSystem()
+      local defs = GetAllBlackboardDefs()
+      if not bb or not defs or not defs.PlayerStateMachine then return false end
+      local psmBB = bb:GetLocalInstanced(player:GetEntityID(), defs.PlayerStateMachine)
+      if not psmBB then return false end
+      local loco = psmBB:GetInt(defs.PlayerStateMachine.Locomotion)
+      return (loco == 1 or loco == 2)
+    end)
+    if okAir and isAirborne then
+      return false, "player_airborne"
+    end
+    local h = getLiveRequestsHandler()
+    if not h then
+      return false, "no_requests_handler"
+    end
+    local okQ, errQ = pcall(function() h:QuickSave() end)
+    if not okQ then
+      return false, tostring(errQ)
+    end
+    return true, "quicksave_dispatched"
+  end,
+  appendLoadSaveSteps = function(steps, targetSelector, readyTimeout)
+    local lsSteps = buildLoadSaveSteps(targetSelector, readyTimeout)
+    for _, s in ipairs(lsSteps) do
+      table.insert(steps, s)
+    end
+  end,
   requestScreenshot = function(taskId, scenarioName, phase)
     os.remove(EdgerunnersDev.rpc.shotAckFile)
     writeJsonAtomic(EdgerunnersDev.rpc.shotReqFile, {
@@ -646,121 +905,7 @@ local function handleRpcCommand(cmd)
       return
     end
     local readyTimeout = tonumber(cmd.timeoutSec) or 90.0
-    local preLoadPlayerId = getPlayerEntityIdStr()
-    -- Clear any stale save list and snapshot savesGen so we NEVER resolve against a prior menu session's list.
-    EdgerunnersDev.rpc.savesList = {}
-    EdgerunnersDev.rpc.saveMetaByName = {}
-    EdgerunnersDev.rpc.saveMetaByIndex = {}
-    local initialGen = EdgerunnersDev.rpc.savesGen
-    startAsyncTask(id, "load_save", {
-      {
-        name = "request_and_dispatch_load",
-        timeout = 45.0,
-        abortOnTimeout = true,
-        run = function(ctx, elapsed)
-          local rpc = EdgerunnersDev.rpc
-          if ctx.data.requestedGen == nil then
-            ctx.data.requestedGen = initialGen
-          end
-          -- Always exit to Main Menu whenever not in pre-game (do NOT gate on saveController, which can be stale).
-          if not isPreGameNow() then
-            if not ctx.data.goingToMenu then
-              ctx.data.goingToMenu = true
-              ctx.data.requestedSaves = false
-              rpc.saveController = nil
-              rpc.savesList = {}
-              rpc.saveMetaByName = {}
-              rpc.saveMetaByIndex = {}
-              ctx.data.requestedGen = rpc.savesGen
-              local hMenu = getLiveRequestsHandler()
-              if hMenu then
-                pcall(function() hMenu:GotoMainMenu() end)
-              end
-            end
-            return "wait", "waiting_main_menu_transition"
-          end
-
-          -- Wait until main menu saveController has initialized in pre-game
-          if not rpc.saveController then
-            return "wait", "waiting_save_controller"
-          end
-
-          -- Once saveController is available in pre-game, request saves if not yet requested in this menu session.
-          if not ctx.data.requestedSaves then
-            ctx.data.requestedSaves = true
-            rpc.savesList = {}
-            rpc.saveMetaByName = {}
-            rpc.saveMetaByIndex = {}
-            ctx.data.requestedGen = rpc.savesGen
-            local hSaves = getLiveRequestsHandler()
-            if hSaves then
-              pcall(function() hSaves:RequestSavesForLoad() end)
-            end
-            return "wait", "requested_fresh_save_list"
-          end
-
-          -- Only resolve after OnSavesForLoadReady has bumped savesGen > requestedGen.
-          if rpc.savesGen <= ctx.data.requestedGen then
-            return "wait", "waiting_fresh_save_list_gen"
-          end
-
-          local idx, isModded, resolvedName = resolveSaveTarget(targetName)
-          if idx ~= nil then
-            local okDisp, method = dispatchLoadSaveIndex(idx, isModded)
-            if okDisp then
-              rpc.simAdvancingTicks = 0
-              rpc.lastSimStamp = -1.0
-              ctx.data.preLoadPlayerId = preLoadPlayerId
-              ctx.data.sawTransition = false
-              ctx.metrics.saveIndex = idx
-              ctx.metrics.saveName = resolvedName
-              ctx.metrics.isModded = isModded
-              ctx.metrics.dispatchMethod = method
-              addCheck(ctx, "load_dispatched", true, string.format("%s idx=%d modded=%s", method, idx, tostring(isModded)))
-              return "done"
-            end
-          end
-          return "wait", "waiting_for_save_name_in_fresh_list"
-        end
-      },
-      {
-        name = "require_session_transition",
-        timeout = 20.0,
-        abortOnTimeout = true,
-        run = function(ctx, elapsed)
-          local curId = getPlayerEntityIdStr()
-          if isPreGameNow() or isInMenuNow() or Game.GetPlayer() == nil or (ctx.data.preLoadPlayerId ~= "" and curId ~= ctx.data.preLoadPlayerId) then
-            ctx.data.sawTransition = true
-            addCheck(ctx, "session_transition_observed", true, string.format("preGame=%s inMenu=%s", tostring(isPreGameNow()), tostring(isInMenuNow())))
-            return "done"
-          end
-          return "wait", "waiting_session_transition"
-        end
-      },
-      {
-        name = "post_load_readiness_barrier",
-        timeout = readyTimeout,
-        abortOnTimeout = true,
-        run = function(ctx, elapsed, dt)
-          if isGameplayFullyReady() then
-            ctx.data.settleAccum = (ctx.data.settleAccum or 0.0) + dt
-            ctx.data.readyTicks = (ctx.data.readyTicks or 0) + 1
-            if ctx.data.settleAccum >= 1.5 and ctx.data.readyTicks >= 30 then
-              local p = Game.GetPlayer()
-              local pos = p and p:GetWorldPosition() or nil
-              ctx.metrics.pos = pos and { x = pos.x, y = pos.y, z = pos.z } or nil
-              addCheck(ctx, "gameplay_ready_barrier", true, string.format("settled_%.2fs_%dticks", ctx.data.settleAccum, ctx.data.readyTicks))
-              return "done"
-            end
-            return "wait", "settling_coords"
-          else
-            ctx.data.settleAccum = 0.0
-            ctx.data.readyTicks = 0
-            return "wait", "waiting_gameplay_ready"
-          end
-        end
-      }
-    })
+    startAsyncTask(id, "load_save", buildLoadSaveSteps(targetName, readyTimeout))
     return
   end
 
@@ -827,6 +972,7 @@ local function registerSaveLoadObservers()
       return {
         saveIndex = tonumber(info.saveIndex) or -1,
         internalName = tostring(info.internalName or ""),
+        timestamp = tonumber(info.timestamp) or -1,
         isModded = (info.isModded == true),
         isValid = (info.isValid == true)
       }
@@ -920,6 +1066,19 @@ local function registerSaveLoadObservers()
 
   ObserveAfter("PatchNotesGameController", "OnInitialize", function(self)
     pcall(function() self:Close() end)
+  end)
+
+  -- Read-only 2076 CONFIG apartment computer UI observer (cleared on OnUninitialize)
+  ObserveAfter("ComputerInkGameController", "BuildEdgerunnersConfigPanel", function(self)
+    EdgerunnersDev.rpc.lastComputerCtrl = self
+  end)
+  ObserveAfter("ComputerInkGameController", "RefreshEdgerunnersConfigUI", function(self)
+    EdgerunnersDev.rpc.lastComputerCtrl = self
+  end)
+  Observe("ComputerInkGameController", "OnUninitialize", function(self)
+    if EdgerunnersDev.rpc.lastComputerCtrl == self then
+      EdgerunnersDev.rpc.lastComputerCtrl = nil
+    end
   end)
 end
 

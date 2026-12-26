@@ -283,6 +283,8 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   private let m_subtitleDelayID: DelayID;
   private let m_subtitleGen: Int32;
   private let m_lastVoiceEvent: CName;
+  private let m_lastVoiceSlotState: String;
+  private let m_lastVoiceWasWave2: Bool;
   private let m_lastVoiceLocKey: CName;
   private let m_lastVoiceSpeaker: String;
   private let m_lastVoiceText: String;
@@ -344,6 +346,8 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_subtitleDelayID = GetInvalidDelayID();
     this.m_subtitleGen = 0;
     this.m_lastVoiceEvent = n"None";
+    this.m_lastVoiceSlotState = "";
+    this.m_lastVoiceWasWave2 = false;
     this.m_lastVoiceLocKey = n"None";
     this.m_lastVoiceSpeaker = "";
     this.m_lastVoiceText = "";
@@ -1179,6 +1183,11 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     return this.m_faradayFinalBoardsEntered;
   }
 
+  public const func GetTrapFeedbackDebugState() -> String {
+    let relicSeizure: Bool = this.m_relicSeizureClearDelayID != GetInvalidDelayID();
+    return s"traceActive=\(this.m_faradayTraceActive) traceElapsed=\(this.m_faradayTraceElapsed) relicSeizure=\(relicSeizure) rebCreditsPending=\(this.m_rebeccaDeathCreditsPending) faradayCreditsActive=\(this.m_faradayCreditsActive) faradayFinalBoards=\(this.m_faradayFinalBoardsEntered)";
+  }
+
   private func ExecutePlayerFlatlineNow(player: ref<GameObject>) -> Void {
     let gi: GameInstance = this.GetGameInstance();
     let pid: EntityID = player.GetEntityID();
@@ -1660,13 +1669,21 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
   }
 
   public func StopActiveVoiceLine() -> Void {
+    let gi: GameInstance = this.GetGameInstance();
+    let audioSys: ref<AudioSystem> = GameInstance.IsValid(gi) ? GameInstance.GetAudioSystem(gi) : null;
+    if this.m_lastVoiceWasWave2 {
+      if IsDefined(audioSys) {
+        audioSys.Play(n"cp_intro_temp_sfx_music_stop");
+        audioSys.Stop(n"cp_bumpers_temp_sfx_music_stop");
+      }
+      this.m_lastVoiceWasWave2 = false;
+      this.m_lastVoiceSlotState = "";
+      this.m_lastVoiceEvent = n"None";
+      return;
+    }
     if IsNameValid(this.m_lastVoiceEvent) && NotEquals(this.m_lastVoiceEvent, n"None") {
-      let gi: GameInstance = this.GetGameInstance();
-      if GameInstance.IsValid(gi) {
-        let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
-        if IsDefined(audioSys) {
-          audioSys.Stop(this.m_lastVoiceEvent);
-        }
+      if IsDefined(audioSys) {
+        audioSys.Stop(this.m_lastVoiceEvent);
       }
       this.m_lastVoiceEvent = n"None";
     }
@@ -1685,10 +1702,56 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       }
     }
     this.m_lastVoiceEvent = soundEvent;
+    this.m_lastVoiceSlotState = "";
+    this.m_lastVoiceWasWave2 = false;
     this.m_lastVoiceLocKey = locKey;
     this.m_lastVoiceSpeaker = speaker;
     this.m_lastVoiceText = resolved;
     this.m_lastVoiceDuration = dur;
+    this.m_voicePlayCount += 1;
+  }
+
+  public func PlayWave2VoiceLine(speaker: String, locKey: CName, fallbackText: String, slotState: String, opt duration: Float) -> Void {
+    this.StopActiveVoiceLine();
+    let resolved: String = this.ResolveLocalizedOrFallback(locKey, fallbackText);
+    let dur: Float = duration > 0.0 ? duration : 4.5;
+    this.ShowSubtitle(speaker, resolved, dur);
+    let gi: GameInstance = this.GetGameInstance();
+    if GameInstance.IsValid(gi) && StrLen(slotState) > 0 {
+      let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+      if IsDefined(audioSys) {
+        audioSys.State("er2076_vo_slot", slotState);
+        audioSys.Play(n"cp_bumpers_temp_sfx_music_stop");
+      }
+    }
+    this.m_lastVoiceEvent = n"cp_bumpers_temp_sfx_music_stop";
+    this.m_lastVoiceSlotState = slotState;
+    this.m_lastVoiceWasWave2 = true;
+    this.m_lastVoiceLocKey = locKey;
+    this.m_lastVoiceSpeaker = speaker;
+    this.m_lastVoiceText = resolved;
+    this.m_lastVoiceDuration = dur;
+    this.m_voicePlayCount += 1;
+  }
+
+  public func PlayWave2VoiceAudioOnly(locKey: CName, slotState: String) -> Void {
+    this.StopActiveVoiceLine();
+    let resolved: String = this.ResolveLocalizedOrFallback(locKey, "");
+    let gi: GameInstance = this.GetGameInstance();
+    if GameInstance.IsValid(gi) && StrLen(slotState) > 0 {
+      let audioSys: ref<AudioSystem> = GameInstance.GetAudioSystem(gi);
+      if IsDefined(audioSys) {
+        audioSys.State("er2076_vo_slot", slotState);
+        audioSys.Play(n"cp_bumpers_temp_sfx_music_stop");
+      }
+    }
+    this.m_lastVoiceEvent = n"cp_bumpers_temp_sfx_music_stop";
+    this.m_lastVoiceSlotState = slotState;
+    this.m_lastVoiceWasWave2 = true;
+    this.m_lastVoiceLocKey = locKey;
+    this.m_lastVoiceSpeaker = "Johnny";
+    this.m_lastVoiceText = resolved;
+    this.m_lastVoiceDuration = 3.1;
     this.m_voicePlayCount += 1;
   }
 
@@ -1703,6 +1766,28 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     }
   }
 
+  public func PlayVInspectShardCallout() -> Void {
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let puppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let isFemale: Bool = IsDefined(puppet) && Equals(puppet.GetResolvedGenderName(), n"Female");
+    if isFemale {
+      this.PlayWave2VoiceLine("V", n"Edgerunners2076_VO_v_f_002", "Nice try. This shard's loaded with spiked ICE—got a cleaner drop?", "er2076_058", 4.0);
+    } else {
+      this.PlayWave2VoiceLine("V", n"Edgerunners2076_VO_v_m_002", "Nice try. This shard's loaded with spiked ICE—got a cleaner drop?", "er2076_059", 4.0);
+    }
+  }
+
+  public func PlayVAcceptKiwiTrackerLine() -> Void {
+    let player: ref<GameObject> = this.GetLocalPlayer();
+    let puppet: ref<PlayerPuppet> = player as PlayerPuppet;
+    let isFemale: Bool = IsDefined(puppet) && Equals(puppet.GetResolvedGenderName(), n"Female");
+    if isFemale {
+      this.PlayWave2VoiceLine("V", n"Edgerunners2076_VO_v_f_003", "Alright, hand it over. Better hope this pays off.", "er2076_060", 2.8);
+    } else {
+      this.PlayWave2VoiceLine("V", n"Edgerunners2076_VO_v_m_003", "Alright, hand it over. Better hope this pays off.", "er2076_061", 2.8);
+    }
+  }
+
   public const func GetMotelFlirtChoiceText() -> String {
     return this.ResolveLocalizedOrFallback(n"Edgerunners2076_VO_v_001", "Wanna head to Room 102 with me?");
   }
@@ -1713,7 +1798,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
 
   public const func GetLastVoiceDebugState() -> String {
     let subMounted: Bool = IsDefined(this.m_subtitleRoot);
-    return s"pack=\(this.GetActiveVoicePackId()) count=\(this.m_voicePlayCount) spk=\(this.m_lastVoiceSpeaker) key=\(NameToString(this.m_lastVoiceLocKey)) evt=\(NameToString(this.m_lastVoiceEvent)) dur=\(this.m_lastVoiceDuration) subMounted=\(subMounted) text=\(this.m_lastVoiceText)";
+    return s"pack=\(this.GetActiveVoicePackId()) count=\(this.m_voicePlayCount) spk=\(this.m_lastVoiceSpeaker) key=\(NameToString(this.m_lastVoiceLocKey)) evt=\(NameToString(this.m_lastVoiceEvent)) slot=\(this.m_lastVoiceSlotState) dur=\(this.m_lastVoiceDuration) subMounted=\(subMounted) text=\(this.m_lastVoiceText)";
   }
 
   public func DevPlayVoiceSlot(slotIdx: Int32) -> Void {
@@ -1735,6 +1820,80 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       this.PlayVoiceLine("V", n"Edgerunners2076_VO_v_f_001", "Wanna head to Room 102 with me?", n"mus_radio_init", 2.2);
     } else if slotIdx == 24 {
       this.PlayVoiceLine("V", n"Edgerunners2076_VO_v_m_001", "Wanna head to Room 102 with me?", n"mus_radio_mute", 2.2);
+    } else if slotIdx == 25 {
+      this.PlayWave2VoiceLine("David", n"Edgerunners2076_VO_david_001", "Hey! Back off, choom—you don't want any part of this!", "er2076_025", 4.0);
+    } else if slotIdx == 26 {
+      this.PlayWave2VoiceLine("David", n"Edgerunners2076_VO_david_002", "You're dead, merc! That was for Rebecca!", "er2076_026", 3.6);
+    } else if slotIdx == 27 {
+      this.PlayWave2VoiceLine("David", n"Edgerunners2076_VO_david_003", "Gah—! Dorsal anti-grav thrusters are blown!", "er2076_027", 4.2);
+    } else if slotIdx == 28 {
+      this.PlayWave2VoiceLine("David", n"Edgerunners2076_VO_david_004", "Lower stabilizers failing—can't hold altitude!", "er2076_028", 4.0);
+    } else if slotIdx == 29 {
+      this.PlayWave2VoiceLine("David", n"Edgerunners2076_VO_david_005", "Agh—! Gut shot... thrusters gone, can't move the chassis... V—take him down!", "er2076_029", 5.8);
+    } else if slotIdx == 30 {
+      this.PlayWave2VoiceLine("David", n"Edgerunners2076_VO_david_006", "Whoa... static's clearing! Thanks, V—let's finish Smasher!", "er2076_030", 4.2);
+    } else if slotIdx == 31 {
+      this.PlayWave2VoiceLine("David", n"Edgerunners2076_VO_david_007", "Still can't believe we walked out of Corpo Plaza. You saved all of us, V.", "er2076_031", 5.2);
+    } else if slotIdx == 32 {
+      this.PlayWave2VoiceLine("Lucy", n"Edgerunners2076_VO_lucy_005", "Wrong yard, merc. Walk away before I fry your optics.", "er2076_032", 4.2);
+    } else if slotIdx == 33 {
+      this.PlayWave2VoiceLine("Lucy", n"Edgerunners2076_VO_lucy_006", "You zeroed Rebecca. Let's see how fast you run with your chrome burning.", "er2076_033", 4.6);
+    } else if slotIdx == 34 {
+      this.PlayWave2VoiceLine("Lucy", n"Edgerunners2076_VO_lucy_007", "David—hold on, we've got you! Falco, get us out of here!", "er2076_034", 4.6);
+    } else if slotIdx == 35 {
+      this.PlayWave2VoiceLine("Kiwi", n"Edgerunners2076_VO_kiwi_003", "Should've checked the ICE, V. Nothing personal.", "er2076_035", 3.8);
+    } else if slotIdx == 36 {
+      this.PlayWave2VoiceLine("Kiwi", n"Edgerunners2076_VO_kiwi_004", "Sharp eyes. Fine—skip the BD, grab the headsets from those coords instead.", "er2076_036", 5.5);
+    } else if slotIdx == 37 {
+      this.PlayWave2VoiceLine("Kiwi", n"Edgerunners2076_VO_kiwi_005", "Faraday burned me. Take this tracking shard—call it even, and don't slow down for me.", "er2076_037", 5.8);
+    } else if slotIdx == 38 {
+      this.PlayWave2VoiceLine("Kiwi", n"Edgerunners2076_VO_kiwi_006", "Suit yourself. Stay clear of Corpo Plaza if you like breathing.", "er2076_038", 4.5);
+    } else if slotIdx == 39 {
+      this.PlayWave2VoiceLine("Rebecca", n"Edgerunners2076_VO_rebecca_004", "Yeah, that's what I thought! Don't follow me, psycho-hunter!", "er2076_039", 5.2);
+    } else if slotIdx == 40 {
+      this.PlayWave2VoiceLine("Rebecca", n"Edgerunners2076_VO_rebecca_005", "WOO! Eat shit, tin can! David, we're still breathing!", "er2076_040", 5.4);
+    } else if slotIdx == 41 {
+      this.PlayWave2VoiceLine("Maine", n"Edgerunners2076_VO_maine_001", "Dorio?! Where the hell are you—stay back, kid, don't look at me!", "er2076_041", 4.4);
+    } else if slotIdx == 42 {
+      this.PlayWave2VoiceLine("Maine", n"Edgerunners2076_VO_maine_002", "Too much chrome... can't stop running—GET OUT OF MY WAY!", "er2076_042", 3.5);
+    } else if slotIdx == 43 {
+      this.PlayWave2VoiceLine("Falco", n"Edgerunners2076_VO_falco_001", "Engine's hot—pile in! I'll get the kids out to Sunset Motel.", "er2076_043", 5.8);
+    } else if slotIdx == 44 {
+      this.PlayWave2VoiceLine("Falco", n"Edgerunners2076_VO_falco_002", "Good to see you in one piece, V. Crew owes you a big one.", "er2076_044", 4.8);
+    } else if slotIdx == 45 {
+      this.PlayWave2VoiceLine("Faraday", n"Edgerunners2076_VO_faraday_001", "Trauma Team! Platinum priority—get that AV down here NOW!", "er2076_045", 4.5);
+    } else if slotIdx == 46 {
+      this.PlayWave2VoiceLine("Faraday", n"Edgerunners2076_VO_faraday_002", "No, no—override the thrusters! Pull up before that merc shoots us down!", "er2076_046", 5.0);
+    } else if slotIdx == 47 {
+      this.PlayWave2VoiceLine("Faraday", n"Edgerunners2076_VO_faraday_003", "You really walked into Embers, V? Arasaka sends its regards.", "er2076_047", 5.0);
+    } else if slotIdx == 48 {
+      this.PlayWave2VoiceLine("Adam Smasher", n"Edgerunners2076_VO_smasher_001", "That Militech hardware is wasted on you!", "er2076_048", 3.8);
+    } else if slotIdx == 49 {
+      this.PlayWave2VoiceLine("Adam Smasher", n"Edgerunners2076_VO_smasher_002", "Another piece of meat? Good—I'll tear through both of you.", "er2076_049", 5.6);
+    } else if slotIdx == 50 {
+      this.PlayWave2VoiceLine("Ozob", n"Edgerunners2076_VO_ozob_014", "MaxTac crashed our party, V?! Ha! Nobody ruins dinner night—let's blow 'em back down the hall!", "er2076_050", 5.6);
+    } else if slotIdx == 51 {
+      this.PlayWave2VoiceLine("Panam", n"Edgerunners2076_VO_panam_001", "Finally made it, V! Grab a drink before Ozob drops the rest of his lunch.", "er2076_051", 3.9);
+    } else if slotIdx == 52 {
+      this.PlayWave2VoiceLine("Panam", n"Edgerunners2076_VO_panam_002", "Eyes up—Arasaka incoming! Take cover and light them up!", "er2076_052", 3.4);
+    } else if slotIdx == 53 {
+      this.PlayWave2VoiceLine("Mitch", n"Edgerunners2076_VO_mitch_001", "MaxTac on the perimeter! Stay sharp, V—we've got your six!", "er2076_053", 3.9);
+    } else if slotIdx == 54 {
+      this.PlayWave2VoiceLine("Mitch", n"Edgerunners2076_VO_mitch_002", "That's the last of 'em. Get to Corpo Plaza, V—we'll hold the dust here.", "er2076_054", 4.8);
+    } else if slotIdx == 55 {
+      this.PlayWave2VoiceLine("Johnny", n"Edgerunners2076_VO_johnny_001", "Looks like we have summoned Alt.", "er2076_055", 3.1);
+    } else if slotIdx == 56 {
+      this.PlayWave2VoiceLine("Steve", n"Edgerunners2076_VO_steve_001", "Thought you were gone for good... why'd you even come back?", "er2076_056", 3.8);
+    } else if slotIdx == 57 {
+      this.PlayWave2VoiceLine("Steve", n"Edgerunners2076_VO_steve_002", "Hey! Still practicing every day—sounds way better than my old one, right?", "er2076_057", 4.8);
+    } else if slotIdx == 58 {
+      this.PlayWave2VoiceLine("V", n"Edgerunners2076_VO_v_f_002", "Nice try. This shard's loaded with spiked ICE—got a cleaner drop?", "er2076_058", 4.6);
+    } else if slotIdx == 59 {
+      this.PlayWave2VoiceLine("V", n"Edgerunners2076_VO_v_m_002", "Nice try. This shard's loaded with spiked ICE—got a cleaner drop?", "er2076_059", 3.8);
+    } else if slotIdx == 60 {
+      this.PlayWave2VoiceLine("V", n"Edgerunners2076_VO_v_f_003", "Alright, hand it over. Better hope this pays off.", "er2076_060", 2.8);
+    } else if slotIdx == 61 {
+      this.PlayWave2VoiceLine("V", n"Edgerunners2076_VO_v_m_003", "Alright, hand it over. Better hope this pays off.", "er2076_061", 2.8);
     }
   }
 

@@ -111,6 +111,11 @@ protected cb func OnMenuButtonWidgetSpawned(widget: ref<inkWidget>, userData: re
 }
 
 @addMethod(ComputerMainLayoutWidgetController)
+public func IsEr2076PanelVisible() -> Bool {
+  return IsDefined(this.m_er2076Panel) && this.m_er2076Panel.IsVisible();
+}
+
+@addMethod(ComputerMainLayoutWidgetController)
 public func HideEr2076Config() -> Void {
   this.m_er2076PendingOpen = false;
   if IsDefined(this.m_er2076Panel) {
@@ -902,6 +907,27 @@ protected func TurnOff() -> Void {
     layout.CleanupEr2076Panel();
   }
   wrappedMethod();
+}
+
+@addMethod(ComputerInkGameController)
+public func GetEr2076UiDebugState() -> String {
+  let layout: ref<ComputerMainLayoutWidgetController> = this.GetMainLayoutController();
+  let panelVis: Bool = IsDefined(layout) && layout.IsEr2076PanelVisible();
+  let modeText: String = IsDefined(this.m_er2076ModeLabel) ? this.m_er2076ModeLabel.GetText() : "";
+  let hitCount: Int32 = ArraySize(this.m_er2076HitTargets);
+  let names: String = "";
+  let i: Int32 = 0;
+  while i < hitCount {
+    let hitRect: wref<inkRectangle> = this.m_er2076HitTargets[i];
+    if IsDefined(hitRect) {
+      if NotEquals(names, "") {
+        names = s"\(names),";
+      }
+      names = s"\(names)\(NameToString(hitRect.GetName()))";
+    }
+    i += 1;
+  }
+  return s"panelVis=\(panelVis) mode=\(modeText) hitCount=\(hitCount) hits=\(names)";
 }
 
 @wrapMethod(ComputerInkGameController)

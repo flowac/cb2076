@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$TempRoot = Join-Path $env:TEMP "cb2076_verify"
+$TempRoot = Join-Path $env:TEMP ("cb2076_verify_{0}_{1}" -f $PID, [guid]::NewGuid().ToString("N").Substring(0, 8))
 $Failures = New-Object System.Collections.Generic.List[string]
 $Warnings = New-Object System.Collections.Generic.List[string]
 
@@ -456,8 +456,8 @@ foreach ($sk in $secondaryKeys) {
         $leakedVoKeys.Add($sk) | Out-Null
     }
 }
-if ($scriptVoiceKeys.Count -lt 26) {
-    Add-Failure "Expected at least 26 distinct Edgerunners2076_VO_* keys across r6/scripts/Edgerunners2076/*.reds, found $($scriptVoiceKeys.Count)."
+if ($scriptVoiceKeys.Count -lt 63) {
+    Add-Failure "Expected at least 63 distinct Edgerunners2076_VO_* keys across r6/scripts/Edgerunners2076/*.reds, found $($scriptVoiceKeys.Count)."
 } elseif ($leakedVoKeys.Count -gt 0) {
     Add-Failure "Edgerunners2076_VO_* keys must NOT live in onscreens.json (prevents Edgerunners2076_Loc.archive shadowing voice packs): $($leakedVoKeys -join ', ')."
 } else {
@@ -860,12 +860,12 @@ if ($WolvenKitCheck) {
                         }
                     }
 
-                    # Check 3C: Audio bank size (70,840,356 B) + Voice pack archive round-trip (24 WEMs @ 0x60 + 26 LocKeys)
+                    # Check 3C: Audio bank size (70,843,579 B) + Voice pack archive round-trip (61 WEMs @ 0x60 + 63 LocKeys)
                     $audioArch = Join-Path $ArchiveModDir "Edgerunners2076_Audio.archive"
                     if (-not (Test-Path -LiteralPath $audioArch)) {
                         Add-Failure "Check 3C: missing '$audioArch'."
                     } else {
-                        $rtAudioExt = Join-Path $env:TEMP "cb2076_verify_audio_ext"
+                        $rtAudioExt = Join-Path $TempRoot "audio_ext"
                         if (Test-Path -LiteralPath $rtAudioExt) { Remove-Item -LiteralPath $rtAudioExt -Recurse -Force }
                         New-Item -ItemType Directory -Path $rtAudioExt -Force | Out-Null
                         $null = & $WkitCli unbundle $audioArch -o $rtAudioExt -r "cp_music\.bnk$" 2>&1
@@ -874,10 +874,10 @@ if ($WolvenKitCheck) {
                             Add-Failure "Check 3C: failed to extract cp_music.bnk from Edgerunners2076_Audio.archive."
                         } else {
                             $bnkLen = (Get-Item -LiteralPath $extBnk).Length
-                            if ($bnkLen -ne 70840356L) {
-                                Add-Failure "Check 3C: cp_music.bnk size mismatch ($bnkLen B != 70840356 B)."
+                            if ($bnkLen -ne 70843579L) {
+                                Add-Failure "Check 3C: cp_music.bnk size mismatch ($bnkLen B != 70843579 B)."
                             } else {
-                                Write-Pass "Check 3C: Edgerunners2076_Audio.archive cp_music.bnk exact size verified (70,840,356 B)."
+                                Write-Pass "Check 3C: Edgerunners2076_Audio.archive cp_music.bnk exact size verified (70,843,579 B)."
                             }
                         }
                         if (Test-Path -LiteralPath $rtAudioExt) { Remove-Item -LiteralPath $rtAudioExt -Recurse -Force -ErrorAction SilentlyContinue }
@@ -894,15 +894,15 @@ if ($WolvenKitCheck) {
                             }
                             continue
                         }
-                        $rtVpExt = Join-Path $env:TEMP ("cb2076_verify_vp_" + $vp.Name)
-                        $rtVpJson = Join-Path $env:TEMP ("cb2076_verify_vp_json_" + $vp.Name)
+                        $rtVpExt = Join-Path $TempRoot ("vp_" + $vp.Name)
+                        $rtVpJson = Join-Path $TempRoot ("vp_json_" + $vp.Name)
                         if (Test-Path -LiteralPath $rtVpExt) { Remove-Item -LiteralPath $rtVpExt -Recurse -Force }
                         if (Test-Path -LiteralPath $rtVpJson) { Remove-Item -LiteralPath $rtVpJson -Recurse -Force }
                         New-Item -ItemType Directory -Path $rtVpExt, $rtVpJson -Force | Out-Null
                         $null = & $WkitCli unbundle $vp.Path -o $rtVpExt 2>&1
 
                         $vpBad = New-Object System.Collections.Generic.List[string]
-                        for ($slotId = 207600001; $slotId -le 207600024; $slotId++) {
+                        for ($slotId = 207600001; $slotId -le 207600061; $slotId++) {
                             $wPath = Join-Path $rtVpExt "base\sound\soundbanks\media\${slotId}.wem"
                             if (-not (Test-Path -LiteralPath $wPath)) {
                                 $vpBad.Add("MISSING:${slotId}.wem") | Out-Null
@@ -933,8 +933,8 @@ if ($WolvenKitCheck) {
                             } else {
                                 $voObj = Get-Content -LiteralPath $voJsonFile -Raw -Encoding UTF8 | ConvertFrom-Json
                                 $voEntries = @($voObj.Data.RootChunk.root.Data.entries)
-                                if ($voEntries.Count -ne 26) {
-                                    $vpBad.Add("onscreens_voice.json(count=$($voEntries.Count)!=26)") | Out-Null
+                                if ($voEntries.Count -ne 63) {
+                                    $vpBad.Add("onscreens_voice.json(count=$($voEntries.Count)!=63)") | Out-Null
                                 }
                                 $voKeySet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
                                 foreach ($ve in $voEntries) {
@@ -954,7 +954,7 @@ if ($WolvenKitCheck) {
                         if ($vpBad.Count -gt 0) {
                             Add-Failure "Check 3C ($($vp.Name)): $($vpBad -join ', ')."
                         } else {
-                            Write-Pass "Check 3C ($($vp.Name)): 24 RIFF/WAVE 0x60-aligned AkPCM .wem files + 26 onscreens_voice.json entries (100% script key parity) verified."
+                            Write-Pass "Check 3C ($($vp.Name)): 61 RIFF/WAVE 0x60-aligned AkPCM .wem files + 63 onscreens_voice.json entries (100% script key parity) verified."
                         }
                         if (Test-Path -LiteralPath $rtVpExt) { Remove-Item -LiteralPath $rtVpExt -Recurse -Force -ErrorAction SilentlyContinue }
                         if (Test-Path -LiteralPath $rtVpJson) { Remove-Item -LiteralPath $rtVpJson -Recurse -Force -ErrorAction SilentlyContinue }
@@ -964,8 +964,15 @@ if ($WolvenKitCheck) {
         } finally {
             $ErrorActionPreference = $prevEap
             $env:DOTNET_ROOT = $prevDotnetRoot
+            if (Test-Path -LiteralPath $TempRoot) {
+                Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
     }
+}
+
+if (Test-Path -LiteralPath $TempRoot) {
+    Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host "`n=== Summary ==="

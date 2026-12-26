@@ -1368,6 +1368,14 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     return this.GetLivePuppetForRole(EdgerunnersCastRole.Smasher);
   }
 
+  public const func GetLiveFalcoPuppet() -> ref<NPCPuppet> {
+    return this.GetLivePuppetForRole(EdgerunnersCastRole.Falco);
+  }
+
+  public const func GetLiveStevePuppet() -> ref<NPCPuppet> {
+    return this.GetLivePuppetForRole(EdgerunnersCastRole.Steve);
+  }
+
   // CET-safe zero-enum visual inspection readout:
   // roleIdx: 0=David, 1=Lucy, 2=Kiwi, 3=Rebecca, 4=Smasher
   public const func GetCastVisualDebugState(roleIdx: Int32) -> String {
