@@ -42,6 +42,7 @@ local EdgerunnersDev = {
     loadingSkipReady = false,
     onMainMenu = false,
     simAdvancingTicks = 0,
+    simStalledTicks = 0,
     lastSimStamp = -1.0,
     readyWriteTimer = 0.0
   },
@@ -1101,10 +1102,25 @@ local function registerSaveLoadObservers()
     EdgerunnersDev.rpc.inInitialLoading = true
     EdgerunnersDev.rpc.loadingSkipReady = false
     EdgerunnersDev.rpc.simAdvancingTicks = 0
+    EdgerunnersDev.rpc.simStalledTicks = 0
     EdgerunnersDev.rpc.lastSimStamp = -1.0
     writeReadyStatus()
   end)
   ObserveAfter("InitialLoadingScreenLogicController", "OnAnimReadyForLoadingSkipEvent", function(self)
+    EdgerunnersDev.rpc.loadingSkipReady = true
+    writeReadyStatus()
+    pcall(function() self:OnAnimReadyForLoadingSkip() end)
+  end)
+  ObserveAfter("LoadingScreenLogicController", "OnInitialize", function(self)
+    EdgerunnersDev.rpc.onMainMenu = false
+    EdgerunnersDev.rpc.inInitialLoading = true
+    EdgerunnersDev.rpc.loadingSkipReady = false
+    EdgerunnersDev.rpc.simAdvancingTicks = 0
+    EdgerunnersDev.rpc.simStalledTicks = 0
+    EdgerunnersDev.rpc.lastSimStamp = -1.0
+    writeReadyStatus()
+  end)
+  ObserveAfter("LoadingScreenLogicController", "OnAnimReadyForLoadingSkipEvent", function(self)
     EdgerunnersDev.rpc.loadingSkipReady = true
     writeReadyStatus()
     pcall(function() self:OnAnimReadyForLoadingSkip() end)
@@ -1392,6 +1408,13 @@ registerForEvent("onUpdate", function(dt)
       if okTime and type(simSec) == "number" then
         if rpc.lastSimStamp >= 0.0 and simSec > (rpc.lastSimStamp + 0.001) then
           rpc.simAdvancingTicks = rpc.simAdvancingTicks + 1
+          rpc.simStalledTicks = 0
+        elseif rpc.lastSimStamp >= 0.0 then
+          rpc.simStalledTicks = (rpc.simStalledTicks or 0) + 1
+          if rpc.simStalledTicks >= 10 and rpc.simAdvancingTicks >= 3 then
+            rpc.simAdvancingTicks = 0
+            writeReadyStatus()
+          end
         end
         rpc.lastSimStamp = simSec
       end

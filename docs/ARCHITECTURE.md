@@ -15,6 +15,7 @@
 4. **Vanilla 2.51 Zero-Dependency Compilation**:
    - Phase 1 `.reds` compiles cleanly against stock Cyberpunk 2077 2.51 `final.redscripts` using only `ScriptableSystem`, `QuestsSystem`, `DelaySystem`, and `PlayerSystem` (no Codeware or RED4ext runtime APIs).
    - Canonical module-qualified system lookup: `n"Edgerunners2076.EdgerunnersStateSystem"`.
+   - **Modular Encounter System Layout (`module Edgerunners2076`, exact 5 `ScriptableSystem`s preserved)**: `EdgerunnersEncounterSystem.reds` (core director, lifecycle, Badlands/Corpo Plaza core, unified `PreventionSpawnSystem` router) is extended via `@addMethod(EdgerunnersEncounterSystem)` across 5 cohesive domain files (`EdgerunnersEncounterStage1.reds`, `EdgerunnersEncounterApartments.reds`, `EdgerunnersEncounterCorpoAndFaraday.reds`, `EdgerunnersEncounterMotelAndEndgame.reds`, `EdgerunnersEncounterJournalAndDebug.reds`), plus top-level vanilla UI/Phone/QuestTracker/Dialog/Lift/Claire hooks in `EdgerunnersWorldHooks.reds`.
 
 ---
 

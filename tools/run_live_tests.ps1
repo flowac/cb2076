@@ -1052,8 +1052,9 @@ function Invoke-AutoSkipSpaceIfNeeded {
             $st = $raw | ConvertFrom-Json
             $simAdvancing = ($null -ne $st.PSObject.Properties["simAdvancing"] -and [bool]$st.simAdvancing)
             $onMainMenu = ($null -ne $st.PSObject.Properties["onMainMenu"] -and [bool]$st.onMainMenu)
-            # NEVER pulse Space once gameplay simulation is advancing or while sitting on the main menu
-            if ($simAdvancing -or $onMainMenu) { return }
+            $inMenu = ($null -ne $st.PSObject.Properties["inMenu"] -and [bool]$st.inMenu)
+            # NEVER pulse Space once gameplay simulation is advancing, on the main menu, or in pause/inventory menus
+            if ($simAdvancing -or $onMainMenu -or $inMenu) { return }
 
             if ($null -ne $st.PSObject.Properties["inEngagement"] -and [bool]$st.inEngagement) { $needsSpace = $true }
             if ($null -ne $st.PSObject.Properties["inInitUser"] -and [bool]$st.inInitUser) { $needsSpace = $true }

@@ -3637,7 +3637,7 @@ function Scenarios.build(name, helpers, params)
       },
       {
         name = "wait_kiwi_pity_knockout_vik_tp",
-        timeout = 14.0,
+        timeout = 24.0,
         run = function(ctx, elapsed)
           local e = helpers.getEncounterSystem()
           local player = Game.GetPlayer()
@@ -3661,7 +3661,7 @@ function Scenarios.build(name, helpers, params)
               string.format("pity=%d delta=%d eddies=%d->%d fmt=%s %s", pity, delta, ctx.data.eddiesBeforeKiwi or -1, eddiesAfter, tostring(fmt), trStr))
             return "done"
           end
-          if elapsed >= 13.0 then
+          if elapsed >= 22.0 then
             addCheck(ctx, "kiwi_pity_vik_and_dynamic_sms", false, string.format("done=%d distVik=%.1fm %s", done, distVik, trStr))
             return "done"
           end

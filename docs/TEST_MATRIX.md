@@ -23,7 +23,7 @@ Authoritative map of which offline gates, archive rebuilds, and live Game-in-the
 
 | Touched Paths | Required Archive Rebuild(s) | Required Offline Gate(s) |
 | --- | --- | --- |
-| `r6/scripts/Edgerunners2076/*.reds` | *(none)* | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` |
+| `r6/scripts/Edgerunners2076/*.reds` (incl. `EdgerunnersEncounter{System,Stage1,Apartments,CorpoAndFaraday,MotelAndEndgame,JournalAndDebug}.reds`, `EdgerunnersWorldHooks.reds`) | *(none)* | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` |
 | `r6/tweaks/Edgerunners2076/*.yaml` | *(none)* | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` |
 | `source/archive/edgerunners2076/localization/en-us/onscreens.json` or `tools/build_loc_archive.ps1` | `.\tools\build_loc_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` |
 | `source/archive/edgerunners2076/journal/edgerunners2076.journal.json` or `tools/build_journal_archive.ps1` | `.\tools\build_journal_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (enforces Check 3B) |
