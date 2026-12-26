@@ -3454,7 +3454,8 @@ function Scenarios.build(name, helpers, params)
           local okJkt, shouldJkt = pcall(function() return st:ShouldLucyWearDavidJacket() end)
           if arrived == 1 and hasAnchoredToken(reStr, "reunionSpawned=true")
             and hasAnchoredToken(reStr, "suvSpawned=true")
-            and hasAnchoredToken(visStr, "live=true") then
+            and hasAnchoredToken(visStr, "live=true")
+            and ((not okJkt) or (shouldJkt ~= true) or hasAnchoredToken(visStr, "app=lucy_david_jacket")) then
             addCheck(ctx, "motel_bubble_latch_and_reunion", true, reStr)
             addCheck(ctx, "motel_lucy_david_jacket",
               okJkt and shouldJkt == true and hasAnchoredToken(visStr, "app=lucy_david_jacket"),
