@@ -25,13 +25,7 @@ public abstract class EdgerunnersConfig {
   }
 
   // Panam and Mitch downed/bleed-out rescue window bounds (seconds).
-  public static func AllyBleedoutMinSeconds() -> Float {
-    return 12.0;
-  }
 
-  public static func AllyBleedoutMaxSeconds() -> Float {
-    return 18.0;
-  }
 
   public static func AllyBleedoutDefaultSeconds() -> Float {
     return 15.0;
@@ -145,13 +139,6 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  public static func OzobApartmentSandwichNodeRef(aptIdx: Int32) -> String {
-    if aptIdx == 0 { return "$/03_night_city/c_watson/little_china/#edgerunners_ozob_sandwich_apt_0"; }
-    if aptIdx == 1 { return "$/03_night_city/c_city_center/corpo_plaza/#edgerunners_ozob_sandwich_apt_1"; }
-    if aptIdx == 2 { return "$/03_night_city/c_heywood/gle/#edgerunners_ozob_sandwich_apt_2"; }
-    if aptIdx == 3 { return "$/03_night_city/c_watson/nid/#edgerunners_ozob_sandwich_apt_3"; }
-    return "$/03_night_city/c_westbrook/jpn/#edgerunners_ozob_sandwich_apt_4";
-  }
 
   // Verified Steve post-q204 stairs spot (#q204_ws_dad_outside_building, Pacifica West Wind Estate, zero free-roam NPCs).
   public static func SteveStairsPosition() -> Vector4 {
@@ -254,24 +241,8 @@ public abstract class EdgerunnersConfig {
   }
 
   // Intermediate road waypoint ~150m SE along Corpo Plaza exit route toward Badlands.
-  public static func CorpoPlazaExitIntermediateWaypoint() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1420.0;
-    pos.Y = 180.0;
-    pos.Z = 11.0;
-    pos.W = 1.0;
-    return pos;
-  }
 
   // Mid-route Badlands highway approach waypoint between Corpo Plaza and Sunset Motel.
-  public static func CorpoPlazaBadlandsMidWaypoint() -> Vector4 {
-    let pos: Vector4;
-    pos.X = 100.0;
-    pos.Y = -320.0;
-    pos.Z = 22.0;
-    pos.W = 1.0;
-    return pos;
-  }
 
   // Sunset Motel road apron arrival point for autonomous getaway vehicle dismount.
   public static func SunsetMotelRoadApronPosition() -> Vector4 {
@@ -317,9 +288,6 @@ public abstract class EdgerunnersConfig {
     return 4.0;
   }
 
-  public static func CorpoPlazaGetawayDespawnDistance() -> Float {
-    return 100.0;
-  }
 
   public static func CorpoPlazaGetawayTransitBubbleDistance() -> Float {
     return 130.0;
@@ -376,9 +344,6 @@ public abstract class EdgerunnersConfig {
     return 14.0;
   }
 
-  public static func Room101StashDespawnRadius() -> Float {
-    return 35.0;
-  }
 
   // TEMP_IMMUNOBLOCKER_PIN — flip to false later to remove the temporary immunoblocker marker.
   public static func ShowTempImmunoblockerMarker() -> Bool {
@@ -481,14 +446,6 @@ public abstract class EdgerunnersConfig {
   }
 
   // Verified exterior Arasaka Tower front-entrance podium (2.25m outside {arasaka_tower_tall} at (-1445.65, 107.75, 15.35), clear of free-roam door barrier).
-  public static func ArasakaTowerLobbyPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1445.65;
-    pos.Y = 105.50;
-    pos.Z = 15.35;
-    pos.W = 1.0;
-    return pos;
-  }
 
   // --- Fixed-Tier Repeat Arasaka Data-Heist Raid Tuning & Verified Anchor Coordinates ---
 
@@ -557,18 +514,7 @@ public abstract class EdgerunnersConfig {
   }
 
   // Verified solid ground-floor Lobby hall near elevators facing South toward the front doors (Yaw 180).
-  public static func MikoshiLobbyElevatorExitPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1443.5;
-    pos.Y = 148.0;
-    pos.Z = 15.35;
-    pos.W = 1.0;
-    return pos;
-  }
 
-  public static func MikoshiLobbyElevatorExitYaw() -> Float {
-    return 180.0;
-  }
 
   // Verified outdoor east side-street / alleyway exit next to Arasaka Tower (52m+ clear of front-door Reaper trigger).
   public static func ArasakaTowerSideAlleyExitPosition() -> Vector4 {
@@ -723,18 +669,7 @@ public abstract class EdgerunnersConfig {
   }
 
   // Flat concrete approach ~19.4m WSW of anchor facing ENE (inside 65m spawn radius, safely outside 12m aggro).
-  public static func ConstructionSiteSafeApproachPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -1134.0;
-    pos.Y = 2662.0;
-    pos.Z = 7.16;
-    pos.W = 1.0;
-    return pos;
-  }
 
-  public static func ConstructionSiteSafeApproachYaw() -> Float {
-    return -78.0;
-  }
 
   public static func ConstructionSiteSpawnRadius() -> Float {
     return 65.0;
@@ -793,13 +728,7 @@ public abstract class EdgerunnersConfig {
     return 30.0;
   }
 
-  public static func RevengeAmbushCooldownMinSec() -> Int32 {
-    return 90;
-  }
 
-  public static func RevengeAmbushCooldownMaxSec() -> Int32 {
-    return 210;
-  }
 
   public static func RevengeAmbushInitialDelaySec() -> Int32 {
     return 3;
@@ -845,17 +774,11 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  public static func MainePsychoSafeApproachYaw() -> Float {
-    return -117.0;
-  }
 
   public static func MainePsychoSpawnRadius() -> Float {
     return 65.0;
   }
 
-  public static func MainePsychoSmsApproachRadius() -> Float {
-    return 75.0;
-  }
 
   public static func MainePsychoDespawnRadius() -> Float {
     return 115.0;
@@ -877,13 +800,7 @@ public abstract class EdgerunnersConfig {
     return 2076;
   }
 
-  public static func MainePsychoMaxTacDamageScale() -> Float {
-    return 1.0;
-  }
 
-  public static func MainePsychoMaxTacMinHpPercent() -> Float {
-    return 0.0;
-  }
 
   public static func MainePsychoDamageMultiplier() -> Float {
     return 10.0;
@@ -900,18 +817,7 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  public static func AllFoodsSafeApproachPosition() -> Vector4 {
-    let pos: Vector4;
-    pos.X = -735.5;
-    pos.Y = 2160.0;
-    pos.Z = 53.05;
-    pos.W = 1.0;
-    return pos;
-  }
 
-  public static func AllFoodsSafeApproachYaw() -> Float {
-    return 67.0;
-  }
 
   public static func AllFoodsSpawnRadius() -> Float {
     return 50.0;
@@ -921,9 +827,6 @@ public abstract class EdgerunnersConfig {
     return 95.0;
   }
 
-  public static func AllFoodsConfrontationRadius() -> Float {
-    return 7.0;
-  }
 
   public static func AllFoodsSightingEndRadius() -> Float {
     return 20.0;
@@ -974,9 +877,6 @@ public abstract class EdgerunnersConfig {
     return pos;
   }
 
-  public static func LucyApartmentSafeApproachYaw() -> Float {
-    return -25.0;
-  }
 
   public static func LucyApartmentSpawnRadius() -> Float {
     return 50.0;

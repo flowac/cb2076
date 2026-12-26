@@ -222,6 +222,8 @@ local function readAndConsumeJsonFile(relPath)
   return obj
 end
 
+local writeReadyStatus
+
 local function isInMenuNow()
   local ok, res = pcall(function()
     local bbs = Game.GetBlackboardSystem()
@@ -301,6 +303,35 @@ local function isGameplayFullyReady()
     return false
   end
   return true
+end
+
+local function getGameplayNotReadyReason()
+  local rpc = EdgerunnersDev.rpc
+  local preGame = isPreGameNow()
+  local inMenu = isInMenuNow()
+  local player = Game.GetPlayer()
+  local hasPlayer = (player ~= nil)
+  local st, _, _, c, _ = getAllFiveSystems()
+  local hasSys = (st ~= nil)
+  local groundSnap = false
+  if hasSys then
+    local okSnap, snapActive = pcall(function() return c:IsGroundSnapActive() end)
+    groundSnap = (not okSnap) or (snapActive == true)
+  end
+  return string.format(
+    "waiting_gameplay_ready(inInitLoad=%s skipReady=%s inEng=%s inInitUser=%s onMainMenu=%s simTicks=%d preGame=%s inMenu=%s hasPlayer=%s hasSys=%s groundSnap=%s)",
+    tostring(rpc.inInitialLoading == true),
+    tostring(rpc.loadingSkipReady == true),
+    tostring(rpc.inEngagement == true),
+    tostring(rpc.inInitUser == true),
+    tostring(rpc.onMainMenu == true),
+    tonumber(rpc.simAdvancingTicks) or 0,
+    tostring(preGame),
+    tostring(inMenu),
+    tostring(hasPlayer),
+    tostring(hasSys),
+    tostring(groundSnap)
+  )
 end
 
 -- Strict exact-name (or "latest_quicksave") resolution against SingleplayerMenu/LoadGameMenu savesList.
@@ -481,8 +512,10 @@ local function buildLoadSaveSteps(targetSelector, readyTimeout)
           local isModdedBest = (metaBest == nil) or (metaBest.isModded == true)
           local okDisp, method = dispatchLoadSaveIndex(best.zeroIdx, isModdedBest)
           if okDisp then
+            rpc.onMainMenu = false
             rpc.simAdvancingTicks = 0
             rpc.lastSimStamp = -1.0
+            writeReadyStatus()
             ctx.data._lsSawTransition = false
             ctx.data._lsSettleAccum = 0.0
             ctx.data._lsReadyTicks = 0
@@ -500,8 +533,10 @@ local function buildLoadSaveSteps(targetSelector, readyTimeout)
         if idx ~= nil then
           local okDisp, method = dispatchLoadSaveIndex(idx, isModded)
           if okDisp then
+            rpc.onMainMenu = false
             rpc.simAdvancingTicks = 0
             rpc.lastSimStamp = -1.0
+            writeReadyStatus()
             ctx.data._lsSawTransition = false
             ctx.data._lsSettleAccum = 0.0
             ctx.data._lsReadyTicks = 0
@@ -550,7 +585,7 @@ local function buildLoadSaveSteps(targetSelector, readyTimeout)
         else
           ctx.data._lsSettleAccum = 0.0
           ctx.data._lsReadyTicks = 0
-          return "wait", "waiting_gameplay_ready"
+          return "wait", getGameplayNotReadyReason()
         end
       end
     }
@@ -567,7 +602,16 @@ local scenarioHelpers = {
   getFeedbackSystem = function() return getSystem(EdgerunnersDev.feedbackSystemName) end,
   getCastSystem = function() return getSystem(EdgerunnersDev.castSystemName) end,
   getEncounterSystem = function() return getSystem(EdgerunnersDev.encounterSystemName) end,
-  getLastComputerCtrl = function() return EdgerunnersDev.rpc.lastComputerCtrl end,
+  getLastComputerCtrl = function()
+    local c = EdgerunnersDev.rpc.lastComputerCtrl
+    if c == nil then return nil end
+    local okDef, def = pcall(function() return IsDefined(c) end)
+    if not okDef or not def then
+      EdgerunnersDev.rpc.lastComputerCtrl = nil
+      return nil
+    end
+    return c
+  end,
   triggerQuickSave = function()
     if isPreGameNow() then
       return false, "pregame"
@@ -927,7 +971,7 @@ local function handleRpcCommand(cmd)
   writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, error = "Unknown RPC cmd: " .. tostring(action) })
 end
 
-local function writeReadyStatus()
+writeReadyStatus = function()
   local rpc = EdgerunnersDev.rpc
   writeJsonAtomic(rpc.readyFile, {
     ready = true,
@@ -989,6 +1033,7 @@ local function registerSaveLoadObservers()
     captureHandler(self)
     local rpc = EdgerunnersDev.rpc
     rpc.saveController = self
+    rpc.lastComputerCtrl = nil
     rpc.onMainMenu = true
     rpc.inEngagement = false
     rpc.inInitUser = false
@@ -1052,6 +1097,7 @@ local function registerSaveLoadObservers()
   end)
 
   ObserveAfter("InitialLoadingScreenLogicController", "OnInitialize", function(self)
+    EdgerunnersDev.rpc.onMainMenu = false
     EdgerunnersDev.rpc.inInitialLoading = true
     EdgerunnersDev.rpc.loadingSkipReady = false
     EdgerunnersDev.rpc.simAdvancingTicks = 0
@@ -1334,23 +1380,29 @@ registerForEvent("onUpdate", function(dt)
   if isPreGameNow() then
     rpc.simAdvancingTicks = 0
     rpc.lastSimStamp = -1.0
-  elseif not isInMenuNow() and Game.GetPlayer() ~= nil then
-    local okTime, simSec = pcall(function()
-      return EngineTime.ToFloat(Game.GetSimTime())
-    end)
-    if okTime and type(simSec) == "number" then
-      if rpc.lastSimStamp >= 0.0 and simSec > (rpc.lastSimStamp + 0.001) then
-        rpc.simAdvancingTicks = rpc.simAdvancingTicks + 1
-      end
-      rpc.lastSimStamp = simSec
+  else
+    if rpc.onMainMenu then
+      rpc.onMainMenu = false
+      writeReadyStatus()
     end
-    if rpc.simAdvancingTicks >= 3 then
-      if rpc.inInitialLoading or rpc.loadingSkipReady or rpc.inEngagement or rpc.inInitUser then
-        rpc.inInitialLoading = false
-        rpc.loadingSkipReady = false
-        rpc.inEngagement = false
-        rpc.inInitUser = false
-        writeReadyStatus()
+    if not isInMenuNow() and Game.GetPlayer() ~= nil then
+      local okTime, simSec = pcall(function()
+        return EngineTime.ToFloat(Game.GetSimTime())
+      end)
+      if okTime and type(simSec) == "number" then
+        if rpc.lastSimStamp >= 0.0 and simSec > (rpc.lastSimStamp + 0.001) then
+          rpc.simAdvancingTicks = rpc.simAdvancingTicks + 1
+        end
+        rpc.lastSimStamp = simSec
+      end
+      if rpc.simAdvancingTicks >= 3 then
+        if rpc.inInitialLoading or rpc.loadingSkipReady or rpc.inEngagement or rpc.inInitUser then
+          rpc.inInitialLoading = false
+          rpc.loadingSkipReady = false
+          rpc.inEngagement = false
+          rpc.inInitUser = false
+          writeReadyStatus()
+        end
       end
     end
   end

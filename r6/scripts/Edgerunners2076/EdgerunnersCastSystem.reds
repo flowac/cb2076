@@ -37,38 +37,35 @@ public class EdgerunnersCastMappinData extends MappinScriptData {
   }
 }
 
-public class EdgerunnersRebeccaGutsEquipCallback extends DelayCallback {
+public class EdgerunnersCastDelayCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersCastSystem>;
+  private let m_kind: Int32;
   private let m_npc: wref<NPCPuppet>;
 
-  public static func Create(system: ref<EdgerunnersCastSystem>, npc: ref<NPCPuppet>) -> ref<EdgerunnersRebeccaGutsEquipCallback> {
-    let cb: ref<EdgerunnersRebeccaGutsEquipCallback> = new EdgerunnersRebeccaGutsEquipCallback();
+  public static func Create(system: ref<EdgerunnersCastSystem>, kind: Int32, opt npc: ref<NPCPuppet>) -> ref<EdgerunnersCastDelayCallback> {
+    let cb: ref<EdgerunnersCastDelayCallback> = new EdgerunnersCastDelayCallback();
     cb.m_system = system;
+    cb.m_kind = kind;
     cb.m_npc = npc;
     return cb;
   }
 
   public func Call() -> Void {
-    if IsDefined(this.m_system) && IsDefined(this.m_npc) {
-      this.m_system.EquipRebeccaGutsShotgun(this.m_npc);
+    if !IsDefined(this.m_system) {
+      return;
     }
-  }
-}
-
-public class EdgerunnersLucyDavidJacketGrantCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersCastSystem>;
-  private let m_npc: wref<NPCPuppet>;
-
-  public static func Create(system: ref<EdgerunnersCastSystem>, npc: ref<NPCPuppet>) -> ref<EdgerunnersLucyDavidJacketGrantCallback> {
-    let cb: ref<EdgerunnersLucyDavidJacketGrantCallback> = new EdgerunnersLucyDavidJacketGrantCallback();
-    cb.m_system = system;
-    cb.m_npc = npc;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) && IsDefined(this.m_npc) {
-      this.m_system.GrantLucyDavidJacketItem(this.m_npc);
+    switch this.m_kind {
+      case 1:
+        if IsDefined(this.m_npc) { this.m_system.EquipRebeccaGutsShotgun(this.m_npc); }
+        break;
+      case 2:
+        if IsDefined(this.m_npc) { this.m_system.GrantLucyDavidJacketItem(this.m_npc); }
+        break;
+      case 3: this.m_system.OnGroundSnapTick(); break;
+      case 4: this.m_system.OnSmasherHealthSettleTick(); break;
+      case 5: this.m_system.OnDavidHealthSettleTick(); break;
+      case 6: this.m_system.OnKiwiHealthSettleTick(); break;
+      default: break;
     }
   }
 }
@@ -112,73 +109,9 @@ public class EdgerunnersSpawnedMember {
   public let puppet: wref<NPCPuppet>;
 }
 
-public class EdgerunnersGroundSnapCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersCastSystem>;
-
-  public static func Create(system: ref<EdgerunnersCastSystem>) -> ref<EdgerunnersGroundSnapCallback> {
-    let cb: ref<EdgerunnersGroundSnapCallback> = new EdgerunnersGroundSnapCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnGroundSnapTick();
-    }
-  }
-}
-
-public class EdgerunnersSmasherHealthSettleCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersCastSystem>;
-
-  public static func Create(system: ref<EdgerunnersCastSystem>) -> ref<EdgerunnersSmasherHealthSettleCallback> {
-    let cb: ref<EdgerunnersSmasherHealthSettleCallback> = new EdgerunnersSmasherHealthSettleCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnSmasherHealthSettleTick();
-    }
-  }
-}
-
 // =============================================================================
 // Live Cast Spawner, Floating Overhead Nametags & Ground-Safe Teleport System
 // =============================================================================
-
-public class EdgerunnersDavidHealthSettleCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersCastSystem>;
-
-  public static func Create(system: ref<EdgerunnersCastSystem>) -> ref<EdgerunnersDavidHealthSettleCallback> {
-    let cb: ref<EdgerunnersDavidHealthSettleCallback> = new EdgerunnersDavidHealthSettleCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnDavidHealthSettleTick();
-    }
-  }
-}
-
-public class EdgerunnersKiwiHealthSettleCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersCastSystem>;
-
-  public static func Create(system: ref<EdgerunnersCastSystem>) -> ref<EdgerunnersKiwiHealthSettleCallback> {
-    let cb: ref<EdgerunnersKiwiHealthSettleCallback> = new EdgerunnersKiwiHealthSettleCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnKiwiHealthSettleTick();
-    }
-  }
-}
 
 public class EdgerunnersCastSystem extends ScriptableSystem {
 
@@ -742,20 +675,33 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     return this.FormatDynamicLabel(member.role, isDead);
   }
 
-  public const func GetCastLabelForEntity(entityID: EntityID) -> String {
-    return this.GetCastLabelByEntityID(entityID);
+  public static func ComputeFlatFacingDir(fromPos: Vector4, lookTarget: Vector4) -> Vector4 {
+    let faceDir: Vector4;
+    faceDir.X = lookTarget.X - fromPos.X;
+    faceDir.Y = lookTarget.Y - fromPos.Y;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+    if Vector4.Length2D(faceDir) > 0.001 {
+      return Vector4.Normalize2D(faceDir);
+    }
+    return Vector4(0.0, 1.0, 0.0, 0.0);
   }
 
-  public const func GetCastLabelByIdAndRecord(entityID: EntityID, recordID: TweakDBID) -> String {
-    let label: String = this.GetCastLabelByEntityID(entityID);
-    if NotEquals(label, "") {
-      return label;
+  public static func ComputeFlatFacingRot(fromPos: Vector4, lookTarget: Vector4) -> EulerAngles {
+    let rot: EulerAngles;
+    rot.Roll = 0.0;
+    rot.Pitch = 0.0;
+    rot.Yaw = 0.0;
+    let faceDir: Vector4;
+    faceDir.X = lookTarget.X - fromPos.X;
+    faceDir.Y = lookTarget.Y - fromPos.Y;
+    faceDir.Z = 0.0;
+    faceDir.W = 0.0;
+    if Vector4.Length2D(faceDir) > 0.001 {
+      let dirRot: EulerAngles = Vector4.ToRotation(Vector4.Normalize2D(faceDir));
+      rot.Yaw = dirRot.Yaw;
     }
-    let role: EdgerunnersCastRole = this.ResolveRoleFromCustomRecord(recordID);
-    if !Equals(role, EdgerunnersCastRole.None) {
-      return this.FormatDynamicLabel(role, false);
-    }
-    return "";
+    return rot;
   }
 
   public const func GetCastLabelForPuppet(puppet: ref<GameObject>) -> String {
@@ -784,24 +730,6 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return "";
     }
     return this.FormatScannerDisplayName(this.m_spawnedCast[idx].role);
-  }
-
-  public const func GetScannerDisplayNameForPuppet(puppet: ref<GameObject>) -> String {
-    if !IsDefined(puppet) {
-      return "";
-    }
-    let name: String = this.GetScannerDisplayNameByEntityID(puppet.GetEntityID());
-    if NotEquals(name, "") {
-      return name;
-    }
-    let npc: ref<NPCPuppet> = puppet as NPCPuppet;
-    if IsDefined(npc) {
-      let role: EdgerunnersCastRole = this.ResolveRoleFromCustomRecord(npc.GetRecordID());
-      if !Equals(role, EdgerunnersCastRole.None) {
-        return this.FormatScannerDisplayName(role);
-      }
-    }
-    return "";
   }
 
   public static func ApplyScannerNameChunkOverride(gi: GameInstance, entID: EntityID, recordID: TweakDBID) -> Void {
@@ -1638,12 +1566,8 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
 
     if found {
-      let dx: Float = lucyAnchor.X - bestPos.X;
-      let dy: Float = lucyAnchor.Y - bestPos.Y;
-      let dirVec: Vector4;
-      dirVec.X = dx; dirVec.Y = dy; dirVec.Z = 0.0; dirVec.W = 0.0;
-      let normDir: Vector4 = Vector4.Length2D(dirVec) > 0.01 ? Vector4.Normalize(dirVec) : Vector4(0.0, 1.0, 0.0, 0.0);
-      let rot: EulerAngles = Vector4.ToRotation(normDir);
+      let normDir: Vector4 = EdgerunnersCastSystem.ComputeFlatFacingDir(bestPos, lucyAnchor);
+      let rot: EulerAngles = EdgerunnersCastSystem.ComputeFlatFacingRot(bestPos, lucyAnchor);
       let tpX: Float = bestPos.X + normDir.X * 1.5;
       let tpY: Float = bestPos.Y + normDir.Y * 1.5;
       FTLog(s"[Edgerunners2076] TeleportToLucyApproach: dataterm dist2D=\(bestDist2D)m (max=\(maxDatatermDist2D)m) pos=(\(tpX), \(tpY), \(bestPos.Z)) yaw=\(rot.Yaw).");
@@ -1652,12 +1576,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     }
 
     let fallbackPos: Vector4 = EdgerunnersConfig.LucyApartmentSafeApproachPosition();
-    let fDx: Float = lucyAnchor.X - fallbackPos.X;
-    let fDy: Float = lucyAnchor.Y - fallbackPos.Y;
-    let fDir: Vector4;
-    fDir.X = fDx; fDir.Y = fDy; fDir.Z = 0.0; fDir.W = 0.0;
-    let fNorm: Vector4 = Vector4.Length2D(fDir) > 0.01 ? Vector4.Normalize(fDir) : Vector4(0.0, 1.0, 0.0, 0.0);
-    let fRot: EulerAngles = Vector4.ToRotation(fNorm);
+    let fRot: EulerAngles = EdgerunnersCastSystem.ComputeFlatFacingRot(fallbackPos, lucyAnchor);
     FTLog(s"[Edgerunners2076] TeleportToLucyApproach: no discovered non-subway dataterm within 20..\(maxDatatermDist2D)m; using indoorOnly fallback pos=(\(fallbackPos.X), \(fallbackPos.Y), \(fallbackPos.Z)) yaw=\(fRot.Yaw).");
     this.TeleportToGroundSafeInternal(fallbackPos.X, fallbackPos.Y, fallbackPos.Z, fRot.Yaw, true);
   }
@@ -1831,24 +1750,11 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return;
     }
 
-    let faceDir: Vector4;
-    faceDir.X = facePos.X - spawnPos.X;
-    faceDir.Y = facePos.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
-    let targetRot: EulerAngles;
-    targetRot.Roll = 0.0;
-    targetRot.Pitch = 0.0;
-    targetRot.Yaw = 0.0;
-    if Vector4.Length2D(faceDir) > 0.001 {
-      let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-      WorldTransform.SetOrientationFromDir(xform, normDir);
-      let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-      targetRot.Yaw = dirRot.Yaw;
-    }
+    let normDir: Vector4 = EdgerunnersCastSystem.ComputeFlatFacingDir(spawnPos, facePos);
+    WorldTransform.SetOrientationFromDir(xform, normDir);
+    let targetRot: EulerAngles = EdgerunnersCastSystem.ComputeFlatFacingRot(spawnPos, facePos);
 
     let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
     if reqID != 0u {
@@ -1889,24 +1795,11 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return;
     }
 
-    let faceDir: Vector4;
-    faceDir.X = facePos.X - spawnPos.X;
-    faceDir.Y = facePos.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
-    let targetRot: EulerAngles;
-    targetRot.Roll = 0.0;
-    targetRot.Pitch = 0.0;
-    targetRot.Yaw = 0.0;
-    if Vector4.Length2D(faceDir) > 0.001 {
-      let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-      WorldTransform.SetOrientationFromDir(xform, normDir);
-      let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-      targetRot.Yaw = dirRot.Yaw;
-    }
+    let normDir: Vector4 = EdgerunnersCastSystem.ComputeFlatFacingDir(spawnPos, facePos);
+    WorldTransform.SetOrientationFromDir(xform, normDir);
+    let targetRot: EulerAngles = EdgerunnersCastSystem.ComputeFlatFacingRot(spawnPos, facePos);
 
     let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
     if reqID != 0u {
@@ -1971,24 +1864,11 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     spawnPos.Z = this.ProbeGroundZ(spawnPos.X, spawnPos.Y, vPos.Z);
     spawnPos.W = 1.0;
 
-    let faceDir: Vector4;
-    faceDir.X = vPos.X - spawnPos.X;
-    faceDir.Y = vPos.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
-    let targetRot: EulerAngles;
-    targetRot.Roll = 0.0;
-    targetRot.Pitch = 0.0;
-    targetRot.Yaw = 0.0;
-    if Vector4.Length2D(faceDir) > 0.001 {
-      let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-      WorldTransform.SetOrientationFromDir(xform, normDir);
-      let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-      targetRot.Yaw = dirRot.Yaw;
-    }
+    let normDir: Vector4 = EdgerunnersCastSystem.ComputeFlatFacingDir(spawnPos, vPos);
+    WorldTransform.SetOrientationFromDir(xform, normDir);
+    let targetRot: EulerAngles = EdgerunnersCastSystem.ComputeFlatFacingRot(spawnPos, vPos);
 
     let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
     if reqID != 0u {
@@ -2151,7 +2031,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       if this.m_lucyJacketDelayID != GetInvalidDelayID() {
         ds.CancelDelay(this.m_lucyJacketDelayID);
       }
-      this.m_lucyJacketDelayID = ds.DelayCallback(EdgerunnersLucyDavidJacketGrantCallback.Create(this, npc), 0.35, false);
+      this.m_lucyJacketDelayID = ds.DelayCallback(EdgerunnersCastDelayCallback.Create(this, 2, npc), 0.35, false);
     }
   }
 
@@ -2180,7 +2060,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       if this.m_rebeccaGutsDelayID != GetInvalidDelayID() {
         ds.CancelDelay(this.m_rebeccaGutsDelayID);
       }
-      this.m_rebeccaGutsDelayID = ds.DelayCallback(EdgerunnersRebeccaGutsEquipCallback.Create(this, npc), 0.35, false);
+      this.m_rebeccaGutsDelayID = ds.DelayCallback(EdgerunnersCastDelayCallback.Create(this, 1, npc), 0.35, false);
     }
   }
 
@@ -2216,29 +2096,6 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
     NPCPuppet.SetAnimWrapperBasedOnEquippedItem(npc, slotID, gutsID, 1.0);
   }
 
-  private const func IsMortalAllyRole(role: EdgerunnersCastRole) -> Bool {
-    return Equals(role, EdgerunnersCastRole.Panam)
-      || Equals(role, EdgerunnersCastRole.Mitch)
-      || Equals(role, EdgerunnersCastRole.Rogue)
-      || Equals(role, EdgerunnersCastRole.Weyland);
-  }
-
-  private const func IsPreferredBadlandsPoint(pointRecord: TweakDBID) -> Bool {
-    return pointRecord == t"FastTravelPoints.bls_nth_dataterm_01"
-      || pointRecord == t"FastTravelPoints.bls_nth_dataterm_02"
-      || pointRecord == t"FastTravelPoints.bls_nth_dataterm_03"
-      || pointRecord == t"FastTravelPoints.bls_nth_dataterm_04"
-      || pointRecord == t"FastTravelPoints.bls_nth_dataterm_05"
-      || pointRecord == t"FastTravelPoints.bls_nth_dataterm_06"
-      || pointRecord == t"FastTravelPoints.bls_nth_dataterm_07"
-      || pointRecord == t"FastTravelPoints.bls_nth_dataterm_08"
-      || pointRecord == t"FastTravelPoints.bls_sth_dataterm_01"
-      || pointRecord == t"FastTravelPoints.bls_sth_dataterm_02"
-      || pointRecord == t"FastTravelPoints.bls_sth_dataterm_03"
-      || pointRecord == t"FastTravelPoints.bls_sth_dataterm_04"
-      || pointRecord == t"FastTravelPoints.bls_sth_dataterm_05";
-  }
-
   // Two-pass Static/Terrain ground probe (+2.5..-6.0 headroom pass first, then +35..-60 outdoor fallback)
   // with +0.05m floor clearance so NPCs stay grounded under overhangs and never clip underground.
   private const func ProbeGroundZ(x: Float, y: Float, fallbackZ: Float) -> Float {
@@ -2271,7 +2128,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return;
     }
     this.m_groundSnapDelayID = ds.DelayCallback(
-      EdgerunnersGroundSnapCallback.Create(this),
+      EdgerunnersCastDelayCallback.Create(this, 3),
       delaySeconds,
       false
     );
@@ -2348,7 +2205,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return;
     }
     this.m_smasherSettleDelayID = ds.DelayCallback(
-      EdgerunnersSmasherHealthSettleCallback.Create(this),
+      EdgerunnersCastDelayCallback.Create(this, 4),
       delaySeconds,
       false
     );
@@ -2428,7 +2285,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return;
     }
     this.m_davidSettleDelayID = ds.DelayCallback(
-      EdgerunnersDavidHealthSettleCallback.Create(this),
+      EdgerunnersCastDelayCallback.Create(this, 5),
       delaySeconds,
       false
     );
@@ -2508,7 +2365,7 @@ public class EdgerunnersCastSystem extends ScriptableSystem {
       return;
     }
     this.m_kiwiSettleDelayID = ds.DelayCallback(
-      EdgerunnersKiwiHealthSettleCallback.Create(this),
+      EdgerunnersCastDelayCallback.Create(this, 6),
       delaySeconds,
       false
     );

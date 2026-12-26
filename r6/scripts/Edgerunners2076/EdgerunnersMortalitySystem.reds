@@ -115,52 +115,28 @@ public abstract class EdgerunnersRecords {
 // Bleed-Out Countdown DelayCallback (Weak Ref -> Zero Cycle)
 // =============================================================================
 
-public class EdgerunnersAllyBleedoutTickCallback extends DelayCallback {
+public class EdgerunnersMortalityDelayCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersMortalitySystem>;
+  private let m_kind: Int32;
   private let m_ally: EdgerunnersAllyId;
 
-  public static func Create(system: ref<EdgerunnersMortalitySystem>, ally: EdgerunnersAllyId) -> ref<EdgerunnersAllyBleedoutTickCallback> {
-    let cb: ref<EdgerunnersAllyBleedoutTickCallback> = new EdgerunnersAllyBleedoutTickCallback();
+  public static func Create(system: ref<EdgerunnersMortalitySystem>, kind: Int32, opt ally: EdgerunnersAllyId) -> ref<EdgerunnersMortalityDelayCallback> {
+    let cb: ref<EdgerunnersMortalityDelayCallback> = new EdgerunnersMortalityDelayCallback();
     cb.m_system = system;
+    cb.m_kind = kind;
     cb.m_ally = ally;
     return cb;
   }
 
   public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnAllyBleedoutTick(this.m_ally);
+    if !IsDefined(this.m_system) {
+      return;
     }
-  }
-}
-
-public class EdgerunnersJohnnySuppressTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersMortalitySystem>;
-
-  public static func Create(system: ref<EdgerunnersMortalitySystem>) -> ref<EdgerunnersJohnnySuppressTickCallback> {
-    let cb: ref<EdgerunnersJohnnySuppressTickCallback> = new EdgerunnersJohnnySuppressTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnJohnnySuppressTick();
-    }
-  }
-}
-
-public class EdgerunnersRomanceSuppressTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersMortalitySystem>;
-
-  public static func Create(system: ref<EdgerunnersMortalitySystem>) -> ref<EdgerunnersRomanceSuppressTickCallback> {
-    let cb: ref<EdgerunnersRomanceSuppressTickCallback> = new EdgerunnersRomanceSuppressTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnDeferredDeadRomanceTick();
+    switch this.m_kind {
+      case 1: this.m_system.OnAllyBleedoutTick(this.m_ally); break;
+      case 2: this.m_system.OnJohnnySuppressTick(); break;
+      case 3: this.m_system.OnDeferredDeadRomanceTick(); break;
+      default: break;
     }
   }
 }
@@ -451,17 +427,6 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
     if IsDefined(qs) {
       this.SetBleedoutSecondsFact(qs, ally, 0);
     }
-  }
-
-  public func SimulateMitchDowned() -> Bool {
-    let npc: ref<NPCPuppet> = this.m_mitchPuppet;
-    if !IsDefined(npc) || npc.IsDead() {
-      let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(this.GetGameInstance());
-      if IsDefined(castSys) {
-        npc = castSys.GetLivePuppetForRole(EdgerunnersCastRole.Mitch);
-      }
-    }
-    return this.BeginAllyBleedout(EdgerunnersAllyId.Mitch, npc);
   }
 
   public func RescueMitch() -> Bool {
@@ -1043,7 +1008,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return;
     }
     this.m_romanceSuppressDelayID = ds.DelayCallback(
-      EdgerunnersRomanceSuppressTickCallback.Create(this),
+      EdgerunnersMortalityDelayCallback.Create(this, 3),
       0.5,
       false
     );
@@ -1602,7 +1567,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return;
     }
     this.m_johnnySuppressDelayID = ds.DelayCallback(
-      EdgerunnersJohnnySuppressTickCallback.Create(this),
+      EdgerunnersMortalityDelayCallback.Create(this, 2),
       0.25,
       false
     );
@@ -2329,7 +2294,7 @@ public class EdgerunnersMortalitySystem extends ScriptableSystem {
       return;
     }
     let delayID: DelayID = ds.DelayCallback(
-      EdgerunnersAllyBleedoutTickCallback.Create(this, ally),
+      EdgerunnersMortalityDelayCallback.Create(this, 1, ally),
       EdgerunnersConfig.CountdownTickSeconds(),
       false
     );

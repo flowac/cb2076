@@ -847,19 +847,83 @@ public static class $typeName {
         public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo;
     }
 
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
+    public static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
+
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
-    public static bool SendSpacePulse(IntPtr hWnd) {
+    public static bool ForceForegroundWindow(IntPtr hWnd) {
         if (hWnd == IntPtr.Zero) return false;
-        ShowWindow(hWnd, 9); // SW_RESTORE
-        SetForegroundWindow(hWnd);
+        if (GetForegroundWindow() == hWnd) return true;
+        if (IsIconic(hWnd)) {
+            ShowWindow(hWnd, 9); // SW_RESTORE
+        } else {
+            ShowWindow(hWnd, 5); // SW_SHOW
+        }
+
+        uint curThread = GetCurrentThreadId();
+        IntPtr fgHwnd = GetForegroundWindow();
+        uint fgPid = 0;
+        uint fgThread = (fgHwnd != IntPtr.Zero) ? GetWindowThreadProcessId(fgHwnd, out fgPid) : 0;
+        uint targetPid = 0;
+        uint targetThread = GetWindowThreadProcessId(hWnd, out targetPid);
+
+        bool attachedFg = false;
+        bool attachedTarget = false;
+        try {
+            if (fgThread != 0 && fgThread != curThread) {
+                attachedFg = AttachThreadInput(curThread, fgThread, true);
+            }
+            if (targetThread != 0 && targetThread != curThread && targetThread != fgThread) {
+                attachedTarget = AttachThreadInput(curThread, targetThread, true);
+            }
+            BringWindowToTop(hWnd);
+            SetForegroundWindow(hWnd);
+        } finally {
+            if (attachedTarget) {
+                AttachThreadInput(curThread, targetThread, false);
+            }
+            if (attachedFg) {
+                AttachThreadInput(curThread, fgThread, false);
+            }
+        }
         System.Threading.Thread.Sleep(50);
+
         if (GetForegroundWindow() != hWnd) {
-            ShowWindow(hWnd, 9);
+            SwitchToThisWindow(hWnd, true);
+            const uint INPUT_KEYBOARD = 1;
+            const ushort VK_MENU = 0x12;
+            const uint KEYEVENTF_KEYUP = 0x0002;
+            INPUT[] altTap = new INPUT[2];
+            altTap[0].type = INPUT_KEYBOARD;
+            altTap[0].u.ki.wVk = VK_MENU;
+            altTap[1].type = INPUT_KEYBOARD;
+            altTap[1].u.ki.wVk = VK_MENU;
+            altTap[1].u.ki.dwFlags = KEYEVENTF_KEYUP;
+            SendInput(2, altTap, Marshal.SizeOf(typeof(INPUT)));
+            BringWindowToTop(hWnd);
             SetForegroundWindow(hWnd);
             System.Threading.Thread.Sleep(50);
         }
+        return GetForegroundWindow() == hWnd;
+    }
+
+    public static bool SendSpacePulse(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return false;
+        ForceForegroundWindow(hWnd);
         if (GetForegroundWindow() != hWnd) {
             return false;
         }
@@ -914,19 +978,13 @@ public static class $typeName {
     public static void FocusGameWindow(IntPtr hWnd) {
         if (hWnd == IntPtr.Zero) return;
         SetProcessDPIAware();
-        if (IsIconic(hWnd)) {
-            ShowWindow(hWnd, 9); // SW_RESTORE
-        }
-        SetForegroundWindow(hWnd);
+        ForceForegroundWindow(hWnd);
     }
 
     public static bool CaptureHwndNonBlack(IntPtr hWnd, string outPath) {
         if (hWnd == IntPtr.Zero) return false;
         SetProcessDPIAware();
-        if (IsIconic(hWnd)) {
-            ShowWindow(hWnd, 9); // SW_RESTORE
-        }
-        SetForegroundWindow(hWnd);
+        ForceForegroundWindow(hWnd);
         System.Threading.Thread.Sleep(250);
         for (int attempt = 0; attempt < 6; attempt++) {
             RECT r;
@@ -944,8 +1002,7 @@ public static class $typeName {
                 }
             }
             if (attempt < 5) {
-                if (IsIconic(hWnd)) { ShowWindow(hWnd, 9); }
-                SetForegroundWindow(hWnd);
+                ForceForegroundWindow(hWnd);
                 System.Threading.Thread.Sleep(250);
             }
         }
@@ -975,6 +1032,7 @@ function Capture-GameScreenshot {
 }
 
 $script:LastSpacePulseUtc = [datetime]::MinValue
+$script:LastSpaceWarnUtc = [datetime]::MinValue
 
 function Invoke-AutoSkipSpaceIfNeeded {
     param(
@@ -1022,7 +1080,11 @@ function Invoke-AutoSkipSpaceIfNeeded {
     $proc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
     if ($null -ne $proc) {
         $script:LastSpacePulseUtc = $nowUtc
-        $null = [Cb2076WindowCaptureV2]::SendSpacePulse($proc.MainWindowHandle)
+        $sent = [Cb2076WindowCaptureV2]::SendSpacePulse($proc.MainWindowHandle)
+        if (-not $sent -and ($nowUtc - $script:LastSpaceWarnUtc).TotalSeconds -ge 10.0) {
+            $script:LastSpaceWarnUtc = $nowUtc
+            Write-Host "[WARN] SendSpacePulse could not focus Cyberpunk2077.exe window (PID=$($proc.Id)); loading screen skip pulse was not sent." -ForegroundColor Yellow
+        }
     }
 }
 
@@ -1406,7 +1468,8 @@ if ($SelfTest) {
 
         if (-not [Cb2076WindowCaptureV2]::IsPngFileNearBlack($blackPng)) { throw "SelfTest(5a): black frame not detected." }
         if ([Cb2076WindowCaptureV2]::IsPngFileNearBlack($colorPng)) { throw "SelfTest(5b): non-black frame falsely flagged as black." }
-        Write-Host "[PASS] 64-pixel black-frame detector verified on synthetic black and non-black PNGs." -ForegroundColor Green
+        if ([Cb2076WindowCaptureV2]::ForceForegroundWindow([IntPtr]::Zero)) { throw "SelfTest(5c): ForceForegroundWindow(IntPtr.Zero) should return false." }
+        Write-Host "[PASS] 64-pixel black-frame detector & ForceForegroundWindow(Zero) verified on synthetic black and non-black PNGs." -ForegroundColor Green
 
         # 6. Runner crash fail-fast check: Invoke-CetRpc -RequireProcessAlive must throw < 2s when Cyberpunk2077 is not running
         $liveCp = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue

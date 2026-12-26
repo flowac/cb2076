@@ -10,296 +10,43 @@ public enum EdgerunnersPendingLaunchKind {
   CorpoPlaza = 2
 }
 
-public class EdgerunnersEncounterTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersEncounterTickCallback> {
-    let cb: ref<EdgerunnersEncounterTickCallback> = new EdgerunnersEncounterTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnEncounterMonitorTick();
-    }
-  }
-}
-
-public class EdgerunnersLaunchPollCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersLaunchPollCallback> {
-    let cb: ref<EdgerunnersLaunchPollCallback> = new EdgerunnersLaunchPollCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnPendingLaunchPollTick();
-    }
-  }
-}
-
-public class EdgerunnersSpikedBdKnockoutCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-  private let m_step: Int32;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>, step: Int32) -> ref<EdgerunnersSpikedBdKnockoutCallback> {
-    let cb: ref<EdgerunnersSpikedBdKnockoutCallback> = new EdgerunnersSpikedBdKnockoutCallback();
-    cb.m_system = system;
-    cb.m_step = step;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnSpikedBdKnockoutStep(this.m_step);
-    }
-  }
-}
-
-public class EdgerunnersKiwiSosSmsCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersKiwiSosSmsCallback> {
-    let cb: ref<EdgerunnersKiwiSosSmsCallback> = new EdgerunnersKiwiSosSmsCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnKiwiSosSmsTick();
-    }
-  }
-}
-
-public class EdgerunnersFalcoLooseEndsSmsCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersFalcoLooseEndsSmsCallback> {
-    let cb: ref<EdgerunnersFalcoLooseEndsSmsCallback> = new EdgerunnersFalcoLooseEndsSmsCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFalcoLooseEndsSmsTick();
-    }
-  }
-}
-
-public class EdgerunnersWave2VoiceDelayCallback extends DelayCallback {
+public class EdgerunnersEncounterDelayCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersEncounterSystem>;
   private let m_kind: Int32;
+  private let m_intArg: Int32;
 
-  public static func Create(system: ref<EdgerunnersEncounterSystem>, kind: Int32) -> ref<EdgerunnersWave2VoiceDelayCallback> {
-    let cb: ref<EdgerunnersWave2VoiceDelayCallback> = new EdgerunnersWave2VoiceDelayCallback();
+  public static func Create(system: ref<EdgerunnersEncounterSystem>, kind: Int32, opt intArg: Int32) -> ref<EdgerunnersEncounterDelayCallback> {
+    let cb: ref<EdgerunnersEncounterDelayCallback> = new EdgerunnersEncounterDelayCallback();
     cb.m_system = system;
     cb.m_kind = kind;
+    cb.m_intArg = intArg;
     return cb;
   }
 
   public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnWave2VoiceDelayTick(this.m_kind);
+    if !IsDefined(this.m_system) {
+      return;
     }
-  }
-}
-
-public class EdgerunnersPostTestKiwiDelayCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersPostTestKiwiDelayCallback> {
-    let cb: ref<EdgerunnersPostTestKiwiDelayCallback> = new EdgerunnersPostTestKiwiDelayCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnPostTestPanamToKiwiDelayFired();
-    }
-  }
-}
-
-public class EdgerunnersFaradayFlightTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersFaradayFlightTickCallback> {
-    let cb: ref<EdgerunnersFaradayFlightTickCallback> = new EdgerunnersFaradayFlightTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradayFlightTick();
-    }
-  }
-}
-
-public class EdgerunnersFaradaySettleCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersFaradaySettleCallback> {
-    let cb: ref<EdgerunnersFaradaySettleCallback> = new EdgerunnersFaradaySettleCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradaySettleTick();
-    }
-  }
-}
-
-public class EdgerunnersTraumaAvWreckDespawnCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersTraumaAvWreckDespawnCallback> {
-    let cb: ref<EdgerunnersTraumaAvWreckDespawnCallback> = new EdgerunnersTraumaAvWreckDespawnCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnTraumaAvWreckDespawnTick();
-    }
-  }
-}
-
-public class EdgerunnersRebeccaMotelShootCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersRebeccaMotelShootCallback> {
-    let cb: ref<EdgerunnersRebeccaMotelShootCallback> = new EdgerunnersRebeccaMotelShootCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnRebeccaMotelShootTick();
-    }
-  }
-}
-
-public class EdgerunnersRebeccaMotelReplyCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersRebeccaMotelReplyCallback> {
-    let cb: ref<EdgerunnersRebeccaMotelReplyCallback> = new EdgerunnersRebeccaMotelReplyCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnRebeccaMotelReplyTick();
-    }
-  }
-}
-
-public class EdgerunnersLucyMotelReplyCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersLucyMotelReplyCallback> {
-    let cb: ref<EdgerunnersLucyMotelReplyCallback> = new EdgerunnersLucyMotelReplyCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnLucyMotelReplyTick();
-    }
-  }
-}
-
-public class EdgerunnersKiwiBalconyTrapCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-  private let m_step: Int32;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>, step: Int32) -> ref<EdgerunnersKiwiBalconyTrapCallback> {
-    let cb: ref<EdgerunnersKiwiBalconyTrapCallback> = new EdgerunnersKiwiBalconyTrapCallback();
-    cb.m_system = system;
-    cb.m_step = step;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnKiwiBalconyTrapStep(this.m_step);
-    }
-  }
-}
-
-public class EdgerunnersOzobAptSandwichCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersOzobAptSandwichCallback> {
-    let cb: ref<EdgerunnersOzobAptSandwichCallback> = new EdgerunnersOzobAptSandwichCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnOzobAptSandwichAttachTick();
-    }
-  }
-}
-
-public class EdgerunnersOzobMotelEatSetupCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersOzobMotelEatSetupCallback> {
-    let cb: ref<EdgerunnersOzobMotelEatSetupCallback> = new EdgerunnersOzobMotelEatSetupCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnOzobMotelEatSetupTick();
-    }
-  }
-}
-
-public class EdgerunnersSteveStairsSetupCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersSteveStairsSetupCallback> {
-    let cb: ref<EdgerunnersSteveStairsSetupCallback> = new EdgerunnersSteveStairsSetupCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnSteveStairsSetupTick();
-    }
-  }
-}
-
-public class EdgerunnersSunsetMotelWave1DelayCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersEncounterSystem>;
-
-  public static func Create(system: ref<EdgerunnersEncounterSystem>) -> ref<EdgerunnersSunsetMotelWave1DelayCallback> {
-    let cb: ref<EdgerunnersSunsetMotelWave1DelayCallback> = new EdgerunnersSunsetMotelWave1DelayCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnSunsetMotelWave1DelayFired();
+    switch this.m_kind {
+      case 1: this.m_system.OnEncounterMonitorTick(); break;
+      case 2: this.m_system.OnPendingLaunchPollTick(); break;
+      case 3: this.m_system.OnSpikedBdKnockoutStep(this.m_intArg); break;
+      case 4: this.m_system.OnKiwiSosSmsTick(); break;
+      case 5: this.m_system.OnFalcoLooseEndsSmsTick(); break;
+      case 6: this.m_system.OnWave2VoiceDelayTick(this.m_intArg); break;
+      case 7: this.m_system.OnPostTestPanamToKiwiDelayFired(); break;
+      case 8: this.m_system.OnFaradayFlightTick(); break;
+      case 9: this.m_system.OnFaradaySettleTick(); break;
+      case 10: this.m_system.OnTraumaAvWreckDespawnTick(); break;
+      case 11: this.m_system.OnRebeccaMotelShootTick(); break;
+      case 12: this.m_system.OnRebeccaMotelReplyTick(); break;
+      case 13: this.m_system.OnLucyMotelReplyTick(); break;
+      case 14: this.m_system.OnKiwiBalconyTrapStep(this.m_intArg); break;
+      case 15: this.m_system.OnOzobAptSandwichAttachTick(); break;
+      case 16: this.m_system.OnOzobMotelEatSetupTick(); break;
+      case 17: this.m_system.OnSteveStairsSetupTick(); break;
+      case 18: this.m_system.OnSunsetMotelWave1DelayFired(); break;
+      default: break;
     }
   }
 }
@@ -1530,29 +1277,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
   }
 
-  public func SelectAldecaldoBadlandsOnly() -> Void {
-    let gi: GameInstance = this.GetGameInstance();
-    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
-    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
-    if IsDefined(stateSys) {
-      stateSys.SetAldecaldoDeployment(EdgerunnersAldecaldoDeployment.BadlandsOnly);
-    }
-    if IsDefined(fb) {
-      fb.ShowOnscreenMessage("ALDECALDOS: DEPLOYED FOR BADLANDS AMBUSH ONLY", 3.5);
-    }
-  }
 
-  public func SelectAldecaldoBoth() -> Void {
-    let gi: GameInstance = this.GetGameInstance();
-    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
-    let fb: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
-    if IsDefined(stateSys) {
-      stateSys.SetAldecaldoDeployment(EdgerunnersAldecaldoDeployment.BadlandsAndCorpoPlaza);
-    }
-    if IsDefined(fb) {
-      fb.ShowOnscreenMessage("ALDECALDOS: DEPLOYED FOR BADLANDS + CORPO PLAZA", 3.5);
-    }
-  }
 
   // Adam Smasher's starting HP in Corpo Plaza: 100% baseline, -20% for each surviving David/Lucy/Rebecca
   // (40% all 3 alive, 60% 2 alive, 80% 1 alive, 100% all 3 dead).
@@ -1620,7 +1345,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           dsKiwiReply.CancelDelay(this.m_kiwiInspectReplyDelayID);
         }
         this.m_kiwiInspectReplyDelayID = dsKiwiReply.DelayCallback(
-          EdgerunnersWave2VoiceDelayCallback.Create(this, 1),
+          EdgerunnersEncounterDelayCallback.Create(this, 6, 1),
           4.0,
           false
         );
@@ -1668,7 +1393,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     if IsDefined(ds) {
       this.m_spikedBdKnockoutDelayID = ds.DelayCallback(
-        EdgerunnersSpikedBdKnockoutCallback.Create(this, 1),
+        EdgerunnersEncounterDelayCallback.Create(this, 3, 1),
         3.7,
         false
       );
@@ -1695,7 +1420,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
       if IsDefined(ds) {
         this.m_spikedBdKnockoutDelayID = ds.DelayCallback(
-          EdgerunnersSpikedBdKnockoutCallback.Create(this, 2),
+          EdgerunnersEncounterDelayCallback.Create(this, 3, 2),
           1.5,
           false
         );
@@ -1747,25 +1472,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   // Dev/CET helper: arms Save Kiwi gas station encounter immediately and teleports V to the gas station.
-  public func StartSaveKiwiTestEncounter() -> Void {
-    let gi: GameInstance = this.GetGameInstance();
-    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
-    let castSys: ref<EdgerunnersCastSystem> = EdgerunnersCastSystem.GetInstance(gi);
-    this.ResetTransientEncounterState();
-    this.ActivateEdgerunnersJournalQuest();
-    if IsDefined(stateSys) {
-      stateSys.RecordHoneypotExposed(true);
-      stateSys.RecordKiwiGasStationActive();
-      stateSys.EnsurePreEncounterCountdownsArmed();
-    }
-    this.m_gasStationAmbushSpawned = false;
-    this.m_gasStationAmbushActive = false;
-    this.m_gasStationWraithsSpawned = 0;
-    this.OnKiwiSosSmsTick();
-    if IsDefined(castSys) {
-      castSys.TeleportToBadlandsGasStation();
-    }
-  }
 
   // ---------------------------------------------------------------------------
   // 2. Badlands Double-Gauntlet + 2-Minute Unmarked Extraction Director
@@ -2022,14 +1728,14 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
             dsMotel.CancelDelay(this.m_motelPanamGreetDelayID);
           }
           this.m_motelPanamGreetDelayID = dsMotel.DelayCallback(
-            EdgerunnersWave2VoiceDelayCallback.Create(this, 2),
+            EdgerunnersEncounterDelayCallback.Create(this, 6, 2),
             3.1,
             false
           );
         }
         this.CancelSunsetMotelWave1Delay();
         this.m_motelWave1DelayID = dsMotel.DelayCallback(
-          EdgerunnersSunsetMotelWave1DelayCallback.Create(this),
+          EdgerunnersEncounterDelayCallback.Create(this, 18),
           EdgerunnersConfig.SunsetMotelWave1DelayAfterSandwichSec(),
           false
         );
@@ -2176,33 +1882,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.DebugLog("Started Badlands Raid Wave 3 (4 MaxTac + 4 NetWatch).");
   }
 
-  private func BeginUnmarkedExtractionPhase() -> Void {
-    let gi: GameInstance = this.GetGameInstance();
-    let player: ref<GameObject> = this.GetLocalPlayer();
-    let stateSys: ref<EdgerunnersStateSystem> = EdgerunnersStateSystem.GetInstance(gi);
-    if !IsDefined(player) || !IsDefined(stateSys) {
-      return;
-    }
-
-    this.m_badlandsWave = 4;
-    stateSys.RecordBadlandsGauntletCleared();
-    stateSys.StartBadlandsExtraction();
-
-    // Delegate Room 101 3D injector spawn to SpawnRoom101ImmunoblockerStash() once V is in interior streaming range.
-    if !this.m_hasTrackedLoot
-      && Vector4.Distance2D(player.GetWorldPosition(), EdgerunnersConfig.BadlandsContainerPosition()) <= EdgerunnersConfig.Room101StashSpawnRadius() {
-      this.SpawnRoom101ImmunoblockerStash();
-    }
-
-    // Register primary Highway Extraction Exit pin (Yellow) + Optional Limiter Override pin (Cyan).
-    this.RegisterExitMappin();
-    if !this.m_hasOptionalLootMappin {
-      this.RegisterOptionalLootMappin();
-    }
-    this.SyncEdgerunnersJournalStage();
-    this.EnsureMonitorRunning();
-    this.DebugLog("Extraction phase active: drop bag spawned with Cyan optional pin + Yellow highway exit pin.");
-  }
 
   public func LootUnmarkedCache() -> Bool {
     let gi: GameInstance = this.GetGameInstance();
@@ -2821,7 +2500,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       return;
     }
     this.m_pendingLaunchDelayID = ds.DelayCallback(
-      EdgerunnersLaunchPollCallback.Create(this),
+      EdgerunnersEncounterDelayCallback.Create(this, 2),
       delaySeconds,
       false
     );
@@ -3243,16 +2922,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return false;
   }
 
-  public static func IsTrackedMaineMaxTacEntity(gi: GameInstance, entityID: EntityID) -> Bool {
-    if !EntityID.IsDefined(entityID) {
-      return false;
-    }
-    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-    if !IsDefined(encSys) {
-      return false;
-    }
-    return encSys.HasMaineMaxTacEntity(entityID);
-  }
 
   public const func HasMaineMaxTacEntity(entityID: EntityID) -> Bool {
     let i: Int32 = 0;
@@ -3309,16 +2978,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return false;
   }
 
-  public static func IsTrackedMikoshiGuardEntity(gi: GameInstance, entityID: EntityID) -> Bool {
-    if !EntityID.IsDefined(entityID) {
-      return false;
-    }
-    let encSys: ref<EdgerunnersEncounterSystem> = EdgerunnersEncounterSystem.GetInstance(gi);
-    if !IsDefined(encSys) {
-      return false;
-    }
-    return encSys.HasMikoshiGuardEntity(entityID);
-  }
 
   public const func HasMikoshiGuardEntity(entityID: EntityID) -> Bool {
     let i: Int32 = 0;
@@ -6240,7 +5899,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           dsEmbers.CancelDelay(this.m_embersTraceStartDelayID);
         }
         this.m_embersTraceStartDelayID = dsEmbers.DelayCallback(
-          EdgerunnersWave2VoiceDelayCallback.Create(this, 6),
+          EdgerunnersEncounterDelayCallback.Create(this, 6, 6),
           1.8,
           false
         );
@@ -6440,7 +6099,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         ds.CancelCallback(this.m_falcoLooseEndsSmsDelayID);
       }
       this.m_falcoLooseEndsSmsDelayID = ds.DelayCallback(
-        EdgerunnersFalcoLooseEndsSmsCallback.Create(this),
+        EdgerunnersEncounterDelayCallback.Create(this, 5),
         2.5,
         false
       );
@@ -6663,7 +6322,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
         if IsDefined(ds) {
           this.m_kiwiSosSmsDelayID = ds.DelayCallback(
-            EdgerunnersKiwiSosSmsCallback.Create(this),
+            EdgerunnersEncounterDelayCallback.Create(this, 4),
             2.5,
             false
           );
@@ -7913,22 +7572,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return false;
   }
 
-  private const func IsProtectedAfterlifeNPC(npc: ref<NPCPuppet>, castSys: ref<EdgerunnersCastSystem>) -> Bool {
-    if !IsDefined(npc) {
-      return true;
-    }
-    if npc.IsPlayer() || npc.IsPrevention() || npc.IsDead() || npc.IsVendor() || npc.IsQuest() {
-      return true;
-    }
-    if IsDefined(castSys) && castSys.GetCastRoleByEntityID(npc.GetEntityID()) != 0 {
-      return true;
-    }
-    let recStr: String = StrLower(TDBID.ToStringDEBUG(npc.GetRecordID()));
-    if StrContains(recStr, "rogue") || StrContains(recStr, "claire") || StrContains(recStr, "nix") || StrContains(recStr, "emmerick") || StrContains(recStr, "weyland") {
-      return true;
-    }
-    return false;
-  }
 
   // On-demand live game state snapshot for CET Dump Live Debug (console + live_debug.txt).
   public func BuildLiveDebugSnapshot() -> String {
@@ -9247,7 +8890,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     }
     this.m_monitorRunning = true;
     this.m_monitorDelayID = ds.DelayCallback(
-      EdgerunnersEncounterTickCallback.Create(this),
+      EdgerunnersEncounterDelayCallback.Create(this, 1),
       0.5,
       false
     );
@@ -9755,16 +9398,6 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     return -1;
   }
 
-  private const func IsTrackedConstructionCorpse(entityID: EntityID) -> Bool {
-    let i: Int32 = 0;
-    while i < ArraySize(this.m_constructionCorpses) {
-      if Equals(this.m_constructionCorpses[i], entityID) {
-        return true;
-      }
-      i += 1;
-    }
-    return false;
-  }
 
   private func SpawnConstructionSiteScene(qs: ref<QuestsSystem>, castSys: ref<EdgerunnersCastSystem>) -> Void {
     // Clear any leftover All Foods Rebecca or Japantown Lucy actor (e.g. after fast-travel/TP) before spawning the Construction Site crew.
@@ -10387,33 +10020,39 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     ArrayClear(this.m_maineCorpses);
   }
 
-  private func SpawnMainePsychoCorpseAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
+  private func RequestStage1PendingSpawn(recordID: TweakDBID, fallbackRecordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4, logLabel: String) -> ref<EdgerunnersPendingWaveSpawn> {
     let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
-    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(recordID)) {
-      return;
+    let resolvedRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(recordID))
+      ? recordID
+      : fallbackRecordID;
+    if !IsDefined(pss) || !TDBID.IsValid(resolvedRec) || !IsDefined(TweakDBInterface.GetCharacterRecord(resolvedRec)) {
+      return null;
     }
     let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
-    let faceDir: Vector4;
-    faceDir.X = faceTarget.X - spawnPos.X;
-    faceDir.Y = faceTarget.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-    dirRot.Pitch = 0.0;
-    dirRot.Roll = 0.0;
-
+    let normDir: Vector4 = EdgerunnersCastSystem.ComputeFlatFacingDir(spawnPos, faceTarget);
+    let dirRot: EulerAngles = EdgerunnersCastSystem.ComputeFlatFacingRot(spawnPos, faceTarget);
     let xform: WorldTransform;
     WorldTransform.SetPosition(xform, spawnPos);
     WorldTransform.SetOrientationFromDir(xform, normDir);
-
-    let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
+    let reqID: Uint32 = pss.RequestUnitSpawn(resolvedRec, xform);
     if reqID != 0u {
       let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
       pending.requestID = reqID;
       pending.targetPos = spawnPos;
       pending.targetRot = dirRot;
       pending.hasTargetTransform = true;
+      return pending;
+    }
+    if NotEquals(logLabel, "") {
+      FTLog(s"[Edgerunners2076] \(logLabel): RequestUnitSpawn returned 0u at (\(spawnPos.X), \(spawnPos.Y), \(spawnPos.Z)).");
+    }
+    return null;
+  }
+
+  private func SpawnMainePsychoCorpseAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
+    let emptyFallback: TweakDBID;
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.RequestStage1PendingSpawn(recordID, emptyFallback, x, y, approxZ, faceTarget, "");
+    if IsDefined(pending) {
       ArrayPush(this.m_pendingMaineCorpseRequests, pending);
     }
   }
@@ -10465,35 +10104,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func SpawnMainePsychoMaxTacAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
-    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
-    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(recordID)) {
-      return;
-    }
-    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
-    let faceDir: Vector4;
-    faceDir.X = faceTarget.X - spawnPos.X;
-    faceDir.Y = faceTarget.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-    dirRot.Pitch = 0.0;
-    dirRot.Roll = 0.0;
-
-    let xform: WorldTransform;
-    WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, normDir);
-
-    let reqID: Uint32 = pss.RequestUnitSpawn(recordID, xform);
-    if reqID != 0u {
-      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
-      pending.requestID = reqID;
-      pending.targetPos = spawnPos;
-      pending.targetRot = dirRot;
-      pending.hasTargetTransform = true;
+    let emptyFallback: TweakDBID;
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.RequestStage1PendingSpawn(recordID, emptyFallback, x, y, approxZ, faceTarget, "SpawnMainePsychoMaxTacAt");
+    if IsDefined(pending) {
       ArrayPush(this.m_pendingMaineMaxTacRequests, pending);
-    } else {
-      FTLog(s"[Edgerunners2076] SpawnMainePsychoMaxTacAt: RequestUnitSpawn returned 0u at (\(spawnPos.X), \(spawnPos.Y), \(spawnPos.Z)).");
     }
   }
 
@@ -11186,69 +10800,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func SpawnLucyApartmentCorpseAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
-    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
-    let resolvedRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(recordID))
-      ? recordID
-      : t"Character.arasaka_netrunner_netrunner2_yukimura_ma_rare";
-    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(resolvedRec)) {
-      return;
-    }
-    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
-    let faceDir: Vector4;
-    faceDir.X = faceTarget.X - spawnPos.X;
-    faceDir.Y = faceTarget.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-    dirRot.Pitch = 0.0;
-    dirRot.Roll = 0.0;
-
-    let xform: WorldTransform;
-    WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, normDir);
-
-    let reqID: Uint32 = pss.RequestUnitSpawn(resolvedRec, xform);
-    if reqID != 0u {
-      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
-      pending.requestID = reqID;
-      pending.targetPos = spawnPos;
-      pending.targetRot = dirRot;
-      pending.hasTargetTransform = true;
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.RequestStage1PendingSpawn(recordID, t"Character.arasaka_netrunner_netrunner2_yukimura_ma_rare", x, y, approxZ, faceTarget, "");
+    if IsDefined(pending) {
       ArrayPush(this.m_pendingLucyCorpseRequests, pending);
     }
   }
 
   private func SpawnLucyApartmentNetWatchAt(recordID: TweakDBID, fallbackRecordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
-    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
-    let resolvedRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(recordID))
-      ? recordID
-      : fallbackRecordID;
-    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(resolvedRec)) {
-      return;
-    }
-    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
-    let faceDir: Vector4;
-    faceDir.X = faceTarget.X - spawnPos.X;
-    faceDir.Y = faceTarget.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-    dirRot.Pitch = 0.0;
-    dirRot.Roll = 0.0;
-
-    let xform: WorldTransform;
-    WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, normDir);
-
-    let reqID: Uint32 = pss.RequestUnitSpawn(resolvedRec, xform);
-    if reqID != 0u {
-      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
-      pending.requestID = reqID;
-      pending.targetPos = spawnPos;
-      pending.targetRot = dirRot;
-      pending.hasTargetTransform = true;
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.RequestStage1PendingSpawn(recordID, fallbackRecordID, x, y, approxZ, faceTarget, "");
+    if IsDefined(pending) {
       ArrayPush(this.m_pendingLucyNetWatchRequests, pending);
     }
   }
@@ -12082,69 +11642,15 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func SpawnAllFoodsCorpseAt(recordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
-    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
-    let resolvedRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(recordID))
-      ? recordID
-      : t"Character.maelstrom_grunt1_ranged1_lexington_ma";
-    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(resolvedRec)) {
-      return;
-    }
-    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
-    let faceDir: Vector4;
-    faceDir.X = faceTarget.X - spawnPos.X;
-    faceDir.Y = faceTarget.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-    dirRot.Pitch = 0.0;
-    dirRot.Roll = 0.0;
-
-    let xform: WorldTransform;
-    WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, normDir);
-
-    let reqID: Uint32 = pss.RequestUnitSpawn(resolvedRec, xform);
-    if reqID != 0u {
-      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
-      pending.requestID = reqID;
-      pending.targetPos = spawnPos;
-      pending.targetRot = dirRot;
-      pending.hasTargetTransform = true;
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.RequestStage1PendingSpawn(recordID, t"Character.maelstrom_grunt1_ranged1_lexington_ma", x, y, approxZ, faceTarget, "");
+    if IsDefined(pending) {
       ArrayPush(this.m_pendingAllFoodsCorpseRequests, pending);
     }
   }
 
   private func SpawnAllFoodsLiveMaelstromAt(recordID: TweakDBID, fallbackRecordID: TweakDBID, x: Float, y: Float, approxZ: Float, faceTarget: Vector4) -> Void {
-    let pss: ref<PreventionSpawnSystem> = GameInstance.GetPreventionSpawnSystem(this.GetGameInstance());
-    let resolvedRec: TweakDBID = IsDefined(TweakDBInterface.GetCharacterRecord(recordID))
-      ? recordID
-      : fallbackRecordID;
-    if !IsDefined(pss) || !IsDefined(TweakDBInterface.GetCharacterRecord(resolvedRec)) {
-      return;
-    }
-    let spawnPos: Vector4 = this.MakeGroundPos(x, y, approxZ);
-    let faceDir: Vector4;
-    faceDir.X = faceTarget.X - spawnPos.X;
-    faceDir.Y = faceTarget.Y - spawnPos.Y;
-    faceDir.Z = 0.0;
-    faceDir.W = 0.0;
-    let normDir: Vector4 = Vector4.Normalize2D(faceDir);
-    let dirRot: EulerAngles = Vector4.ToRotation(normDir);
-    dirRot.Pitch = 0.0;
-    dirRot.Roll = 0.0;
-
-    let xform: WorldTransform;
-    WorldTransform.SetPosition(xform, spawnPos);
-    WorldTransform.SetOrientationFromDir(xform, normDir);
-
-    let reqID: Uint32 = pss.RequestUnitSpawn(resolvedRec, xform);
-    if reqID != 0u {
-      let pending: ref<EdgerunnersPendingWaveSpawn> = new EdgerunnersPendingWaveSpawn();
-      pending.requestID = reqID;
-      pending.targetPos = spawnPos;
-      pending.targetRot = dirRot;
-      pending.hasTargetTransform = true;
+    let pending: ref<EdgerunnersPendingWaveSpawn> = this.RequestStage1PendingSpawn(recordID, fallbackRecordID, x, y, approxZ, faceTarget, "");
+    if IsDefined(pending) {
       ArrayPush(this.m_pendingAllFoodsMaelstromRequests, pending);
     }
   }
@@ -16561,7 +16067,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     this.CancelPostTestKiwiDelay();
     if IsDefined(ds) {
       this.m_postTestKiwiDelayID = ds.DelayCallback(
-        EdgerunnersPostTestKiwiDelayCallback.Create(this),
+        EdgerunnersEncounterDelayCallback.Create(this, 7),
         EdgerunnersConfig.PostTestPanamToKiwiDelaySec(),
         false
       );
@@ -16706,7 +16212,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_ozobAptSandwichAttachRetries += 1;
         let dsRetry: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
         if IsDefined(dsRetry) {
-          dsRetry.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this), 0.35, false);
+          dsRetry.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 15), 0.35, false);
         }
       }
       return;
@@ -16723,7 +16229,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_ozobAptSandwichAttachRetries += 1;
         let dsSpawning: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
         if IsDefined(dsSpawning) {
-          dsSpawning.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this), 0.35, false);
+          dsSpawning.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 15), 0.35, false);
         }
       }
       FTLog(s"[Edgerunners2076] OnOzobAptSandwichAttachTick: WeaponLeft already spawning (retry=\(this.m_ozobAptSandwichAttachRetries)).");
@@ -16754,7 +16260,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_ozobAptSandwichAttachRetries += 1;
       let dsWaitSlot: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
       if IsDefined(dsWaitSlot) {
-        dsWaitSlot.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this), 0.35, false);
+        dsWaitSlot.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 15), 0.35, false);
       }
     }
   }
@@ -17479,7 +16985,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
             dsLucyGetaway.CancelDelay(this.m_getawayLucyVoDelayID);
           }
           this.m_getawayLucyVoDelayID = dsLucyGetaway.DelayCallback(
-            EdgerunnersWave2VoiceDelayCallback.Create(this, 3),
+            EdgerunnersEncounterDelayCallback.Create(this, 6, 3),
             MaxF(0.25, 5.0 - gapAfterReb),
             false
           );
@@ -17780,7 +17286,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
             dsFalcoGetaway.CancelDelay(this.m_getawayFalcoVoDelayID);
           }
           this.m_getawayFalcoVoDelayID = dsFalcoGetaway.DelayCallback(
-            EdgerunnersWave2VoiceDelayCallback.Create(this, 4),
+            EdgerunnersEncounterDelayCallback.Create(this, 6, 4),
             falcoWait,
             false
           );
@@ -18868,7 +18374,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           this.RegisterFaradayLiveMappinOnObject(npc, "Faraday", false);
           let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
           if IsDefined(ds) {
-            this.m_faradaySettleDelayID = ds.DelayCallback(EdgerunnersFaradaySettleCallback.Create(this), 0.5, false);
+            this.m_faradaySettleDelayID = ds.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 9), 0.5, false);
           }
           if !this.m_faradayEvacVoPlayed {
             let fbFarEvac: ref<EdgerunnersFeedbackSystem> = EdgerunnersFeedbackSystem.GetInstance(gi);
@@ -18921,7 +18427,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       ds.CancelCallback(this.m_faradayFlightDelayID);
       this.m_faradayFlightDelayID = GetInvalidDelayID();
     }
-    this.m_faradayFlightDelayID = ds.DelayCallback(EdgerunnersFaradayFlightTickCallback.Create(this), 0.04, false);
+    this.m_faradayFlightDelayID = ds.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 8), 0.04, false);
   }
 
   public func OnFaradayFlightTick() -> Void {
@@ -19181,7 +18687,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       audioSys.Play(n"v_car_explosion");
     }
     if IsDefined(ds) {
-      this.m_traumaAvWreckDelayID = ds.DelayCallback(EdgerunnersTraumaAvWreckDespawnCallback.Create(this), 3.5, false);
+      this.m_traumaAvWreckDelayID = ds.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 10), 3.5, false);
     }
 
     if alreadyKilled || prevState == 5 {
@@ -19847,7 +19353,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_ozobMotelSandwichDropped = false;
       let dsOzob: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
       if IsDefined(dsOzob) {
-        dsOzob.DelayCallback(EdgerunnersOzobMotelEatSetupCallback.Create(this), 0.5, false);
+        dsOzob.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 16), 0.5, false);
       }
     }
 
@@ -19992,7 +19498,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
               dsReuFalco.CancelDelay(this.m_reunionFalcoVoDelayID);
             }
             this.m_reunionFalcoVoDelayID = dsReuFalco.DelayCallback(
-              EdgerunnersWave2VoiceDelayCallback.Create(this, 5),
+              EdgerunnersEncounterDelayCallback.Create(this, 6, 5),
               5.3,
               false
             );
@@ -20102,7 +19608,11 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       }
     }
     if IsDefined(lucy) && lucy.IsAttached() && !lucy.IsDead() && !ScriptedPuppet.IsDefeated(lucy)
-      && qs.GetFact(EdgerunnersFacts.LucyMotelRejected()) == 0 {
+      && (qs.GetFact(EdgerunnersFacts.LucyMotelRejected()) == 0
+        || (IsDefined(stateSys) && stateSys.IsDavidDead()
+          && qs.GetFact(EdgerunnersFacts.LucyTookDavidJacket()) == 0
+          && qs.GetFact(EdgerunnersFacts.LucyDavidJacketDropped()) == 0
+          && this.PlayerHasDavidJacket(this.GetGameInstance(), player))) {
       let lp: Vector4 = lucy.GetWorldPosition();
       let dL: Float = Vector4.Distance2D(vPos, lp);
       if dL < bestDist && AbsF(vPos.Z - lp.Z) <= 2.2 {
@@ -20160,7 +19670,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_rebeccaMotelReplyDelayID = ds.DelayCallback(
-        EdgerunnersRebeccaMotelReplyCallback.Create(this),
+        EdgerunnersEncounterDelayCallback.Create(this, 12),
         2.1,
         false
       );
@@ -20206,7 +19716,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_rebeccaMotelShootDelayID = ds.DelayCallback(
-        EdgerunnersRebeccaMotelShootCallback.Create(this),
+        EdgerunnersEncounterDelayCallback.Create(this, 11),
         1.6,
         false
       );
@@ -20240,7 +19750,10 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
   }
 
   private func HandleKiwiBalconyRomanceChoice(selIdx: Int32) -> Void {
-    if selIdx != 0 || this.m_kiwiBalconyTrapPhase != 0 {
+    let giCheck: GameInstance = this.GetGameInstance();
+    let qsCheck: ref<QuestsSystem> = GameInstance.GetQuestsSystem(giCheck);
+    if selIdx != 0 || this.m_kiwiBalconyTrapPhase != 0
+      || (IsDefined(qsCheck) && qsCheck.GetFact(EdgerunnersFacts.KiwiBalconyTrapDone()) != 0) {
       return;
     }
     this.ClearScrollableDialogHub(207611);
@@ -20253,7 +19766,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
-        EdgerunnersKiwiBalconyTrapCallback.Create(this, 1),
+        EdgerunnersEncounterDelayCallback.Create(this, 14, 1),
         2.1,
         false
       );
@@ -20286,7 +19799,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       this.m_kiwiBalconyTrapPhase = 2;
       if IsDefined(ds) {
         this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
-          EdgerunnersKiwiBalconyTrapCallback.Create(this, 2),
+          EdgerunnersEncounterDelayCallback.Create(this, 14, 2),
           0.25,
           false
         );
@@ -20320,7 +19833,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       if !turnedAway && !walkedAway {
         if IsDefined(ds) {
           this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
-            EdgerunnersKiwiBalconyTrapCallback.Create(this, 2),
+            EdgerunnersEncounterDelayCallback.Create(this, 14, 2),
             0.25,
             false
           );
@@ -20363,10 +19876,12 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_kiwiBalconyLastPity = false;
       }
 
+      // Latch KiwiBalconyTrapDone atomically alongside the eddy transfer so a mid-knockout reload cannot double-charge V.
+      qs.SetFact(EdgerunnersFacts.KiwiBalconyTrapDone(), 1);
       fb.StartSystemCollapseKnockoutEffects();
       if IsDefined(ds) {
         this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
-          EdgerunnersKiwiBalconyTrapCallback.Create(this, 3),
+          EdgerunnersEncounterDelayCallback.Create(this, 14, 3),
           2.0,
           false
         );
@@ -20381,7 +19896,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
       qs.SetFact(EdgerunnersFacts.KiwiBalconyTrapDone(), 1);
       if IsDefined(ds) {
         this.m_kiwiBalconyTrapDelayID = ds.DelayCallback(
-          EdgerunnersKiwiBalconyTrapCallback.Create(this, 4),
+          EdgerunnersEncounterDelayCallback.Create(this, 14, 4),
           1.5,
           false
         );
@@ -20558,7 +20073,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_lucyMotelReplyDelayID = ds.DelayCallback(
-        EdgerunnersLucyMotelReplyCallback.Create(this),
+        EdgerunnersEncounterDelayCallback.Create(this, 13),
         2.1,
         false
       );
@@ -20802,7 +20317,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
           castSys.SpawnCastMemberAt(EdgerunnersCastRole.Steve, stairsPos, EdgerunnersConfig.SteveStairsLookTarget(), false, true);
           let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
           if IsDefined(ds) {
-            ds.DelayCallback(EdgerunnersSteveStairsSetupCallback.Create(this), 0.5, false);
+            ds.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 17), 0.5, false);
           }
           FTLog("[Edgerunners2076] TickStevePostQ204: spawned Steve at Pacifica stairs (#q204_ws_dad_outside_building).");
         }
@@ -20850,7 +20365,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_steveStairsSetupRetries += 1;
         let dsRetry: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
         if IsDefined(dsRetry) {
-          dsRetry.DelayCallback(EdgerunnersSteveStairsSetupCallback.Create(this), 0.5, false);
+          dsRetry.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 17), 0.5, false);
         }
       }
       return;
@@ -21338,7 +20853,7 @@ public class EdgerunnersEncounterSystem extends ScriptableSystem {
         this.m_ozobAptSandwichDropped = false;
         let dsAptSand: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
         if IsDefined(dsAptSand) {
-          dsAptSand.DelayCallback(EdgerunnersOzobAptSandwichCallback.Create(this), 0.5, false);
+          dsAptSand.DelayCallback(EdgerunnersEncounterDelayCallback.Create(this, 15), 0.5, false);
         }
         if IsDefined(fb) {
           fb.ShowOnscreenMessage("Ozob dropped by — go say hi.", 3.5);

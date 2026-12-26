@@ -919,6 +919,15 @@ function Scenarios.build(name, helpers, params)
         run = function(ctx)
           local e = helpers.getEncounterSystem()
           if not e then return "abort", "EncounterSystem unavailable" end
+          -- Ensure edgerunners_2076 is tracked in HUD even if a sibling mod auto-tracked its own quest on load
+          pcall(function()
+            local jm = Game.GetJournalManager()
+            if jm then
+              local ent = jm:GetEntryByString("quests/side_quest/edgerunners_2076/phase_main/04_corpo_plaza", "gameJournalQuestObjective")
+                or jm:GetEntryByString("quests/side_quest/edgerunners_2076", "gameJournalQuest")
+              if ent then jm:TrackEntry(ent) end
+            end
+          end)
           local dActive = getFact("edgerunners_david_countdown_active")
           local dSec1 = getFact("edgerunners_david_seconds_left")
           local dPct1 = getFact("edgerunners_david_starting_hp_pct")
@@ -3849,13 +3858,7 @@ function Scenarios.build(name, helpers, params)
           addCheck(ctx, "lucy_despawned_beyond_95m_alive",
             (not okL or lucy == nil) and dead == 0,
             string.format("lucyLive=%s dead=%d", tostring(lucy ~= nil), dead))
-          local player = Game.GetPlayer()
-          local tp = Game.GetTeleportationFacility()
-          if player and tp then
-            tp:Teleport(player, Vector4.new(-735.5, 2160.0, 53.05, 1.0), EulerAngles.new(0.0, 0.0, 67.0))
-          else
-            c:TeleportToGroundSafe(-735.5, 2160.0, 53.05, 67.0)
-          end
+          c:TeleportToGroundSafe(-735.5, 2160.0, 53.05, 67.0)
           return "done"
         end
       },
@@ -3887,7 +3890,9 @@ function Scenarios.build(name, helpers, params)
             return "done"
           end
           if elapsed >= 25.0 then
-            addCheck(ctx, "all_foods_rebecca_spawned", false, pStr)
+            local okS, snap = pcall(function() return e:BuildLiveDebugSnapshot() end)
+            local sShort = okS and string.sub(string.gsub(tostring(snap), "\n", " | "), 1, 450) or ""
+            addCheck(ctx, "all_foods_rebecca_spawned", false, pStr .. " || " .. sShort)
             return "abort", "All Foods Rebecca did not spawn"
           end
           return "wait", pStr

@@ -8,228 +8,39 @@ public class EdgerunnersTvCreditsData extends CreditsData {
   public let isFaradayTrap: Bool;
 }
 
-public class EdgerunnersRelicSeizureClearCallback extends DelayCallback {
+public class EdgerunnersFeedbackDelayCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersFeedbackSystem>;
+  private let m_kind: Int32;
+  private let m_intArg: Int32;
 
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersRelicSeizureClearCallback> {
-    let cb: ref<EdgerunnersRelicSeizureClearCallback> = new EdgerunnersRelicSeizureClearCallback();
+  public static func Create(system: ref<EdgerunnersFeedbackSystem>, kind: Int32, opt intArg: Int32) -> ref<EdgerunnersFeedbackDelayCallback> {
+    let cb: ref<EdgerunnersFeedbackDelayCallback> = new EdgerunnersFeedbackDelayCallback();
     cb.m_system = system;
+    cb.m_kind = kind;
+    cb.m_intArg = intArg;
     return cb;
   }
 
   public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.ClearRelicSeizureEffects();
+    if !IsDefined(this.m_system) {
+      return;
     }
-  }
-}
-
-public class EdgerunnersWhiteFlashTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersWhiteFlashTickCallback> {
-    let cb: ref<EdgerunnersWhiteFlashTickCallback> = new EdgerunnersWhiteFlashTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnMikoshiWhiteFlashTick();
-    }
-  }
-}
-
-public class EdgerunnersFaradayTraceTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFaradayTraceTickCallback> {
-    let cb: ref<EdgerunnersFaradayTraceTickCallback> = new EdgerunnersFaradayTraceTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradayTraceTick();
-    }
-  }
-}
-
-public class EdgerunnersFlatlineRetryCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFlatlineRetryCallback> {
-    let cb: ref<EdgerunnersFlatlineRetryCallback> = new EdgerunnersFlatlineRetryCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFlatlineRetryTick();
-    }
-  }
-}
-
-public class EdgerunnersPostUnmountFlatlineCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersPostUnmountFlatlineCallback> {
-    let cb: ref<EdgerunnersPostUnmountFlatlineCallback> = new EdgerunnersPostUnmountFlatlineCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnPostUnmountFlatlineTick();
-    }
-  }
-}
-
-public class EdgerunnersFaradayEndingDelayCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFaradayEndingDelayCallback> {
-    let cb: ref<EdgerunnersFaradayEndingDelayCallback> = new EdgerunnersFaradayEndingDelayCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradayEndingDelayTick();
-    }
-  }
-}
-
-public class EdgerunnersFaradayUnlockPulseCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFaradayUnlockPulseCallback> {
-    let cb: ref<EdgerunnersFaradayUnlockPulseCallback> = new EdgerunnersFaradayUnlockPulseCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradayUnlockPulseTick();
-    }
-  }
-}
-
-public class EdgerunnersFaradayEndingWatchdogCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFaradayEndingWatchdogCallback> {
-    let cb: ref<EdgerunnersFaradayEndingWatchdogCallback> = new EdgerunnersFaradayEndingWatchdogCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradayEndingWatchdogTick();
-    }
-  }
-}
-
-public class EdgerunnersFaradayFadeTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersFaradayFadeTickCallback> {
-    let cb: ref<EdgerunnersFaradayFadeTickCallback> = new EdgerunnersFaradayFadeTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradayBlackFadeTick();
-    }
-  }
-}
-
-public class EdgerunnersEpilogueRestorePollCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersEpilogueRestorePollCallback> {
-    let cb: ref<EdgerunnersEpilogueRestorePollCallback> = new EdgerunnersEpilogueRestorePollCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnEpilogueRestorePollTick();
-    }
-  }
-}
-
-public class EdgerunnersEpilogueRestoreSettleCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersEpilogueRestoreSettleCallback> {
-    let cb: ref<EdgerunnersEpilogueRestoreSettleCallback> = new EdgerunnersEpilogueRestoreSettleCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnEpilogueRestoreSettleTick();
-    }
-  }
-}
-
-public class EdgerunnersDeferredWeaponRestoreCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersDeferredWeaponRestoreCallback> {
-    let cb: ref<EdgerunnersDeferredWeaponRestoreCallback> = new EdgerunnersDeferredWeaponRestoreCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnDeferredWeaponRestoreTick();
-    }
-  }
-}
-
-public class EdgerunnersMikoshiChoiceFadeTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>) -> ref<EdgerunnersMikoshiChoiceFadeTickCallback> {
-    let cb: ref<EdgerunnersMikoshiChoiceFadeTickCallback> = new EdgerunnersMikoshiChoiceFadeTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnMikoshiChoiceBlackFadeTick();
-    }
-  }
-}
-
-public class EdgerunnersSubtitleHideCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersFeedbackSystem>;
-  private let m_gen: Int32;
-
-  public static func Create(system: ref<EdgerunnersFeedbackSystem>, gen: Int32) -> ref<EdgerunnersSubtitleHideCallback> {
-    let cb: ref<EdgerunnersSubtitleHideCallback> = new EdgerunnersSubtitleHideCallback();
-    cb.m_system = system;
-    cb.m_gen = gen;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnSubtitleHideTimeout(this.m_gen);
+    switch this.m_kind {
+      case 1: this.m_system.ClearRelicSeizureEffects(); break;
+      case 2: this.m_system.OnMikoshiWhiteFlashTick(); break;
+      case 3: this.m_system.OnFaradayTraceTick(); break;
+      case 4: this.m_system.OnFlatlineRetryTick(); break;
+      case 5: this.m_system.OnPostUnmountFlatlineTick(); break;
+      case 6: this.m_system.OnFaradayEndingDelayTick(); break;
+      case 7: this.m_system.OnFaradayUnlockPulseTick(); break;
+      case 8: this.m_system.OnFaradayEndingWatchdogTick(); break;
+      case 9: this.m_system.OnFaradayBlackFadeTick(); break;
+      case 10: this.m_system.OnEpilogueRestorePollTick(); break;
+      case 11: this.m_system.OnEpilogueRestoreSettleTick(); break;
+      case 12: this.m_system.OnDeferredWeaponRestoreTick(); break;
+      case 13: this.m_system.OnMikoshiChoiceBlackFadeTick(); break;
+      case 14: this.m_system.OnSubtitleHideTimeout(this.m_intArg); break;
+      default: break;
     }
   }
 }
@@ -564,7 +375,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_relicSeizureClearDelayID = ds.DelayCallback(
-        EdgerunnersRelicSeizureClearCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 1),
         clearDuration,
         false
       );
@@ -659,7 +470,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if IsDefined(ds) {
       this.m_faradayTraceDelayID = ds.DelayCallback(
-        EdgerunnersFaradayTraceTickCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 3),
         0.05,
         false
       );
@@ -789,7 +600,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       let dsUnmount: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
       if IsDefined(dsUnmount) {
         this.m_postUnmountFlatlineDelayID = dsUnmount.DelayCallback(
-          EdgerunnersPostUnmountFlatlineCallback.Create(this),
+          EdgerunnersFeedbackDelayCallback.Create(this, 5),
           0.15,
           false
         );
@@ -854,7 +665,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_faradayEndingDelayID = ds.DelayCallback(
-        EdgerunnersFaradayEndingDelayCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 6),
         2.0,
         false
       );
@@ -867,7 +678,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if IsDefined(ds) {
       this.m_faradaySafetyWatchdogDelayID = ds.DelayCallback(
-        EdgerunnersFaradayEndingWatchdogCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 8),
         7.5,
         false
       );
@@ -941,12 +752,12 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_faradayUnlockPulseDelayID = ds.DelayCallback(
-        EdgerunnersFaradayUnlockPulseCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 7),
         1.5,
         false
       );
       this.m_faradaySafetyWatchdogDelayID = ds.DelayCallback(
-        EdgerunnersFaradayEndingWatchdogCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 8),
         5.0,
         false
       );
@@ -1034,14 +845,6 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.m_faradayFinalBoardsEntered = true;
   }
 
-  public const func IsFaradayCreditsShown() -> Bool {
-    return this.m_faradayCreditsShown;
-  }
-
-  public func SetRebeccaDeathCreditsPending(pending: Bool) -> Void {
-    this.m_rebeccaDeathCreditsPending = pending;
-  }
-
   public const func IsRebeccaDeathCreditsPending() -> Bool {
     return this.m_rebeccaDeathCreditsPending;
   }
@@ -1091,7 +894,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
     if IsDefined(ds) {
       this.m_faradaySafetyWatchdogDelayID = ds.DelayCallback(
-        EdgerunnersFaradayEndingWatchdogCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 8),
         5.0,
         false
       );
@@ -1169,14 +972,6 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
 
   public const func IsFaradaySuicideEndingPending() -> Bool {
     return this.m_faradaySuicideEndingPending;
-  }
-
-  public func ConsumeFaradaySuicideEndingPending() -> Bool {
-    if this.m_faradaySuicideEndingPending {
-      this.m_faradaySuicideEndingPending = false;
-      return true;
-    }
-    return false;
   }
 
   public func SetFaradayCreditsActive(active: Bool) -> Void {
@@ -1441,14 +1236,6 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     this.ShowWarningBanner(s"\(allyName) — \(baseText)", 4.5, SimpleMessageType.Negative, true);
   }
 
-  public func ShowKiwiBdDecryptedBanner() -> Void {
-    let text: String = this.ResolveLocalizedOrFallback(
-      n"Edgerunners2076_HUD_KiwiBdDecrypted",
-      "Spiked BD defused — retrieve the experimental immunoblockers in the Badlands and deliver them to David"
-    );
-    this.ShowWarningBanner(text, 5.0, SimpleMessageType.Relic, true);
-  }
-
   public func ShowSeveredThreadBanner(romance: EdgerunnersRomanceId) -> Void {
     if Equals(romance, EdgerunnersRomanceId.Panam) {
       let text: String = this.ResolveLocalizedOrFallback(
@@ -1644,7 +1431,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if IsDefined(ds) {
       this.m_subtitleDelayID = ds.DelayCallback(
-        EdgerunnersSubtitleHideCallback.Create(this, gen),
+        EdgerunnersFeedbackDelayCallback.Create(this, 14, gen),
         dur,
         false
       );
@@ -1996,7 +1783,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       return;
     }
     this.m_epilogueRestorePollDelayID = ds.DelayCallback(
-      EdgerunnersEpilogueRestorePollCallback.Create(this),
+      EdgerunnersFeedbackDelayCallback.Create(this, 10),
       0.25,
       false
     );
@@ -2020,7 +1807,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(gi);
       if IsDefined(ds) {
         this.m_epilogueRestoreSettleDelayID = ds.DelayCallback(
-          EdgerunnersEpilogueRestoreSettleCallback.Create(this),
+          EdgerunnersFeedbackDelayCallback.Create(this, 11),
           1.0,
           false
         );
@@ -2459,7 +2246,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       if this.m_deferredWeaponRestoreDelayID != GetInvalidDelayID() {
         dsWeap.CancelCallback(this.m_deferredWeaponRestoreDelayID);
       }
-      this.m_deferredWeaponRestoreDelayID = dsWeap.DelayCallback(EdgerunnersDeferredWeaponRestoreCallback.Create(this), 0.45, false);
+      this.m_deferredWeaponRestoreDelayID = dsWeap.DelayCallback(EdgerunnersFeedbackDelayCallback.Create(this, 12), 0.45, false);
     }
     this.RefillPlayerAmmoTo9999(player);
 
@@ -2659,7 +2446,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
       if IsDefined(ds) {
         this.m_faradayFadeDelayID = ds.DelayCallback(
-          EdgerunnersFaradayFadeTickCallback.Create(this),
+          EdgerunnersFeedbackDelayCallback.Create(this, 9),
           0.03,
           false
         );
@@ -2679,7 +2466,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
       if IsDefined(ds) {
         this.m_faradayFadeDelayID = ds.DelayCallback(
-          EdgerunnersFaradayFadeTickCallback.Create(this),
+          EdgerunnersFeedbackDelayCallback.Create(this, 9),
           0.03,
           false
         );
@@ -2758,7 +2545,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if IsDefined(ds) {
       this.m_mikoshiChoiceFadeDelayID = ds.DelayCallback(
-        EdgerunnersMikoshiChoiceFadeTickCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 13),
         0.03,
         false
       );
@@ -2791,7 +2578,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
     let ds: ref<DelaySystem> = GameInstance.GetDelaySystem(this.GetGameInstance());
     if IsDefined(ds) {
       this.m_mikoshiChoiceFadeDelayID = ds.DelayCallback(
-        EdgerunnersMikoshiChoiceFadeTickCallback.Create(this),
+        EdgerunnersFeedbackDelayCallback.Create(this, 13),
         0.03,
         false
       );
@@ -2856,7 +2643,7 @@ public class EdgerunnersFeedbackSystem extends ScriptableSystem {
       return;
     }
     this.m_whiteFlashDelayID = ds.DelayCallback(
-      EdgerunnersWhiteFlashTickCallback.Create(this),
+      EdgerunnersFeedbackDelayCallback.Create(this, 2),
       0.03,
       false
     );

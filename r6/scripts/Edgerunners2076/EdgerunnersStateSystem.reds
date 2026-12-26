@@ -258,130 +258,31 @@ public final class EdgerunnersFacts {
 // DelayCallback Subclasses (Weak reference back to system -> zero ref cycle)
 // =============================================================================
 
-public class EdgerunnersExtractionTickCallback extends DelayCallback {
+public class EdgerunnersStateDelayCallback extends DelayCallback {
   private let m_system: wref<EdgerunnersStateSystem>;
+  private let m_kind: Int32;
 
-  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersExtractionTickCallback> {
-    let cb: ref<EdgerunnersExtractionTickCallback> = new EdgerunnersExtractionTickCallback();
+  public static func Create(system: ref<EdgerunnersStateSystem>, kind: Int32) -> ref<EdgerunnersStateDelayCallback> {
+    let cb: ref<EdgerunnersStateDelayCallback> = new EdgerunnersStateDelayCallback();
     cb.m_system = system;
+    cb.m_kind = kind;
     return cb;
   }
 
   public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnBadlandsExtractionTick();
+    if !IsDefined(this.m_system) {
+      return;
     }
-  }
-}
-
-public class EdgerunnersTriageTickCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersStateSystem>;
-
-  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersTriageTickCallback> {
-    let cb: ref<EdgerunnersTriageTickCallback> = new EdgerunnersTriageTickCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnCorpoPlazaTriageTick();
-    }
-  }
-}
-
-public class EdgerunnersDavidCountdownCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersStateSystem>;
-
-  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersDavidCountdownCallback> {
-    let cb: ref<EdgerunnersDavidCountdownCallback> = new EdgerunnersDavidCountdownCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnDavidCountdownTick();
-    }
-  }
-}
-
-public class EdgerunnersKiwiCountdownCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersStateSystem>;
-
-  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersKiwiCountdownCallback> {
-    let cb: ref<EdgerunnersKiwiCountdownCallback> = new EdgerunnersKiwiCountdownCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnKiwiCountdownTick();
-    }
-  }
-}
-
-public class EdgerunnersFaradaySmsCountdownCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersStateSystem>;
-
-  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersFaradaySmsCountdownCallback> {
-    let cb: ref<EdgerunnersFaradaySmsCountdownCallback> = new EdgerunnersFaradaySmsCountdownCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradaySmsCountdownTick();
-    }
-  }
-}
-
-public class EdgerunnersFaradayEvacCountdownCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersStateSystem>;
-
-  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersFaradayEvacCountdownCallback> {
-    let cb: ref<EdgerunnersFaradayEvacCountdownCallback> = new EdgerunnersFaradayEvacCountdownCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnFaradayEvacCountdownTick();
-    }
-  }
-}
-
-public class EdgerunnersReginaLucyWarnCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersStateSystem>;
-
-  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersReginaLucyWarnCallback> {
-    let cb: ref<EdgerunnersReginaLucyWarnCallback> = new EdgerunnersReginaLucyWarnCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnReginaLucyWarningCountdownTick();
-    }
-  }
-}
-
-public class EdgerunnersRevengeAmbushCooldownCallback extends DelayCallback {
-  private let m_system: wref<EdgerunnersStateSystem>;
-
-  public static func Create(system: ref<EdgerunnersStateSystem>) -> ref<EdgerunnersRevengeAmbushCooldownCallback> {
-    let cb: ref<EdgerunnersRevengeAmbushCooldownCallback> = new EdgerunnersRevengeAmbushCooldownCallback();
-    cb.m_system = system;
-    return cb;
-  }
-
-  public func Call() -> Void {
-    if IsDefined(this.m_system) {
-      this.m_system.OnRevengeAmbushCooldownTick();
+    switch this.m_kind {
+      case 1: this.m_system.OnBadlandsExtractionTick(); break;
+      case 2: this.m_system.OnCorpoPlazaTriageTick(); break;
+      case 3: this.m_system.OnDavidCountdownTick(); break;
+      case 4: this.m_system.OnKiwiCountdownTick(); break;
+      case 5: this.m_system.OnFaradaySmsCountdownTick(); break;
+      case 6: this.m_system.OnFaradayEvacCountdownTick(); break;
+      case 7: this.m_system.OnReginaLucyWarningCountdownTick(); break;
+      case 8: this.m_system.OnRevengeAmbushCooldownTick(); break;
+      default: break;
     }
   }
 }
@@ -3337,7 +3238,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return;
     }
     this.m_extractionDelayID = ds.DelayCallback(
-      EdgerunnersExtractionTickCallback.Create(this),
+      EdgerunnersStateDelayCallback.Create(this, 1),
       EdgerunnersConfig.CountdownTickSeconds(),
       EdgerunnersConfig.ExtractionAffectedByTimeDilation()
     );
@@ -3360,7 +3261,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return;
     }
     this.m_triageDelayID = ds.DelayCallback(
-      EdgerunnersTriageTickCallback.Create(this),
+      EdgerunnersStateDelayCallback.Create(this, 2),
       EdgerunnersConfig.CountdownTickSeconds(),
       false
     );
@@ -3383,7 +3284,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return;
     }
     this.m_davidCountdownDelayID = ds.DelayCallback(
-      EdgerunnersDavidCountdownCallback.Create(this),
+      EdgerunnersStateDelayCallback.Create(this, 3),
       EdgerunnersConfig.CountdownTickSeconds(),
       false
     );
@@ -3406,7 +3307,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return;
     }
     this.m_kiwiCountdownDelayID = ds.DelayCallback(
-      EdgerunnersKiwiCountdownCallback.Create(this),
+      EdgerunnersStateDelayCallback.Create(this, 4),
       EdgerunnersConfig.CountdownTickSeconds(),
       false
     );
@@ -3429,7 +3330,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return;
     }
     this.m_faradayEvacCountdownDelayID = ds.DelayCallback(
-      EdgerunnersFaradayEvacCountdownCallback.Create(this),
+      EdgerunnersStateDelayCallback.Create(this, 6),
       EdgerunnersConfig.CountdownTickSeconds(),
       false
     );
@@ -3452,7 +3353,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return;
     }
     this.m_faradaySmsCountdownDelayID = ds.DelayCallback(
-      EdgerunnersFaradaySmsCountdownCallback.Create(this),
+      EdgerunnersStateDelayCallback.Create(this, 5),
       EdgerunnersConfig.CountdownTickSeconds(),
       false
     );
@@ -3476,7 +3377,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return;
     }
     this.m_reginaLucyWarnCountdownDelayID = ds.DelayCallback(
-      EdgerunnersReginaLucyWarnCallback.Create(this),
+      EdgerunnersStateDelayCallback.Create(this, 7),
       EdgerunnersConfig.CountdownTickSeconds(),
       false
     );
@@ -3499,7 +3400,7 @@ public class EdgerunnersStateSystem extends ScriptableSystem {
       return;
     }
     this.m_revengeAmbushCdDelayID = ds.DelayCallback(
-      EdgerunnersRevengeAmbushCooldownCallback.Create(this),
+      EdgerunnersStateDelayCallback.Create(this, 8),
       EdgerunnersConfig.CountdownTickSeconds(),
       false
     );
