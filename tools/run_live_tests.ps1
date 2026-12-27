@@ -25,15 +25,21 @@ if ($null -ne $Scenarios -and $Scenarios.Count -gt 0) {
 }
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$CpGitlCommonModule = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\cp-devkit\tools\CpGitlCommon.psm1"))
+if (-not [System.IO.File]::Exists($CpGitlCommonModule)) {
+    throw "Missing shared CpGitlCommon module: '$CpGitlCommonModule'."
+}
+Import-Module $CpGitlCommonModule -ErrorAction Stop
+$BrokerPaths = Resolve-CpBrokerPaths
 $ResultsRoot = Join-Path $RepoRoot "tools\test_results"
-$BrokerRoot = if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_BROKER_ROOT)) { $env:CP_LOCK_BROKER_ROOT } else { Join-Path $env:LOCALAPPDATA "cp_broker" }
-$BrokerSavesRoot = Join-Path $BrokerRoot "saves"
-$SaveBackupsRoot = Join-Path $BrokerSavesRoot "backups"
-$ActiveJournalPath = Join-Path $BrokerSavesRoot "active_save_journal.json"
-$script:ManagedGamePath = Join-Path (Join-Path $BrokerRoot "state") "managed_game.json"
+$BrokerRoot = $BrokerPaths.BrokerRoot
+$BrokerSavesRoot = $BrokerPaths.SavesDir
+$SaveBackupsRoot = $BrokerPaths.BackupsDir
+$ActiveJournalPath = $BrokerPaths.ActiveJournalPath
+$script:ManagedGamePath = $BrokerPaths.ManagedGamePath
 $ManagedGamePath = $script:ManagedGamePath
-$HumanActivityPath = Join-Path (Join-Path $BrokerRoot "state") "human_activity.json"
-$LastManagedExitPath = Join-Path (Join-Path $BrokerRoot "state") "last_managed_exit.json"
+$HumanActivityPath = $BrokerPaths.HumanActivityPath
+$LastManagedExitPath = $BrokerPaths.LastManagedExitPath
 $LegacyActiveJournalPath = Join-Path $ResultsRoot "active_save_journal.json"
 $SavesFixtureRoot = Join-Path $RepoRoot "tools\test_saves"
 $HarnessSourceLua = Join-Path $RepoRoot "tools\cet_dev_harness\init.lua"
@@ -463,102 +469,7 @@ function Write-LastManagedExitRecord {
         [int64]$ExitUtcTicks = 0,
         [int64]$SavesSettledUtcTicks = 0
     )
-    if ([string]::IsNullOrWhiteSpace($RecordPath)) { return }
-    $existing = $null
-    if (Test-Path -LiteralPath $RecordPath) {
-        try { $existing = Get-Content -LiteralPath $RecordPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
-    }
-    $nowTicks = [int64][DateTime]::UtcNow.Ticks
-    if ($GamePid -le 0 -and $null -ne $existing -and $null -ne $existing.PSObject.Properties["pid"]) { $GamePid = [int]$existing.pid }
-    if ($StartFileTimeTicks -le 0 -and $null -ne $existing -and $null -ne $existing.PSObject.Properties["start_time_utc_ticks"]) { $StartFileTimeTicks = [int64]$existing.start_time_utc_ticks }
-    if ([string]::IsNullOrWhiteSpace($CurrentRunId) -and $null -ne $existing -and $null -ne $existing.PSObject.Properties["run_id"]) { $CurrentRunId = [string]$existing.run_id }
-    if ($ExitUtcTicks -le 0) {
-        $prevExit = if ($null -ne $existing -and $null -ne $existing.PSObject.Properties["exit_utc_ticks"]) { [int64]$existing.exit_utc_ticks } else { [int64]0 }
-        $ExitUtcTicks = if ($prevExit -gt 0) { $prevExit } else { $nowTicks }
-    }
-    if ($SavesSettledUtcTicks -le 0) {
-        $prevSettle = if ($null -ne $existing -and $null -ne $existing.PSObject.Properties["saves_settled_utc_ticks"]) { [int64]$existing.saves_settled_utc_ticks } else { [int64]0 }
-        $SavesSettledUtcTicks = [Math]::Max($prevSettle, $ExitUtcTicks)
-    }
-    $parent = Split-Path -Path $RecordPath -Parent
-    if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-Path -LiteralPath $parent)) {
-        New-Item -ItemType Directory -Path $parent -Force | Out-Null
-    }
-    $rec = [ordered]@{
-        schemaVersion           = 1
-        pid                     = $GamePid
-        start_time_utc_ticks    = $StartFileTimeTicks
-        run_id                  = $CurrentRunId
-        exit_utc_ticks          = $ExitUtcTicks
-        saves_settled_utc_ticks = $SavesSettledUtcTicks
-    }
-    $tmpPath = "$RecordPath.tmp.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-    [System.IO.File]::WriteAllText($tmpPath, ($rec | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
-    if ([System.IO.File]::Exists($RecordPath)) {
-        [System.IO.File]::Replace($tmpPath, $RecordPath, [NullString]::Value)
-    } else {
-        [System.IO.File]::Move($tmpPath, $RecordPath)
-    }
-}
-
-function Assert-HumanSaveGuardSafe {
-    param(
-        [object]$JournalObj,
-        [string]$SavedGamesDirNorm,
-        [string]$BrokerStateDir = (Join-Path $BrokerRoot "state"),
-        [bool]$WitnessedManagedCleanup = $false
-    )
-    $runStartTicks = if ($null -ne $JournalObj.PSObject.Properties["runStartUtcTicks"]) { [int64]$JournalObj.runStartUtcTicks } else { [int64]0 }
-    if ($runStartTicks -le 0) { return }
-
-    $haFile = Join-Path $BrokerStateDir "human_activity.json"
-    if (Test-Path -LiteralPath $haFile) {
-        try {
-            $haObj = Get-Content -LiteralPath $haFile -Raw -Encoding UTF8 | ConvertFrom-Json
-            $lastUnm = if ($null -ne $haObj.PSObject.Properties["last_seen_unmanaged_utc_ticks"]) { [int64]$haObj.last_seen_unmanaged_utc_ticks } else { [int64]0 }
-            if ($lastUnm -ge $runStartTicks) {
-                throw "HUMAN_SAVE_GUARD: human_activity.json recorded unmanaged session ($lastUnm >= runStartUtcTicks $runStartTicks). Refusing save-journal replay."
-            }
-        } catch {
-            if ($_.Exception.Message -match 'HUMAN_SAVE_GUARD') { throw }
-            throw "HUMAN_SAVE_GUARD: failed to parse human_activity.json (fail-closed): $($_.Exception.Message)"
-        }
-    }
-
-    if ($WitnessedManagedCleanup) { return }
-
-    $runMaxEndTicks = if ($null -ne $JournalObj.PSObject.Properties["runMaxEndUtcTicks"]) { [int64]$JournalObj.runMaxEndUtcTicks } else { [int64]0 }
-    $jRunId = if ($null -ne $JournalObj.PSObject.Properties["runId"]) { [string]$JournalObj.runId } else { "" }
-    $matchedExitTicks = [int64]0
-    $lmeFile = Join-Path $BrokerStateDir "last_managed_exit.json"
-    if (-not [string]::IsNullOrWhiteSpace($jRunId) -and (Test-Path -LiteralPath $lmeFile)) {
-        try {
-            $lmeObj = Get-Content -LiteralPath $lmeFile -Raw -Encoding UTF8 | ConvertFrom-Json
-            $lmeRun = if ($null -ne $lmeObj.PSObject.Properties["run_id"]) { [string]$lmeObj.run_id } else { "" }
-            $lmeEx  = if ($null -ne $lmeObj.PSObject.Properties["exit_utc_ticks"]) { [int64]$lmeObj.exit_utc_ticks } else { [int64]0 }
-            if ($lmeRun -eq $jRunId -and $lmeEx -gt 0) { $matchedExitTicks = $lmeEx }
-        } catch {}
-    }
-
-    if (Test-Path -LiteralPath $SavedGamesDirNorm) {
-        foreach ($sd in @(Get-ChildItem -LiteralPath $SavedGamesDirNorm -Directory -ErrorAction SilentlyContinue)) {
-            if ($sd.Name -match '^ManualSave-9\d\d$') { continue }
-            $isVol = ($sd.Name -match '^(AutoSave|QuickSave|PointOfNoReturnSave|EndGameSave)-\d+$')
-            $newest = Get-SaveDirNewestWriteUtcTicks -DirPath $sd.FullName
-            if (-not $isVol) {
-                if ($newest -gt $runStartTicks) {
-                    throw "HUMAN_SAVE_GUARD: non-volatile save '$($sd.Name)' modified after runStartUtcTicks ($newest > $runStartTicks). Refusing orphaned save-journal replay."
-                }
-            } else {
-                if ($runMaxEndTicks -gt 0 -and $newest -gt $runMaxEndTicks) {
-                    throw "HUMAN_SAVE_GUARD: volatile save '$($sd.Name)' modified after runMaxEndUtcTicks ($newest > $runMaxEndTicks). Refusing orphaned save-journal replay."
-                }
-                if ($matchedExitTicks -gt 0 -and $newest -gt ($matchedExitTicks + 50000000L)) {
-                    throw "HUMAN_SAVE_GUARD: volatile save '$($sd.Name)' modified >5s after managed exit ($newest > $matchedExitTicks). Refusing orphaned save-journal replay."
-                }
-            }
-        }
-    }
+    Write-CpLastManagedExit -RecordPath $RecordPath -GamePid $GamePid -StartFileTimeTicks $StartFileTimeTicks -RunId $CurrentRunId -ExitUtcTicks $ExitUtcTicks -SavesSettledUtcTicks $SavesSettledUtcTicks
 }
 
 function Backup-VolatileSavesToZip {
@@ -685,157 +596,18 @@ function Invoke-SaveJournalRecovery {
         [bool]$WitnessedManagedCleanup = $false,
         [string]$BrokerStateDir = (Join-Path $BrokerRoot "state")
     )
-    if (-not (Test-Path -LiteralPath $JournalPath)) {
-        return $false
-    }
-    if ($GameIsRunning) {
+    if ($GameIsRunning -and (Test-Path -LiteralPath $JournalPath)) {
         Write-Host "[WARN] Cyberpunk2077.exe is still running in the staged fixture session; preserving '$JournalPath' so save recovery runs automatically on the next invocation after the game exits." -ForegroundColor Yellow
         return $false
     }
-    $jObj = Get-Content -LiteralPath $JournalPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($null -eq $jObj -or $null -eq $jObj.PSObject.Properties["schemaVersion"] -or ([int]$jObj.schemaVersion -ne 1)) {
-        throw "Fail-closed save journal recovery: invalid or missing schemaVersion (expected 1) in '$JournalPath'."
-    }
-    $targetDir = if ($null -ne $jObj.PSObject.Properties["savedGamesDir"]) { [string]$jObj.savedGamesDir } else { "" }
-    $stagedSlotName = if ($null -ne $jObj.PSObject.Properties["stagedSlotName"]) { [string]$jObj.stagedSlotName } else { "" }
-    $stagedDir = if ($null -ne $jObj.PSObject.Properties["stagedSlotDir"]) { [string]$jObj.stagedSlotDir } else { "" }
-    $backupZip = if ($null -ne $jObj.PSObject.Properties["backupZipPath"]) { [string]$jObj.backupZipPath } else { "" }
-    $runStartTicks = if ($null -ne $jObj.PSObject.Properties["runStartUtcTicks"]) { [int64]$jObj.runStartUtcTicks } else { [int64]0 }
-
-    if ([string]::IsNullOrWhiteSpace($targetDir)) {
-        throw "Fail-closed save journal recovery: empty savedGamesDir in '$JournalPath'."
-    }
-    $targetDirNorm = [System.IO.Path]::GetFullPath($targetDir).TrimEnd('\', '/')
-    if (-not [string]::IsNullOrWhiteSpace($ExpectedSavedGamesDir)) {
-        $expectedNorm = [System.IO.Path]::GetFullPath($ExpectedSavedGamesDir).TrimEnd('\', '/')
-        if (-not $targetDirNorm.Equals($expectedNorm, [System.StringComparison]::OrdinalIgnoreCase)) {
-            throw "Fail-closed save journal recovery: savedGamesDir '$targetDirNorm' does not match expected '$expectedNorm'."
-        }
-    }
-    if ($stagedSlotName -notmatch '^ManualSave-9\d\d$') {
-        throw "Fail-closed save journal recovery: invalid stagedSlotName '$stagedSlotName' (must match ^ManualSave-9\d\d$)."
-    }
-    if ([string]::IsNullOrWhiteSpace($stagedDir)) {
-        throw "Fail-closed save journal recovery: empty stagedSlotDir in '$JournalPath'."
-    }
-    $stagedDirNorm = [System.IO.Path]::GetFullPath($stagedDir).TrimEnd('\', '/')
-    $stagedParentNorm = [System.IO.Path]::GetFullPath([System.IO.Path]::GetDirectoryName($stagedDirNorm)).TrimEnd('\', '/')
-    $stagedLeaf = [System.IO.Path]::GetFileName($stagedDirNorm)
-    if (-not $stagedParentNorm.Equals($targetDirNorm, [System.StringComparison]::OrdinalIgnoreCase) -or
-        -not $stagedLeaf.Equals($stagedSlotName, [System.StringComparison]::OrdinalIgnoreCase)) {
-        throw "Fail-closed save journal recovery: stagedSlotDir '$stagedDirNorm' is not strict direct child '$stagedSlotName' of '$targetDirNorm'."
-    }
-
-    Assert-HumanSaveGuardSafe -JournalObj $jObj -SavedGamesDirNorm $targetDirNorm -BrokerStateDir $BrokerStateDir -WitnessedManagedCleanup $WitnessedManagedCleanup
-
-    $preSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($n in @($jObj.preExistingVolatileSaves)) {
-        if (-not [string]::IsNullOrWhiteSpace([string]$n)) {
-            $preSet.Add([string]$n) | Out-Null
-        }
-    }
-
-    $restoreList = New-Object System.Collections.Generic.List[string]
-    $extractTmp = $null
-    try {
-        if (-not [string]::IsNullOrWhiteSpace($backupZip)) {
-            if (-not (Test-Path -LiteralPath $backupZip)) {
-                throw "Fail-closed save journal recovery: backupZipPath '$backupZip' does not exist."
-            }
-            $zipInfo = Get-Item -LiteralPath $backupZip -ErrorAction Stop
-            if ($zipInfo.Length -le 0) {
-                throw "Fail-closed save journal recovery: backupZipPath '$backupZip' is empty (0 bytes)."
-            }
-            Add-Type -AssemblyName System.IO.Compression.FileSystem
-            $extractTmp = Join-Path $env:TEMP ("cb2076_ziprestore_" + [guid]::NewGuid().ToString("N"))
-            $extractTmpPrefix = [System.IO.Path]::GetFullPath($extractTmp).TrimEnd('\', '/') + '\'
-            $zipHandle = $null
-            try {
-                $zipHandle = [System.IO.Compression.ZipFile]::OpenRead($backupZip)
-                if ($zipHandle.Entries.Count -eq 0) {
-                    throw "Fail-closed save journal recovery: backupZipPath '$backupZip' has 0 entries."
-                }
-                foreach ($entry in $zipHandle.Entries) {
-                    $destFull = [System.IO.Path]::GetFullPath((Join-Path $extractTmp $entry.FullName))
-                    if (-not $destFull.StartsWith($extractTmpPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-                        throw "Fail-closed save journal recovery: zip-slip entry '$($entry.FullName)' escapes extraction root."
-                    }
-                }
-            } finally {
-                if ($null -ne $zipHandle) {
-                    $zipHandle.Dispose()
-                }
-            }
-
-            # Determine restoreList WITHOUT deleting any pre-existing user saves yet
-            foreach ($preName in $preSet) {
-                $preDir = Join-Path $targetDirNorm $preName
-                if (-not (Test-Path -LiteralPath $preDir)) {
-                    $restoreList.Add($preName) | Out-Null
-                } elseif ($runStartTicks -gt 0) {
-                    $newestTicks = [int64]0
-                    foreach ($f in @(Get-ChildItem -LiteralPath $preDir -File -Recurse -ErrorAction SilentlyContinue)) {
-                        if ($f.LastWriteTimeUtc.Ticks -gt $newestTicks) {
-                            $newestTicks = $f.LastWriteTimeUtc.Ticks
-                        }
-                    }
-                    if ($newestTicks -gt $runStartTicks) {
-                        $restoreList.Add($preName) | Out-Null
-                    }
-                }
-            }
-
-            # Extract & verify EVERY restoreList entry exists inside $extractTmp BEFORE mutating any saves
-            if ($restoreList.Count -gt 0) {
-                [System.IO.Compression.ZipFile]::ExtractToDirectory($backupZip, $extractTmp)
-                foreach ($mName in $restoreList) {
-                    $src = Join-Path $extractTmp $mName
-                    if (-not (Test-Path -LiteralPath $src)) {
-                        throw "Fail-closed save journal recovery: expected pre-existing save '$mName' missing from backup zip '$backupZip'."
-                    }
-                }
-            }
-        }
-
-        # All validations & extractions succeeded: now mutate saves safely
-        # 1. Restore modified/rotated-out pre-existing volatile saves
-        foreach ($mName in $restoreList) {
-            $preDir = Join-Path $targetDirNorm $mName
-            $src = Join-Path $extractTmp $mName
-            if (Test-Path -LiteralPath $preDir) {
-                $null = Remove-DirectoryWithRetry -Path $preDir
-            }
-            Copy-Item -LiteralPath $src -Destination $preDir -Recurse -Force
-        }
-
-        # 2. Remove volatile AutoSave/QuickSave/EndGameSave folders created during the run (not in preSet)
-        if (Test-Path -LiteralPath $targetDirNorm) {
-            foreach ($vd in @(Get-VolatileSaveDirs -TargetSavedGamesDir $targetDirNorm)) {
-                if (-not $preSet.Contains($vd.Name)) {
-                    $null = Remove-DirectoryWithRetry -Path $vd.FullName
-                }
-            }
-        }
-
-        # 3. Remove staged ManualSave-9xx slot
-        $stagedRemoved = $true
-        if (Test-Path -LiteralPath $stagedDirNorm) {
-            $stagedRemoved = Remove-DirectoryWithRetry -Path $stagedDirNorm
-        }
-
-        if ($stagedRemoved) {
-            Remove-Item -LiteralPath $JournalPath -Force -ErrorAction SilentlyContinue
-            $jRunId = if ($null -ne $jObj.PSObject.Properties["runId"]) { [string]$jObj.runId } else { "" }
-            try {
-                Write-LastManagedExitRecord -RecordPath (Join-Path $BrokerStateDir "last_managed_exit.json") -CurrentRunId $jRunId -SavesSettledUtcTicks ([int64][DateTime]::UtcNow.Ticks)
-            } catch {}
-        }
-        return $true
-    } finally {
-        if (-not [string]::IsNullOrWhiteSpace($extractTmp) -and (Test-Path -LiteralPath $extractTmp)) {
-            Remove-Item -LiteralPath $extractTmp -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    }
+    $res = Invoke-CpSaveJournalRecovery `
+        -JournalPath $JournalPath `
+        -ExpectedSavedGamesDir $ExpectedSavedGamesDir `
+        -BrokerStateDir $BrokerStateDir `
+        -GameIsRunning $GameIsRunning `
+        -WitnessedManagedCleanup $WitnessedManagedCleanup `
+        -OnlyRestoreModifiedPreExisting
+    return [bool]$res.Recovered
 }
 
 function Get-ProcessFileTimeTicks {
@@ -852,38 +624,12 @@ function Write-ManagedGameRecord {
         [string]$ExePath,
         [string]$CurrentRunId
     )
-    $parent = Split-Path -Path $RecordPath -Parent
-    if (-not (Test-Path -LiteralPath $parent)) {
-        New-Item -ItemType Directory -Path $parent -Force | Out-Null
-    }
-    $startUtcIso = [DateTime]::FromFileTimeUtc($StartFileTimeTicks).ToString("o")
-    $rec = [ordered]@{
-        pid                  = $GamePid
-        start_time_utc_ticks = $StartFileTimeTicks
-        start_time_utc       = $startUtcIso
-        exe_path             = $ExePath
-        run_id               = $CurrentRunId
-    }
-    $tmpPath = "$RecordPath.tmp.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-    [System.IO.File]::WriteAllText($tmpPath, ($rec | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
-    try {
-        if (Test-Path -LiteralPath $RecordPath) {
-            [System.IO.File]::Replace($tmpPath, $RecordPath, [NullString]::Value)
-        } else {
-            [System.IO.File]::Move($tmpPath, $RecordPath)
-        }
-    } finally {
-        if (Test-Path -LiteralPath $tmpPath) {
-            Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
-        }
-    }
+    Write-CpManagedGameRecord -RecordPath $RecordPath -GamePid $GamePid -StartFileTimeTicks $StartFileTimeTicks -ExePath $ExePath -RunId $CurrentRunId
 }
 
 function Remove-ManagedGameRecord {
     param([string]$RecordPath)
-    if (-not [string]::IsNullOrWhiteSpace($RecordPath) -and (Test-Path -LiteralPath $RecordPath)) {
-        Remove-Item -LiteralPath $RecordPath -Force -ErrorAction SilentlyContinue
-    }
+    Remove-CpManagedGameRecord -RecordPath $RecordPath
 }
 
 function Stop-ManagedCyberpunkProcess {
@@ -893,20 +639,7 @@ function Stop-ManagedCyberpunkProcess {
         [string]$RecordPath,
         [string]$Reason = "managed cleanup"
     )
-    $p = $null
-    try {
-        $p = Get-Process -Id $ExpectedPid -ErrorAction SilentlyContinue
-    } catch {}
-    if ($null -ne $p -and -not $p.HasExited) {
-        $actualTicks = Get-ProcessFileTimeTicks -Process $p
-        if ($ExpectedFileTimeTicks -gt 0 -and $actualTicks -ne $ExpectedFileTimeTicks) {
-            throw "Refusing to stop PID ${ExpectedPid}: start_time_utc_ticks mismatch (expected $ExpectedFileTimeTicks, got $actualTicks)."
-        }
-        Write-Host "[MANAGED-GAME] Stopping Cyberpunk2077.exe PID=$ExpectedPid ($Reason)..." -ForegroundColor Yellow
-        try { Stop-Process -Id $ExpectedPid -Force -ErrorAction SilentlyContinue } catch {}
-        try { Wait-Process -Id $ExpectedPid -Timeout 15 -ErrorAction SilentlyContinue } catch {}
-    }
-    Remove-ManagedGameRecord -RecordPath $RecordPath
+    Stop-CpManagedCyberpunkProcess -ExpectedPid $ExpectedPid -ExpectedFileTimeTicks $ExpectedFileTimeTicks -RecordPath $RecordPath -Reason $Reason
 }
 
 function Prune-SaveBackupZips {
@@ -916,50 +649,7 @@ function Prune-SaveBackupZips {
         [int]$KeepLatest = 8,
         [string[]]$ProtectPaths = @()
     )
-    $deleted = 0
-    if ([string]::IsNullOrWhiteSpace($BackupsDir) -or -not (Test-Path -LiteralPath $BackupsDir)) {
-        return $deleted
-    }
-    $protected = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($pp in @($ProtectPaths)) {
-        if (-not [string]::IsNullOrWhiteSpace($pp)) {
-            $protected.Add([System.IO.Path]::GetFullPath($pp)) | Out-Null
-        }
-    }
-    if (-not [string]::IsNullOrWhiteSpace($JournalPath) -and (Test-Path -LiteralPath $JournalPath)) {
-        try {
-            $jObj = Get-Content -LiteralPath $JournalPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($null -eq $jObj) {
-                return 0
-            }
-            if ($null -ne $jObj.PSObject.Properties["backupZipPath"] -and -not [string]::IsNullOrWhiteSpace([string]$jObj.backupZipPath)) {
-                $protected.Add([System.IO.Path]::GetFullPath([string]$jObj.backupZipPath)) | Out-Null
-            }
-        } catch {
-            Write-Warning ("Prune-SaveBackupZips: unreadable journal '{0}'; refusing to prune backups (fail-closed)." -f $JournalPath)
-            return 0
-        }
-    }
-    $zips = @(Get-ChildItem -LiteralPath $BackupsDir -Filter "*.zip" -File -ErrorAction SilentlyContinue |
-        Sort-Object -Property @{ Expression = { $_.LastWriteTimeUtc }; Descending = $true }, @{ Expression = { $_.Name }; Descending = $true })
-    $kept = 0
-    foreach ($z in $zips) {
-        $fullPath = [System.IO.Path]::GetFullPath($z.FullName)
-        if ($kept -lt $KeepLatest) {
-            $kept++
-            continue
-        }
-        if ($protected.Contains($fullPath)) {
-            continue
-        }
-        try {
-            Remove-Item -LiteralPath $z.FullName -Force -ErrorAction Stop
-            $deleted++
-        } catch {
-            Write-Warning ("Prune-SaveBackupZips: could not delete '{0}': {1}" -f $z.Name, $_.Exception.Message)
-        }
-    }
-    return $deleted
+    return (Invoke-CpPruneSaveBackups -BackupsDir $BackupsDir -JournalPath $JournalPath -KeepLatest $KeepLatest -ProtectPaths $ProtectPaths)
 }
 
 # -----------------------------------------------------------------------------
@@ -1014,236 +704,15 @@ function Resolve-CetHarnessModDir {
 # -----------------------------------------------------------------------------
 
 function Ensure-WindowCaptureType {
-    $typeName = "Cb2076WindowCaptureV2"
-    if (-not ([System.Management.Automation.PSTypeName]$typeName).Type) {
-        Add-Type -AssemblyName System.Drawing
-        $cs = @"
-using System;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
-
-public static class $typeName {
-    [StructLayout(LayoutKind.Sequential)]
-    public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-
-    [DllImport("user32.dll")]
-    public static extern bool SetProcessDPIAware();
-
-    [DllImport("user32.dll")]
-    public static extern bool IsIconic(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
-
-    [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct INPUT {
-        public uint type;
-        public INPUTUNION u;
-    }
-
-    [StructLayout(LayoutKind.Explicit)]
-    public struct INPUTUNION {
-        [FieldOffset(0)] public MOUSEINPUT mi;
-        [FieldOffset(0)] public KEYBDINPUT ki;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct MOUSEINPUT {
-        public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct KEYBDINPUT {
-        public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo;
-    }
-
-    [DllImport("kernel32.dll")]
-    public static extern uint GetCurrentThreadId();
-
-    [DllImport("user32.dll")]
-    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-
-    [DllImport("user32.dll")]
-    public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
-
-    [DllImport("user32.dll")]
-    public static extern bool BringWindowToTop(IntPtr hWnd);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
-
-    public static bool ForceForegroundWindow(IntPtr hWnd) {
-        if (hWnd == IntPtr.Zero) return false;
-        if (GetForegroundWindow() == hWnd) return true;
-        const uint WM_NULL = 0x0000;
-        const uint SMTO_ABORTIFHUNG = 0x0002;
-        UIntPtr probeRes;
-        if (SendMessageTimeout(hWnd, WM_NULL, UIntPtr.Zero, IntPtr.Zero, SMTO_ABORTIFHUNG, 150, out probeRes) == IntPtr.Zero) {
-            return false;
-        }
-        if (IsIconic(hWnd)) {
-            ShowWindowAsync(hWnd, 9); // SW_RESTORE
-        } else {
-            ShowWindowAsync(hWnd, 5); // SW_SHOW
-        }
-
-        uint curThread = GetCurrentThreadId();
-        IntPtr fgHwnd = GetForegroundWindow();
-        uint fgPid = 0;
-        uint fgThread = (fgHwnd != IntPtr.Zero) ? GetWindowThreadProcessId(fgHwnd, out fgPid) : 0;
-        uint targetPid = 0;
-        uint targetThread = GetWindowThreadProcessId(hWnd, out targetPid);
-
-        bool attachedFg = false;
-        bool attachedTarget = false;
-        try {
-            if (fgThread != 0 && fgThread != curThread) {
-                attachedFg = AttachThreadInput(curThread, fgThread, true);
-            }
-            if (targetThread != 0 && targetThread != curThread && targetThread != fgThread) {
-                attachedTarget = AttachThreadInput(curThread, targetThread, true);
-            }
-            BringWindowToTop(hWnd);
-            SetForegroundWindow(hWnd);
-        } finally {
-            if (attachedTarget) {
-                AttachThreadInput(curThread, targetThread, false);
-            }
-            if (attachedFg) {
-                AttachThreadInput(curThread, fgThread, false);
-            }
-        }
-        System.Threading.Thread.Sleep(50);
-
-        if (GetForegroundWindow() != hWnd) {
-            SwitchToThisWindow(hWnd, true);
-            BringWindowToTop(hWnd);
-            SetForegroundWindow(hWnd);
-            System.Threading.Thread.Sleep(50);
-        }
-        return GetForegroundWindow() == hWnd;
-    }
-
-    public static bool SendSpacePulse(IntPtr hWnd) {
-        if (hWnd == IntPtr.Zero) return false;
-        ForceForegroundWindow(hWnd);
-        if (GetForegroundWindow() != hWnd) {
-            return false;
-        }
-        const uint INPUT_KEYBOARD = 1;
-        const ushort VK_SPACE = 0x20;
-        const ushort SCAN_SPACE = 0x39;
-        const uint KEYEVENTF_KEYUP = 0x0002;
-        const uint KEYEVENTF_SCANCODE = 0x0008;
-
-        INPUT[] down = new INPUT[1];
-        down[0].type = INPUT_KEYBOARD;
-        down[0].u.ki.wVk = VK_SPACE;
-        down[0].u.ki.wScan = SCAN_SPACE;
-        down[0].u.ki.dwFlags = KEYEVENTF_SCANCODE;
-        if (SendInput(1, down, Marshal.SizeOf(typeof(INPUT))) != 1) {
-            return false;
-        }
-
-        System.Threading.Thread.Sleep(50);
-
-        INPUT[] up = new INPUT[1];
-        up[0].type = INPUT_KEYBOARD;
-        up[0].u.ki.wVk = VK_SPACE;
-        up[0].u.ki.wScan = SCAN_SPACE;
-        up[0].u.ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
-        if (SendInput(1, up, Marshal.SizeOf(typeof(INPUT))) != 1) {
-            return false;
-        }
-        return true;
-    }
-
-    public static bool IsBitmapNearBlack(Bitmap bmp) {
-        if (bmp == null || bmp.Width <= 0 || bmp.Height <= 0) return true;
-        int grid = 8; // 8x8 = 64 evenly distributed sample points
-        for (int gy = 0; gy < grid; gy++) {
-            int y = (int)((gy + 0.5) * bmp.Height / grid);
-            if (y >= bmp.Height) y = bmp.Height - 1;
-            for (int gx = 0; gx < grid; gx++) {
-                int x = (int)((gx + 0.5) * bmp.Width / grid);
-                if (x >= bmp.Width) x = bmp.Width - 1;
-                Color c = bmp.GetPixel(x, y);
-                if (c.R >= 10 || c.G >= 10 || c.B >= 10) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    public static bool IsPngFileNearBlack(string pngPath) {
-        using (Bitmap bmp = new Bitmap(pngPath)) {
-            return IsBitmapNearBlack(bmp);
-        }
-    }
-
-    public static void FocusGameWindow(IntPtr hWnd) {
-        if (hWnd == IntPtr.Zero) return;
-        SetProcessDPIAware();
-        ForceForegroundWindow(hWnd);
-    }
-
-    public static bool CaptureHwndNonBlack(IntPtr hWnd, string outPath) {
-        if (hWnd == IntPtr.Zero) return false;
-        SetProcessDPIAware();
-        ForceForegroundWindow(hWnd);
-        System.Threading.Thread.Sleep(250);
-        for (int attempt = 0; attempt < 6; attempt++) {
-            RECT r;
-            if (!GetWindowRect(hWnd, out r)) return false;
-            int w = r.Right - r.Left;
-            int h = r.Bottom - r.Top;
-            if (w <= 0 || h <= 0) return false;
-            using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
-                using (Graphics g = Graphics.FromImage(bmp)) {
-                    g.CopyFromScreen(r.Left, r.Top, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
-                }
-                if (!IsBitmapNearBlack(bmp)) {
-                    bmp.Save(outPath, ImageFormat.Png);
-                    return true;
-                }
-            }
-            if (attempt < 5) {
-                ForceForegroundWindow(hWnd);
-                System.Threading.Thread.Sleep(250);
-            }
-        }
-        return false;
-    }
-}
-"@
-        Add-Type -TypeDefinition $cs -ReferencedAssemblies System.Drawing -Language CSharp
-    }
+    # Native Win32 helper CpGitlNativeV1 is compiled once on CpGitlCommon.psm1 import
 }
 
 function Capture-GameScreenshot {
     param([string]$OutPngPath)
-    Ensure-WindowCaptureType
     $proc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
     if ($null -eq $proc) { return $false }
     try {
-        $ok = [Cb2076WindowCaptureV2]::CaptureHwndNonBlack($proc.MainWindowHandle, $OutPngPath)
+        $ok = Capture-CpGameWindowPng -Hwnd $proc.MainWindowHandle -OutPath $OutPngPath -MaxAttempts 6 -SleepMs 250
         if (-not $ok) {
             Write-Host "[WARN] Screenshot capture produced a near-black frame (omitted): $OutPngPath" -ForegroundColor Yellow
             if (Test-Path -LiteralPath $OutPngPath) { Remove-Item -LiteralPath $OutPngPath -Force -ErrorAction SilentlyContinue }
@@ -1304,7 +773,7 @@ function Invoke-AutoSkipSpaceIfNeeded {
     $proc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
     if ($null -ne $proc) {
         $script:LastSpacePulseUtc = $nowUtc
-        $sent = [Cb2076WindowCaptureV2]::SendSpacePulse($proc.MainWindowHandle)
+        $sent = Send-CpSpacePulse -Hwnd $proc.MainWindowHandle -TryActivate $true
         if (-not $sent -and ($nowUtc - $script:LastSpaceWarnUtc).TotalSeconds -ge 10.0) {
             $script:LastSpaceWarnUtc = $nowUtc
             Write-Host "[WARN] SendSpacePulse could not focus Cyberpunk2077.exe window (PID=$($proc.Id)); loading screen skip pulse was not sent." -ForegroundColor Yellow
@@ -1314,17 +783,7 @@ function Invoke-AutoSkipSpaceIfNeeded {
 
 function Remove-FileWithRetry {
     param([string]$Path)
-    if ([string]::IsNullOrWhiteSpace($Path)) { return }
-    for ($attempt = 1; $attempt -le 6; $attempt++) {
-        if (-not (Test-Path -LiteralPath $Path)) { return }
-        try {
-            Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
-            return
-        } catch {
-            Start-Sleep -Milliseconds (100 * $attempt)
-        }
-    }
-    try { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue } catch {}
+    Remove-CpFileWithRetry -Path $Path
 }
 
 function Write-JsonAtomicHost {
@@ -1332,27 +791,7 @@ function Write-JsonAtomicHost {
         [string]$Path,
         [hashtable]$Obj
     )
-    $jsonText = $Obj | ConvertTo-Json -Depth 15 -Compress
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    $lastErr = $null
-    for ($attempt = 1; $attempt -le 8; $attempt++) {
-        $tmpPath = "{0}.{1}.tmp" -f $Path, ([guid]::NewGuid().ToString("N"))
-        try {
-            [System.IO.File]::WriteAllText($tmpPath, $jsonText, $utf8NoBom)
-            if (Test-Path -LiteralPath $Path) {
-                Remove-FileWithRetry -Path $Path
-            }
-            Move-Item -LiteralPath $tmpPath -Destination $Path -Force -ErrorAction Stop
-            return
-        } catch {
-            $lastErr = $_
-            if (Test-Path -LiteralPath $tmpPath) {
-                Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
-            }
-            Start-Sleep -Milliseconds (120 * $attempt)
-        }
-    }
-    throw ("Write-JsonAtomicHost failed for '{0}': {1}" -f $Path, $lastErr.Exception.Message)
+    Write-CpJsonAtomic -Path $Path -Object $Obj -Depth 15 -Compress
 }
 
 function Test-ProcessHangState {
@@ -1363,16 +802,7 @@ function Test-ProcessHangState {
         [double]$HeartbeatAgeSec,
         [int]$ThresholdSec = 25
     )
-    if ($ThresholdSec -le 0) {
-        return [ordered]@{ IsHung = $false; Reason = "" }
-    }
-    if (-not $IsResponding -and $UnresponsiveSec -ge $ThresholdSec) {
-        return [ordered]@{ IsHung = $true; Reason = ("Windows process not responding for {0:F1}s (>= {1}s)" -f $UnresponsiveSec, $ThresholdSec) }
-    }
-    if ($CheckHeartbeat -and $HeartbeatAgeSec -ge $ThresholdSec) {
-        return [ordered]@{ IsHung = $true; Reason = ("CET main-loop heartbeat (gitl_ready.json) stale for {0:F1}s (>= {1}s)" -f $HeartbeatAgeSec, $ThresholdSec) }
-    }
-    return [ordered]@{ IsHung = $false; Reason = "" }
+    return (Test-CpProcessHangState -IsResponding $IsResponding -UnresponsiveSec $UnresponsiveSec -CheckHeartbeat $CheckHeartbeat -HeartbeatAgeSec $HeartbeatAgeSec -ThresholdSec $ThresholdSec)
 }
 
 function Stop-CyberpunkProcessForced {
@@ -1782,9 +1212,9 @@ if ($SelfTest) {
         $bmpC.Save($colorPng, [System.Drawing.Imaging.ImageFormat]::Png)
         $bmpC.Dispose()
 
-        if (-not [Cb2076WindowCaptureV2]::IsPngFileNearBlack($blackPng)) { throw "SelfTest(5a): black frame not detected." }
-        if ([Cb2076WindowCaptureV2]::IsPngFileNearBlack($colorPng)) { throw "SelfTest(5b): non-black frame falsely flagged as black." }
-        if ([Cb2076WindowCaptureV2]::ForceForegroundWindow([IntPtr]::Zero)) { throw "SelfTest(5c): ForceForegroundWindow(IntPtr.Zero) should return false." }
+        if (-not [CpGitlNativeV1]::IsPngFileNearBlack($blackPng)) { throw "SelfTest(5a): black frame not detected." }
+        if ([CpGitlNativeV1]::IsPngFileNearBlack($colorPng)) { throw "SelfTest(5b): non-black frame falsely flagged as black." }
+        if ([CpGitlNativeV1]::ForceForegroundWindow([IntPtr]::Zero)) { throw "SelfTest(5c): ForceForegroundWindow(IntPtr.Zero) should return false." }
         Write-Host "[PASS] 64-pixel black-frame detector & ForceForegroundWindow(Zero) verified on synthetic black and non-black PNGs." -ForegroundColor Green
 
         # 6. Runner crash fail-fast check: Invoke-CetRpc -RequireProcessAlive must throw < 2s when Cyberpunk2077 is not running
@@ -2132,7 +1562,7 @@ try {
         Ensure-WindowCaptureType
         $focusProc = Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
         if ($null -ne $focusProc) {
-            [Cb2076WindowCaptureV2]::FocusGameWindow($focusProc.MainWindowHandle)
+            $null = Invoke-CpForceForegroundWindow -Hwnd $focusProc.MainWindowHandle
             Start-Sleep -Milliseconds 250
         }
     } catch {}
