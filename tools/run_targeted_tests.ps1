@@ -206,7 +206,7 @@ if ($RunLive -and $liveBatches.Count -gt 0) {
             }
         }
     }
-    $cpLockPath = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot "..\cb2078\tools\cp_lock.ps1"))
+    $cpLockPath = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot "tools\cp_lock.ps1"))
     if (-not $alreadyHoldingAllLiveLocks -and -not (Test-Path -LiteralPath $cpLockPath)) {
         throw "Shared host lock broker not found at '$cpLockPath'. Cannot run -RunLive without gitl_live_test locks."
     }

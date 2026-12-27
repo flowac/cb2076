@@ -38,7 +38,7 @@ Authoritative map of which offline gates, archive rebuilds, and live Game-in-the
 
 ## 2. Live GITL Spot-Check Matrix (`S1`–`S5` Frozen Checkpoints)
 
-Every live run uses `.\tools\run_live_tests.ps1 -LaunchGame -SaveFixture <Fixture> -Scenarios <Scenarios> -ExitAfterRun` wrapped through the shared host lock broker (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File ..\cb2078\tools\cp_lock.ps1 run -LockProfile gitl_live_test -Worktree <Worktree> -GameDir <GameDir> -SavedGamesDir <SavedGamesDir> -CetHarnessDir <CetHarnessDir> -AcquireTimeoutSeconds 600 -MaxRunSeconds 900 -CommandBase64 <b64>`), respecting Option 1 direct-launch unmanaged-game detection + 30s post-exit human cooldown (exit `21`), fail-closed `HUMAN_SAVE_GUARD` (exit `23`), zero-overwrite `ManualSave-9xx` staging, anti-freeze hang checker, and baseline-diffed log/crash check.
+Every live run uses `.\tools\run_live_tests.ps1 -LaunchGame -SaveFixture <Fixture> -Scenarios <Scenarios> -ExitAfterRun` wrapped through the shared host lock broker (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\cp_lock.ps1 run -LockProfile gitl_live_test -Worktree <Worktree> -GameDir <GameDir> -SavedGamesDir <SavedGamesDir> -CetHarnessDir <CetHarnessDir> -AcquireTimeoutSeconds 600 -MaxRunSeconds 900 -CommandBase64 <b64>`, thin shim to `..\cp-devkit\tools\cp_lock.ps1`), respecting Option 1 direct-launch unmanaged-game detection + 30s post-exit human cooldown (exit `21`), fail-closed `HUMAN_SAVE_GUARD` (exit `23`), zero-overwrite `ManualSave-9xx` staging, anti-freeze hang checker, and baseline-diffed log/crash check.
 
 | Area / Files Changed | Checkpoint(s) | Required Live GITL Scenario(s) | What Is Verified Live |
 | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Cyberpunk 2077 2.51 — Vanilla Reference Handbook
 
-Concise reference of verified Cyberpunk 2077 2.51 archive layouts, deconstructed vanilla quest/world slices, and proven REDscript engine API recipes used by Edgerunners 2076.
+Concise reference of verified Cyberpunk 2077 2.51 archive layouts, deconstructed vanilla quest/world slices, and proven REDscript engine API recipes used by Edgerunners 2076. For cross-repo Patch 2.51 REDscript, UI, audio, vehicle, and CET guardrails, also see [`../cp-devkit/docs/REDENGINE_251_QUIRKS.md`](../cp-devkit/docs/REDENGINE_251_QUIRKS.md).
 
 > **Local Index Workflow**: Generate searchable local indexes (Night City POIs, NPCs, status/quickhacks, items/weapons/clothing/props, abilities/rigs, and mappins/vehicles/stats) into `tools/refs/vanilla_index/` (gitignored) with:
 > `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build_vanilla_index.ps1`
