@@ -184,13 +184,25 @@ if ($RunLive -and $liveBatches.Count -gt 0) {
     if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_HELD_RESOURCES)) {
         $heldResources = @($env:CP_LOCK_HELD_RESOURCES -split "," | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -ne "" })
     }
-    $requiredLiveLocks = @("game_runtime", "saved_games", "gpu_exclusive", "desktop_ui")
-    $alreadyHoldingAllLiveLocks = (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_BROKER_ROOT))
-    if ($alreadyHoldingAllLiveLocks) {
-        foreach ($reqLock in $requiredLiveLocks) {
-            if (-not ($heldResources -contains $reqLock)) {
-                $alreadyHoldingAllLiveLocks = $false
-                break
+    $expectedBroker = [System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "cp_broker")).TrimEnd('\', '/')
+    $alreadyHoldingAllLiveLocks = $false
+    if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_BROKER_ROOT) -and $heldResources.Count -gt 0) {
+        $normHeldBroker = [System.IO.Path]::GetFullPath($env:CP_LOCK_BROKER_ROOT).TrimEnd('\', '/')
+        if ($normHeldBroker.Equals($expectedBroker, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $wtBytes = [System.Text.Encoding]::UTF8.GetBytes($RepoRoot.TrimEnd('\', '/').ToLowerInvariant())
+                $wtHash = ([System.BitConverter]::ToString($sha.ComputeHash($wtBytes))).Replace('-', '').ToLowerInvariant().Substring(0, 16)
+            } finally {
+                $sha.Dispose()
+            }
+            $requiredLiveLocks = @("workspace:$wtHash", "desktop_ui", "game_runtime", "gpu_exclusive")
+            $alreadyHoldingAllLiveLocks = $true
+            foreach ($reqLock in $requiredLiveLocks) {
+                if (-not ($heldResources -contains $reqLock)) {
+                    $alreadyHoldingAllLiveLocks = $false
+                    break
+                }
             }
         }
     }
@@ -220,6 +232,8 @@ if ($RunLive -and $liveBatches.Count -gt 0) {
             $cmdArgs.Add("-CetModName") | Out-Null
             $cmdArgs.Add($CetModName) | Out-Null
         }
+        $cmdJson = ConvertTo-Json -InputObject @($cmdArgs) -Compress
+        $cmdB64  = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($cmdJson))
         Write-Host ("`n[LIVE] Acquiring gitl_live_test lock once for {0} fixture batch(es)..." -f $liveBatches.Count) -ForegroundColor Cyan
         & $cpLockPath run `
             -LockProfile "gitl_live_test" `
@@ -229,7 +243,7 @@ if ($RunLive -and $liveBatches.Count -gt 0) {
             -CetHarnessDir $cetHarnessDir `
             -AcquireTimeoutSeconds 600 `
             -MaxRunSeconds 900 `
-            -Command @($cmdArgs)
+            -CommandBase64 $cmdB64
         if ($LASTEXITCODE -ne 0) {
             Write-Host ("[FAIL] Locked live test run failed (exit {0})." -f $LASTEXITCODE) -ForegroundColor Red
             exit $LASTEXITCODE

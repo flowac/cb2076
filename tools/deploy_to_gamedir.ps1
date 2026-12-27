@@ -12,21 +12,26 @@
 
 [CmdletBinding()]
 param(
-    [string]$SourceDir = (Split-Path -Parent $PSScriptRoot),
-
-    [Parameter(Mandatory = $true)]
-    [string]$GameDir,
+    [string]$SourceDir = '',
+    [string]$GameDir = '',
 
     [string]$ModFolderName = 'Edgerunners2076',
     [string]$CetModName = 'Edgerunners2076Dev',
     [string]$ArchivePrefix = '',
     [string]$GameProcessName = 'Cyberpunk2077',
+    [string]$BrokerRoot = '',
+    [string]$SavedGamesDir = '',
+    [int]$CooldownSeconds = 30,
     [switch]$Force,
     [switch]$DryRun
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($SourceDir)) {
+    $SourceDir = Split-Path -Parent $PSScriptRoot
+}
 
 if ([string]::IsNullOrWhiteSpace($ArchivePrefix)) {
     $ArchivePrefix = $ModFolderName
@@ -182,6 +187,10 @@ Assert-SafeToken -Value $ModFolderName -ParamName 'ModFolderName'
 Assert-SafeToken -Value $CetModName -ParamName 'CetModName'
 Assert-SafeToken -Value $ArchivePrefix -ParamName 'ArchivePrefix'
 
+if ([string]::IsNullOrWhiteSpace($GameDir)) {
+    throw 'Missing required -GameDir parameter.'
+}
+
 $SourceFull = Normalize-FullDir $SourceDir
 $GameFull   = Normalize-FullDir $GameDir
 
@@ -192,11 +201,153 @@ if (-not [System.IO.Directory]::Exists($GameFull)) {
     throw "GameDir does not exist: $GameFull"
 }
 
-$runningGame = @(Get-Process -Name $GameProcessName -ErrorAction SilentlyContinue)
-if ($runningGame.Count -gt 0) {
-    [Console]::Error.WriteLine("Refusing deploy: process '$GameProcessName' is currently running (PID $($runningGame[0].Id)).")
-    exit 21
+function Get-DeploySaveDirNewestTicks {
+    param([string]$DirPath)
+    if ([string]::IsNullOrWhiteSpace($DirPath) -or -not [System.IO.Directory]::Exists($DirPath)) { return [long]0 }
+    $newest = [long]0
+    try {
+        foreach ($f in [System.IO.Directory]::GetFiles($DirPath, '*', [System.IO.SearchOption]::AllDirectories)) {
+            try {
+                $t = [System.IO.File]::GetLastWriteTimeUtc($f).Ticks
+                if ($t -gt $newest) { $newest = $t }
+            } catch {}
+        }
+    } catch {}
+    if ($newest -le 0) {
+        try { $newest = [System.IO.Directory]::GetLastWriteTimeUtc($DirPath).Ticks } catch {}
+    }
+    return $newest
 }
+
+function Invoke-DeployBrokerGuards {
+    $effBroker = $BrokerRoot
+    if ([string]::IsNullOrWhiteSpace($effBroker)) { $effBroker = [string]$env:CP_LOCK_BROKER_ROOT }
+    if ([string]::IsNullOrWhiteSpace($effBroker)) { $effBroker = Join-Path $env:LOCALAPPDATA 'cp_broker' }
+    $effBroker = Normalize-FullDir $effBroker
+    $pausePath = Join-Path $effBroker 'HUMAN_PAUSE'
+    if ([System.IO.File]::Exists($pausePath)) {
+        [Console]::Error.WriteLine("Refusing deploy: blocked by HUMAN_PAUSE ($pausePath).")
+        exit 20
+    }
+
+    $stateDir = Join-Path $effBroker 'state'
+    $mgPath   = Join-Path $stateDir 'managed_game.json'
+    $haPath   = Join-Path $stateDir 'human_activity.json'
+    $lmePath  = Join-Path $stateDir 'last_managed_exit.json'
+
+    $managedPid = 0
+    $managedTicks = [long]0
+    $hasManaged = $false
+    if ([System.IO.File]::Exists($mgPath)) {
+        try {
+            $mg = Get-Content -LiteralPath $mgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $managedPid = [int](Get-JsonProp $mg 'pid' 0)
+            $managedTicks = [long](Get-JsonProp $mg 'start_time_utc_ticks' 0)
+            if ($managedPid -gt 0 -and $managedTicks -gt 0) { $hasManaged = $true }
+        } catch {}
+    }
+
+    $existingHa = $null
+    if ([System.IO.File]::Exists($haPath)) {
+        try { $existingHa = Get-Content -LiteralPath $haPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
+    }
+
+    $nowUtc = [DateTime]::UtcNow
+    $nowTicks = $nowUtc.Ticks
+    $cooldownTicks = [long]([Math]::Max(0, $CooldownSeconds)) * 10000000L
+    $graceTicks = 50000000L
+
+    $runningGame = @(Get-Process -Name $GameProcessName -ErrorAction SilentlyContinue)
+    if ($runningGame.Count -gt 0) {
+        $unmProc = $null
+        foreach ($p in $runningGame) {
+            $pTicks = [long]0
+            try { $pTicks = $p.StartTime.ToUniversalTime().ToFileTimeUtc() } catch {}
+            if (-not ($hasManaged -and $p.Id -eq $managedPid -and $pTicks -eq $managedTicks)) {
+                $unmProc = @{ Id = [int]$p.Id; Ticks = $pTicks }
+                break
+            }
+        }
+        if ($null -ne $unmProc) {
+            $prevUntil = [long](Get-JsonProp $existingHa 'cooldown_until_utc_ticks' 0)
+            $actObj = [ordered]@{
+                schemaVersion                   = 1
+                last_seen_unmanaged_pid         = $unmProc.Id
+                last_seen_unmanaged_start_ticks = $unmProc.Ticks
+                last_seen_unmanaged_utc_ticks   = $nowTicks
+                last_seen_unmanaged_utc         = $nowUtc.ToString('o')
+                cooldown_until_utc_ticks        = [Math]::Max($prevUntil, $nowTicks + $cooldownTicks)
+                last_source                     = 'process'
+            }
+            try { Write-AtomicText -Path $haPath -Content ($actObj | ConvertTo-Json -Depth 4) } catch {}
+        }
+        [Console]::Error.WriteLine("Refusing deploy: process '$GameProcessName' is currently running (PID $($runningGame[0].Id)).")
+        exit 21
+    }
+
+    $recUntil = [long](Get-JsonProp $existingHa 'cooldown_until_utc_ticks' 0)
+    if ($recUntil -gt $nowTicks) {
+        $remSec = [Math]::Round(($recUntil - $nowTicks) / 10000000.0, 2)
+        [Console]::Error.WriteLine("Refusing deploy: post-exit human cooldown active (${remSec}s remaining).")
+        exit 21
+    }
+
+    if ($cooldownTicks -gt 0) {
+        $savesExplicit = -not [string]::IsNullOrWhiteSpace($SavedGamesDir)
+        $effSaves = $SavedGamesDir
+        if (-not $savesExplicit -and ($GameProcessName -ieq 'Cyberpunk2077') -and -not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+            $defSaves = Join-Path (Join-Path (Join-Path $env:USERPROFILE 'Saved Games') 'CD Projekt Red') 'Cyberpunk 2077'
+            if ([System.IO.Directory]::Exists($defSaves)) { $effSaves = $defSaves }
+        }
+
+        if (($savesExplicit -or ($GameProcessName -ieq 'Cyberpunk2077')) -and -not [string]::IsNullOrWhiteSpace($effSaves) -and [System.IO.Directory]::Exists($effSaves)) {
+            $managedSettleTicks = [long]0
+            if ([System.IO.File]::Exists($lmePath)) {
+                try {
+                    $lme = Get-Content -LiteralPath $lmePath -Raw -Encoding UTF8 | ConvertFrom-Json
+                    $managedSettleTicks = [Math]::Max([long](Get-JsonProp $lme 'exit_utc_ticks' 0), [long](Get-JsonProp $lme 'saves_settled_utc_ticks' 0))
+                } catch {}
+            }
+
+            $newestSaveTicks = [long]0
+            try {
+                foreach ($sd in @(Get-ChildItem -LiteralPath $effSaves -Directory -ErrorAction SilentlyContinue)) {
+                    if ($sd.Name -match '^ManualSave-9\d\d$') { continue }
+                    $t = Get-DeploySaveDirNewestTicks $sd.FullName
+                    if ($t -gt $newestSaveTicks) { $newestSaveTicks = $t }
+                }
+                foreach ($gf in @(Get-ChildItem -LiteralPath $effSaves -Filter 'user.gls*' -File -ErrorAction SilentlyContinue)) {
+                    $t = $gf.LastWriteTimeUtc.Ticks
+                    if ($t -gt $newestSaveTicks) { $newestSaveTicks = $t }
+                }
+            } catch {}
+
+            if ($newestSaveTicks -gt 0 -and ($nowTicks - $newestSaveTicks) -lt $cooldownTicks -and $newestSaveTicks -le ($nowTicks + $graceTicks)) {
+                $attributable = ($managedSettleTicks -gt 0 -and $newestSaveTicks -le ($managedSettleTicks + $graceTicks))
+                if (-not $attributable) {
+                    $fbUntil = $newestSaveTicks + $cooldownTicks
+                    if ($fbUntil -gt $nowTicks) {
+                        $actObj = [ordered]@{
+                            schemaVersion                   = 1
+                            last_seen_unmanaged_pid         = [int](Get-JsonProp $existingHa 'last_seen_unmanaged_pid' 0)
+                            last_seen_unmanaged_start_ticks = [long](Get-JsonProp $existingHa 'last_seen_unmanaged_start_ticks' 0)
+                            last_seen_unmanaged_utc_ticks   = $newestSaveTicks
+                            last_seen_unmanaged_utc         = (New-Object DateTime($newestSaveTicks, [DateTimeKind]::Utc)).ToString('o')
+                            cooldown_until_utc_ticks        = $fbUntil
+                            last_source                     = 'saved_games_mtime'
+                        }
+                        try { Write-AtomicText -Path $haPath -Content ($actObj | ConvertTo-Json -Depth 4) } catch {}
+                        $remSec = [Math]::Round(($fbUntil - $nowTicks) / 10000000.0, 2)
+                        [Console]::Error.WriteLine("Refusing deploy: post-exit human cooldown active via saved_games_mtime (${remSec}s remaining).")
+                        exit 21
+                    }
+                }
+            }
+        }
+    }
+}
+
+Invoke-DeployBrokerGuards
 
 $DstScriptsParent = Join-Path (Join-Path $GameFull 'r6') 'scripts'
 $DstTweaksParent  = Join-Path (Join-Path $GameFull 'r6') 'tweaks'
