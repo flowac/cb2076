@@ -21,12 +21,23 @@ char_upgrade/
 # Secrets, credentials, and environment files
 .env
 .env.*
+.env*
 *.pem
 *.key
 *.pfx
 *.p12
 *.secret
 *.cred
+
+# Local scratch notes and voice audition artifacts
+prompt-only*/
+voice_txt/
+scratch_*.txt
+baz.redscripts.ts
+2078.txt
+note.txt
+rescue-side-mission.txt
+johnny_problems.txt
 
 # Downloaded archives, logs, and temp files
 *.zip
