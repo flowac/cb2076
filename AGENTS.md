@@ -1,12 +1,16 @@
 # cb2076 — Cyberpunk 2077 (Patch 2.51) Agent Playbook
 
 Read only the doc(s) relevant to your task before planning, auditing, or editing:
+- `../cp-devkit/docs/REDENGINE_251_QUIRKS.md` — Shared Patch 2.51 REDscript, UI, thread-safety, ArchiveXL, WolvenKit, rigging, audio, and CET guardrails.
+- `../cp-devkit/docs/TIMESHARE_ARCHITECTURE.md` — Multi-agent host timeshare architecture (`%LOCALAPPDATA%\cp_broker`), global lock order, and pre-acquire reconciler contract.
 - `docs/VANILLA_251_REF.md` — Patch 2.51 API, UI, crash, and archive gotchas (required for `ingest`, `plan`, `red-team`, `author`).
 - `docs/MISSION_WORKFLOW.md` — Story/encounter invariants, dialogue rules, and verify checklists (required for `plan`, `red-team`, `author`, `verify`).
-- `docs/ARCHITECTURE.md` — Module map and authoritative `edgerunners_*` fact registry (must stay 100% synced with `EdgerunnersStateSystem.reds`).
+- `docs/ARCHITECTURE.md` — 14-file module map, encounter boundaries, and `q115`/endgame matrices.
+- `docs/QUESTFACT_REGISTRY.md` — Authoritative `edgerunners_*` `QuestsSystem` fact registry (must stay 100% synced with `EdgerunnersStateSystem.reds`; enforced by `verify_phase1.ps1`).
 - `docs/LIVE_TEST_HARNESS.md` — Dev-only Game-in-the-Loop (GITL) test harness (`tools/run_live_tests.ps1`, `tools/run_targeted_tests.ps1`, `tools/cet_dev_harness/{init,scenarios}.lua`, frozen `S1`–`S5` checkpoints).
 - `docs/TEST_MATRIX.md` — Change-to-test matrix mapping modified files/systems to required offline gates, archive rebuilds, and `S1`–`S5` live GITL spot checks (required for `plan`, `author`, `verify`).
 - `design.txt` — High-level feature spec.
+- **`/pi` Swarm Brief & Warm GITL Workflow**: Fresh Stage 1 (`ingest`), Stage 2 (`plan`), and Stage 4 (`author`) workers do not inherit previously read docs — explicitly cite `AGENTS.md`, `../cp-devkit/docs/REDENGINE_251_QUIRKS.md`, `../cp-devkit/docs/TIMESHARE_ARCHITECTURE.md`, and relevant `docs/*.md` files (`VANILLA_251_REF.md`, `MISSION_WORKFLOW.md`, `ARCHITECTURE.md`, `QUESTFACT_REGISTRY.md`, `TEST_MATRIX.md`) in every brief. For fast inner-loop scenario/Lua iteration (`~2-8s` per batch), launch `tools/run_live_tests.ps1 -WarmServe` inside one outer `cp_lock.ps1 run -LockProfile gitl_live_test` lease and iterate via `-WarmSend [-ReloadSave]`, `-WarmStatus`, and `-StopWarm` (always `-StopWarm` -> `deploy_to_gamedir.ps1` -> restart after `.reds`/`.yaml`/`.archive` edits); final sign-off always requires a cold one-shot `-LaunchGame -ExitAfterRun` run.
 
 ## Non-Negotiable Guardrails
 - **Zero extra runtime deps**: Pure REDscript 1.0.5+, TweakXL, ArchiveXL, RED4ext only (no Codeware/Audioware/NativeSettingsUI/CET runtime dependency; CET harness is dev-only).

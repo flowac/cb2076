@@ -3,7 +3,7 @@
 ## Architecture
 - **Target**: Cyberpunk 2077 Patch 2.51 + RED4ext, REDscript 1.0.5, TweakXL, ArchiveXL (zero Codeware/Audioware dependencies).
 - **8 REDscript Files (`r6/scripts/Edgerunners2076/`)**: 5 `ScriptableSystem`s (`EdgerunnersStateSystem`, `EdgerunnersMortalitySystem`, `EdgerunnersFeedbackSystem`, `EdgerunnersCastSystem`, `EdgerunnersEncounterSystem`) + `EdgerunnersConfig` + `EdgerunnersTerminalConfigUI` (native apartment Computer OS `2076 CONFIG` tab between `MESSAGES` and `NET`) + global-namespace `EdgerunnersMortalityRequests` (thread-safe `QueueRequest` marshaling for `NPCPuppet` hooks).
-- **Zero `persistent let` Fields**: All persisted state lives in `QuestsSystem` `Int32` facts (`edgerunners_*`), documented in `docs/ARCHITECTURE.md`.
+- **Zero `persistent let` Fields**: All persisted state lives in `QuestsSystem` `Int32` facts (`edgerunners_*`), documented in `docs/QUESTFACT_REGISTRY.md` (with module map in `docs/ARCHITECTURE.md`).
 - **REDscript 1.0.5 Syntax**: Never use `new` on RED4 structs (`Vector4`, `EulerAngles`, `WorldPosition`, `AIPositionSpec`, etc.) and always declare `public enum`.
 
 ## Narrative & Gameplay Flow

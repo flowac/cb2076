@@ -31,7 +31,7 @@ Authoritative map of which offline gates, archive rebuilds, and live Game-in-the
 | `tools/build_endgame_archive.ps1` | `.\tools\build_endgame_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` |
 | `tools/build_audio_archive.ps1` | `.\tools\build_audio_archive.ps1` | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (enforces Check 3C `70,843,579 B` `cp_music.bnk`) |
 | `tools/build_voice_pack.ps1`, `french-vanilla/`, `voice_mp3/`, `voice_txt/` | `.\tools\build_voice_pack.ps1` (FrenchVanilla -> `archive/pc/mod`, Chatterbox -> `optional_voice_packs`) | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (enforces Check 2 & Check 3C voice pack parity) |
-| `docs/ARCHITECTURE.md` (fact registry) | *(none)* | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (100% fact parity) |
+| `docs/ARCHITECTURE.md`, `docs/QUESTFACT_REGISTRY.md`, `docs/*.md` | *(none)* | `.\tools\verify_phase1.ps1 -RunNegativeCompileTest -WolvenKitCheck` (100% fact/module parity & `< 46,080 B` doc size gate) |
 | `tools/run_live_tests.ps1`, `tools/run_targeted_tests.ps1`, `tools/cet_dev_harness/{init,scenarios}.lua` | *(none)* | `.\tools\run_live_tests.ps1 -SelfTest` + PS AST / Lua balance + `run_targeted_tests.ps1 -DryRun` |
 
 ---

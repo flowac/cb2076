@@ -1,6 +1,6 @@
 # Edgerunners 2076 — Mission Authoring Playbook
 
-Practical workflow for adding or modifying encounters, mappins, journal objectives, SMS/dialogues, loot props, NPCs, custom characters, TweakXL records, HUD widgets, ending hooks, and CET dev shortcuts. Complements [docs/ARCHITECTURE.md](ARCHITECTURE.md), which remains the authoritative QuestFact Registry and phase specification.
+Practical workflow for adding or modifying encounters, mappins, journal objectives, SMS/dialogues, loot props, NPCs, custom characters, TweakXL records, HUD widgets, ending hooks, and CET dev shortcuts. Complements [docs/ARCHITECTURE.md](ARCHITECTURE.md) (module map & phase specification) and [docs/QUESTFACT_REGISTRY.md](QUESTFACT_REGISTRY.md) (authoritative `edgerunners_*` QuestFact Registry).
 
 > **Portability Rule**: Use relative repository paths only in tracked docs and scripts. Generated vanilla 2.51 indexes live locally under `tools/refs/vanilla_index/` (gitignored).
 
@@ -64,7 +64,7 @@ Run from repository root in Windows PowerShell (`powershell -NoProfile -Executio
 ### 3.1 New Encounter / World Scene
 1. **Coordinates & Tunables (`EdgerunnersConfig.reds`)**: Add static `Vector4` anchors, trigger/spawn/despawn radii, and combat/timer constants. Check `tools/refs/vanilla_index/nightcity_pois.csv` first to avoid overlapping vanilla NCPD hustles or fast-travel terminals.
 2. **State & Facts (`EdgerunnersStateSystem.reds`)**: Define every new `n"edgerunners_*"` fact helper in `EdgerunnersFacts`, reset it to `0` inside `ResetAllStoryFacts()`, and store all persistent state in `QuestsSystem` facts only (**zero `persistent let` fields**).
-3. **Fact Registry Parity (`docs/ARCHITECTURE.md`)**: Document every new `edgerunners_*` fact in Section 2 of `docs/ARCHITECTURE.md` (enforced by `tools/verify_phase1.ps1`).
+3. **Fact Registry Parity (`docs/QUESTFACT_REGISTRY.md`)**: Document every new `edgerunners_*` fact in `docs/QUESTFACT_REGISTRY.md` (enforced by `tools/verify_phase1.ps1`).
 4. **Director Lifecycle (`EdgerunnersEncounterSystem.reds`)**:
 
 | Lifecycle Hook | Responsibility |
@@ -163,7 +163,7 @@ Reference: `tools/build_cast_archive.ps1` & `source/archive/edgerunners2076/CUST
 ## 4. 2.51 "Do Not Repeat" Engine Gotchas
 
 - **REDscript 1.0.5 No-Migration Syntax (prevents modal migration popups)**: REDscript 1.0.5's `migration.rs` triggers a blocking modal dialog on only two patterns: (1) using `new StructName(...)` on a `struct` (such as `Vector2/3/4`, `EulerAngles`, `Quaternion`, `WorldPosition`, `WorldTransform`, `MountingSlotId`, `AIPositionSpec`, `MappinData`, `ListChoiceHubData`, `ListChoiceData`, `SimpleScreenMessage`) — use `StructName(...)` without `new` or field-initialize `let s: StructName;` (`new` is for `class` / `ref<T>` only); (2) referencing a non-`public` `enum` across modules — always declare `public enum`. Also assign struct return values (e.g., `let slot: MountingSlotId = VehicleComponent.GetDriverSlotID();`) to a local variable before accessing `.id` to avoid `INVALID_TEMP`.
-- **Zero `persistent let` fields**: Persist everything as `Int32` `QuestsSystem` facts (`n"edgerunners_*"`) and document every fact in `docs/ARCHITECTURE.md`.
+- **Zero `persistent let` fields**: Persist everything as `Int32` `QuestsSystem` facts (`n"edgerunners_*"`) and document every fact in `docs/QUESTFACT_REGISTRY.md`.
 - **Bare keys in `.journal.json`, `LocKey#` in `.yaml`**: ArchiveXL hashes bare `secondaryKey` strings in `.journal.json`; adding `LocKey#` there breaks lookup and fails `build_journal_archive.ps1`.
 - **No synchronous `JournalManager` mutation inside `QuestTrackerGameController` hooks**: Causes a native `JournalManager` mutex deadlock.
 - **Never attach `EdgerunnersWorldPinData` to native NCPD pins**: `CreateMappinUIProfile` hijacks NCPD styling into a custom quest pin.

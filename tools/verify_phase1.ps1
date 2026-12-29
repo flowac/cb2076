@@ -420,6 +420,8 @@ $XlPath = Join-Path $RepoRoot "archive\pc\mod\edgerunners2076.xl"
 $ArchiveModDir = Join-Path $RepoRoot "archive\pc\mod"
 $FeedbackRedsPath = Join-Path $ScriptsModDir "EdgerunnersFeedbackSystem.reds"
 $ArchDocPath = Join-Path $RepoRoot "docs\ARCHITECTURE.md"
+$FactDocPath = Join-Path $RepoRoot "docs\QUESTFACT_REGISTRY.md"
+$DocsDir = Join-Path $RepoRoot "docs"
 $CetLuaPath = Join-Path $RepoRoot "tools\cet_dev_harness\init.lua"
 
 $secondaryKeys = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -622,21 +624,58 @@ if (-not (Test-Path -LiteralPath $XlPath)) {
     }
 }
 
-# Fact registry parity & zero-persistent invariant across ALL r6/scripts/Edgerunners2076/*.reds
+# Docs single-read size (< 46,080 B), UTF-8 no BOM, and zero local user-profile path leak gate across all docs/*.md
+$docFiles = @(Get-ChildItem -LiteralPath $DocsDir -Filter "*.md" -File -ErrorAction SilentlyContinue)
+if ($docFiles.Count -eq 0) {
+    Add-Failure "No markdown files found under '$DocsDir'."
+} else {
+    $docHygieneHits = New-Object System.Collections.Generic.List[string]
+    foreach ($df in $docFiles) {
+        $docBytes = [System.IO.File]::ReadAllBytes($df.FullName)
+        if ($docBytes.Length -ge 46080) {
+            $docHygieneHits.Add("$($df.Name): size $($docBytes.Length) B >= 46080 B single-read cap") | Out-Null
+        }
+        if ($docBytes.Length -ge 3 -and $docBytes[0] -eq 0xEF -and $docBytes[1] -eq 0xBB -and $docBytes[2] -eq 0xBF) {
+            $docHygieneHits.Add("$($df.Name): UTF-8 BOM detected (must be UTF-8 without BOM)") | Out-Null
+        }
+        $dfText = [System.Text.Encoding]::UTF8.GetString($docBytes)
+        if ($dfText -match $userPathPattern) {
+            $docHygieneHits.Add("$($df.Name): hardcoded local user-profile path leak detected") | Out-Null
+        }
+    }
+    if ($docHygieneHits.Count -gt 0) {
+        foreach ($dh in $docHygieneHits) { Add-Failure "Docs gate: $dh" }
+    } else {
+        Write-Pass "All $($docFiles.Count) docs/*.md files passed single-read size (< 46,080 B), UTF-8 no BOM, and zero local path leak checks."
+    }
+}
+
+# Fact registry parity, .reds module-map parity & zero-persistent invariant across ALL r6/scripts/Edgerunners2076/*.reds
 $redsFiles = @(Get-ChildItem -LiteralPath $ScriptsModDir -Filter "*.reds" -File -ErrorAction SilentlyContinue)
-if ($redsFiles.Count -gt 0 -and (Test-Path -LiteralPath $ArchDocPath)) {
-    $docText = Get-Content -LiteralPath $ArchDocPath -Raw
+if ($redsFiles.Count -gt 0 -and (Test-Path -LiteralPath $ArchDocPath) -and (Test-Path -LiteralPath $FactDocPath)) {
+    $archDocText = Get-Content -LiteralPath $ArchDocPath -Raw
+    $factDocText = Get-Content -LiteralPath $FactDocPath -Raw
     $uniqueFacts = New-Object 'System.Collections.Generic.HashSet[string]'
     $missingFacts = New-Object System.Collections.Generic.List[string]
+    $missingRedsDocs = New-Object System.Collections.Generic.List[string]
     $persistentHits = New-Object System.Collections.Generic.List[string]
 
+    if ($archDocText -notmatch 'QUESTFACT_REGISTRY\.md') {
+        Add-Failure "docs/ARCHITECTURE.md must link to QUESTFACT_REGISTRY.md."
+    } else {
+        Write-Pass "docs/ARCHITECTURE.md links to QUESTFACT_REGISTRY.md."
+    }
+
     foreach ($rf in $redsFiles) {
+        if ($archDocText -notmatch [regex]::Escape($rf.Name)) {
+            $missingRedsDocs.Add($rf.Name) | Out-Null
+        }
         $redsText = Get-Content -LiteralPath $rf.FullName -Raw
         $factMatches = [regex]::Matches($redsText, 'n"(edgerunners_[a-z0-9_]+)"')
         foreach ($m in $factMatches) {
             $f = $m.Groups[1].Value
             if ($uniqueFacts.Add($f)) {
-                if ($docText -notmatch [regex]::Escape($f)) {
+                if ($factDocText -notmatch [regex]::Escape($f)) {
                     $missingFacts.Add($f) | Out-Null
                 }
             }
@@ -646,12 +685,18 @@ if ($redsFiles.Count -gt 0 -and (Test-Path -LiteralPath $ArchDocPath)) {
         }
     }
 
+    if ($missingRedsDocs.Count -gt 0) {
+        Add-Failure ".reds files in r6/scripts/Edgerunners2076/ missing from docs/ARCHITECTURE.md: $($missingRedsDocs -join ', ')."
+    } else {
+        Write-Pass "All $($redsFiles.Count) r6/scripts/Edgerunners2076/*.reds filenames are documented in docs/ARCHITECTURE.md."
+    }
+
     if ($uniqueFacts.Count -eq 0) {
         Add-Failure "No edgerunners_* facts found in '$ScriptsModDir'."
     } elseif ($missingFacts.Count -gt 0) {
-        Add-Failure "Facts in .reds missing from docs/ARCHITECTURE.md: $($missingFacts -join ', ')."
+        Add-Failure "Facts in .reds missing from docs/QUESTFACT_REGISTRY.md: $($missingFacts -join ', ')."
     } else {
-        Write-Pass "All $($uniqueFacts.Count) edgerunners_* facts across $($redsFiles.Count) .reds file(s) are documented in docs/ARCHITECTURE.md."
+        Write-Pass "All $($uniqueFacts.Count) edgerunners_* facts across $($redsFiles.Count) .reds file(s) are documented in docs/QUESTFACT_REGISTRY.md."
     }
 
     if ($persistentHits.Count -gt 0) {
@@ -660,7 +705,7 @@ if ($redsFiles.Count -gt 0 -and (Test-Path -LiteralPath $ArchDocPath)) {
         Write-Pass "Zero persistent fields verified across all $($redsFiles.Count) .reds file(s)."
     }
 } else {
-    Add-Failure "Missing .reds files in '$ScriptsModDir' or docs/ARCHITECTURE.md."
+    Add-Failure "Missing .reds files in '$ScriptsModDir', docs/ARCHITECTURE.md, or docs/QUESTFACT_REGISTRY.md."
 }
 
 # Module-qualified system name parity for all 5 systems between REDscript and CET harness

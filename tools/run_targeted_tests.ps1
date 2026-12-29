@@ -80,7 +80,7 @@ if ($changedFiles.Count -eq 0) {
 foreach ($f in $changedFiles) {
     $fl = $f.ToLowerInvariant()
 
-    if ($fl -match "\.reds$|\.yaml$|\.xl$|\.archive$|onscreens\.json$|edgerunners2076\.journal\.json$|build_.*archive\.ps1$|build_voice_pack\.ps1$|verify_phase1\.ps1$|docs/architecture\.md$") {
+    if ($fl -match "\.reds$|\.yaml$|\.xl$|\.archive$|onscreens\.json$|edgerunners2076\.journal\.json$|build_.*archive\.ps1$|build_voice_pack\.ps1$|verify_phase1\.ps1$|docs/.*\.md$") {
         $needPhase1 = $true
     }
     if ($fl -match "run_live_tests\.ps1$|run_targeted_tests\.ps1$|cet_dev_harness/") {
