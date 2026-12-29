@@ -1,6 +1,12 @@
 param(
     [switch]$Attach,
     [switch]$LaunchGame,
+    [switch]$WarmServe,
+    [switch]$WarmSend,
+    [switch]$ReloadSave,
+    [switch]$WarmStatus,
+    [switch]$StopWarm,
+    [int]$IdleTimeoutSec = 600,
     [switch]$SelfTest,
     [switch]$SyncHarness,
     [switch]$AllowDestructive,
@@ -29,7 +35,7 @@ $CpGitlCommonModule = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..
 if (-not [System.IO.File]::Exists($CpGitlCommonModule)) {
     throw "Missing shared CpGitlCommon module: '$CpGitlCommonModule'."
 }
-Import-Module $CpGitlCommonModule -ErrorAction Stop
+Import-Module $CpGitlCommonModule -DisableNameChecking -ErrorAction Stop
 $BrokerPaths = Resolve-CpBrokerPaths
 $ResultsRoot = Join-Path $RepoRoot "tools\test_results"
 $BrokerRoot = $BrokerPaths.BrokerRoot
@@ -613,7 +619,25 @@ function Invoke-SaveJournalRecovery {
 function Get-ProcessFileTimeTicks {
     param([System.Diagnostics.Process]$Process)
     if ($null -eq $Process) { return [int64]0 }
+    $nativeTicks = Get-CpProcessCreationTicks -TargetPid $Process.Id
+    if ($nativeTicks -gt 0) { return $nativeTicks }
     return [int64]$Process.StartTime.ToUniversalTime().ToFileTimeUtc()
+}
+
+$script:ManagedHeartbeatPid = 0
+$script:ManagedHeartbeatTicks = [int64]0
+$script:ManagedHeartbeatExe = ""
+$script:ManagedHeartbeatRunId = ""
+$script:LastManagedHeartbeatUtc = [datetime]::MinValue
+
+function Invoke-MaybeManagedGameHeartbeat {
+    if ($script:ManagedHeartbeatPid -le 0 -or $script:ManagedHeartbeatTicks -le 0) { return }
+    $now = [DateTime]::UtcNow
+    if (($now - $script:LastManagedHeartbeatUtc).TotalSeconds -lt 5.0) { return }
+    $script:LastManagedHeartbeatUtc = $now
+    try {
+        Update-CpManagedGameHeartbeat -RecordPath $script:ManagedGamePath -GamePid $script:ManagedHeartbeatPid -StartFileTimeTicks $script:ManagedHeartbeatTicks -ExePath $script:ManagedHeartbeatExe -RunId $script:ManagedHeartbeatRunId
+    } catch {}
 }
 
 function Write-ManagedGameRecord {
@@ -856,6 +880,11 @@ function Stop-CyberpunkProcessForced {
             try { Stop-Process -Id $rp.Id -Force -ErrorAction SilentlyContinue } catch {}
         }
     }
+    $nowExitTicks = [int64][DateTime]::UtcNow.Ticks
+    try {
+        $lmePath = Join-Path (Split-Path -Path $RecordPath -Parent) "last_managed_exit.json"
+        Write-CpLastManagedExit -RecordPath $lmePath -GamePid $recPid -StartFileTimeTicks $recTicks -ExitUtcTicks $nowExitTicks -SavesSettledUtcTicks $nowExitTicks
+    } catch {}
     Remove-ManagedGameRecord -RecordPath $RecordPath
     return $true
 }
@@ -869,7 +898,8 @@ function Invoke-CetRpc {
         [bool]$AllowLoadingSkipPulse = $false,
         [bool]$RequireProcessAlive = $false,
         [bool]$EnableHeartbeatHangCheck = $false,
-        [int]$HangThresholdOverrideSec = 0
+        [int]$HangThresholdOverrideSec = 0,
+        [bool]$CheckHumanPause = $false
     )
     $cmdPath = Join-Path $ModDir "gitl_cmd.json"
     $resPath = Join-Path $ModDir "gitl_result.json"
@@ -897,6 +927,10 @@ function Invoke-CetRpc {
     $lastReadyWriteUtc = if ($null -ne $initReadyItem) { $initReadyItem.LastWriteTimeUtc } else { [datetime]::MinValue }
     while ((Get-Date) -lt $deadline) {
         $nowUtc = (Get-Date).ToUniversalTime()
+        Invoke-MaybeManagedGameHeartbeat
+        if ($CheckHumanPause -and [System.IO.File]::Exists($BrokerPaths.HumanPausePath)) {
+            throw "HUMAN_PAUSE_TRIGGERED"
+        }
         if ($MaxRunSeconds -gt 0 -and ($nowUtc - $script:RunnerStartUtc).TotalSeconds -ge $MaxRunSeconds) {
             Stop-CyberpunkProcessForced -Reason ("overall MaxRunSeconds=${MaxRunSeconds}s exceeded")
             throw "Overall runner wall-clock ceiling (${MaxRunSeconds}s) exceeded during RPC '$($CommandObj["cmd"])' (id='$reqId')."
@@ -1330,10 +1364,24 @@ if ($SelfTest) {
             throw "SelfTest(10a): deploy_to_gamedir.ps1 succeeded without mandatory -GameDir!"
         }
 
-        # 10b. Initial deploy -> DEPLOY_OK
+        # 10b. Initial default deploy -> DEPLOY_OK and leaves ZERO Edgerunners2076Dev dir
+        $dstCetDir10 = Join-Path $fakeDst "bin\x64\plugins\cyber_engine_tweaks\mods\Edgerunners2076Dev"
         $out1 = (& $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $out1 -notmatch '^DEPLOY_OK ') {
             throw "SelfTest(10b): expected DEPLOY_OK, got exit=$LASTEXITCODE out='$out1'."
+        }
+        if (Test-Path -LiteralPath $dstCetDir10) {
+            throw "SelfTest(10b): default deploy must leave zero Edgerunners2076Dev dir."
+        }
+
+        # 10b2. Opt-in -IncludeCetDevHarness stages Edgerunners2076Dev; default deploy removes it again
+        $outInc = (& $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" -IncludeCetDevHarness | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $outInc -notmatch '^DEPLOY_OK ' -or -not (Test-Path -LiteralPath (Join-Path $dstCetDir10 "init.lua"))) {
+            throw "SelfTest(10b2): -IncludeCetDevHarness did not stage Edgerunners2076Dev/init.lua (out='$outInc')."
+        }
+        $outOff = (& $deployScript -SourceDir $fakeSrc -GameDir $fakeDst -GameProcessName "NoSuchProc_Cb2076" | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $outOff -notmatch '^DEPLOY_OK ' -or (Test-Path -LiteralPath $dstCetDir10)) {
+            throw "SelfTest(10b2): toggling off -IncludeCetDevHarness did not remove Edgerunners2076Dev (out='$outOff')."
         }
 
         # 10c. Unchanged re-deploy -> DEPLOY_SKIPPED
@@ -1421,6 +1469,50 @@ if ($SelfTest) {
         }
         Write-Host "[PASS] Human-Save Guard on orphaned save journal (SelfTest 11) verified." -ForegroundColor Green
 
+        # 12. Lua loadfile hot-reload contract + Exclusive *Dev lifecycle + Invoke-CpPruneTestResults
+        $initLuaText = Get-Content -LiteralPath $HarnessSourceLua -Raw -Encoding UTF8
+        if ($initLuaText -notmatch 'loadfile\("scenarios\.lua"\)') {
+            throw "SelfTest(12a): init.lua must use loadfile(`"scenarios.lua`") for live hot-reload."
+        }
+        if ($initLuaText -match 'require\s*\(\s*"scenarios"\s*\)' -or $initLuaText -match 'package\.loaded') {
+            throw "SelfTest(12a): init.lua must not use require(`"scenarios`") or package.loaded."
+        }
+        $t12Game = Join-Path $tmp "t12_game"
+        $t12Sib = Join-Path $t12Game "bin\x64\plugins\cyber_engine_tweaks\mods\Edgerunners2078Dev"
+        $t12Arch = Join-Path $tmp "t12_arch"
+        New-Item -ItemType Directory -Path $t12Sib -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $t12Sib "init.lua"), "-- sibling", (New-Object System.Text.UTF8Encoding($false)))
+        $staged12 = Sync-CpExclusiveCetHarness -GameDir $t12Game -SourceHarnessDir (Join-Path $RepoRoot "tools\cet_dev_harness") -ActiveCetModName "Edgerunners2076Dev"
+        if (-not (Test-Path -LiteralPath (Join-Path $staged12 "init.lua")) -or (Test-Path -LiteralPath $t12Sib)) {
+            throw "SelfTest(12b): Sync-CpExclusiveCetHarness did not exclusively stage Edgerunners2076Dev."
+        }
+        [System.IO.File]::WriteAllText((Join-Path $staged12 "Edgerunners2076Dev.log"), "log12", (New-Object System.Text.UTF8Encoding($false)))
+        $purge12 = Remove-CpAllDevCetHarnesses -GameDir $t12Game -ArchiveLogsToDir $t12Arch -BrokerRoot (Join-Path $tmp "t12_broker") -GameProcessName "NoSuchProc_Cb2076"
+        if ((Test-Path -LiteralPath $staged12) -or -not (Test-Path -LiteralPath (Join-Path $t12Arch "Edgerunners2076Dev.log"))) {
+            throw "SelfTest(12c): Remove-CpAllDevCetHarnesses did not archive logs & purge Edgerunners2076Dev."
+        }
+        $t12Res = Join-Path $tmp "t12_results"
+        New-Item -ItemType Directory -Path $t12Res -Force | Out-Null
+        $t12Base = [DateTime]::UtcNow.AddHours(-5)
+        for ($ri = 1; $ri -le 12; $ri++) {
+            $rd = Join-Path $t12Res ("20260417_12{0:D2}00" -f $ri)
+            New-Item -ItemType Directory -Path $rd -Force | Out-Null
+            [System.IO.Directory]::SetCreationTimeUtc($rd, $t12Base.AddMinutes($ri))
+        }
+        $pr12 = Invoke-CpPruneTestResults -ResultsRoot $t12Res -KeepLatestRuns 10
+        if (@($pr12.Deleted).Count -ne 2) {
+            throw "SelfTest(12d): Invoke-CpPruneTestResults expected 2 deleted, got $(@($pr12.Deleted).Count)."
+        }
+        $wsOut12 = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -WarmStatus | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $wsOut12.StartsWith("{")) {
+            throw "SelfTest(12e): -WarmStatus must emit pure JSON starting with '{' (got: '$wsOut12')."
+        }
+        $wsObj12 = $wsOut12 | ConvertFrom-Json
+        if ($null -eq $wsObj12 -or $null -eq $wsObj12.PSObject.Properties["isLive"]) {
+            throw "SelfTest(12e): -WarmStatus JSON missing isLive property."
+        }
+        Write-Host "[PASS] Lua loadfile hot-reload, exclusive *Dev staging/purge, test_results pruning & pure-JSON -WarmStatus (SelfTest 12) verified." -ForegroundColor Green
+
         Write-Host "ALL GITL RUNNER SELF-TESTS PASSED." -ForegroundColor Green
         exit 0
     } finally {
@@ -1431,13 +1523,68 @@ if ($SelfTest) {
 }
 
 # -----------------------------------------------------------------------------
-# Live Execution Mode (-Attach or -LaunchGame)
+# Warm Client Modes (-WarmStatus / -StopWarm / -WarmSend) - Zero <GameDir>/<SavedGames> I/O
 # -----------------------------------------------------------------------------
-if (-not $Attach -and -not $LaunchGame) {
-    Write-Host "Usage: .\tools\run_live_tests.ps1 -Attach [-Suite readonly|smoke|all|...] [-Scenarios ...] [-AllowDestructive] [-SyncHarness]"
+if ($WarmStatus) {
+    $ws = Get-CpWarmSessionStatus -BrokerRoot $BrokerRoot -RepoName "cb2076"
+    Write-Output ($ws | ConvertTo-Json -Depth 8)
+    exit 0
+}
+
+if ($StopWarm) {
+    $stopRes = Send-CpWarmRequest -BrokerRoot $BrokerRoot -RepoName "cb2076" -Action "stop" -WaitTimeoutSec 120
+    if ($stopRes.ExitCode -eq 0) {
+        Write-Host "[PASS] Warm GITL session stopped cleanly." -ForegroundColor Green
+    } else {
+        Write-Host "[FAIL] -StopWarm failed (exit=$($stopRes.ExitCode)): $($stopRes.Error)" -ForegroundColor Red
+    }
+    exit $stopRes.ExitCode
+}
+
+if ($WarmSend) {
+    $sendList = @(if (@($Scenarios).Count -gt 0) { $Scenarios } else { Get-SuiteScenarios -SuiteName $Suite })
+    $waitSec = [Math]::Max(300, (@($sendList).Count * ($TimeoutSec + 30)) + 120)
+    $sendPayload = @{
+        scenarios        = @($sendList)
+        saveFixture      = $SaveFixture
+        reloadSave       = [bool]$ReloadSave
+        allowDestructive = [bool]$AllowDestructive
+        timeoutSec       = $TimeoutSec
+    }
+    $sendRes = Send-CpWarmRequest -BrokerRoot $BrokerRoot -RepoName "cb2076" -Action "run" -Payload $sendPayload -WaitTimeoutSec $waitSec
+    if ($null -ne $sendRes.Response) {
+        $resp = $sendRes.Response
+        if ($null -ne $resp.PSObject.Properties["staleBinaryWarning"] -and -not [string]::IsNullOrWhiteSpace([string]$resp.staleBinaryWarning)) {
+            Write-Host "[WARN] $($resp.staleBinaryWarning)" -ForegroundColor Yellow
+        }
+        if ($null -ne $resp.PSObject.Properties["reportPath"] -and -not [string]::IsNullOrWhiteSpace([string]$resp.reportPath)) {
+            Write-Host "  Warm Report: $($resp.reportPath)"
+        }
+    }
+    if ($sendRes.ExitCode -eq 0) {
+        Write-Host "[PASS] Warm batch completed (mode=warm)." -ForegroundColor Green
+    } else {
+        Write-Host "[FAIL] Warm batch failed (exit=$($sendRes.ExitCode)): $($sendRes.Error)" -ForegroundColor Red
+    }
+    exit $sendRes.ExitCode
+}
+
+# -----------------------------------------------------------------------------
+# Live Execution Mode (-Attach, -LaunchGame, or -WarmServe)
+# -----------------------------------------------------------------------------
+if (-not $Attach -and -not $LaunchGame -and -not $WarmServe) {
+    Write-Host "Usage: .\tools\run_live_tests.ps1 -Attach [-Suite readonly|smoke|all|...] [-Scenarios ...] [-AllowDestructive]"
     Write-Host "   or: .\tools\run_live_tests.ps1 -LaunchGame -SaveFixture <name> [-Suite act1] [-ExitAfterRun]"
-    Write-Host "   or: .\tools\run_live_tests.ps1 -SelfTest"
+    Write-Host "   or: .\tools\run_live_tests.ps1 -WarmServe [-SaveFixture <name>] [-IdleTimeoutSec 600]"
+    Write-Host "   or: .\tools\run_live_tests.ps1 -WarmSend [-ReloadSave] [-SaveFixture <name>] [-Scenarios ...]"
+    Write-Host "   or: .\tools\run_live_tests.ps1 -WarmStatus | -StopWarm | -SelfTest"
     exit 1
+}
+
+if ($WarmServe) {
+    $null = Test-CpWarmLeaseHeld
+    $LaunchGame = $true
+    $ExitAfterRun = $true
 }
 
 # Auto-replay any leftover save recovery journal from a previously interrupted run (only if game is not running)
@@ -1450,28 +1597,42 @@ foreach ($jPath in @($ActiveJournalPath, $LegacyActiveJournalPath)) {
 }
 
 $scenarioList = if ($Scenarios.Count -gt 0) { $Scenarios } else { Get-SuiteScenarios -SuiteName $Suite }
-$isUnfixtured = (-not [bool]$LaunchGame) -or [string]::IsNullOrWhiteSpace($SaveFixture)
-Assert-DestructiveGate -ScenarioList $scenarioList -IsUnfixtured $isUnfixtured -AllowDestructiveFlag ([bool]$AllowDestructive)
+if (-not $WarmServe) {
+    $isUnfixtured = (-not [bool]$LaunchGame) -or [string]::IsNullOrWhiteSpace($SaveFixture)
+    Assert-DestructiveGate -ScenarioList $scenarioList -IsUnfixtured $isUnfixtured -AllowDestructiveFlag ([bool]$AllowDestructive)
+}
 
-$cetInfo = Resolve-CetHarnessModDir -TargetGameDir $GameDir -ExplicitModName $CetModName
+$targetCetModName = if (-not [string]::IsNullOrWhiteSpace($CetModName)) { $CetModName } else { "Edgerunners2076Dev" }
+if ($LaunchGame -or $WarmServe) {
+    $stagedCetDir = Sync-CpExclusiveCetHarness -GameDir $GameDir -SourceHarnessDir (Join-Path $PSScriptRoot "cet_dev_harness") -ActiveCetModName $targetCetModName
+    Write-Host "[INFO] Exclusively staged CET dev harness -> $stagedCetDir"
+}
+
+$cetInfo = Resolve-CetHarnessModDir -TargetGameDir $GameDir -ExplicitModName $targetCetModName
 $cetModDir = $cetInfo.ModDir
 $cetModNameResolved = $cetInfo.ModName
 
-if ($SyncHarness) {
-    if (-not (Test-Path -LiteralPath $cetModDir)) {
-        New-Item -ItemType Directory -Path $cetModDir -Force | Out-Null
+if ($Attach -and -not $LaunchGame) {
+    if (-not (Test-Path -LiteralPath (Join-Path $cetModDir "init.lua"))) {
+        throw ("-Attach failed: staged CET harness not found at '{0}\init.lua'. Start a warm session with -WarmServe or deploy with -IncludeCetDevHarness before using -Attach." -f $cetModDir)
     }
-    Copy-Item -LiteralPath $HarnessSourceLua -Destination (Join-Path $cetModDir "init.lua") -Force
-    Copy-Item -LiteralPath $ScenariosSourceLua -Destination (Join-Path $cetModDir "scenarios.lua") -Force
-    Write-Host "[INFO] Synced init.lua + scenarios.lua -> $cetModDir"
+    if ($SyncHarness) {
+        Copy-Item -LiteralPath $HarnessSourceLua -Destination (Join-Path $cetModDir "init.lua") -Force
+        Copy-Item -LiteralPath $ScenariosSourceLua -Destination (Join-Path $cetModDir "scenarios.lua") -Force
+        Write-Host "[INFO] Synced init.lua + scenarios.lua -> $cetModDir"
+    }
 }
 
 $runId = (Get-Date).ToString("yyyyMMdd_HHmmss")
 $runOutDir = Join-Path $ResultsRoot $runId
 New-Item -ItemType Directory -Path $runOutDir -Force | Out-Null
+$sessionOutDirs = New-Object System.Collections.Generic.List[string]
+$sessionOutDirs.Add($runOutDir) | Out-Null
 
 $baseline = Get-LogBaselineSnapshot -TargetGameDir $GameDir -TargetModName $cetModNameResolved -TargetReportQueueDir $ReportQueueDir
 $stagedJournal = $null
+$currentFixtureName = $SaveFixture
+$currentStagedSlotName = ""
 $launchedByRunner = $false
 $managedProc = $null
 $managedStartTicks = [int64]0
@@ -1479,7 +1640,17 @@ $managedRecordWritten = $false
 $zipBackupPath = ""
 $scenarioResults = New-Object System.Collections.Generic.List[object]
 $overallPass = $true
-if ($MaxRunSeconds -le 0) {
+$exitCodeOverride = -1
+$diff = $null
+
+$effLeaseSec = 900
+$envLeaseVal = 0
+if (-not [string]::IsNullOrWhiteSpace($env:CP_LOCK_MAX_RUN_SECONDS) -and [int]::TryParse($env:CP_LOCK_MAX_RUN_SECONDS, [ref]$envLeaseVal) -and $envLeaseVal -gt 0) {
+    $effLeaseSec = $envLeaseVal
+}
+if ($WarmServe) {
+    $MaxRunSeconds = [Math]::Max(120, $effLeaseSec - 75)
+} elseif ($MaxRunSeconds -le 0) {
     $MaxRunSeconds = [Math]::Max(360, 240 + (@($scenarioList).Count * ($TimeoutSec + 60)))
 }
 
@@ -1500,7 +1671,15 @@ try {
             $fixturePath = Join-Path $SavesFixtureRoot $SaveFixture
             $zipBackupPath = Join-Path $SaveBackupsRoot ($runId + ".zip")
             $stagedJournal = Stage-DisposableSaveFixtureSafe -FixtureDir $fixturePath -TargetSavedGamesDir $SavedGamesDir -JournalPath $ActiveJournalPath -BackupZipPath $zipBackupPath -RunId $runId
-            Write-Host "[INFO] Staged save fixture '$SaveFixture' -> $($stagedJournal.stagedSlotName) (autosave backup: $zipBackupPath)"
+            $currentStagedSlotName = [string]$stagedJournal.stagedSlotName
+            Write-Host "[INFO] Staged save fixture '$SaveFixture' -> $currentStagedSlotName (autosave backup: $zipBackupPath)"
+            $prestagedFixtures = [ordered]@{ $SaveFixture = $currentStagedSlotName }
+            if ($WarmServe) {
+                $prestagedFixtures = Add-CpWarmPrestagedFixtures -JournalPath $ActiveJournalPath -SavedGamesDir $SavedGamesDir -FixturesRoot $SavesFixtureRoot -PrimaryFixtureName $SaveFixture -PrimarySlotName $currentStagedSlotName -MinSlotNum 900 -MaxSlotNum 999
+                Write-Host ("[INFO] Pre-staged {0} warm fixture slot(s) before boot: {1}" -f $prestagedFixtures.Count, (($prestagedFixtures.Keys | ForEach-Object { "$_=$($prestagedFixtures[$_])" }) -join ', '))
+            }
+        } else {
+            $prestagedFixtures = [ordered]@{}
         }
         if ($null -eq $existingProc) {
             $exePath = Join-Path $GameDir "bin\x64\Cyberpunk2077.exe"
@@ -1511,6 +1690,11 @@ try {
             $managedProc = Start-Process -FilePath $exePath -ArgumentList @("-skipStartScreen", "--launcher-skip") -WorkingDirectory (Split-Path $exePath -Parent) -PassThru
             $managedStartTicks = Get-ProcessFileTimeTicks -Process $managedProc
             Write-ManagedGameRecord -RecordPath $ManagedGamePath -GamePid $managedProc.Id -StartFileTimeTicks $managedStartTicks -ExePath $exePath -CurrentRunId $runId
+            $script:ManagedHeartbeatPid = $managedProc.Id
+            $script:ManagedHeartbeatTicks = $managedStartTicks
+            $script:ManagedHeartbeatExe = $exePath
+            $script:ManagedHeartbeatRunId = $runId
+            $script:LastManagedHeartbeatUtc = [DateTime]::UtcNow
             $managedRecordWritten = $true
             $launchedByRunner = $true
         }
@@ -1527,16 +1711,21 @@ try {
     $pingOk = $false
     $pingDeadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $pingDeadline) {
+        Invoke-MaybeManagedGameHeartbeat
+        if ($WarmServe -and [System.IO.File]::Exists($BrokerPaths.HumanPausePath)) {
+            $exitCodeOverride = 20
+            throw "HUMAN_PAUSE_TRIGGERED"
+        }
         Invoke-AutoSkipSpaceIfNeeded -ModDir $cetModDir -AllowLoadingSkipPulse $true -BootStartUtc $bootStartUtc
         try {
-            $pong = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "ping" } -WaitTimeoutSec 5 -AllowLoadingSkipPulse $true
+            $pong = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "ping" } -WaitTimeoutSec 5 -AllowLoadingSkipPulse $true -CheckHumanPause ([bool]$WarmServe)
             if ($pong.ok) {
                 $pingOk = $true
                 Write-Host "[INFO] CET RPC ready (version=$($pong.rpcVersion), scenariosLoaded=$($pong.scenariosLoaded), gameplayReady=$($pong.gameplayReady))."
                 break
             }
         } catch {
-            if ($_.Exception.Message -match "wall-clock ceiling|hang detected") {
+            if ($_.Exception.Message -match "wall-clock ceiling|hang detected|HUMAN_PAUSE_TRIGGERED") {
                 throw
             }
             Start-Sleep -Milliseconds 500
@@ -1548,11 +1737,11 @@ try {
 
     $loadWaitBudget = 45 + 20 + $TimeoutSec + 15
     $loadHangThreshold = [Math]::Max($HangThresholdSec, 60)
-    if ($LaunchGame -and $null -ne $stagedJournal) {
-        Write-Host "[INFO] Loading staged save '$($stagedJournal.stagedSlotName)'..."
-        $loadRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $stagedJournal.stagedSlotName; timeoutSec = $TimeoutSec } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold
+    if ($LaunchGame -and -not [string]::IsNullOrWhiteSpace($currentStagedSlotName)) {
+        Write-Host "[INFO] Loading staged save '$currentStagedSlotName'..."
+        $loadRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $currentStagedSlotName; timeoutSec = $TimeoutSec } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold -CheckHumanPause ([bool]$WarmServe)
         if (-not $loadRes.ok) {
-            throw "Failed to load staged save $($stagedJournal.stagedSlotName): $($loadRes | ConvertTo-Json -Compress)"
+            throw "Failed to load staged save ${currentStagedSlotName}: $($loadRes | ConvertTo-Json -Compress)"
         }
         Write-Host "[PASS] Staged save loaded and passed session-transition + readiness barrier." -ForegroundColor Green
     }
@@ -1567,24 +1756,283 @@ try {
         }
     } catch {}
 
-    $ranDestructive = $false
-    foreach ($sc in $scenarioList) {
-        if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
-            $overallPass = $false
-            Write-Host "[FAIL] Cyberpunk2077.exe is no longer running; aborting remaining scenarios." -ForegroundColor Red
-            break
+    if ($WarmServe) {
+        Clear-CpWarmIpcDir -BrokerRoot $BrokerRoot
+        $bootModStat = Get-CpWorktreeModStat -WorktreeRoot $RepoRoot -ModFolderName "Edgerunners2076" -ArchivePrefix "Edgerunners2076"
+        $warmDeadlineUtc = $script:RunnerStartUtc.AddSeconds($MaxRunSeconds)
+        $myStartTicks = Get-CpProcessCreationTicks -TargetPid $PID
+        $warmSessionData = @{
+            sessionId             = $runId
+            repoName              = "cb2076"
+            cetModName            = $cetModNameResolved
+            worktree              = $RepoRoot
+            gameDir               = $GameDir
+            savedGamesDir         = $SavedGamesDir
+            serverPid             = $PID
+            serverStartUtcTicks   = $myStartTicks
+            gamePid               = if ($null -ne $managedProc) { $managedProc.Id } else { 0 }
+            gameStartUtcTicks     = $managedStartTicks
+            currentFixture        = $currentFixtureName
+            currentStagedSlot     = $currentStagedSlotName
+            prestagedFixtures     = $prestagedFixtures
+            leaseDeadlineUtcTicks = $warmDeadlineUtc.Ticks
+            idleTimeoutSec        = $IdleTimeoutSec
+            bootModStat           = $bootModStat
         }
-        # Isolate destructive scenarios in LaunchGame+SaveFixture mode by reloading the clean fixture save
-        if ($LaunchGame -and $null -ne $stagedJournal -and $ranDestructive) {
-            Write-Host "[INFO] Reloading clean fixture '$($stagedJournal.stagedSlotName)' for scenario isolation..."
+        Write-CpWarmSessionRecord -BrokerRoot $BrokerRoot -SessionData $warmSessionData
+        Write-Host "[WARM-SERVE] Ready (session=$runId, fixture='$currentFixtureName', slot='$currentStagedSlotName', idleTTL=${IdleTimeoutSec}s, deadline=$($warmDeadlineUtc.ToString('HH:mm:ss'))Z)" -ForegroundColor Cyan
+
+        $lastActivityUtc = [DateTime]::UtcNow
+        $batchNum = 0
+        while ($true) {
+            Invoke-MaybeManagedGameHeartbeat
+            if ([System.IO.File]::Exists($BrokerPaths.HumanPausePath)) {
+                Write-Host "[WARM-SERVE] HUMAN_PAUSE detected; tearing down cleanly (exit 20)." -ForegroundColor Yellow
+                $exitCodeOverride = 20
+                break
+            }
+            if ($null -ne $managedProc -and $managedProc.HasExited) {
+                Write-Host "[WARM-SERVE] Cyberpunk2077.exe exited unexpectedly; stopping warm server." -ForegroundColor Red
+                $overallPass = $false
+                break
+            }
+            $nowUtc = [DateTime]::UtcNow
+            if ($nowUtc -ge $warmDeadlineUtc) {
+                Write-Host "[WARM-SERVE] Graceful teardown margin reached (75s before lease expiry); shutting down cleanly." -ForegroundColor Yellow
+                break
+            }
+            if ($IdleTimeoutSec -gt 0 -and ($nowUtc - $lastActivityUtc).TotalSeconds -ge $IdleTimeoutSec) {
+                Write-Host "[WARM-SERVE] Idle timeout (${IdleTimeoutSec}s) reached; shutting down cleanly." -ForegroundColor Yellow
+                break
+            }
+
+            $req = Read-CpNextWarmRequest -BrokerRoot $BrokerRoot
+            if ($null -eq $req) {
+                Start-Sleep -Milliseconds 200
+                continue
+            }
+            $lastActivityUtc = [DateTime]::UtcNow
+            $reqId = [string]$req.reqId
+            $reqAction = [string]$req.action
+
+            if ($reqAction -eq "stop") {
+                Write-Host "[WARM-SERVE] Received -StopWarm request ($reqId); shutting down." -ForegroundColor Cyan
+                Write-CpWarmResponse -BrokerRoot $BrokerRoot -RequestId $reqId -ResponseObj @{ ok = $true; exitCode = 0; stopped = $true }
+                break
+            }
+
+            if ($reqAction -eq "run") {
+                $batchNum++
+                $batchId = "{0}_warm_{1:D3}" -f (Get-Date).ToString("yyyyMMdd_HHmmss"), $batchNum
+                $batchOutDir = Join-Path $ResultsRoot $batchId
+                New-Item -ItemType Directory -Path $batchOutDir -Force | Out-Null
+                $sessionOutDirs.Add($batchOutDir) | Out-Null
+
+                $batchResults = New-Object System.Collections.Generic.List[object]
+                $batchPass = $true
+                $batchErr = ""
+                $staleWarning = ""
+                $batchExitCode = 0
+
+                try {
+                    # Sync latest worktree scenarios.lua into staged CET dir before live loadfile() reload
+                    if ([System.IO.File]::Exists($ScenariosSourceLua)) {
+                        $dstScen = Join-Path $cetModDir "scenarios.lua"
+                        $tmpScen = "{0}.tmp.{1}.{2}" -f $dstScen, $PID, ([Guid]::NewGuid().ToString("N").Substring(0, 8))
+                        [System.IO.File]::Copy($ScenariosSourceLua, $tmpScen, $true)
+                        if ([System.IO.File]::Exists($dstScen)) {
+                            [System.IO.File]::Replace($tmpScen, $dstScen, [NullString]::Value)
+                        } else {
+                            [System.IO.File]::Move($tmpScen, $dstScen)
+                        }
+                    }
+
+                    $curModStat = Get-CpWorktreeModStat -WorktreeRoot $RepoRoot -ModFolderName "Edgerunners2076" -ArchivePrefix "Edgerunners2076"
+                    if (Test-CpWorktreeModStatChanged -BootStat $bootModStat -CurrentStat $curModStat) {
+                        $staleWarning = "Worktree .reds/.yaml/.archive files changed since warm boot; run -StopWarm, deploy_to_gamedir.ps1, then start a fresh -WarmServe or cold run."
+                        Write-Host "[WARN] $staleWarning" -ForegroundColor Yellow
+                    }
+
+                    $pl = $req.payload
+                    $reqScenarios = [string[]]@(if ($null -ne $pl -and $null -ne $pl.PSObject.Properties["scenarios"]) { @($pl.scenarios) } else { @() })
+                    $reqFixture = if ($null -ne $pl -and $null -ne $pl.PSObject.Properties["saveFixture"]) { [string]$pl.saveFixture } else { "" }
+                    $reqReload = if ($null -ne $pl -and $null -ne $pl.PSObject.Properties["reloadSave"]) { [bool]$pl.reloadSave } else { $false }
+                    $reqAllowDest = if ($null -ne $pl -and $null -ne $pl.PSObject.Properties["allowDestructive"]) { [bool]$pl.allowDestructive } else { $false }
+                    $reqTimeout = if ($null -ne $pl -and $null -ne $pl.PSObject.Properties["timeoutSec"] -and [int]$pl.timeoutSec -gt 0) { [int]$pl.timeoutSec } else { $TimeoutSec }
+
+                    $batchUnfixtured = [string]::IsNullOrWhiteSpace($currentStagedSlotName) -and [string]::IsNullOrWhiteSpace($reqFixture)
+                    Assert-DestructiveGate -ScenarioList $reqScenarios -IsUnfixtured $batchUnfixtured -AllowDestructiveFlag $reqAllowDest
+
+                    # Handle fixture switch via boot-indexed pre-staged ManualSave-9yy slot or zero-I/O -ReloadSave
+                    if (-not [string]::IsNullOrWhiteSpace($reqFixture) -and (-not $reqFixture.Equals($currentFixtureName, [StringComparison]::OrdinalIgnoreCase))) {
+                        $matchedSlot = ""
+                        foreach ($pk in $prestagedFixtures.Keys) {
+                            if ($pk.Equals($reqFixture, [StringComparison]::OrdinalIgnoreCase)) {
+                                $matchedSlot = [string]$prestagedFixtures[$pk]
+                                break
+                            }
+                        }
+                        if ([string]::IsNullOrWhiteSpace($matchedSlot)) {
+                            throw ("Fixture '$reqFixture' was not pre-staged at -WarmServe boot (REDengine 2.51 caches save dirs at boot). Available pre-staged fixtures: {0}. Restart -WarmServe -SaveFixture '$reqFixture'." -f ($prestagedFixtures.Keys -join ', '))
+                        }
+                        $currentStagedSlotName = $matchedSlot
+                        $currentFixtureName = $reqFixture
+                        $warmSessionData["currentFixture"] = $currentFixtureName
+                        $warmSessionData["currentStagedSlot"] = $currentStagedSlotName
+                        Write-CpWarmSessionRecord -BrokerRoot $BrokerRoot -SessionData $warmSessionData
+                        Write-Host "[WARM-SERVE] Switching to pre-staged fixture '$currentFixtureName' ($currentStagedSlotName); loading..." -ForegroundColor Cyan
+                        $swLoad = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $currentStagedSlotName; timeoutSec = $reqTimeout } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold -CheckHumanPause $true
+                        if (-not $swLoad.ok) { throw "Warm fixture switch load_save failed: $($swLoad | ConvertTo-Json -Compress)" }
+                    } elseif ($reqReload -and -not [string]::IsNullOrWhiteSpace($currentStagedSlotName)) {
+                        Write-Host "[WARM-SERVE] Zero-I/O -ReloadSave '$currentStagedSlotName'..." -ForegroundColor Cyan
+                        $rlRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $currentStagedSlotName; timeoutSec = $reqTimeout } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold -CheckHumanPause $true
+                        if (-not $rlRes.ok) { throw "Warm -ReloadSave failed: $($rlRes | ConvertTo-Json -Compress)" }
+                    }
+
+                    $batchBase = Get-LogBaselineSnapshot -TargetGameDir $GameDir -TargetModName $cetModNameResolved -TargetReportQueueDir $ReportQueueDir
+                    $batchRanDest = $false
+                    foreach ($sc in $reqScenarios) {
+                        if ($batchRanDest -and -not [string]::IsNullOrWhiteSpace($currentStagedSlotName)) {
+                            $isoRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $currentStagedSlotName; timeoutSec = $reqTimeout } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold -CheckHumanPause $true
+                            if (-not $isoRes.ok) { throw "Pre-scenario fixture reload failed for '$sc'" }
+                            $batchRanDest = $false
+                        }
+                        $reloadsSave = Test-ScenarioReloadsSave -ScenarioName $sc
+                        $scWaitTimeout = if ($reloadsSave) { [Math]::Max($reqTimeout, 180) } else { $reqTimeout }
+                        $scHangOverride = if ($reloadsSave) { [Math]::Max($HangThresholdSec, 60) } else { 0 }
+                        $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $scWaitTimeout -ScreenshotOutDir $batchOutDir -RequireProcessAlive $true -EnableHeartbeatHangCheck $true -AllowLoadingSkipPulse $reloadsSave -HangThresholdOverrideSec $scHangOverride -CheckHumanPause $true
+                        $shotPath = $res._preCleanupScreenshot
+                        if ([string]::IsNullOrWhiteSpace($shotPath)) {
+                            $fallbackShot = Join-Path $batchOutDir ("${sc}_end.png")
+                            if (Capture-GameScreenshot -OutPngPath $fallbackShot) { $shotPath = $fallbackShot }
+                        }
+                        $batchResults.Add([ordered]@{
+                            scenario    = $sc
+                            ok          = [bool]$res.ok
+                            duration    = $res.durationSec
+                            checks      = $res.checks
+                            metrics     = $res.metrics
+                            screenshot  = $shotPath
+                            screenshots = if ($null -ne $res.PSObject.Properties["_screenshots"]) { @($res._screenshots) } else { @() }
+                            error       = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
+                        }) | Out-Null
+                        if (-not $res.ok) { $batchPass = $false }
+                        if (Test-ScenarioIsDestructive -ScenarioName $sc) { $batchRanDest = $true }
+                    }
+                    $batchDiff = Get-LogAndCrashDiff -Baseline $batchBase -TargetGameDir $GameDir -TargetModName $cetModNameResolved -TargetReportQueueDir $ReportQueueDir
+                    if (@($batchDiff.LogErrors).Count -gt 0 -or @($batchDiff.NewCrashes).Count -gt 0) { $batchPass = $false }
+
+                    $batchReport = [ordered]@{
+                        runId              = $batchId
+                        ok                 = $batchPass
+                        mode               = "warm"
+                        cetModName         = $cetModNameResolved
+                        fixture            = $currentFixtureName
+                        stagedSlot         = $currentStagedSlotName
+                        staleBinaryWarning = $staleWarning
+                        scenarios          = @($batchResults.ToArray())
+                        logErrors          = $batchDiff.LogErrors
+                        newCrashes         = $batchDiff.NewCrashes
+                    }
+                    $batchReportPath = Join-Path $batchOutDir "report.json"
+                    [System.IO.File]::WriteAllText($batchReportPath, ($batchReport | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+                    $batchExitCode = if ($batchPass) { 0 } else { 1 }
+                    Write-CpWarmResponse -BrokerRoot $BrokerRoot -RequestId $reqId -ResponseObj @{
+                        ok                 = $batchPass
+                        exitCode           = $batchExitCode
+                        mode               = "warm"
+                        reportPath         = $batchReportPath
+                        staleBinaryWarning = $staleWarning
+                        error              = if (-not $batchPass) { "One or more scenarios or log/crash checks failed (see $batchReportPath)" } else { "" }
+                    }
+                } catch {
+                    $batchErr = $_.Exception.Message
+                    if ($batchErr -match "HUMAN_PAUSE_TRIGGERED") {
+                        try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 } catch {}
+                        Write-CpWarmResponse -BrokerRoot $BrokerRoot -RequestId $reqId -ResponseObj @{ ok = $false; exitCode = 20; mode = "warm"; error = "Blocked by HUMAN_PAUSE" }
+                        $exitCodeOverride = 20
+                        break
+                    }
+                    Write-CpWarmResponse -BrokerRoot $BrokerRoot -RequestId $reqId -ResponseObj @{ ok = $false; exitCode = 1; mode = "warm"; error = $batchErr; staleBinaryWarning = $staleWarning }
+                    if ($null -ne $managedProc -and $managedProc.HasExited) {
+                        $overallPass = $false
+                        break
+                    }
+                    try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 -RequireProcessAlive $true } catch {}
+                }
+            }
+        }
+    } else {
+        $ranDestructive = $false
+        foreach ($sc in $scenarioList) {
+            if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
+                $overallPass = $false
+                Write-Host "[FAIL] Cyberpunk2077.exe is no longer running; aborting remaining scenarios." -ForegroundColor Red
+                break
+            }
+            # Isolate destructive scenarios in LaunchGame+SaveFixture mode by reloading the clean fixture save
+            if ($LaunchGame -and $null -ne $stagedJournal -and $ranDestructive) {
+                Write-Host "[INFO] Reloading clean fixture '$($stagedJournal.stagedSlotName)' for scenario isolation..."
+                try {
+                    $reloadRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $stagedJournal.stagedSlotName; timeoutSec = $TimeoutSec } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold
+                    if (-not $reloadRes.ok) {
+                        throw "Fixture reload failed: $($reloadRes | ConvertTo-Json -Compress)"
+                    }
+                } catch {
+                    $overallPass = $false
+                    $errReload = $_.Exception.Message
+                    $scenarioResults.Add([ordered]@{
+                        scenario   = $sc
+                        ok         = $false
+                        duration   = 0
+                        checks     = @()
+                        metrics    = @{}
+                        screenshot = $null
+                        error      = "Pre-scenario fixture reload failed: $errReload"
+                    }) | Out-Null
+                    Write-Host "[FAIL] $sc (pre-scenario fixture reload failed: $errReload)" -ForegroundColor Red
+                    if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
+                        break
+                    }
+                    try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 -RequireProcessAlive $true } catch {}
+                    continue
+                }
+                $ranDestructive = $false
+            }
+
+            Write-Host "`n--- Running scenario: $sc ---"
             try {
-                $reloadRes = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "load_save"; saveName = $stagedJournal.stagedSlotName; timeoutSec = $TimeoutSec } -WaitTimeoutSec $loadWaitBudget -AllowLoadingSkipPulse $true -RequireProcessAlive $true -HangThresholdOverrideSec $loadHangThreshold
-                if (-not $reloadRes.ok) {
-                    throw "Fixture reload failed: $($reloadRes | ConvertTo-Json -Compress)"
+                $reloadsSave = Test-ScenarioReloadsSave -ScenarioName $sc
+                $scWaitTimeout = if ($reloadsSave) { [Math]::Max($TimeoutSec, 180) } else { $TimeoutSec }
+                $scHangOverride = if ($reloadsSave) { [Math]::Max($HangThresholdSec, 60) } else { 0 }
+                $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $scWaitTimeout -ScreenshotOutDir $runOutDir -RequireProcessAlive $true -EnableHeartbeatHangCheck $true -AllowLoadingSkipPulse $reloadsSave -HangThresholdOverrideSec $scHangOverride
+                $shotPath = $res._preCleanupScreenshot
+                if ([string]::IsNullOrWhiteSpace($shotPath)) {
+                    $fallbackShot = Join-Path $runOutDir ("${sc}_end.png")
+                    if (Capture-GameScreenshot -OutPngPath $fallbackShot) {
+                        $shotPath = $fallbackShot
+                    }
+                }
+                $scenarioResults.Add([ordered]@{
+                    scenario    = $sc
+                    ok          = [bool]$res.ok
+                    duration    = $res.durationSec
+                    checks      = $res.checks
+                    metrics     = $res.metrics
+                    screenshot  = $shotPath
+                    screenshots = if ($null -ne $res.PSObject.Properties["_screenshots"]) { @($res._screenshots) } else { @() }
+                    error       = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
+                }) | Out-Null
+                if ($res.ok) {
+                    Write-Host "[PASS] $sc ($([math]::Round([double]$res.durationSec, 2))s)" -ForegroundColor Green
+                } else {
+                    $overallPass = $false
+                    Write-Host "[FAIL] $sc" -ForegroundColor Red
                 }
             } catch {
                 $overallPass = $false
-                $errReload = $_.Exception.Message
+                $errMsg = $_.Exception.Message
+                Write-Host "[FAIL] $sc (RPC/runner error: $errMsg)" -ForegroundColor Red
                 $scenarioResults.Add([ordered]@{
                     scenario   = $sc
                     ok         = $false
@@ -1592,72 +2040,21 @@ try {
                     checks     = @()
                     metrics    = @{}
                     screenshot = $null
-                    error      = "Pre-scenario fixture reload failed: $errReload"
+                    error      = $errMsg
                 }) | Out-Null
-                Write-Host "[FAIL] $sc (pre-scenario fixture reload failed: $errReload)" -ForegroundColor Red
                 if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
                     break
                 }
                 try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 -RequireProcessAlive $true } catch {}
-                continue
             }
-            $ranDestructive = $false
-        }
 
-        Write-Host "`n--- Running scenario: $sc ---"
-        try {
-            $reloadsSave = Test-ScenarioReloadsSave -ScenarioName $sc
-            $scWaitTimeout = if ($reloadsSave) { [Math]::Max($TimeoutSec, 180) } else { $TimeoutSec }
-            $scHangOverride = if ($reloadsSave) { [Math]::Max($HangThresholdSec, 60) } else { 0 }
-            $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $scWaitTimeout -ScreenshotOutDir $runOutDir -RequireProcessAlive $true -EnableHeartbeatHangCheck $true -AllowLoadingSkipPulse $reloadsSave -HangThresholdOverrideSec $scHangOverride
-            $shotPath = $res._preCleanupScreenshot
-            if ([string]::IsNullOrWhiteSpace($shotPath)) {
-                $fallbackShot = Join-Path $runOutDir ("${sc}_end.png")
-                if (Capture-GameScreenshot -OutPngPath $fallbackShot) {
-                    $shotPath = $fallbackShot
-                }
+            if (Test-ScenarioIsDestructive -ScenarioName $sc) {
+                $ranDestructive = $true
             }
-            $scenarioResults.Add([ordered]@{
-                scenario    = $sc
-                ok          = [bool]$res.ok
-                duration    = $res.durationSec
-                checks      = $res.checks
-                metrics     = $res.metrics
-                screenshot  = $shotPath
-                screenshots = if ($null -ne $res.PSObject.Properties["_screenshots"]) { @($res._screenshots) } else { @() }
-                error       = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
-            }) | Out-Null
-            if ($res.ok) {
-                Write-Host "[PASS] $sc ($([math]::Round([double]$res.durationSec, 2))s)" -ForegroundColor Green
-            } else {
-                $overallPass = $false
-                Write-Host "[FAIL] $sc" -ForegroundColor Red
-            }
-        } catch {
-            $overallPass = $false
-            $errMsg = $_.Exception.Message
-            Write-Host "[FAIL] $sc (RPC/runner error: $errMsg)" -ForegroundColor Red
-            $scenarioResults.Add([ordered]@{
-                scenario   = $sc
-                ok         = $false
-                duration   = 0
-                checks     = @()
-                metrics    = @{}
-                screenshot = $null
-                error      = $errMsg
-            }) | Out-Null
-            if ($null -eq (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)) {
-                break
-            }
-            try { $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "cancel" } -WaitTimeoutSec 5 -RequireProcessAlive $true } catch {}
-        }
-
-        if (Test-ScenarioIsDestructive -ScenarioName $sc) {
-            $ranDestructive = $true
         }
     }
 
-    if ($ExitAfterRun) {
+    if ($ExitAfterRun -or $WarmServe) {
         try {
             $null = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "exit_game" } -WaitTimeoutSec 10
         } catch {
@@ -1665,12 +2062,12 @@ try {
         }
         $cpProc = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
         if ($cpProc.Count -gt 0) {
-            try { Wait-Process -Name "Cyberpunk2077" -Timeout 20 -ErrorAction SilentlyContinue } catch {}
+            try { Wait-Process -Name "Cyberpunk2077" -Timeout 15 -ErrorAction SilentlyContinue } catch {}
         }
-        # If a fixture was staged and graceful ExitGame() did not close the process, terminate ONLY managed process so save recovery can complete
+        # If graceful ExitGame() did not close the process, terminate ONLY managed process so save recovery & *Dev purge can complete
         $cpStill = @(Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue)
-        if ($cpStill.Count -gt 0 -and $null -ne $stagedJournal) {
-            Write-Host "[WARN] Cyberpunk2077.exe still alive after 20s ExitGame wait; terminating managed fixture session so save recovery completes cleanly..." -ForegroundColor Yellow
+        if ($cpStill.Count -gt 0 -and ($null -ne $stagedJournal -or $WarmServe)) {
+            Write-Host "[WARN] Cyberpunk2077.exe still alive after 15s ExitGame wait; terminating managed session so teardown completes cleanly..." -ForegroundColor Yellow
             if ($null -ne $managedProc) {
                 Stop-ManagedCyberpunkProcess -ExpectedPid $managedProc.Id -ExpectedFileTimeTicks $managedStartTicks -RecordPath $ManagedGamePath -Reason "ExitAfterRun fallback"
                 $managedRecordWritten = $false
@@ -1680,12 +2077,21 @@ try {
         }
     }
 } catch {
-    $overallPass = $false
-    Write-Host "[ERROR] Runner aborted: $($_.Exception.Message)" -ForegroundColor Red
+    if ($_.Exception.Message -notmatch "HUMAN_PAUSE_TRIGGERED") {
+        $overallPass = $false
+        Write-Host "[ERROR] Runner aborted: $($_.Exception.Message)" -ForegroundColor Red
+    }
 } finally {
-    if ($launchedByRunner -or $ExitAfterRun) {
+    if ($WarmServe) {
+        Remove-CpWarmSessionRecord -BrokerRoot $BrokerRoot
+        Clear-CpWarmIpcDir -BrokerRoot $BrokerRoot
+    }
+    if ($launchedByRunner -or $ExitAfterRun -or $WarmServe) {
         if ($null -ne $managedProc) {
             try {
+                if (-not $managedProc.HasExited) {
+                    $null = $managedProc.WaitForExit(3000)
+                }
                 Stop-ManagedCyberpunkProcess -ExpectedPid $managedProc.Id -ExpectedFileTimeTicks $managedStartTicks -RecordPath $ManagedGamePath -Reason "finally safety net"
             } catch {
                 Write-Warning $_.Exception.Message
@@ -1698,14 +2104,21 @@ try {
             }
         }
     }
-    if ($managedRecordWritten) {
-        Remove-ManagedGameRecord -RecordPath $ManagedGamePath
+    # Compute final log & crash diff BEFORE *Dev harness removal
+    try {
+        $diff = Get-LogAndCrashDiff -Baseline $baseline -TargetGameDir $GameDir -TargetModName $cetModNameResolved -TargetReportQueueDir $ReportQueueDir
+    } catch {
+        $diff = @{ LogErrors = @(); NewCrashes = @() }
     }
+    # Write last_managed_exit.json BEFORE deleting managed_game.json (race-free attribution)
     if ($launchedByRunner -and $null -ne $managedProc) {
         $nowExitTicks = [int64][DateTime]::UtcNow.Ticks
         try {
             Write-LastManagedExitRecord -RecordPath $LastManagedExitPath -GamePid $managedProc.Id -StartFileTimeTicks $managedStartTicks -CurrentRunId $runId -ExitUtcTicks $nowExitTicks -SavesSettledUtcTicks $nowExitTicks
         } catch {}
+    }
+    if ($managedRecordWritten) {
+        Remove-ManagedGameRecord -RecordPath $ManagedGamePath
     }
     if (Test-Path -LiteralPath $ActiveJournalPath) {
         $stillRunning = ($null -ne (Get-Process -Name "Cyberpunk2077" -ErrorAction SilentlyContinue))
@@ -1718,17 +2131,32 @@ try {
             Write-Host "[INFO] Pruned $pruned old save backup zip(s) from '$SaveBackupsRoot' (kept latest 8)."
         }
     }
+    # Archive CET logs into $runOutDir and purge all Edgerunners207*Dev dirs when game is stopped
+    if ($launchedByRunner -or $ExitAfterRun -or $WarmServe) {
+        try {
+            $null = Remove-CpAllDevCetHarnesses -GameDir $GameDir -ArchiveLogsToDir $runOutDir -BrokerRoot $BrokerRoot -IgnoreServerPid $PID
+        } catch {
+            Write-Warning "Failed to purge Edgerunners207*Dev harnesses: $($_.Exception.Message)"
+        }
+    }
+    # Prune tools\test_results at teardown only (protecting all session output dirs)
+    try {
+        $null = Invoke-CpPruneTestResults -ResultsRoot $ResultsRoot -KeepLatestRuns 10 -ProtectDirs @($sessionOutDirs.ToArray())
+    } catch {}
 }
 
-$diff = Get-LogAndCrashDiff -Baseline $baseline -TargetGameDir $GameDir -TargetModName $cetModNameResolved -TargetReportQueueDir $ReportQueueDir
+if ($null -eq $diff) {
+    $diff = @{ LogErrors = @(); NewCrashes = @() }
+}
 if ($diff.LogErrors.Count -gt 0 -or $diff.NewCrashes.Count -gt 0) {
     $overallPass = $false
 }
 
+$reportMode = if ($WarmServe) { "warm" } elseif ($LaunchGame) { "LaunchGame" } else { "Attach" }
 $report = [ordered]@{
     runId      = $runId
     ok         = $overallPass
-    mode       = if ($LaunchGame) { "LaunchGame" } else { "Attach" }
+    mode       = $reportMode
     cetModName = $cetModNameResolved
     scenarios  = @($scenarioResults.ToArray())
     logErrors  = $diff.LogErrors
@@ -1747,6 +2175,9 @@ Write-Host "  New Log Errors : $($diff.LogErrors.Count)"
 Write-Host "  New Crash Dumps: $($diff.NewCrashes.Count)"
 Write-Host "  Report         : $reportPath"
 
+if ($exitCodeOverride -ge 0) {
+    exit $exitCodeOverride
+}
 if (-not $overallPass) {
     exit 1
 }

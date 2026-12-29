@@ -14,6 +14,7 @@ param(
     [switch]$Force,
     [switch]$DryRun,
     [switch]$Uninstall,
+    [switch]$IncludeCetDevHarness,
     [string[]]$IncompatibleModNames = @(),
     [switch]$RemoveIncompatibleMods
 )

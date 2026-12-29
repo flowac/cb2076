@@ -5,10 +5,33 @@
 -- All engine/REDscript calls are queued out of onDraw (D3D12::Present) and executed
 -- strictly on the main game tick inside onUpdate (CRunningState::OnTick).
 
-local okScenarios, Scenarios = pcall(require, "scenarios")
-if not okScenarios then
-  print("[Edgerunners2076 Dev] Warning: failed to load scenarios.lua: " .. tostring(Scenarios))
-  Scenarios = nil
+local Scenarios = nil
+local lastScenarioLoadError = nil
+
+local function reloadScenarios()
+  local chunk, loadErr = loadfile("scenarios.lua")
+  if not chunk then
+    Scenarios = nil
+    lastScenarioLoadError = "loadfile error: " .. tostring(loadErr)
+    print("[Edgerunners2076 Dev] Warning: failed to load scenarios.lua: " .. lastScenarioLoadError)
+    return false, lastScenarioLoadError
+  end
+  local okExec, modOrErr = pcall(chunk)
+  if not okExec then
+    Scenarios = nil
+    lastScenarioLoadError = "exec error: " .. tostring(modOrErr)
+    print("[Edgerunners2076 Dev] Warning: failed to execute scenarios.lua: " .. lastScenarioLoadError)
+    return false, lastScenarioLoadError
+  end
+  if type(modOrErr) ~= "table" or type(modOrErr.build) ~= "function" then
+    Scenarios = nil
+    lastScenarioLoadError = "scenarios.lua did not return a table with a build() function"
+    print("[Edgerunners2076 Dev] Warning: " .. lastScenarioLoadError)
+    return false, lastScenarioLoadError
+  end
+  Scenarios = modOrErr
+  lastScenarioLoadError = nil
+  return true, nil
 end
 
 local EdgerunnersDev = {
@@ -801,7 +824,8 @@ local function handleRpcCommand(cmd)
       cmd = action,
       rpcVersion = EdgerunnersDev.rpc.version,
       scenariosLoaded = (Scenarios ~= nil),
-      scenarioMeta = Scenarios and Scenarios.metadata() or {},
+      scenarioLoadError = lastScenarioLoadError,
+      scenarioMeta = (Scenarios and type(Scenarios.metadata) == "function") and Scenarios.metadata() or {},
       isPreGame = isPreGameNow(),
       inMenu = isInMenuNow(),
       playerReady = (player ~= nil),
@@ -954,13 +978,31 @@ local function handleRpcCommand(cmd)
     return
   end
 
+  if action == "reload_scenarios" then
+    local okRel, relErr = reloadScenarios()
+    writeJsonAtomic(EdgerunnersDev.rpc.resultFile, {
+      id = id,
+      ok = (okRel == true),
+      cmd = "reload_scenarios",
+      scenariosLoaded = (Scenarios ~= nil),
+      error = (not okRel) and tostring(relErr) or nil
+    })
+    return
+  end
+
   if action == "run_scenario" then
     local scName = tostring(cmd.scenario or "")
-    if not Scenarios then
-      writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, scenario = scName, error = "scenarios.lua failed to load" })
+    local okRel, relErr = reloadScenarios()
+    if not okRel or not Scenarios then
+      writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, scenario = scName, error = "scenarios.lua reload failed: " .. tostring(relErr or lastScenarioLoadError or "unknown") })
       return
     end
-    local steps = Scenarios.build(scName, scenarioHelpers, cmd.params)
+    local okBuild, stepsOrErr = pcall(Scenarios.build, scName, scenarioHelpers, cmd.params)
+    if not okBuild then
+      writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, scenario = scName, error = "scenarios.lua build error: " .. tostring(stepsOrErr) })
+      return
+    end
+    local steps = stepsOrErr
     if not steps then
       writeJsonAtomic(EdgerunnersDev.rpc.resultFile, { id = id, ok = false, scenario = scName, error = "Unknown scenario: " .. scName })
       return
@@ -1353,9 +1395,10 @@ local function refreshUiState()
 end
 
 registerForEvent("onInit", function()
+  reloadScenarios()
   registerSaveLoadObservers()
   writeReadyStatus()
-  print("[Edgerunners2076 Dev] Loaded (main-thread onUpdate queue + GITL File-RPC v2 enabled).")
+  print("[Edgerunners2076 Dev] Loaded (main-thread onUpdate queue + GITL File-RPC v2 + live scenarios.lua reload enabled).")
 end)
 
 registerForEvent("onOverlayOpen", function()
@@ -1434,12 +1477,11 @@ registerForEvent("onUpdate", function(dt)
     tickActiveTask(clampedDt)
   end
 
-  if rpc.inEngagement or rpc.inInitUser or rpc.inInitialLoading or rpc.loadingSkipReady or rpc.activeTask ~= nil then
-    rpc.readyWriteTimer = rpc.readyWriteTimer + clampedDt
-    if rpc.readyWriteTimer >= 0.5 then
-      rpc.readyWriteTimer = 0.0
-      writeReadyStatus()
-    end
+  local heartbeatInterval = (rpc.inEngagement or rpc.inInitUser or rpc.inInitialLoading or rpc.loadingSkipReady or rpc.activeTask ~= nil) and 0.5 or 2.0
+  rpc.readyWriteTimer = rpc.readyWriteTimer + clampedDt
+  if rpc.readyWriteTimer >= heartbeatInterval then
+    rpc.readyWriteTimer = 0.0
+    writeReadyStatus()
   end
 
   EdgerunnersDev.rpc.pollTimer = EdgerunnersDev.rpc.pollTimer + clampedDt
@@ -1774,6 +1816,17 @@ registerForEvent("onDraw", function()
           qs:SetFactStr("edgerunners_epilogue_freeroam_restored", 0)
         end
       end)
+    end
+
+    if ImGui.Button("Reload scenarios.lua") then
+      queueAction(function()
+        if EdgerunnersDev.rpc.activeTask == nil then
+          reloadScenarios()
+        end
+      end)
+    end
+    if lastScenarioLoadError then
+      ImGui.Text("Scenario load error: " .. tostring(lastScenarioLoadError))
     end
 
     if s.faceDumpStatus ~= "" then

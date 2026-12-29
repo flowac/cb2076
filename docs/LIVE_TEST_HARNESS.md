@@ -2,8 +2,8 @@
 
 Automated live verification harness for **Cyberpunk 2077 (Patch 2.51)** combining:
 1. **Offline Static Gates** (`tools/verify_phase1.ps1`) — zero game launch required, zero `<GameDir>` mutation. Includes brace-aware Check 0 indoor `TeleportToGroundSafe` / `ProbeGroundZ` guards and Check 3A/3B/3C packed Cast, Journal, and Voice-Pack archive round-trips (non-silent skip warning if `.NET 10` is absent).
-2. **Modular CET 1.39 File-RPC & Scenario Engine** (`tools/cet_dev_harness/init.lua` + `tools/cet_dev_harness/scenarios.lua`) — dev-only, preserves all 39 existing manual ImGui overlay controls while isolating automated scenarios in `scenarios.lua` (`require("scenarios")`).
-3. **Hardened PowerShell Live Runner & Targeted Dispatcher** (`tools/run_live_tests.ps1` + `tools/run_targeted_tests.ps1`, see `docs/TEST_MATRIX.md`) — supports `-Attach`, `-LaunchGame -SaveFixture <name>`, `-AllowDestructive`, `-SelfTest`, `-SyncHarness`, `-HangThresholdSec` (default `25`s during scenarios, automatically raised to `Max(25, 60)`s during slow save loads/boot), `-MaxRunSeconds` (default `0` = auto-scaled `Max(360, 240 + N*(TimeoutSec+60))`), zero-overwrite `ManualSave-9xx` staging with `AutoSave`/`QuickSave`/`EndGameSave` zip backup & crash-recovery journal, `$launchedByRunner` safety guard (never force-kills a pre-existing user game unless `-ExitAfterRun`), `REDEngineErrorReporter`/`CrashReporter` cleanup, DPI-aware `CopyFromScreen` screenshots (with 64-pixel black-frame rejection captured before cleanup), `CreationTimeUtc` + first-line hash log diffing with benign allowlist, and `ReportQueue` crash detection. `init.lua`'s post-load readiness barrier tracks `EngineTime.ToFloat(Game.GetSimTime())` (instead of `GetGameTimeStamp()`) so time-of-day-frozen epilogue saves (`S5_Q204_Bus_Or_StevesDad`) load cleanly.
+2. **Modular CET 1.39 File-RPC & Scenario Engine** (`tools/cet_dev_harness/init.lua` + `tools/cet_dev_harness/scenarios.lua`) — dev-only, preserves all 39 existing manual ImGui overlay controls while isolating automated scenarios in `scenarios.lua` hot-reloaded live via pure `loadfile("scenarios.lua")()` on every `run_scenario` and `reload_scenarios` RPC (zero `require("scenarios")` / `package.loaded`).
+3. **Hardened PowerShell Live Runner & Targeted Dispatcher** (`tools/run_live_tests.ps1` + `tools/run_targeted_tests.ps1`, see `docs/TEST_MATRIX.md`) — supports `-Attach`, `-LaunchGame -SaveFixture <name>`, `-WarmServe [-IdleTimeoutSec 600]` / `-WarmSend [-ReloadSave]` / `-WarmStatus` / `-StopWarm`, `-AllowDestructive`, `-SelfTest`, `-SyncHarness`, exclusive `Edgerunners207*Dev` staging from worktree + teardown purge (archiving logs into `test_results\<runId>\`), `Invoke-CpPruneTestResults -KeepLatestRuns 10`, `-HangThresholdSec` (default `25`s during scenarios, automatically raised to `Max(25, 60)`s during slow save loads/boot), `-MaxRunSeconds` (default `0` = auto-scaled `Max(360, 240 + N*(TimeoutSec+60))`), zero-overwrite `ManualSave-9xx` staging with `AutoSave`/`QuickSave`/`EndGameSave` zip backup & crash-recovery journal, `$launchedByRunner` safety guard (never force-kills a pre-existing user game unless `-ExitAfterRun`), `REDEngineErrorReporter`/`CrashReporter` cleanup, DPI-aware `CopyFromScreen` screenshots (with 64-pixel black-frame rejection captured before cleanup), `CreationTimeUtc` + first-line hash log diffing with benign allowlist, and `ReportQueue` crash detection. `init.lua`'s post-load readiness barrier tracks `EngineTime.ToFloat(Game.GetSimTime())` (instead of `GetGameTimeStamp()`) so time-of-day-frozen epilogue saves (`S5_Q204_Bus_Or_StevesDad`) load cleanly.
 
 > **Runtime Dependency Guardrail**: The mod itself (`r6/scripts/Edgerunners2076/*.reds`, TweakXL, ArchiveXL, RED4ext) has **zero runtime dependency on CET**. The CET harness lives strictly in `tools/cet_dev_harness/` for local testing.
 
@@ -61,6 +61,22 @@ Run from the repository root in Windows PowerShell. *(Note: when passing multipl
 # Auto-select & run required offline gates + live S1..S5 spot checks for current git changes (see docs/TEST_MATRIX.md)
 .\tools\run_targeted_tests.ps1 -DryRun
 .\tools\run_targeted_tests.ps1 -RunLive
+```
+
+### Warm Inner-Loop Mode (`-WarmServe` / `-WarmSend` / `-WarmStatus` / `-StopWarm`)
+```powershell
+# 1. Start one warm session inside a single outer cp_lock gitl_live_test lease (reserves 75s graceful teardown margin)
+.\tools\cp_lock.ps1 run -LockProfile gitl_live_test -AcquireTimeoutSeconds 600 -MaxRunSeconds 900 -Command powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\run_live_tests.ps1 -WarmServe -SaveFixture S1_Act1_PreAfterlife
+
+# 2. Iterate rapidly (~2-8s per batch, live scenarios.lua hot-reload, mode="warm" in report.json)
+.\tools\run_live_tests.ps1 -WarmStatus
+.\tools\run_live_tests.ps1 -WarmSend -Scenarios weapon_lockout_hygiene
+.\tools\run_live_tests.ps1 -WarmSend -ReloadSave -Scenarios lucy_tp_clearance
+.\tools\run_live_tests.ps1 -WarmSend -SaveFixture S3_PreCorpoPlaza_PostBadlands -Scenarios s3_timer_bars
+
+# 3. Stop cleanly (archives logs, recovers save journal, purges all Edgerunners207*Dev dirs, prunes test_results to 10)
+# Note: binary changes (.reds/.yaml/.archive) require -StopWarm -> deploy_to_gamedir.ps1 -> fresh run; final sign-off requires cold -LaunchGame -ExitAfterRun.
+.\tools\run_live_tests.ps1 -StopWarm
 ```
 
 ---
