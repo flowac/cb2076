@@ -1901,20 +1901,24 @@ try {
                         $scWaitTimeout = if ($reloadsSave) { [Math]::Max($reqTimeout, 180) } else { $reqTimeout }
                         $scHangOverride = if ($reloadsSave) { [Math]::Max($HangThresholdSec, 60) } else { 0 }
                         $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $scWaitTimeout -ScreenshotOutDir $batchOutDir -RequireProcessAlive $true -EnableHeartbeatHangCheck $true -AllowLoadingSkipPulse $reloadsSave -HangThresholdOverrideSec $scHangOverride -CheckHumanPause $true
-                        $shotPath = $res._preCleanupScreenshot
+                        $shotPath = if ($null -ne $res.PSObject.Properties["_preCleanupScreenshot"]) { $res._preCleanupScreenshot } else { $null }
                         if ([string]::IsNullOrWhiteSpace($shotPath)) {
                             $fallbackShot = Join-Path $batchOutDir ("${sc}_end.png")
                             if (Capture-GameScreenshot -OutPngPath $fallbackShot) { $shotPath = $fallbackShot }
                         }
+                        $resDur = if ($null -ne $res.PSObject.Properties["durationSec"] -and $null -ne $res.durationSec) { [double]$res.durationSec } else { 0.0 }
+                        $resChecks = if ($null -ne $res.PSObject.Properties["checks"] -and $null -ne $res.checks) { $res.checks } else { @() }
+                        $resMetrics = if ($null -ne $res.PSObject.Properties["metrics"] -and $null -ne $res.metrics) { $res.metrics } else { @{} }
+                        $resErr = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
                         $batchResults.Add([ordered]@{
                             scenario    = $sc
                             ok          = [bool]$res.ok
-                            duration    = $res.durationSec
-                            checks      = $res.checks
-                            metrics     = $res.metrics
+                            duration    = $resDur
+                            checks      = $resChecks
+                            metrics     = $resMetrics
                             screenshot  = $shotPath
                             screenshots = if ($null -ne $res.PSObject.Properties["_screenshots"]) { @($res._screenshots) } else { @() }
-                            error       = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
+                            error       = $resErr
                         }) | Out-Null
                         if (-not $res.ok) { $batchPass = $false }
                         if (Test-ScenarioIsDestructive -ScenarioName $sc) { $batchRanDest = $true }
@@ -2006,28 +2010,36 @@ try {
                 $scWaitTimeout = if ($reloadsSave) { [Math]::Max($TimeoutSec, 180) } else { $TimeoutSec }
                 $scHangOverride = if ($reloadsSave) { [Math]::Max($HangThresholdSec, 60) } else { 0 }
                 $res = Invoke-CetRpc -ModDir $cetModDir -CommandObj @{ cmd = "run_scenario"; scenario = $sc } -WaitTimeoutSec $scWaitTimeout -ScreenshotOutDir $runOutDir -RequireProcessAlive $true -EnableHeartbeatHangCheck $true -AllowLoadingSkipPulse $reloadsSave -HangThresholdOverrideSec $scHangOverride
-                $shotPath = $res._preCleanupScreenshot
+                $shotPath = if ($null -ne $res.PSObject.Properties["_preCleanupScreenshot"]) { $res._preCleanupScreenshot } else { $null }
                 if ([string]::IsNullOrWhiteSpace($shotPath)) {
                     $fallbackShot = Join-Path $runOutDir ("${sc}_end.png")
                     if (Capture-GameScreenshot -OutPngPath $fallbackShot) {
                         $shotPath = $fallbackShot
                     }
                 }
+                $resDur = if ($null -ne $res.PSObject.Properties["durationSec"] -and $null -ne $res.durationSec) { [double]$res.durationSec } else { 0.0 }
+                $resChecks = if ($null -ne $res.PSObject.Properties["checks"] -and $null -ne $res.checks) { $res.checks } else { @() }
+                $resMetrics = if ($null -ne $res.PSObject.Properties["metrics"] -and $null -ne $res.metrics) { $res.metrics } else { @{} }
+                $resErr = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
                 $scenarioResults.Add([ordered]@{
                     scenario    = $sc
                     ok          = [bool]$res.ok
-                    duration    = $res.durationSec
-                    checks      = $res.checks
-                    metrics     = $res.metrics
+                    duration    = $resDur
+                    checks      = $resChecks
+                    metrics     = $resMetrics
                     screenshot  = $shotPath
                     screenshots = if ($null -ne $res.PSObject.Properties["_screenshots"]) { @($res._screenshots) } else { @() }
-                    error       = if ($null -ne $res.PSObject.Properties["error"]) { $res.error } else { $null }
+                    error       = $resErr
                 }) | Out-Null
                 if ($res.ok) {
-                    Write-Host "[PASS] $sc ($([math]::Round([double]$res.durationSec, 2))s)" -ForegroundColor Green
+                    Write-Host "[PASS] $sc ($([math]::Round($resDur, 2))s)" -ForegroundColor Green
                 } else {
                     $overallPass = $false
-                    Write-Host "[FAIL] $sc" -ForegroundColor Red
+                    if (-not [string]::IsNullOrWhiteSpace([string]$resErr)) {
+                        Write-Host "[FAIL] $sc ($resErr)" -ForegroundColor Red
+                    } else {
+                        Write-Host "[FAIL] $sc" -ForegroundColor Red
+                    }
                 }
             } catch {
                 $overallPass = $false

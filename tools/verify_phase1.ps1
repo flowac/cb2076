@@ -209,7 +209,7 @@ Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\tweaks\Edgerunners2076") -Fi
         }
     }
 }
-$userPathPattern = '(?i)C:' + '\\' + 'Users' + '\\'
+$userPathPattern = '(?i)[A-Z]:' + '[\\/]+' + 'Users' + '[\\/]+(?!<)'
 $hygieneFiles = @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot "r6\scripts\Edgerunners2076") -Filter "*.reds" -File) + @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot "tools") -Filter "*.ps1" -File)
 foreach ($hf in $hygieneFiles) {
     $rawBytes = [System.IO.File]::ReadAllBytes($hf.FullName)
@@ -675,7 +675,7 @@ if ($redsFiles.Count -gt 0 -and (Test-Path -LiteralPath $ArchDocPath) -and (Test
         foreach ($m in $factMatches) {
             $f = $m.Groups[1].Value
             if ($uniqueFacts.Add($f)) {
-                if ($factDocText -notmatch [regex]::Escape($f)) {
+                if ($factDocText -notmatch "(?<![a-z0-9_])$([regex]::Escape($f))(?![a-z0-9_])") {
                     $missingFacts.Add($f) | Out-Null
                 }
             }
