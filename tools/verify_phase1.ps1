@@ -1212,6 +1212,27 @@ if ($catalogSet.Count -gt 0 -and (Test-Path -LiteralPath $TargetedPs1Path) -and 
     }
 }
 
+Write-Host "`n=== Check 5: Shared Repo Hygiene & Size-Ratchet Gate ==="
+$hygieneScript = Join-Path $RepoRoot "tools\check_repo_hygiene.ps1"
+if (-not (Test-Path -LiteralPath $hygieneScript)) {
+    Add-Failure "Check 5: Missing repo hygiene shim at $hygieneScript."
+} else {
+    $prevEapH = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        $hygieneOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $hygieneScript -RepoRoot $RepoRoot 2>&1 | Out-String
+        $hygieneCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEapH
+    }
+    if ($hygieneCode -ne 0) {
+        Add-Failure ("Check 5: Repo hygiene gate failed (exit {0}): {1}" -f $hygieneCode, $hygieneOut.Trim())
+    } else {
+        $summaryLine = ($hygieneOut -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 1)
+        Write-Pass ("Check 5: Repo hygiene gate passed ({0})." -f $summaryLine)
+    }
+}
+
 Write-Host "`n=== Summary ==="
 if ($Failures.Count -gt 0) {
     Write-Host "Verification FAILED with $($Warnings.Count) warning(s) and $($Failures.Count) error(s)." -ForegroundColor Red

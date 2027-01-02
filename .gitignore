@@ -45,3 +45,13 @@ johnny_problems.txt
 *.tmp
 *.bak
 edgerunners2076_v_preset_dump.txt
+
+# Parallel agent/Kimi runtime scratch, stray saves, and CET harness logs
+.claude/
+.gemini/
+.cursor/
+.kimi/
+.kimi-code/
+*.sav
+b2_save_slot.txt
+tools/cet_dev_harness/*.log
